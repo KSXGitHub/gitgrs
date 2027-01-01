@@ -6,7 +6,7 @@ use crate::{
     index::{LockedIndex, entries_below, is_skipped, staged_entry},
     sparse,
     transition::check,
-    tree::entry_at,
+    tree::TreeReader,
     worktree::{Occupant, Worktree, parents},
 };
 use gitgrs_git::{CommitId, RepoPath, Repository};
@@ -54,11 +54,11 @@ pub fn stage(repository: &Repository, paths: &[RepoPath], cancel: &Cancel) -> Ch
 pub fn unstage(repository: &Repository, paths: &[RepoPath], cancel: &Cancel) -> ChangeResult<()> {
     let local = repository.local();
     let mut index = LockedIndex::acquire(&local)?;
-    let tree = Head::read(&local)?.tree(&local)?;
+    let mut committed = TreeReader::new(&local, Head::read(&local)?.tree(&local)?);
     let mut staged = BTreeMap::new();
     for path in paths {
         check(cancel)?;
-        staged.insert(path.clone(), Staged::of(entry_at(&local, tree, path)?));
+        staged.insert(path.clone(), Staged::of(committed.file(path)?));
     }
     replace_staged(&local, &mut index, staged)?;
     check(cancel)?;

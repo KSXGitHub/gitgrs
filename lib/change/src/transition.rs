@@ -16,7 +16,7 @@ use crate::{
     error::{Collision, Collisions, LocalChange},
     index::{LockedIndex, staged_entry},
     three_way::Merged,
-    tree::entry_at,
+    tree::TreeReader,
 };
 use gitgrs_git::{RepoPath, TreeId};
 use gitgrs_worker::Cancel;
@@ -169,9 +169,10 @@ impl Transition {
         index: &LockedIndex,
     ) -> ChangeResult<Self> {
         let mut transition = Self::between_trees(repository, old, merged.tree, index)?;
+        let mut files = TreeReader::new(repository, merged.tree);
         for (path, sides) in &merged.conflicts {
             let step = Step {
-                file: FileTarget::of(entry_at(repository, merged.tree, path)?),
+                file: FileTarget::of(files.file(path)?),
                 staged: Some(Staged::Conflict(*sides)),
             };
             transition.steps.insert(path.clone(), step);

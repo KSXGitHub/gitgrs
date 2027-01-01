@@ -1,16 +1,17 @@
 //! Trees: writing the one that an index describes, and looking a file up.
 
 use crate::{ChangeResult, content::Content, index::refuse_unresolved};
-use bstr::{BStr, ByteSlice};
+use bstr::{BStr, BString, ByteSlice};
 use gitgrs_git::{RepoPath, TreeId};
 use gix::{
     ObjectId,
     index::{Entry, State, entry::Flags},
     objs::{
         Tree,
-        tree::{self, EntryKind},
+        tree::{self, EntryKind, EntryMode},
     },
 };
+use std::collections::{HashMap, hash_map};
 
 /// Store what the index holds as a tree, and return its id.
 pub(crate) fn write_tree(local: &gix::Repository, index: &State) -> ChangeResult<TreeId> {
@@ -22,17 +23,59 @@ pub(crate) fn write_tree(local: &gix::Repository, index: &State) -> ChangeResult
     })
 }
 
-/// What a tree holds at a path, unless it is a directory.
-pub(crate) fn entry_at(
-    local: &gix::Repository,
-    tree: TreeId,
-    path: &RepoPath,
-) -> ChangeResult<Option<Content>> {
-    let tree = local.find_tree(tree.object_id())?;
-    let entry = tree.lookup_entry_by_path(path.as_path())?;
-    Ok(entry
-        .filter(|entry| !entry.mode().is_tree())
-        .map(|entry| Content::of_tree_entry(entry.mode(), entry.object_id())))
+/// Looks files up in a tree. It reads each directory once and keeps it, because git's
+/// own format can only be searched from the start.
+pub(crate) struct TreeReader<'repo> {
+    repository: &'repo gix::Repository,
+    root: TreeId,
+    directories: HashMap<ObjectId, Directory>,
+}
+
+type Directory = HashMap<BString, (EntryMode, ObjectId)>;
+
+impl<'repo> TreeReader<'repo> {
+    pub(crate) fn new(repository: &'repo gix::Repository, root: TreeId) -> Self {
+        Self {
+            repository,
+            root,
+            directories: HashMap::new(),
+        }
+    }
+
+    /// What the tree holds at a path, unless it is a directory.
+    pub(crate) fn file(&mut self, path: &RepoPath) -> ChangeResult<Option<Content>> {
+        let mut mode = EntryMode::from(EntryKind::Tree);
+        let mut id = self.root.object_id();
+        for name in path.as_bstr().split_str("/") {
+            if !mode.is_tree() {
+                return Ok(None);
+            }
+            let Some(&entry) = self.directory(id)?.get(name.as_bstr()) else {
+                return Ok(None);
+            };
+            (mode, id) = entry;
+        }
+        Ok((!mode.is_tree()).then(|| Content::of_tree_entry(mode, id)))
+    }
+
+    fn directory(&mut self, id: ObjectId) -> ChangeResult<&Directory> {
+        Ok(match self.directories.entry(id) {
+            hash_map::Entry::Occupied(known) => known.into_mut(),
+            hash_map::Entry::Vacant(unknown) => {
+                let tree = self.repository.find_tree(id)?;
+                let entries = tree.decode()?.entries.into_iter();
+                let directory = entries
+                    .map(|entry| {
+                        (
+                            entry.filename.to_owned(),
+                            (entry.mode, entry.oid.to_owned()),
+                        )
+                    })
+                    .collect();
+                unknown.insert(directory)
+            }
+        })
+    }
 }
 
 struct Writer<'run> {
