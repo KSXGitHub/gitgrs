@@ -139,6 +139,28 @@ block above `#[test]`, and is only worth writing where the name does not say it.
 - Take a calculation out of a function that draws, so that a test can reach it
   without a window.
 
+### Failures a fixture cannot stage
+
+A real fixture comes first: a temporary directory, a repository, a server on a
+local port. What it cannot stage is a full disk, a rename that fails halfway
+through a checkout, another user's environment, or a clock that stands still. Code
+that depends on one of these reaches the operating system through `gitgrs-host`:
+
+- Each capability is a trait with one associated function that takes no `self`,
+  mirrors one function of `std`, and is named for it: `FsRename`, `EnvVar`, `Clock`.
+  Anything built from several is a plain function.
+- A function takes one type parameter, `Sys`, and names in its bounds the
+  capabilities it uses and no others.
+- The program passes `Host`, and the call site says so: `save_on::<Host>()`. The
+  public function of a crate does that, so that `Sys` stays inside the crate.
+- A test passes a unit struct that is named for how it behaves, such as `FullDisk`,
+  and is declared inside the test. `delegate_to_host!` gives it the capabilities that
+  should work as usual.
+- What such a type has to remember is a `static` inside the test, so that no two
+  tests share it.
+
+Do not add a `Sys` that no test replaces.
+
 ## Writing
 
 These conventions apply to every doc comment, comment, commit message and

@@ -1,6 +1,9 @@
-use crate::{CommitState, Messages, Preferences, Projects, StoreError, Stored, WindowState};
-use etcetera::{BaseStrategy, HomeDirError, base_strategy::Xdg};
-use std::path::{Path, PathBuf};
+use crate::{
+    CommitState, Messages, Preferences, Projects, StoreError, Stored, WindowState,
+    directories::{Directories, UnknownHome},
+};
+use gitgrs_host::Host;
+use std::path::Path;
 
 /// Everything that is kept in files.
 pub struct Files {
@@ -11,29 +14,14 @@ pub struct Files {
     pub commit: Stored<CommitState>,
 }
 
-/// Where the files are.
-struct Directories {
-    config: PathBuf,
-    data: PathBuf,
-    state: PathBuf,
-}
-
 impl Files {
     /// Load the files of the user, along with an error for each that is broken.
     ///
     /// # Errors
     ///
     /// If the home directory of the user is not known.
-    pub fn of_user() -> Result<(Self, Vec<StoreError>), HomeDirError> {
-        let strategy = Xdg::new()?;
-        let config = strategy.config_dir();
-        let of_app = |directory: PathBuf| directory.join("gitgrs");
-        let directories = Directories {
-            data: of_app(strategy.data_dir()),
-            state: of_app(strategy.state_dir().unwrap_or_else(|| strategy.data_dir())),
-            config: of_app(config),
-        };
-        Ok(Self::load(&directories))
+    pub fn of_user() -> Result<(Self, Vec<StoreError>), UnknownHome> {
+        Directories::of_user::<Host>().map(|directories| Self::load(&directories))
     }
 
     /// Keep every file in one directory.
