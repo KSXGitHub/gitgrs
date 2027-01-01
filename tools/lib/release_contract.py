@@ -120,11 +120,15 @@ def check_refs(repo: Path, updates: Iterable[tuple[str, str]]) -> int:
 
 
 def pushed_updates(lines: Iterable[str]) -> Iterator[tuple[str, str]]:
-    """What `pre-push` is fed: `<local-ref> <local-sha> <remote-ref> <remote-sha>`."""
+    """What `pre-push` is fed: `<local-ref> <local-sha> <remote-ref> <remote-sha>`.
+
+    The remote ref is the one a push writes: `git push origin HEAD:refs/tags/1.2.3`
+    makes a tag without a local one.
+    """
     for line in lines:
         fields = line.split()
-        if len(fields) >= 2:
-            yield fields[0], fields[1]
+        if len(fields) >= 3:
+            yield fields[2], fields[1]
 
 
 def transaction_updates(lines: Iterable[str]) -> Iterator[tuple[str, str]]:

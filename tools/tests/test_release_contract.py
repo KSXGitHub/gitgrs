@@ -56,8 +56,8 @@ class FilesProblems(unittest.TestCase):
 class Updates(unittest.TestCase):
     """The two line formats put the new sha in different places."""
 
-    def test_a_push_line_names_the_local_ref_then_its_sha(self) -> None:
-        line = "refs/tags/1.2.3 aaa111 refs/tags/1.2.3 bbb222"
+    def test_a_push_line_names_the_sha_then_the_ref_it_makes(self) -> None:
+        line = "HEAD aaa111 refs/tags/1.2.3 bbb222"
         self.assertEqual(list(release_contract.pushed_updates([line, "", "x"])), [("refs/tags/1.2.3", "aaa111")])
 
     def test_a_transaction_line_names_the_values_then_the_ref(self) -> None:
@@ -128,7 +128,7 @@ class Repository(unittest.TestCase):
 
     def test_a_pushed_tag_is_checked_against_its_commit(self) -> None:
         good = f"refs/tags/1.2.3 {self.commit} refs/tags/1.2.3 {ZERO_SHA}"
-        bad = f"refs/tags/1.2.4 {self.commit} refs/tags/1.2.4 {ZERO_SHA}"
+        bad = f"HEAD {self.commit} refs/tags/1.2.4 {ZERO_SHA}"
         with redirect_stderr(io.StringIO()):
             self.assertEqual(release_contract.check_pushed_refs(self.repo, [good]), 0)
             self.assertEqual(release_contract.check_pushed_refs(self.repo, [good, bad]), 1)
