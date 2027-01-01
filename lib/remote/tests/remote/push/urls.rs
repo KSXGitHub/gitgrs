@@ -270,7 +270,7 @@ fn a_repository_that_is_missing_does_not_keep_the_push_from_the_other_one() {
     assert_eq!(refs(second), format!("{MAIN} {tip}"));
 }
 
-/// Cancels the push to one URL.
+/// Cancels the push to one URL, and fails like a hook that this stops.
 struct CancelsAt {
     url: String,
     cancel: Cancel,
@@ -280,6 +280,7 @@ impl HookRunner for CancelsAt {
     fn run(&self, call: &HookCall) -> io::Result<HookOutcome> {
         if call.arguments.iter().any(|argument| *argument == self.url) {
             self.cancel.cancel();
+            return Err(io::Error::other("stopped"));
         }
         Ok(HookOutcome::absent())
     }

@@ -9,7 +9,7 @@ use crate::{
     output::OutputDialog,
     repository::Opened,
 };
-use attempts::{messages_of, problem_of, urls_of};
+use attempts::{is_pushed, messages_of, problem_of, urls_of};
 use form::PushForm;
 use gitgrs_change::set_upstream;
 use gitgrs_git::{BranchName, RefName, RemoteName, Repository};
@@ -113,12 +113,21 @@ impl Plan {
             Err(error) => return Err(Notice::error(failure, &error)),
         };
         let messages = messages_of(&attempts);
+        let followed = if is_pushed(&attempts) {
+            self.follow()
+        } else {
+            Ok(())
+        };
         if let Some(problem) = problem_of(&attempts) {
+            let problem = match followed {
+                Ok(()) => problem,
+                Err(notice) => format!("{problem}\n{notice}"),
+            };
             let notice = Notice::error(failure, &problem);
             let said = server_output(notice.title.clone(), notice.text.clone(), &messages);
             return said.map(Outcome::then).ok_or(notice);
         }
-        self.follow()?;
+        followed?;
         let said = server_output("Push Output".to_owned(), String::new(), &messages);
         Ok(Outcome {
             message: format!("Pushed to {}.", urls_of(&attempts)),
