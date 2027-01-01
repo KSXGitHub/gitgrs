@@ -56,29 +56,34 @@ impl Selection {
     pub fn patch(&self, old: &Text, new: &Text, blocks: &[Block], direction: Direction) -> Vec<u8> {
         let mut script = Script::default();
         let mut unchanged = Line(0);
+        // The lines that are the same may still differ in whitespace that was ignored.
         let base = match direction {
             Direction::Apply => old,
             Direction::Undo => new,
         };
+        let in_base = |block: &Block| match direction {
+            Direction::Apply => block.old,
+            Direction::Undo => block.new,
+        };
         for block in blocks {
             let before = LineRange {
                 start: unchanged,
-                end: block.old.start,
+                end: in_base(block).start,
             };
-            script.push(Side::Both, old, before, |_| false);
+            script.push(Side::Both, base, before, |_| false);
             script.push(Side::Old, old, block.old, |line| {
                 self.contains(Version::Old, line)
             });
             script.push(Side::New, new, block.new, |line| {
                 self.contains(Version::New, line)
             });
-            unchanged = block.old.end;
+            unchanged = in_base(block).end;
         }
         let rest = LineRange {
             start: unchanged,
-            end: Line(old.line_count()),
+            end: Line(base.line_count()),
         };
-        script.push(Side::Both, old, rest, |_| false);
+        script.push(Side::Both, base, rest, |_| false);
         patch(
             &script.changes,
             direction,

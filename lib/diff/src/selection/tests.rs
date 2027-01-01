@@ -53,6 +53,16 @@ fn an_added_newline_is_one_of_the_kind_the_file_has() {
 }
 
 #[test]
+fn whitespace_that_was_ignored_stays_as_it_is() {
+    let (old, new) = (text("a\n b\nc\nd\n"), text("a\n    b\nC\n\td\n"));
+    let blocks = compare(&old, &new, Whitespace::Ignore);
+    let all = Selection::all(&blocks);
+    let patch = |direction| all.patch(&old, &new, &blocks, direction);
+    assert_eq!(patch(Direction::Apply), b"a\n b\nC\nd\n");
+    assert_eq!(patch(Direction::Undo), b"a\n    b\nc\n\td\n");
+}
+
+#[test]
 fn a_line_can_be_picked_and_dropped() {
     let mut selection = Selection::default();
     selection.insert(Version::Old, (1..4).into());
