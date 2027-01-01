@@ -7,7 +7,7 @@ use crate::{
     head::tree_of,
     index::LockedIndex,
     staging::displace,
-    three_way::{Merged, labels, merge_trees},
+    three_way::{Merged, Names, merge_trees},
     transition::{
         FileTarget, LocalChanges, Step, Transition, TreeChange, refuse_collisions, tree_changes,
     },
@@ -79,8 +79,12 @@ struct Restoration<'run> {
 impl Restoration<'_> {
     /// Join what was changed from the commit of then to `theirs` with what is staged.
     fn merge(&self, theirs: TreeId) -> ChangeResult<Merged> {
-        let labels = labels("Updated upstream", "Stashed changes");
-        merge_trees(self.local, self.stashed.base, self.ours, theirs, labels)
+        let names = Names {
+            base: "Stash base",
+            ours: "Updated upstream",
+            theirs: "Stashed changes",
+        };
+        merge_trees(self.local, self.stashed.base, self.ours, theirs, names)
     }
 
     fn write_conflicts<Sys: FsEdit>(

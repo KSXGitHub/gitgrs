@@ -13,6 +13,7 @@ use std::{
 };
 
 mod like_git;
+mod markers;
 mod message;
 
 const WHO: &str = "A U Thor <author@example.com>";
@@ -278,7 +279,7 @@ fn accepted_conflicts_look_as_after_a_merge_by_git() {
     assert_eq!(fixture.git(["status", "--porcelain"]), " M a\nAA b\nA  c");
     assert_eq!(
         fixture.read("b"),
-        b"<<<<<<< ours\n1\n=======\n2\n>>>>>>> theirs\n",
+        b"<<<<<<< HEAD\n1\n=======\n2\n>>>>>>> theirs\n",
     );
     for (name, content) in [
         ("MERGE_HEAD", format!("{theirs}\n")),

@@ -13,8 +13,7 @@ use gitgrs_worker::Cancel;
 use pretty_assertions::assert_eq;
 use std::fs;
 
-/// The state without what has to differ: the clock, the ids of the new commits, and
-/// how git calls the branch that is checked out.
+/// The state without what has to differ: the clock and the ids of the new commits.
 fn comparable(fixture: &Fixture) -> String {
     let state = state(fixture, fixture.path());
     let kept = state.lines().filter(|line| {
@@ -30,8 +29,6 @@ fn comparable(fixture: &Fixture) -> String {
     };
     let message = fs::read_to_string(fixture.join(".git/MERGE_MSG")).unwrap_or_default();
     format!("{text}{tree}\n{message}")
-        .replace("<<<<<<< HEAD", "<<<<<<< ours")
-        .replace("~HEAD", "~ours")
 }
 
 #[test]
@@ -85,9 +82,7 @@ fn a_random_cherry_pick_ends_as_with_git() {
             }
             PickOutcome::Conflicts(conflicts) => {
                 checkout_conflicts(&repository, &conflicts, &cancel).unwrap();
-                let label = format!("{:.7} (random)", theirs.to_string());
-                let expected = comparable(&reference).replace(&label, "theirs");
-                assert_eq!(comparable(&fixture), expected, "seed {seed}");
+                assert_eq!(comparable(&fixture), comparable(&reference), "seed {seed}");
                 abort(&repository, &cancel).unwrap();
                 assert_eq!(state(&fixture, fixture.path()), before, "seed {seed}");
             }

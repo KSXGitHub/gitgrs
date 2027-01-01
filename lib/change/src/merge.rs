@@ -77,7 +77,7 @@ pub fn merge(
         }));
     }
     let text = source.message(&local, &place)?;
-    let merged = merge_commits(&local, place.tip, theirs)?;
+    let merged = merge_commits(&local, place.tip, theirs, &name)?;
     check(cancel)?;
     if !merged.is_clean {
         let stopped = Stopped::Merge {
