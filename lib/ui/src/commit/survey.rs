@@ -15,6 +15,10 @@ pub(super) struct Survey {
 
 impl Survey {
     pub(super) fn read(repository: &Repository, cancel: &Cancel) -> GitResult<Self> {
+        Self::look(repository, cancel).map_err(|error| repository.explain(error))
+    }
+
+    fn look(repository: &Repository, cancel: &Cancel) -> GitResult<Self> {
         let work_dir = repository.work_dir()?;
         let is_present = |path: &RepoPath| {
             let path = work_dir.join(path.as_path());
