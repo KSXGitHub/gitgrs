@@ -140,6 +140,124 @@ fn the_hook_decides_about_each_url() {
     assert_eq!(outcomes, [Err(refused), UPDATED]);
 }
 
+/// Give the remote these URLs, and none for pushing alone. In a URL and in a rule,
+/// `{0}` and `{1}` are the repositories of the scene.
+fn configure(scene: &Scene, urls: &[&str], rules: &[(&str, &str, &str)]) {
+    let fill = |text: &str| {
+        let [first, second] = scene.remotes.each_ref().map(Fixture::path);
+        text.replace("{0}", &first.display().to_string())
+            .replace("{1}", &second.display().to_string())
+    };
+    for key in ["remote.origin.url", "remote.origin.pushurl"] {
+        scene.local.git(["config", "--unset-all", key]);
+    }
+    for url in urls {
+        let url = fill(url);
+        scene
+            .local
+            .git(["config", "--add", "remote.origin.url", &url]);
+    }
+    for (base, key, prefix) in rules {
+        let key = format!("url.{}.{key}", fill(base));
+        scene.local.git(["config", "--add", &key, &fill(prefix)]);
+    }
+}
+
+/// Compare what this crate pushes to with what git pushes to, and say how many URLs
+/// that are.
+fn count_pushed(urls: &[&str], rules: &[(&str, &str, &str)]) -> usize {
+    let configure = |scene: &Scene| configure(scene, urls, rules);
+    let outcomes = compare(configure, spec(MAIN, MAIN), "main");
+    assert!(outcomes.iter().all(|outcome| *outcome == UPDATED));
+    outcomes.len()
+}
+
+#[test]
+fn a_rule_for_pushing_that_applies_to_one_url_leaves_out_the_others() {
+    let rules = [("{1}", "pushInsteadOf", "none:")];
+    for urls in [["{0}", "none:/."], ["none:/.", "{0}"]] {
+        assert_eq!(count_pushed(&urls, &rules), 1);
+    }
+}
+
+/// The rule applies although it changes nothing.
+#[test]
+fn a_rule_for_pushing_to_the_same_url_leaves_out_the_others() {
+    let rules = [("{0}", "pushInsteadOf", "{0}")];
+    assert_eq!(count_pushed(&["{0}", "{1}"], &rules), 1);
+}
+
+#[test]
+fn every_url_that_a_rule_for_pushing_applies_to_gets_the_push() {
+    let rules = [
+        ("{0}", "pushInsteadOf", "one:x"),
+        ("{1}", "pushInsteadOf", "two:x"),
+    ];
+    assert_eq!(count_pushed(&["one:x", "/nowhere", "two:x"], &rules), 2);
+}
+
+#[test]
+fn every_url_gets_the_push_if_no_rule_for_pushing_applies() {
+    let unrelated = ("/nowhere", "pushInsteadOf", "other:x");
+    assert_eq!(count_pushed(&["{0}", "{1}"], &[unrelated]), 2);
+    let rules = [unrelated, ("{1}", "insteadOf", "two:x")];
+    assert_eq!(count_pushed(&["{0}", "two:x"], &rules), 2);
+}
+
+#[test]
+fn the_rule_with_the_longest_prefix_applies_and_the_first_of_several() {
+    let [short, long] = [
+        ("/nowhere", "pushInsteadOf", "one:"),
+        ("{0}", "pushInsteadOf", "one:/a"),
+    ];
+    let other = ("{1}", "pushInsteadOf", "one:/a");
+    for rules in [[short, long, other], [long, other, short]] {
+        assert_eq!(count_pushed(&["one:/a", "{1}"], &rules), 1);
+    }
+}
+
+#[test]
+fn a_rule_for_pushing_does_not_apply_if_there_is_a_url_for_pushing_alone() {
+    let configure = |scene: &Scene| {
+        configure(scene, &["{0}"], &[("{1}", "pushInsteadOf", "{0}")]);
+        let first = scene.remotes[0].path().to_str().expect("a temporary path");
+        scene.local.git(["config", "remote.origin.pushurl", first]);
+    };
+    let outcomes = compare(configure, spec(MAIN, MAIN), "main");
+    assert_eq!(outcomes, [UPDATED]);
+}
+
+/// git 2.43 takes the empty value for a URL, and newer versions do what this crate does.
+#[test]
+fn a_rule_for_pushing_does_not_apply_to_a_url_that_an_empty_one_clears() {
+    let scene = Scene::new();
+    let rules = [("{1}", "pushInsteadOf", "none:")];
+    configure(&scene, &["none:/.", "", "{0}"], &rules);
+    let specs = [spec(MAIN, MAIN)];
+    let options = PushOptions::default();
+    let outcome = push(&open(&scene.local), &origin(), &specs, &options, &session());
+    outcome.expect("push");
+    let tip = scene.local.git(["rev-parse", "main"]);
+    assert_eq!(
+        scene.remotes.each_ref().map(refs),
+        [format!("{MAIN} {tip}"), String::new()],
+    );
+}
+
+/// The URL that the rule replaces is not where the user wants to push.
+#[test]
+fn a_rule_for_pushing_that_makes_an_invalid_url_is_an_error() {
+    let scene = Scene::new();
+    let rules = [("ssh://host:99999/", "pushInsteadOf", "{0}")];
+    configure(&scene, &["{0}"], &rules);
+    let options = PushOptions::default();
+    let specs = [spec(MAIN, MAIN)];
+    let outcome = push(&open(&scene.local), &origin(), &specs, &options, &session());
+    let error = outcome.expect_err("there is no such port");
+    assert!(matches!(error, RemoteError::InvalidUrl { .. }), "{error:?}");
+    assert_eq!(scene.remotes.each_ref().map(refs), ["", ""]);
+}
+
 /// git stops at a URL that it cannot connect to.
 #[test]
 fn a_repository_that_is_missing_does_not_keep_the_push_from_the_other_one() {
