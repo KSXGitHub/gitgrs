@@ -2,7 +2,7 @@
 
 use super::PRECIOUS;
 use crate::{
-    ChangeError,
+    ChangeError, Unrestored,
     testing::{Broken, Faults, copy, files},
 };
 use gitgrs_fixture::Fixture;
@@ -39,12 +39,26 @@ impl Snapshot {
         }
     }
 
+    /// What git keeps besides the list of stashes.
+    fn without_stashes(&self) -> String {
+        let names = ["refs/stash: ", "logs/refs/stash: "];
+        let is_kept = |line: &&str| !names.iter().any(|name| line.starts_with(name));
+        self.git.split_inclusive('\n').filter(is_kept).collect()
+    }
+
     /// The error names every file that is not as it was before, and where its content is if
-    /// that is in no commit. What git keeps is as it was.
-    fn assert_accounts_for(&self, fixture: &Fixture, error: &ChangeError) {
+    /// that is in no commit. What git keeps is as it was, but for a stash that the error names.
+    pub(super) fn assert_accounts_for(&self, fixture: &Fixture, error: &ChangeError) {
         let now = Self::of(fixture);
-        assert_eq!(now.git, self.git, "{error}");
-        let unrestored = match error {
+        let cause = if let ChangeError::StashKept { cause } = error {
+            assert_eq!(now.without_stashes(), self.without_stashes(), "{error}");
+            self.assert_stashed(fixture);
+            cause
+        } else {
+            assert_eq!(now.git, self.git, "{error}");
+            error
+        };
+        let unrestored = match cause {
             ChangeError::Unrestored { unrestored, .. } => &unrestored[..],
             _ => &[],
         };
@@ -56,15 +70,34 @@ impl Snapshot {
             let Some(failure) = failure else {
                 panic!("{path} is not as it was: {error}");
             };
-            let Some(content) = old.get(path).filter(|entry| entry.contains(PRECIOUS)) else {
-                continue;
-            };
-            let Some(kept_as) = &failure.kept_as else {
-                panic!("nothing says where {path} is: {error}");
-            };
-            let kept_as = kept_as.strip_prefix(fixture.path()).unwrap().display();
-            let kept = format!("{kept_as}: {content}\n");
-            assert!(now.files.contains(&kept), "{path} is lost: {error}");
+            if let Some(content) = old.get(path).filter(|entry| entry.contains(PRECIOUS)) {
+                now.assert_kept(fixture, failure, content);
+            }
+        }
+    }
+
+    /// The content of a file that could not be restored is where the error says.
+    fn assert_kept(&self, fixture: &Fixture, failure: &Unrestored, content: &str) {
+        let Some(kept_as) = &failure.kept_as else {
+            panic!("nothing says where the file is: {failure}");
+        };
+        let kept_as = kept_as.strip_prefix(fixture.path()).unwrap().display();
+        let kept = format!("{kept_as}: {content}\n");
+        assert!(self.files.contains(&kept), "lost: {failure}");
+    }
+
+    /// The newest stash has the changes of every file that the commit has too.
+    fn assert_stashed(&self, fixture: &Fixture) {
+        let committed = fixture.git(["ls-tree", "-r", "--name-only", "HEAD"]);
+        let files = entries(&self.files);
+        for path in committed.lines() {
+            if files
+                .get(path)
+                .is_some_and(|entry| entry.contains(PRECIOUS))
+            {
+                let stashed = fixture.git(["show", &format!("stash:{path}")]);
+                assert!(stashed.contains(PRECIOUS), "{path} is not in the stash");
+            }
         }
     }
 }

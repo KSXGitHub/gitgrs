@@ -13,13 +13,16 @@ use crate::{
 use attempt::{Attempt, Operation, Snapshot};
 use gitgrs_fixture::Fixture;
 use gitgrs_git::Stash;
-use gitgrs_host::{Host, IoCopy, delegate_to_host};
+use gitgrs_host::{FsRename, Host, IoCopy, delegate_to_host};
 use gitgrs_worker::Cancel;
 use pretty_assertions::assert_eq;
 use std::{
-    fs::{self, Permissions},
+    fs::{self, File, Permissions},
     io::{self, ErrorKind, Read, Write},
     os::unix::fs::{PermissionsExt, symlink},
+    path::Path,
+    sync::atomic::{AtomicBool, Ordering},
+    time::{Duration, SystemTime},
 };
 
 mod attempt;
@@ -242,7 +245,18 @@ fn a_stash_with_conflicts_that_fails_is_undone() {
     .assert_undone_or_accounted_for();
 }
 
-/// Files that only the user has are put back without writing them anew.
+/// Say when the index was written. Only an index that is younger than the files proves
+/// that they hold what it names.
+fn set_index_time(fixture: &Fixture, time: SystemTime) {
+    let index = File::options()
+        .write(true)
+        .open(fixture.join(".git/index"))
+        .unwrap();
+    index.set_modified(time).unwrap();
+}
+
+/// Files that only the user has are put back without writing them anew. A file whose content
+/// the index has is not, but the error names it.
 #[test]
 fn a_full_disk_does_not_keep_local_changes_from_coming_back() {
     struct FullDisk;
@@ -254,15 +268,71 @@ fn a_full_disk_does_not_keep_local_changes_from_coming_back() {
             Err(ErrorKind::StorageFull.into())
         }
     }
-    let fixture = staged();
-    let before = Snapshot::of(&fixture);
+    let template = staged();
+    let before = Snapshot::of(&template);
     let operations: [Operation; 3] = [
         hard_reset::<FullDisk>,
         discard_tracked::<FullDisk>,
         stash_changes::<FullDisk>,
     ];
+    let past = SystemTime::UNIX_EPOCH;
+    let future = SystemTime::now()
+        .checked_add(Duration::from_secs(60))
+        .unwrap();
     for operation in operations {
-        operation(&fixture).unwrap_err();
-        assert_eq!(Snapshot::of(&fixture), before);
+        for (time, is_proof) in [(past, false), (future, true)] {
+            let fixture = Fixture::empty_directory();
+            copy(&template, &fixture);
+            set_index_time(&fixture, time);
+            let error = operation(&fixture).unwrap_err();
+            before.assert_accounts_for(&fixture, &error);
+            if !is_proof {
+                assert_eq!(Snapshot::of(&fixture), before);
+            }
+        }
     }
+}
+
+/// The stash may then be the only place that has all of the changes.
+#[test]
+fn a_stash_is_kept_if_the_files_cannot_be_put_back() {
+    static IS_BROKEN: AtomicBool = AtomicBool::new(false);
+    struct DyingDisk;
+    delegate_to_host!(
+        DyingDisk: FsCreateDir, FsOpen, FsRemoveDir, FsRemoveFile, FsSymlink,
+    );
+    impl FsRename for DyingDisk {
+        fn rename(from: &Path, to: &Path) -> io::Result<()> {
+            if IS_BROKEN.load(Ordering::Relaxed) {
+                return Err(ErrorKind::ReadOnlyFilesystem.into());
+            }
+            Host::rename(from, to)
+        }
+    }
+    impl IoCopy for DyingDisk {
+        fn copy(_: &mut dyn Read, _: &mut dyn Write) -> io::Result<u64> {
+            IS_BROKEN.store(true, Ordering::Relaxed);
+            Err(ErrorKind::StorageFull.into())
+        }
+    }
+    let fixture = staged();
+    let before = Snapshot::of(&fixture);
+    let error = stash_changes::<DyingDisk>(&fixture).unwrap_err();
+    assert!(
+        matches!(&error, ChangeError::StashKept { cause } if matches!(**cause, ChangeError::Unrestored { .. })),
+        "{error}",
+    );
+    before.assert_accounts_for(&fixture, &error);
+    let message = error.to_string();
+    assert!(
+        message.ends_with("; the stash was kept, and has all of the changes"),
+        "{message}",
+    );
+    fixture.git(["reset", "--quiet", "--hard"]);
+    fixture.git(["stash", "pop", "--quiet", "--index"]);
+    for name in ["changed", "dir/file", "program", "same"] {
+        let content = format!("{PRECIOUS}: {name}");
+        assert_eq!(fixture.read(name), content.as_bytes(), "{name}");
+    }
+    assert_eq!(fixture.read("new/deep/file"), b"staged");
 }

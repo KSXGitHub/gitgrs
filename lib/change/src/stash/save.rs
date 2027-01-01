@@ -70,12 +70,18 @@ pub(crate) fn save_stash_on<Sys: FsEdit>(
     let replaced = transition
         .apply::<Sys>(&local, index, LocalChanges::SetAside, cancel)
         .and_then(Applied::commit::<Sys>);
-    if let Err(cause) = replaced {
-        // The changes are where they were. A stash too many is no harm.
-        drop(withdraw(repository, stash));
-        return Err(cause);
+    match replaced {
+        Ok(()) => Ok(stash),
+        // Nothing else may have all of the changes now.
+        Err(cause @ ChangeError::Unrestored { .. }) => Err(ChangeError::StashKept {
+            cause: Box::new(cause),
+        }),
+        Err(cause) => {
+            // The changes are where they were. A stash too many is no harm.
+            drop(withdraw(repository, stash));
+            Err(cause)
+        }
     }
-    Ok(stash)
 }
 
 /// What there is to set aside.
