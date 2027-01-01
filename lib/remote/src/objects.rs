@@ -11,22 +11,20 @@ use gix::{
 #[derive(Debug, Default)]
 pub(crate) struct Selection {
     commits: Vec<ObjectId>,
-    tags: Vec<ObjectId>,
+    tags: HashSet<ObjectId>,
     trees_and_blobs: Vec<ObjectId>,
 }
 
 impl Selection {
     pub(crate) fn len(&self) -> usize {
-        [&self.commits, &self.tags, &self.trees_and_blobs]
+        [&self.commits, &self.trees_and_blobs]
             .into_iter()
             .map(Vec::len)
-            .fold(0, usize::saturating_add)
+            .fold(self.tags.len(), usize::saturating_add)
     }
 
     pub(crate) fn add_tag(&mut self, tag: ObjectId) {
-        if !self.tags.contains(&tag) {
-            self.tags.push(tag);
-        }
+        self.tags.insert(tag);
     }
 
     pub(crate) fn commits(&self) -> &[ObjectId] {
