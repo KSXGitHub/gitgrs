@@ -1,5 +1,6 @@
 use super::{open, show_id, show_title};
 use crate::{
+    Start,
     diff::{DiffSettings, DiffView},
     env::{Env, WindowCommand},
     notice::sentence,
@@ -8,6 +9,7 @@ use crate::{
 };
 use egui::{Align, Id, Label, Layout, Rect, RichText, Ui, vec2};
 use gitgrs_git::{Commit, GitResult, RepoPath, Repository, Status};
+use gitgrs_settings::Activity;
 use gitgrs_worker::{Cancel, Task};
 use std::path::PathBuf;
 
@@ -83,7 +85,10 @@ impl Shown {
     fn show_header(&self, ui: &mut Ui, path: &RepoPath, env: &mut Env<'_>) {
         ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
             if ui.button("Open").clicked() {
-                env.command(WindowCommand::Open(Some(self.work_dir.clone())));
+                env.command(WindowCommand::Open(Start {
+                    activity: Some(Activity::Commit),
+                    ..Start::on(self.work_dir.clone())
+                }));
             }
             ui.with_layout(Layout::top_down(Align::Min), |ui| {
                 ui.spacing_mut().item_spacing.y = 4.0;

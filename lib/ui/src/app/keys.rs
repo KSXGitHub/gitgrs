@@ -1,6 +1,6 @@
 use super::Screen;
 use crate::{
-    custom,
+    Start, custom,
     env::{Effect, Env, WindowCommand},
     notice::Notices,
     preferences, projects, shortcuts,
@@ -36,7 +36,7 @@ fn pressed(ui: &Ui, modifiers: Modifiers, key: Key) -> bool {
 
 fn command_windows(ui: &Ui, env: &mut Env<'_>) {
     let windows = [
-        (Key::N, WindowCommand::Open(None)),
+        (Key::N, WindowCommand::Open(Start::default())),
         (Key::Q, WindowCommand::Quit),
     ];
     for (key, command) in windows {

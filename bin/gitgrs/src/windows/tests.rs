@@ -87,7 +87,7 @@ fn the_program_ends_with_the_last_window() {
         fn show(start: Start, seat: Seat<Handle>) -> Result<(), WindowError> {
             if name(&start) == "first" {
                 assert_eq!(seat.problems, [problem()]);
-                seat.open(Some("third".into()));
+                seat.open(Start::on("third".into()));
             } else {
                 assert_eq!(seat.problems, []);
             }
@@ -119,10 +119,10 @@ fn a_repository_that_a_window_shows_is_brought_to_the_front() {
         fn show(start: Start, seat: Seat<Handle>) -> Result<(), WindowError> {
             assert_eq!(name(&start), "first", "another window opens");
             let calls = sit(&seat);
-            seat.open(Some("first".into()));
+            seat.open(Start::on("first".into()));
             assert_eq!(calls.recv_timeout(PATIENCE), Ok(Call::Raise));
             seat.shows(Some("second".into()));
-            seat.open(Some("second".into()));
+            seat.open(Start::on("second".into()));
             assert_eq!(calls.recv_timeout(PATIENCE), Ok(Call::Raise));
             Ok(())
         }

@@ -209,8 +209,8 @@ fn what_the_app_asks_for_reaches_the_window() {
 #[test]
 fn the_other_windows_are_opened_and_closed_by_the_program() {
     let mut desk = Desk::open(None, &[]);
-    desk.command(WindowCommand::Open(Some("/a".into())));
-    desk.command(WindowCommand::Open(None));
+    desk.command(WindowCommand::Open(Start::on("/a".into())));
+    desk.command(WindowCommand::Open(Start::default()));
     let told = desk.others.told();
     assert_eq!(told.wanted, [Some("/a".into()), None]);
     assert!(!told.quits);

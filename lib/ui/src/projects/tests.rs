@@ -98,7 +98,7 @@ fn a_project_opens_in_a_window_of_its_own() {
     stage.secondary_click("main");
     stage.wait_for("Open in New Window");
     stage.click("Open in New Window");
-    let expected = WindowCommand::Open(Some(fixture.join(".")));
+    let expected = WindowCommand::Open(Start::on(fixture.join(".")));
     assert!(stage.commands.contains(&expected), "{:?}", stage.commands);
 }
 

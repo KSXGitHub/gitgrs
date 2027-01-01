@@ -4,6 +4,7 @@ pub(crate) use add::{choose as choose_to_add, choose_to_open};
 pub(crate) use clone::ask as ask_to_clone;
 
 use crate::{
+    Start,
     env::{Effect, Env, WindowCommand},
     icon::Icon,
     list::{Entry, List},
@@ -324,7 +325,7 @@ impl ProjectsView {
                     checked.insert(path);
                 }
             }
-            (RowAction::OpenInWindow, _) => env.command(WindowCommand::Open(Some(path))),
+            (RowAction::OpenInWindow, _) => env.command(WindowCommand::Open(Start::on(path))),
             (RowAction::Remove, _) => remove::forget(vec![path], env),
             (RowAction::DeleteSources, _) => remove::ask_to_delete(vec![path], env),
         }

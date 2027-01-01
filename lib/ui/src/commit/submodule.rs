@@ -8,10 +8,11 @@ use crate::{
     history::{CommitTable, Contents, Loader},
     notice::sentence,
     repository::now,
+    split::{Axis, split},
     theme::SMALL_TEXT_SIZE,
     widget::inside,
 };
-use egui::{FontId, Label, Rect, RichText, Stroke, Ui, vec2};
+use egui::{FontId, Id, Label, Rect, RichText, Ui, vec2};
 use gitgrs_git::{
     CommitId, FileChange, GitError, GitResult, RepoPath, Repository, Source, WalkRequest,
 };
@@ -23,6 +24,7 @@ use std::collections::BTreeSet;
 mod dirty;
 
 const HEADER_HEIGHT: f32 = 92.0;
+/// How high the list is until the user changes that.
 const LIST_HEIGHT: f32 = 300.0;
 const TITLE_SIZE: f32 = 16.0;
 const COLUMNS: [Column; 3] = [Column::Subject, Column::AuthorName, Column::AuthorDate];
@@ -42,6 +44,7 @@ pub(super) struct MoveView {
     repository: Option<Repository>,
     commits: Loader,
     table: CommitTable,
+    list_height: f32,
     selected: Option<usize>,
     comparing: Option<Task<Vec<FileChange>, GitError>>,
     diff: Option<DiffView>,
@@ -97,6 +100,7 @@ impl MoveView {
             repository: None,
             commits: Loader::default(),
             table: CommitTable::default(),
+            list_height: LIST_HEIGHT,
             selected: None,
             comparing: None,
             diff: None,
@@ -180,8 +184,9 @@ impl MoveView {
         self.poll(env);
         let (top, rest) = rect.split_top_bottom_at_y(rect.top() + HEADER_HEIGHT);
         self.show_header(ui, top, env);
-        let (list, details) =
-            rest.split_top_bottom_at_y(rest.center().y.min(rest.top() + LIST_HEIGHT));
+        let height = &mut self.list_height;
+        let id = Id::unique("submodule");
+        let (list, details) = split(ui, id, rest, Axis::Vertical, height, env.theme);
         let painter = ui.painter();
         painter.rect_filled(list, 0.0, env.theme.surface.content);
         let found = BTreeSet::new();
@@ -195,13 +200,11 @@ impl MoveView {
             theme: env.theme,
         };
         let action = self.table.show(ui, list, &contents, |_, _| {});
-        let stroke = Stroke::new(1.0, env.theme.surface.border);
-        ui.painter().hline(list.x_range(), list.bottom(), stroke);
         if let Some(row) = action.selected {
             self.select(row, env);
         }
         if let Some(diff) = &mut self.diff {
-            diff.show(ui, details.with_min_y(details.top() + 1.0), env, settings);
+            diff.show(ui, details, env, settings);
         }
         let activated = self.commits.history().commit(action.activated?)?;
         Some((activated.id, activated.parents.first().copied()))
