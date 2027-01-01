@@ -16,7 +16,7 @@ use common::{
 };
 use egui::{
     Color32, Rect, TextureOptions, TexturesDelta,
-    epaint::{ClippedPrimitive, ColorImage, ImageDelta, Mesh},
+    epaint::{ClippedPrimitive, ColorImage, ImageDelta, Mesh, Vertex},
     pos2, vec2,
 };
 use gitgrs_raster::{Frame, PixelRect, PixelSize, Rasterizer};
@@ -124,6 +124,27 @@ fn a_change_reports_the_tiles_around_it() {
     assert_eq!(damage, [tile]);
 }
 
+/// Both triangles fill one half of the same square.
+#[test]
+fn a_triangle_that_turns_within_its_bounds_is_painted_again() {
+    let half = |corners: [[f32; 2]; 3]| {
+        let mut mesh = Mesh::default();
+        for [left, top] in corners {
+            mesh.colored_vertex(pos2(left, top), Color32::RED);
+        }
+        mesh.add_triangle(0, 1, 2);
+        unclipped(mesh)
+    };
+    let mut rasterizer = rasterizer(SIZE);
+    let upper = half([[5.0, 5.0], [25.0, 5.0], [5.0, 25.0]]);
+    paint(&mut rasterizer, linear_textures(), &[upper]);
+    assert_eq!(rasterizer.canvas().pixel(20, 20), Some(BACKGROUND));
+    let lower = half([[25.0, 25.0], [25.0, 5.0], [5.0, 25.0]]);
+    paint(&mut rasterizer, TexturesDelta::default(), &[lower]);
+    assert_eq!(rasterizer.canvas().pixel(20, 20), Some(Color32::RED));
+    assert_eq!(rasterizer.canvas().pixel(7, 7), Some(BACKGROUND));
+}
+
 #[test]
 fn a_new_scale_moves_everything() {
     let mut rasterizer = rasterizer(SIZE);
@@ -165,6 +186,7 @@ fn resizing_starts_over() {
     assert_eq!(rasterizer.canvas().size(), larger);
     assert_eq!(rasterizer.canvas().pixel(7, 7), Some(Color32::RED));
     assert_eq!(rasterizer.canvas().pixel(299, 169), Some(BACKGROUND));
+    assert_eq!(rasterizer.canvas().bytes().len(), 4 * 300 * 170);
 }
 
 #[test]
@@ -286,6 +308,42 @@ fn a_change_elsewhere_in_the_atlas_repaints_nothing() {
     let delta = ImageDelta::partial([200, 200], glyph, TextureOptions::LINEAR);
     let damage = paint(&mut rasterizer, change(ATLAS, delta), &primitives);
     assert_eq!(damage, []);
+}
+
+/// A triangle that shows a texture from (0.5, 0.5) to (1, 1), one texel for each pixel. Its
+/// right angle is the corner `right_angle`, so that each corner can be the extreme one.
+fn half_of_a_picture(right_angle: usize) -> ClippedPrimitive {
+    let corners = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+    let mut mesh = Mesh::with_texture(PHOTO);
+    for step in [3, 0, 1] {
+        let (right, down) = corners[(right_angle + step) % 4];
+        mesh.vertices.push(Vertex {
+            pos: pos2(64.0 * right, 64.0 * down),
+            uv: pos2(0.5 + right / 2.0, 0.5 + down / 2.0),
+            color: Color32::WHITE,
+        });
+    }
+    mesh.add_triangle(0, 1, 2);
+    unclipped(mesh)
+}
+
+#[test]
+fn a_triangle_is_painted_again_if_a_texel_in_it_changes_and_not_for_one_far_away() {
+    for right_angle in 0..4 {
+        let mut rasterizer = rasterizer(SIZE);
+        let picture = ColorImage::filled([128, 128], Color32::WHITE);
+        let whole = ImageDelta::full(picture, TextureOptions::NEAREST);
+        let primitives = [half_of_a_picture(right_angle)];
+        paint(&mut rasterizer, change(PHOTO, whole), &primitives);
+        let mut dot = |position| {
+            let dot = ColorImage::filled([3, 3], Color32::GOLD);
+            let delta = ImageDelta::partial(position, dot, TextureOptions::NEAREST);
+            paint(&mut rasterizer, change(PHOTO, delta), &primitives).len()
+        };
+        assert_eq!(dot([5, 5]), 0, "{right_angle}");
+        let near = [[70, 70], [115, 70], [115, 115], [70, 115]];
+        assert_eq!(dot(near[right_angle]), 1, "{right_angle}");
+    }
 }
 
 #[test]
