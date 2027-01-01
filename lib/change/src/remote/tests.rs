@@ -7,7 +7,7 @@ use bstr::ByteSlice;
 use gitgrs_fixture::Fixture;
 use gitgrs_git::RemoteName;
 use pretty_assertions::assert_eq;
-use std::fs;
+use std::{ffi::OsStr, fs, os::unix::ffi::OsStrExt};
 
 fn remote(name: &str) -> RemoteName {
     RemoteName::new(name).unwrap()
@@ -232,4 +232,19 @@ fn a_remote_of_another_configuration_file_takes_its_name() {
         "{outcome:?}",
     );
     assert_eq!(fixture.read(".git/config"), before);
+}
+
+#[test]
+fn the_main_branch_of_a_renamed_remote_keeps_a_name_that_is_not_utf_8() {
+    let fixture = cloned();
+    let branch = OsStr::from_bytes(b"refs/remotes/origin/caf\xE9");
+    fixture.git([OsStr::new("update-ref"), branch, OsStr::new("HEAD")]);
+    let head = OsStr::new("refs/remotes/origin/HEAD");
+    fixture.git([OsStr::new("symbolic-ref"), head, branch]);
+    rename_remote(&open(&fixture), &remote("origin"), &remote("other")).unwrap();
+    assert_eq!(
+        fixture.read(".git/refs/remotes/other/HEAD").as_bstr(),
+        b"ref: refs/remotes/other/caf\xE9\n".as_bstr(),
+    );
+    fixture.git(["rev-parse", "--verify", "other/HEAD"]);
 }

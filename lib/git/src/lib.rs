@@ -1,6 +1,6 @@
 //! Reading a git repository.
 //!
-//! Nothing here writes to one. Every function blocks, so a program with a window
+//! Nothing here writes to one, but for [`mend_symbolic_ref`]. Every function blocks, so a program with a window
 //! calls it from a `gitgrs_worker` job.
 
 #![cfg_attr(
@@ -27,6 +27,7 @@ pub use repository::{Location, Repository};
 pub use scan::{looks_like_repository, scan_for_repositories};
 pub use status::{Conflict, Status};
 pub use submodule::Submodule;
+pub use symbolic::{mend_symbolic_ref, pointer_to};
 pub use tree::TreeEntry;
 pub use walk::{CommitSummary, WalkEvent, WalkOrder, WalkRequest};
 
@@ -46,5 +47,6 @@ mod repository;
 mod scan;
 mod status;
 mod submodule;
+mod symbolic;
 mod tree;
 mod walk;
