@@ -1,6 +1,6 @@
 //! What becomes of a push when something around it fails.
 
-use super::{MAIN, Pair, spec, statuses};
+use super::{MAIN, Pair, deletion, spec, statuses};
 use crate::support::{Hooks, open, origin, push, refs, session};
 use gitgrs_remote::{HookCall, HookOutcome, HookRunner, PushOptions, PushStatus};
 use pretty_assertions::assert_eq;
@@ -121,4 +121,64 @@ fn a_tracking_ref_that_cannot_be_moved_does_not_hide_that_the_push_succeeded() {
         assert!(messages.ends_with('\n'), "{messages}");
         assert_eq!(pair.local_tip("origin/topic"), pair.local_tip("main"));
     }
+}
+
+/// Writing a ref begins with its reflog, which cannot be a file where a directory is.
+/// By then, the refs before it have moved.
+#[test]
+fn a_push_that_stops_between_two_refs_says_which_ones_have_moved() {
+    for atomic in [false, true] {
+        let pair = Pair::published();
+        let zebra = "refs/heads/zebra";
+        pair.remote.git(["update-ref", zebra, "main"]);
+        let new = pair.local.commit_file("file", "2", "two");
+        pair.remote.git(["config", "core.logAllRefUpdates", "true"]);
+        let log = pair.remote.join("logs").join(TOPIC);
+        fs::create_dir_all(log.join("directory")).expect("create a directory");
+        fs::write(log.join("directory/file"), "").expect("write a file");
+        let options = PushOptions {
+            atomic,
+            ..without("none of them")
+        };
+        let specs = [spec(MAIN, MAIN), spec(MAIN, TOPIC), spec(MAIN, zebra)];
+        let report = pair.push_with(&specs, &options);
+        let moved = report
+            .refs
+            .iter()
+            .filter(|pushed| pushed.status == PushStatus::Updated)
+            .map(|pushed| pushed.name.to_string())
+            .collect::<Vec<_>>();
+        let names = pair.remote.git([
+            "for-each-ref",
+            "--format=%(refname)",
+            &format!("--points-at={new}"),
+        ]);
+        assert_eq!(moved, names.lines().collect::<Vec<_>>(), "{atomic}");
+        assert!(moved.contains(&MAIN.to_owned()), "{moved:?}");
+        assert!(!moved.contains(&TOPIC.to_owned()), "{moved:?}");
+        assert!(report.messages.ends_with(b"post-receive\npost-update\n"));
+    }
+}
+
+/// All the refs leave the packed ones before the file of the first is deleted, which
+/// fails where a directory is in its place.
+#[test]
+fn a_deletion_that_stops_halfway_says_that_the_refs_are_gone() {
+    let pair = Pair::published();
+    for name in ["topic", "zebra"] {
+        pair.remote.git(["branch", name, "main"]);
+    }
+    pair.remote.git(["pack-refs", "--all"]);
+    let directory = pair.remote.join(TOPIC);
+    fs::create_dir_all(&directory).expect("create a directory");
+    fs::write(directory.join("file.lock"), "").expect("write a file");
+    let options = PushOptions {
+        atomic: true,
+        hooks: None,
+    };
+    let specs = [deletion(TOPIC), deletion("refs/heads/zebra")];
+    let report = pair.push_with(&specs, &options);
+    assert_eq!(statuses(&report), [const { PushStatus::Updated }; 2]);
+    let names = pair.remote.git(["for-each-ref", "--format=%(refname)"]);
+    assert_eq!(names, MAIN);
 }

@@ -8,7 +8,9 @@ use gix::{
     },
 };
 
-/// Carry out the commands that are not refused, either all of them or none.
+/// Carry out the commands that are not refused, either all of them or none. Only a
+/// failure to write the refs can stop between two of them, and then those that have
+/// moved are not refused.
 pub(super) fn apply(repository: &Repository, commands: &mut [Received]) {
     let accepted = commands.iter().filter(|received| !received.is_refused());
     let edits = accepted.map(|received| edit(&received.command));
@@ -17,7 +19,19 @@ pub(super) fn apply(repository: &Repository, commands: &mut [Received]) {
     };
     let reason = format!("failed to update ref: {error}");
     for received in commands {
-        received.refusal.get_or_insert_with(|| reason.clone());
+        if !is_done(repository, &received.command) {
+            received.refusal.get_or_insert_with(|| reason.clone());
+        }
+    }
+}
+
+fn is_done(repository: &Repository, command: &Command) -> bool {
+    match repository.try_find_reference(command.name.as_bstr()) {
+        Ok(Some(mut reference)) => reference
+            .follow_to_object()
+            .is_ok_and(|id| command.new == Some(id.detach())),
+        Ok(None) => command.new.is_none(),
+        Err(_) => false,
     }
 }
 
