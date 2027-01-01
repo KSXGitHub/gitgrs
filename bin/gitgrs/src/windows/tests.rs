@@ -13,7 +13,8 @@ use std::{
         Arc,
         mpsc::{Receiver, Sender, channel},
     },
-    time::Duration,
+    thread,
+    time::{Duration, Instant},
 };
 use tempfile::{TempDir, tempdir};
 
@@ -149,6 +150,31 @@ fn every_window_is_told_to_close() {
         }
     }
     let (.., failures) = run::<Patient>(&["first", "second"]);
+    assert!(failures.is_empty(), "{failures:?}");
+}
+
+/// It may be slow to appear, and nobody could wake it before.
+#[test]
+fn a_window_that_appears_while_the_others_close_is_told_as_well() {
+    struct Late;
+    impl Screen for Late {
+        calls_go_through!();
+
+        fn show(start: Start, seat: Seat<Handle>) -> Result<(), WindowError> {
+            let begin = Instant::now();
+            if name(&start) == "first" {
+                seat.quit();
+            }
+            while !seat.is_quitting() {
+                assert!(begin.elapsed() < PATIENCE, "nobody quits");
+                thread::yield_now();
+            }
+            let calls = sit(&seat);
+            assert_eq!(calls.recv_timeout(PATIENCE), Ok(Call::Wake));
+            Ok(())
+        }
+    }
+    let (.., failures) = run::<Late>(&["first", "second"]);
     assert!(failures.is_empty(), "{failures:?}");
 }
 

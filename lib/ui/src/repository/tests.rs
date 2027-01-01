@@ -1,5 +1,8 @@
-use super::Opened;
-use crate::user::User;
+use super::{KeptFilter, Opened};
+use crate::{
+    notice::{Notice, Severity},
+    user::User,
+};
 use gitgrs_fixture::Fixture;
 use gitgrs_git::{RefName, Repository};
 use pretty_assertions::assert_eq;
@@ -112,4 +115,81 @@ fn the_mainline_is_the_default_branch_unless_it_is_configured() {
         mainline(),
         [name("refs/heads/main"), name("refs/heads/next")],
     );
+}
+
+fn with_commit() -> Fixture {
+    let fixture = Fixture::new();
+    fixture.commit("first");
+    fixture
+}
+
+#[test]
+fn a_bare_repository_is_in_no_folder() {
+    let fixture = Fixture::empty_directory();
+    fixture.git(["init", "--quiet", "--bare", "."]);
+    let user = User {
+        home: fixture.path().parent().unwrap().to_owned(),
+        config_file: None,
+        dictionaries: gitgrs_spelling::Places::default(),
+        trash: None,
+    };
+    let heading = open(&fixture).heading(&user);
+    assert!(!heading.title.contains('('), "{}", heading.title);
+}
+
+#[test]
+fn a_repository_differs_by_its_refs_and_by_its_settings() {
+    let fixture = with_commit();
+    let before = open(&fixture);
+    assert!(!before.differs_from(&open(&fixture)));
+    fixture.git(["tag", "v1"]);
+    let tagged = open(&fixture);
+    assert!(tagged.differs_from(&before));
+    fixture.git(["config", "gitg.main-remote", "other"]);
+    assert!(open(&fixture).differs_from(&tagged));
+}
+
+#[test]
+fn the_main_remote_is_origin_unless_the_configuration_names_one() {
+    let fixture = with_commit();
+    let remote = || {
+        let remote = open(&fixture).settings.main_remote;
+        remote.map(|remote| remote.as_bstr().to_string())
+    };
+    assert_eq!(remote().as_deref(), Some("origin"));
+    fixture.git(["config", "gitg.main-remote", "upstream"]);
+    assert_eq!(remote().as_deref(), Some("upstream"));
+}
+
+#[test]
+fn a_filter_counts_only_if_it_is_kept() {
+    let fixture = with_commit();
+    let filter = || open(&fixture).settings.filter;
+    fixture.git(["config", "gitg.filter.path", "src docs"]);
+    fixture.git(["config", "gitg.filter.decorated", "true"]);
+    assert_eq!(filter(), KeptFilter::default());
+    fixture.git(["config", "gitg.filter.path-use-repo-config", "true"]);
+    let expected = KeptFilter {
+        is_kept: true,
+        paths: "src docs".to_owned(),
+        only_labelled: true,
+    };
+    assert_eq!(filter(), expected);
+}
+
+#[test]
+fn a_mistake_in_the_configuration_is_a_warning() {
+    let fixture = with_commit();
+    let complaint = || open(&fixture).settings.complaint();
+    assert_eq!(complaint(), None);
+    fixture.git(["config", "gitg.custom-link.Bad.regexp", "("]);
+    fixture.git(["config", "gitg.custom-link.Bad.replacement", "x"]);
+    let Some(Notice {
+        title, severity, ..
+    }) = complaint()
+    else {
+        panic!("nothing is said about the pattern");
+    };
+    assert_eq!(title, "The custom link “Bad” is left out");
+    assert_eq!(severity, Severity::Warning);
 }

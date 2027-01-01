@@ -5,7 +5,7 @@ use crate::{
     testing::Stage,
 };
 use command_extra::CommandExtra;
-use egui::{Key, Modifiers};
+use egui::{Key, Modifiers, pos2};
 use gitgrs_change::ChangeError;
 use gitgrs_fixture::Fixture;
 use pretty_assertions::assert_eq;
@@ -54,6 +54,68 @@ fn the_menu_of_a_repository_does_what_it_says() {
             .commands
             .contains(&WindowCommand::Open(Start::default())),
     );
+}
+
+#[test]
+fn the_menu_shows_the_dialogs_as_well() {
+    let fixture = Fixture::new();
+    for (key, value) in [
+        ("name", "Build"),
+        ("available", "true"),
+        ("command", "true"),
+    ] {
+        fixture.git(["config", &format!("gitg.actions.global.build.{key}"), value]);
+    }
+    let mut stage = opened(&fixture);
+    for (item, text) in [
+        ("Global Actions", "Build"),
+        ("Preferences", "Fill in the push dialog with a guess"),
+        ("Author Details", "E-mail"),
+        ("Keyboard Shortcuts", "Back to the projects"),
+        ("About gitgrs", "Version"),
+    ] {
+        choose(&mut stage, item);
+        stage.wait_for(text);
+        stage.key(Modifiers::NONE, Key::Escape);
+        stage.wait_until("no dialog", |stage| !stage.shows(text));
+    }
+}
+
+#[test]
+fn the_buttons_of_the_header_bar_do_what_the_keys_do() {
+    let fixture = Fixture::new();
+    let mut stage = opened(&fixture);
+    let [back, search, history, commit] = [28.0, 1073.0, 1120.0, 1163.0];
+    let click = |stage: &mut Stage, left: f32| {
+        stage.click_at(pos2(left, 28.0));
+        stage.frame();
+    };
+    click(&mut stage, commit);
+    assert!(!stage.shows("Begin"));
+    click(&mut stage, history);
+    assert!(stage.shows("Begin"));
+    click(&mut stage, search);
+    stage.wait_for("Subject, message, author or ID");
+    stage.write("nothing like this");
+    stage.wait_for("nothing like this");
+    click(&mut stage, back);
+    stage.wait_for("Projects");
+    stage.wait_for("main");
+    stage.click_at(pos2(1121.0, 28.0));
+    stage.wait_for("Name or path");
+    stage.write("elsewhere");
+    stage.wait_until("no project", |stage| !stage.shows("main"));
+}
+
+#[test]
+fn settings_that_cannot_be_saved_are_reported() {
+    let mut stage = Stage::with_home();
+    // No file can take the place of a directory with something in it.
+    stage.home.write("preferences.toml/file", "");
+    stage.files.preferences.update(|preferences| {
+        preferences.diff.ignore_whitespace = true;
+    });
+    stage.wait_for("The settings could not be saved");
 }
 
 #[test]
@@ -215,6 +277,12 @@ fn what_went_wrong_outside_of_the_app_is_shown() {
     stage.frame();
     assert!(stage.shows("The link could not be opened"));
     assert!(stage.shows("Nobody answers"));
+    let strip = [1000, 60];
+    let error = stage.pixel(strip);
+    stage.app.warn("A setting is unknown", &"it is ignored");
+    stage.frame();
+    assert!(stage.shows("It is ignored"));
+    assert_ne!(stage.pixel(strip), error, "a warning has its own colour");
 }
 
 #[test]
