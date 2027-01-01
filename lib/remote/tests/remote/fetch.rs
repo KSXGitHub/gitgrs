@@ -1,4 +1,5 @@
 mod record;
+mod tags;
 
 use crate::support::{follower, kept_packs, open, origin, refs, session};
 use gitgrs_fixture::Fixture;
