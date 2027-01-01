@@ -3,6 +3,7 @@ use crate::testing::Stage;
 use egui::{Key, Modifiers};
 use gitgrs_fixture::Fixture;
 use pretty_assertions::assert_eq;
+use std::fs;
 
 /// The dialog for pushing a ref.
 fn pushing(stage: &mut Stage, name: &str) {
@@ -148,4 +149,111 @@ fn what_a_server_says_about_a_push_that_it_takes_can_be_read() {
     stage.wait_for("Push Output");
     assert!(stage.shows("deployed to staging"));
     assert!(!remote.git(["branch", "--list", "feature"]).is_empty());
+}
+
+/// Like [`with_remote`], with a second repository that gets every push as well.
+fn with_two_remotes() -> (Fixture, [Fixture; 2]) {
+    let (fixture, first) = with_remote();
+    let second = Fixture::empty_directory();
+    second.git(["init", "--quiet", "--bare", "--initial-branch=main"]);
+    for remote in [&first, &second] {
+        let url = remote.path().display().to_string();
+        fixture.git(["config", "--add", "remote.origin.pushurl", &url]);
+    }
+    (fixture, [first, second])
+}
+
+fn push_and_follow(stage: &mut Stage) {
+    pushing(stage, "feature");
+    stage.click("Smart");
+    stage.click("Set Upstream");
+    stage.click("Push");
+}
+
+/// The upstream of `feature` as the configuration has it, whether the remote-tracking branch is
+/// there or not.
+fn upstream_of(fixture: &Fixture) -> [Option<String>; 2] {
+    ["branch.feature.remote", "branch.feature.merge"].map(|key| ask_git(fixture, &["config", key]))
+}
+
+fn origin_feature() -> [Option<String>; 2] {
+    ["origin", "refs/heads/feature"].map(|value| Some(value.to_owned()))
+}
+
+#[test]
+fn a_push_that_is_cancelled_tells_which_repositories_have_the_branch() {
+    let (fixture, [first, second]) = with_two_remotes();
+    let marker = fixture.join(".git/at-the-second");
+    let script = format!(
+        r#"test "$2" != "{}" || {{ touch "{}"; exec sleep 60; }}"#,
+        second.path().display(),
+        marker.display(),
+    );
+    fixture.hook("pre-push", &script);
+    let mut stage = opened(&fixture);
+    push_and_follow(&mut stage);
+    stage.wait_until("the second repository", |_| marker.exists());
+    stage.click("Cancel");
+    stage.wait_for("Failed to push to origin");
+    stage.picture("push-cancelled");
+    assert!(stage.shows(&format!("{}: pushed", first.path().display())));
+    assert!(stage.shows(&format!("{}: cancelled", second.path().display())));
+    assert!(!first.git(["branch", "--list", "feature"]).is_empty());
+    assert_eq!(upstream_of(&fixture), origin_feature());
+}
+
+/// Make a push to some of two repositories fail, with git and with gitgrs, and compare the
+/// upstream that the branch has then.
+fn compare_upstream_after_failure(make_fail: impl Fn([&Fixture; 2])) -> [Option<String>; 2] {
+    let [ours, theirs] = [with_two_remotes(), with_two_remotes()];
+    for (_, remotes) in [&ours, &theirs] {
+        make_fail(remotes.each_ref());
+    }
+    let push = ["push", "--quiet", "--set-upstream", "origin", "feature"];
+    assert_eq!(ask_git(&theirs.0, &push), None, "the push fails");
+    let mut stage = opened(&ours.0);
+    push_and_follow(&mut stage);
+    stage.wait_for("Failed to push to origin");
+    let ours = upstream_of(&ours.0);
+    assert_eq!(ours, upstream_of(&theirs.0));
+    ours
+}
+
+fn refuse_pushes(remote: &Fixture) {
+    remote.hook("pre-receive", "exit 1");
+}
+
+#[test]
+fn a_branch_that_one_of_two_repositories_takes_follows_the_remote() {
+    let missing = |remote: &Fixture| {
+        fs::remove_file(remote.join("HEAD")).expect("every repository has this file");
+    };
+    for upstream in [
+        compare_upstream_after_failure(|[_, second]| missing(second)),
+        compare_upstream_after_failure(|[first, _]| refuse_pushes(first)),
+    ] {
+        assert_eq!(upstream, origin_feature());
+    }
+}
+
+#[test]
+fn a_branch_that_no_repository_takes_follows_nothing() {
+    let upstream = compare_upstream_after_failure(|remotes| {
+        remotes.into_iter().for_each(refuse_pushes);
+    });
+    assert_eq!(upstream, [None, None]);
+}
+
+#[test]
+fn an_upstream_that_cannot_be_set_is_told_along_with_a_failed_push() {
+    let (fixture, [first, second]) = with_two_remotes();
+    refuse_pushes(&second);
+    let mut stage = opened(&fixture);
+    fixture.write(".git/config.lock", "");
+    push_and_follow(&mut stage);
+    stage.wait_for("Failed to push to origin");
+    stage.picture("push-without-upstream");
+    assert!(stage.shows(&format!("{}: pushed", first.path().display())));
+    assert!(stage.shows(&format!("{}: the server refused", second.path().display())));
+    assert!(stage.shows("The branch is pushed, but its upstream could not be set: "));
 }

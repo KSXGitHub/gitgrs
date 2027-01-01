@@ -21,6 +21,14 @@ pub(super) fn problem_of(attempts: &[PushAttempt]) -> Option<String> {
     ))
 }
 
+/// Whether one of the repositories has what was pushed.
+pub(super) fn is_pushed(attempts: &[PushAttempt]) -> bool {
+    attempts
+        .iter()
+        .map(problem_at)
+        .any(|problem| problem.is_none())
+}
+
 fn problem_at(attempt: &PushAttempt) -> Option<String> {
     match &attempt.outcome {
         Ok(report) => report

@@ -120,7 +120,10 @@ impl Push<'_> {
         let mut messages = BString::default();
         if plan.has_commands() {
             let call = pre_push(local, self.name, &url.to_string(), &plan);
-            let outcome = hook::run(options.hooks.as_deref(), &call)?;
+            let outcome = hook::run(options.hooks.as_deref(), &call);
+            // A cancellation can stop the hook, which is no failure of the hook then.
+            session.check_cancelled()?;
+            let outcome = outcome?;
             if !outcome.accepted {
                 say_goodbye(&mut *transport);
                 return Err(RemoteError::HookRefused {
