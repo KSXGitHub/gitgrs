@@ -1,0 +1,18 @@
+[package]
+name = "gitgrs-worker"
+description = "Background jobs that can be cancelled and cannot take the window down"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+crossbeam-channel.workspace = true
+derive_more.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+
+[lints]
+workspace = true

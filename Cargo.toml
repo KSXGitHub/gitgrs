@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["bin/*"]
+members = ["bin/*", "lib/*"]
 
 [workspace.package]
 version = "0.0.0"
@@ -8,6 +8,32 @@ edition = "2024"
 license = "MIT"
 publish = false
 repository = "https://github.com/KSXGitHub/gitgrs"
+
+[workspace.dependencies]
+gitgrs-fixture = { path = "lib/fixture" }
+gitgrs-git = { path = "lib/git" }
+gitgrs-worker = { path = "lib/worker" }
+
+bstr = "1.14.0"
+crossbeam-channel = "0.5.17"
+derive_more = { version = "2.1.1", features = ["as_ref", "deref", "display", "error", "from", "into"] }
+gix = { version = "0.91.0", default-features = false, features = [
+  "basic",
+  "blocking-network-client",
+  "encoding-asian",
+  "encoding-legacy",
+  "encoding-western",
+  "extras",
+  "max-performance",
+  "sha1",
+  "sha256",
+] }
+pipe-trait = "0.4.0"
+
+# For tests alone.
+command-extra = "1.2.0"
+pretty_assertions = "1.4.1"
+tempfile = "3.27.0"
 
 [workspace.lints.rust]
 missing_docs = "allow"
