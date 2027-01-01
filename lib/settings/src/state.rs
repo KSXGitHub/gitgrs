@@ -1,0 +1,37 @@
+use serde::{Deserialize, Serialize};
+
+/// The last size of the window and of its parts, in points.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct WindowState {
+    pub width: f32,
+    pub height: f32,
+    pub is_maximized: bool,
+    pub history_sidebar: f32,
+    pub staging_sidebar: f32,
+    /// The size of the details beside or above the list of commits.
+    pub details: f32,
+    pub file_tree: f32,
+}
+
+impl Default for WindowState {
+    fn default() -> Self {
+        Self {
+            width: 1366.0,
+            height: 960.0,
+            is_maximized: false,
+            history_sidebar: 250.0,
+            staging_sidebar: 315.0,
+            details: 700.0,
+            file_tree: 200.0,
+        }
+    }
+}
+
+/// What the dialog for a commit was last told.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct CommitState {
+    pub sign_off: bool,
+    pub sign: bool,
+}
