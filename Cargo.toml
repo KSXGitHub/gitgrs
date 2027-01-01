@@ -25,6 +25,7 @@ creusot-std = "=0.15.0" # Exact: it has to match the release that `just install-
 crossbeam-channel = "0.5.17"
 derive_more = { version = "2.1.1", features = ["as_ref", "deref", "display", "error", "from", "into"] }
 egui = { version = "0.38.1", default-features = false, features = ["default_fonts"] }
+encoding_rs = "0.8.35"
 gix = { version = "0.91.0", default-features = false, features = [
   "basic",
   "blocking-network-client",
@@ -55,8 +56,12 @@ rustix = { version = "1.1.7", default-features = false, features = ["process", "
 rustls = { version = "0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
 rustls-native-certs = "0.8.5"
 tokio = { version = "1.55.1", default-features = false, features = ["io-util", "net", "rt", "time"] }
-ureq = { version = "3.6.1", default-features = false, features = ["gzip", "rustls-no-provider", "socks-proxy"] }
-webpki-roots = "1.0.12"
+ureq = { version = "3.6.1", default-features = false, features = [
+  "gzip",
+  "rustls-no-provider",
+  "rustls-webpki-roots",
+  "socks-proxy",
+] }
 zeroize = "1.9.2"
 
 # For tests alone.

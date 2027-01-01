@@ -3,14 +3,30 @@
 //! Nothing here writes to one. Every function blocks, so a program with a window
 //! calls it from a `gitgrs_worker` job.
 
+#![cfg_attr(
+    test,
+    allow(
+        clippy::arithmetic_side_effects,
+        clippy::indexing_slicing,
+        reason = "a test may panic"
+    )
+)]
+
+pub use commit::{Commit, Message};
 pub use error::{GitError, GitResult};
 pub use id::{AbbreviatedId, BlobId, CommitId, TagObjectId, TreeId};
 pub use name::{BranchName, InvalidName, RefKind, RefName, RemoteName, RepoPath, TagName};
 pub use person::{Identity, MissingIdentity, Role, Signature, Timestamp};
+pub use reference::{Divergence, Head, Ref, RefSnapshot, Stash, Tag};
 pub use repository::{Location, Repository};
+pub use walk::{CommitSummary, WalkEvent, WalkOrder, WalkRequest};
 
+mod commit;
+mod encoding;
 mod error;
 mod id;
 mod name;
 mod person;
+mod reference;
 mod repository;
+mod walk;

@@ -1,0 +1,214 @@
+use crate::{
+    BranchName, CommitId, GitError, GitResult, Message, RefKind, RefName, RemoteName, Repository,
+    Signature, TagObjectId, commit::signature,
+};
+use gitgrs_worker::Cancel;
+use gix::remote::Direction;
+
+/// The refs of a repository at one moment.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct RefSnapshot {
+    pub head: Head,
+    /// Every ref that leads to a commit, in the order of the names. `refs/stash` and the
+    /// symbolic refs are left out.
+    pub refs: Vec<Ref>,
+    pub stashes: Vec<Stash>,
+    /// The configured remotes, in the order of the names.
+    pub remotes: Vec<RemoteName>,
+}
+
+/// What is checked out.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub enum Head {
+    Branch {
+        name: BranchName,
+        commit: CommitId,
+    },
+    Detached(CommitId),
+    /// A branch without a commit yet, if its name is one git accepts.
+    Unborn(Option<BranchName>),
+    #[default]
+    Unreadable,
+}
+
+impl Head {
+    #[must_use]
+    pub fn commit(&self) -> Option<CommitId> {
+        match self {
+            Self::Branch { commit, .. } | Self::Detached(commit) => Some(*commit),
+            Self::Unborn(_) | Self::Unreadable => None,
+        }
+    }
+
+    #[must_use]
+    pub fn branch(&self) -> Option<&BranchName> {
+        match self {
+            Self::Branch { name, .. } => Some(name),
+            Self::Unborn(name) => name.as_ref(),
+            Self::Detached(_) | Self::Unreadable => None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Ref {
+    pub name: RefName,
+    /// The commit that it leads to, through a tag object if there is one.
+    pub commit: CommitId,
+    pub tag: Option<TagObjectId>,
+    /// When its commit was committed, or its tag tagged, in seconds since 1970.
+    pub last_activity: Option<i64>,
+    /// The ref that a local branch follows, whether or not it exists.
+    pub upstream: Option<RefName>,
+}
+
+/// An entry of the stash, where 0 is the newest.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Stash {
+    pub index: usize,
+    pub commit: CommitId,
+    pub message: String,
+}
+
+/// How far a branch and its upstream have moved apart.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Divergence {
+    /// The commits that only the branch has.
+    pub ahead: usize,
+    /// The commits that only the upstream has.
+    pub behind: usize,
+}
+
+/// An annotated tag.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Tag {
+    pub id: TagObjectId,
+    pub tagger: Option<Signature>,
+    pub message: Message,
+}
+
+impl Repository {
+    pub fn refs(&self) -> GitResult<RefSnapshot> {
+        let local = self.local();
+        let mut refs = Vec::new();
+        for reference in local.references()?.all()?.flatten() {
+            refs.extend(read_ref(&local, reference));
+        }
+        refs.sort_by(|left, right| left.name.cmp(&right.name));
+        let remotes = local.remote_names();
+        Ok(RefSnapshot {
+            head: read_head(&local),
+            refs,
+            stashes: read_stashes(&local),
+            remotes: remotes
+                .iter()
+                .filter_map(|name| RemoteName::new(name.as_ref() as &[u8]).ok())
+                .collect(),
+        })
+    }
+
+    /// Compare a branch with its upstream. A long history takes a while.
+    pub fn divergence(
+        &self,
+        branch: CommitId,
+        upstream: CommitId,
+        cancel: &Cancel,
+    ) -> GitResult<Divergence> {
+        if cancel.is_cancelled() {
+            return Err(GitError::Cancelled);
+        }
+        let local = self.local();
+        let counts = local.ahead_behind_counts(branch.object_id(), upstream.object_id())?;
+        Ok(Divergence {
+            ahead: counts.ahead,
+            behind: counts.behind,
+        })
+    }
+
+    pub fn tag(&self, id: TagObjectId) -> GitResult<Tag> {
+        let local = self.local();
+        let object = local.find_tag(id.object_id())?;
+        let tag = object.decode()?;
+        Ok(Tag {
+            id,
+            tagger: tag.tagger()?.map(|tagger| signature(Ok(tagger), None)),
+            message: Message::read(tag.message, None),
+        })
+    }
+}
+
+/// Nothing for a ref that leads to no commit or that only stands for another ref.
+fn read_ref(local: &gix::Repository, mut reference: gix::Reference<'_>) -> Option<Ref> {
+    let name = RefName::from(reference.name().to_owned());
+    let target = reference.try_id()?.detach();
+    if name.kind() == RefKind::Stash {
+        return None;
+    }
+    let upstream = (name.kind() == RefKind::Branch)
+        .then(|| reference.remote_tracking_ref_name(Direction::Fetch))
+        .flatten()
+        .and_then(Result::ok)
+        .map(RefName::from);
+    let commit = reference.peel_to_commit().ok()?;
+    let (tag, tagged) = match local.find_tag(target) {
+        Ok(tag) => {
+            let tagger = tag.tagger().ok().flatten();
+            (
+                Some(target.into()),
+                tagger.map(|tagger| tagger.time()).and_then(Result::ok),
+            )
+        }
+        Err(_) => (None, None),
+    };
+    let last_activity = tagged.or_else(|| commit.time().ok());
+    Some(Ref {
+        name,
+        commit: commit.id.into(),
+        tag,
+        last_activity: last_activity.map(|time| time.seconds),
+        upstream,
+    })
+}
+
+fn read_head(local: &gix::Repository) -> Head {
+    let Ok(head) = local.head() else {
+        return Head::Unreadable;
+    };
+    let branch = head
+        .referent_name()
+        .map(ToOwned::to_owned)
+        .map(RefName::from)
+        .and_then(|name| name.branch());
+    if head.is_unborn() {
+        return Head::Unborn(branch);
+    }
+    match (branch, head.into_peeled_id()) {
+        (_, Err(_)) => Head::Unreadable,
+        (Some(name), Ok(commit)) => Head::Branch {
+            name,
+            commit: commit.detach().into(),
+        },
+        (None, Ok(commit)) => Head::Detached(commit.detach().into()),
+    }
+}
+
+fn read_stashes(local: &gix::Repository) -> Vec<Stash> {
+    let Ok(Some(stash)) = local.try_find_reference("refs/stash") else {
+        return Vec::new();
+    };
+    let mut log = stash.log_iter();
+    let Ok(Some(lines)) = log.rev() else {
+        return Vec::new();
+    };
+    let entries = lines.filter_map(Result::ok).enumerate();
+    entries
+        .map(|(index, line)| Stash {
+            index,
+            commit: line.new_oid.into(),
+            message: line.message.to_string(),
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests;

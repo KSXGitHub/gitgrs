@@ -10,6 +10,8 @@ repository.workspace = true
 [dependencies]
 bstr.workspace = true
 derive_more.workspace = true
+encoding_rs.workspace = true
+gitgrs-worker.workspace = true
 gix.workspace = true
 pipe-trait.workspace = true
 
