@@ -1,4 +1,4 @@
-use super::{new_base, target};
+use super::{RequestUrl, target};
 use crate::RemoteError;
 use pretty_assertions::assert_eq;
 
@@ -44,13 +44,10 @@ fn a_target_that_gives_the_encryption_up_is_refused() {
 #[test]
 fn the_repository_is_where_the_request_for_its_refs_ended() {
     let suffix = "/info/refs?service=x";
-    let moved = new_base(
-        URL,
-        "https://host/a/b.git/",
-        &format!("https://new/b{suffix}"),
-    );
+    let asked = |base| RequestUrl { whole: URL, base };
+    let moved = asked("https://host/a/b.git/").base_after(&format!("https://new/b{suffix}"));
     assert_eq!(moved.expect("a base"), "https://new/b");
-    let error = new_base(URL, "https://host/a/b.git", "https://new/login");
+    let error = asked("https://host/a/b.git").base_after("https://new/login");
     assert!(
         matches!(error, Err(RemoteError::Redirect { .. })),
         "{error:?}",

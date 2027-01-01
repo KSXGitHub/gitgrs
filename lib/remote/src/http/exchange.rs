@@ -1,6 +1,6 @@
 use super::{
     connector::Network,
-    redirect,
+    redirect::{self, RequestUrl},
     settings::{FollowRedirects, Settings},
 };
 use crate::{
@@ -106,20 +106,19 @@ impl Exchange {
         self.redirected.clone()
     }
 
-    /// Ask for `url`, which is below `base`, and follow the server where it says
-    /// that the repository has moved.
-    pub(super) fn get(&mut self, url: &str, base: &str, headers: &Headers) -> RemoteResult<Answer> {
-        let mut address = url.to_owned();
+    /// Follow the server where it says that the repository has moved.
+    pub(super) fn get(&mut self, url: RequestUrl<'_>, headers: &Headers) -> RemoteResult<Answer> {
+        let mut address = url.whole.to_owned();
         for _ in 0..MOST_REDIRECTS {
             let response = self.request(&Method::GET, &address, headers, ())?;
             let Some(location) = self.redirect_location(&response) else {
                 return self.finish(&address, response);
             };
             address = redirect::target(&address, &location)?;
-            self.move_to(redirect::new_base(url, base, &address)?)?;
+            self.move_to(url.base_after(&address)?)?;
         }
         Err(RemoteError::Redirect {
-            url: RemoteUrl::parse(url)?.to_string(),
+            url: RemoteUrl::parse(url.whole)?.to_string(),
             target: address,
             reason: "there are too many redirects",
         })
