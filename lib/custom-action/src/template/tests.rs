@@ -79,11 +79,16 @@ fn a_foreign_value_is_no_option() {
     let values = Values::of_ref(&name, Some((BStr::new("origin"), BStr::new("-evil"))));
     let values = values.with_input("--mine");
     let fill = |command| Template::parse(command).unwrap().fill(&values);
-    let refused = fill("git push --delete $remote_branch");
-    assert!(
-        matches!(&refused, Err(ActionError::TakenForOption(value)) if value == "-evil"),
-        "{refused:?}",
-    );
+    for command in [
+        "git push --delete $remote_branch",
+        "sh -c 'git push --delete $remote_branch'",
+    ] {
+        let refused = fill(command);
+        assert!(
+            matches!(&refused, Err(ActionError::TakenForOption(value)) if value == "-evil"),
+            "{refused:?}",
+        );
+    }
     assert!(fill("git push --delete=$remote_branch $input").is_ok());
 }
 

@@ -15,4 +15,10 @@ pub enum ActionError {
     #[display("“{_0}” starts with a dash, so that the command would take it for an option")]
     #[error(ignore)]
     TakenForOption(String),
+    /// A branch of somebody else can be called `a;rm${IFS}x`.
+    #[display(
+        "“{_0}” has characters that a shell could take for a command, and only git is safe from that"
+    )]
+    #[error(ignore)]
+    TakenForCommand(String),
 }

@@ -38,21 +38,46 @@ fn a_command_runs_in_the_working_directory() {
     );
 }
 
-/// The shell would run what is in the name of the branch if it were a part of the script.
+/// Every command that is refused hands the name to a shell.
 #[test]
-fn no_value_is_a_command() {
+fn a_name_is_never_run_as_a_command() {
     let fixture = Fixture::new();
-    let name = RefName::new("refs/heads/a;touch${IFS}evil;`touch${IFS}evil`").unwrap();
+    let name = RefName::new("refs/heads/a;touch${IFS}evil").unwrap();
     let values = Values::of_ref(&name, None);
     for command in [
         "echo $shortname",
         "sh -c 'echo $shortname'",
-        r#"sh -c 'echo "$shortname"'"#,
         r#"sh -c "echo '$shortname'""#,
-        "bash -euo pipefail -c 'echo ${shortname} | cat'",
+        "bash --rcfile /dev/null -c 'echo $shortname'",
+        "env -u bash bash -c 'echo $shortname'",
+        r#"script -qec "echo $shortname" /dev/null"#,
+        r#"sh -c 'sh -c "echo $shortname"'"#,
+        r#"sh -c 'eval "echo $shortname"'"#,
+        "git -c alias.x='!echo $shortname' x",
+    ] {
+        let refused = run_in(fixture.path(), command, &values);
+        let reason = refused.expect_err(command).to_string();
+        assert!(reason.contains(&name.short().to_string()), "{reason}");
+        assert!(!fixture.join("evil").exists(), "{command}");
+    }
+    fixture.commit_file("file", "", "The only change");
+    fixture.git(["branch", &name.short().to_string()]);
+    let printed = output(&fixture, "git log --format=%s $shortname", &values);
+    assert_eq!(printed, "The only change\n");
+}
+
+#[test]
+fn what_the_user_enters_is_one_word_of_a_script() {
+    let fixture = Fixture::new();
+    let values = Values::default().with_input("it's; $(touch evil)");
+    for command in [
+        "sh -c 'echo $input'",
+        r#"sh -c 'echo "$input"'"#,
+        r#"sh -c "echo '$input'""#,
+        "bash -euo pipefail -c 'echo ${input} | cat'",
     ] {
         let printed = output(&fixture, command, &values);
-        assert_eq!(printed.trim_end(), name.short().to_string(), "{command}");
+        assert_eq!(printed.trim_end(), "it's; $(touch evil)", "{command}");
         assert!(!fixture.join("evil").exists(), "{command}");
     }
 }

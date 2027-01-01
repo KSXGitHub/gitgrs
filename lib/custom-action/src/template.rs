@@ -6,7 +6,7 @@ use crate::{
     take::{take_char, take_while},
     values::Placeholder,
 };
-use bstr::{BString, ByteSlice};
+use bstr::{BStr, BString, ByteSlice};
 use derive_more::{Display, Error};
 use std::ffi::OsString;
 
@@ -75,6 +75,13 @@ impl Template {
         })
     }
 
+    /// Whether the program is git, which takes each of its words as it is.
+    fn is_git(&self) -> bool {
+        self.words.first().is_some_and(
+            |word| matches!(word.as_slice(), [Piece::Text(program)] if program == "git"),
+        )
+    }
+
     /// The words with the values in them.
     pub(crate) fn fill(&self, values: &Values) -> Result<Vec<OsString>, ActionError> {
         let mut words = Vec::with_capacity(self.words.len());
@@ -83,29 +90,49 @@ impl Template {
             if word.as_slice() == [Piece::Placeholder(Placeholder::Question)] {
                 continue;
             }
-            words.push(fill(word, values)?);
+            let is_for_git = self.is_git() && matches!(word.as_slice(), [Piece::Placeholder(_)]);
+            words.push(fill(word, values, is_for_git)?);
         }
         Ok(words)
     }
 }
 
-fn fill(word: &[Piece], values: &Values) -> Result<OsString, ActionError> {
+/// Refuse a value of a repository that could be more than a value.
+///
+/// Which programs hand their words to a shell cannot be known, as `ssh`, `su -c` and `watch` do.
+fn check(value: &BStr, is_for_git: bool) -> Result<(), ActionError> {
+    let is_harmless =
+        |byte: &u8| !byte.is_ascii() || byte.is_ascii_alphanumeric() || b"/._-+@=,%".contains(byte);
+    if !is_for_git && !value.iter().all(is_harmless) {
+        return Err(ActionError::TakenForCommand(value.to_string()));
+    }
+    Ok(())
+}
+
+fn fill(word: &[Piece], values: &Values, is_for_git: bool) -> Result<OsString, ActionError> {
     let mut filled = BString::default();
     for piece in word {
-        match piece {
-            Piece::Text(text) => filled.extend_from_slice(text.as_bytes()),
-            Piece::Variable(Placeholder::Question, _) => {}
-            Piece::Variable(placeholder, quoting) => {
-                filled.extend_from_slice(quoting.variable(*placeholder).as_bytes());
+        let (placeholder, quoting) = match piece {
+            Piece::Text(text) => {
+                filled.extend_from_slice(text.as_bytes());
+                continue;
             }
-            Piece::Placeholder(placeholder) => {
-                let value = values.get(*placeholder);
-                let is_option = filled.is_empty() && value.starts_with(b"-");
-                if is_option && placeholder.is_foreign() {
-                    return Err(ActionError::TakenForOption(value.to_string()));
-                }
-                filled.extend_from_slice(value);
+            Piece::Placeholder(placeholder) => (*placeholder, None),
+            Piece::Variable(placeholder, quoting) => (*placeholder, Some(quoting)),
+        };
+        let value = values.get(placeholder);
+        if placeholder.is_foreign() {
+            // Where a word of a script starts is not known.
+            let may_start = filled.is_empty() || quoting.is_some();
+            if may_start && value.starts_with(b"-") {
+                return Err(ActionError::TakenForOption(value.to_string()));
             }
+            check(value, is_for_git)?;
+        }
+        match quoting {
+            Some(_) if placeholder == Placeholder::Question => {}
+            Some(quoting) => filled.extend_from_slice(quoting.variable(placeholder).as_bytes()),
+            None => filled.extend_from_slice(value),
         }
     }
     Ok(filled.to_os_str_lossy().into_owned())
