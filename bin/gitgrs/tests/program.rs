@@ -203,6 +203,48 @@ fn a_program_that_outlives_the_last_window_can_still_print() {
     }
 }
 
+/// Wait for a window whose title has `name` in it.
+fn wait_for_window(connection: &RustConnection, name: &str) -> Window {
+    let start = Instant::now();
+    loop {
+        let mut windows = windows(connection).into_iter();
+        if let Some((window, _)) = windows.find(|(_, title)| title.contains(name)) {
+            return window;
+        }
+        assert!(start.elapsed() < PATIENCE, "no window appears");
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn what_an_appimage_tells_it_is_not_inherited() {
+    let Some(server) = XServer::start() else {
+        return;
+    };
+    let home = Fixture::empty_directory();
+    let fixture = Fixture::new();
+    let name = fixture.path().file_name().unwrap().to_str().unwrap();
+    let mut program = gitgrs(home.path())
+        .with_env("DISPLAY", server.display())
+        .with_env("APPIMAGE", "/gitgrs.AppImage")
+        .with_env("ARGV0", "./gitgrs.AppImage")
+        .with_arg(fixture.path())
+        .spawn()
+        .unwrap();
+    let (connection, _) = RustConnection::connect(Some(server.display())).unwrap();
+    let window = wait_for_window(&connection, name);
+    let variables = fs::read(format!("/proc/{}/environ", program.id())).unwrap();
+    let variables = String::from_utf8(variables).unwrap();
+    close(&connection, window);
+    assert!(program.wait().unwrap().success());
+    let mut names: Vec<_> = variables
+        .split_terminator('\0')
+        .map(|variable| variable.split_once('=').unwrap().0)
+        .collect();
+    names.sort_unstable();
+    assert_eq!(names, ["DISPLAY", "HOME"]);
+}
+
 /// Close the window while an action runs, and let that go on. `can_save` says whether there
 /// is a place for the size of the window.
 fn outlive_the_window(server: &XServer, can_save: bool) {
@@ -272,14 +314,7 @@ fn every_repository_gets_a_window_and_the_last_one_ends_the_program() {
     };
     let start = Instant::now();
     for fixture in [&first, &second] {
-        let window = loop {
-            let mut windows = windows(&connection).into_iter();
-            if let Some((window, _)) = windows.find(|(_, title)| title.contains(&name(fixture))) {
-                break window;
-            }
-            assert!(start.elapsed() < PATIENCE, "no window appears");
-            thread::sleep(Duration::from_millis(10));
-        };
+        let window = wait_for_window(&connection, &name(fixture));
         assert!(program.try_wait().unwrap().is_none(), "it ends too early");
         close(&connection, window);
     }
