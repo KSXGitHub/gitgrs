@@ -1,5 +1,5 @@
 use crate::{env::WindowCommand, testing::Stage};
-use egui::{lerp, pos2};
+use egui::{lerp, pos2, vec2};
 use gitgrs_fixture::Fixture;
 use pretty_assertions::assert_eq;
 use std::time::{Duration, Instant};
@@ -141,4 +141,25 @@ fn the_subject_is_bold_and_the_rest_is_not() {
         places.filter(|place| place.right() < 950.0).count()
     };
     assert_eq!((details("The subject"), details("The body")), (2, 1));
+}
+
+#[test]
+fn what_a_commit_says_stays_beside_the_list_in_a_narrow_window() {
+    let fixture = fixture();
+    let address = format!("{}@example.com", "somebody".repeat(6));
+    fixture.git(["config", "user.email", &address]);
+    fixture.commit_file("notes.txt", "third\n", "Extend the notes");
+    let mut stage = Stage::open(&fixture);
+    stage.screen.size = vec2(640.0, 400.0);
+    stage.wait_for("notes.txt");
+    stage.frame();
+    stage.picture("narrow-details");
+    let list = stage.find_all("Extend the notes").into_iter();
+    let list = list.map(|rect| rect.left()).fold(0.0, f32::max);
+    let id = fixture.git(["rev-parse", "HEAD"]);
+    for text in [address.as_str(), id.as_str()] {
+        let shown = stage.find(text);
+        assert!(shown.right() < list, "{text} at {shown:?} beside {list}");
+        assert!(shown.width() > 20.0, "{text} at {shown:?}");
+    }
 }
