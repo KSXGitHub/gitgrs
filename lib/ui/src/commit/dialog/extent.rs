@@ -67,7 +67,7 @@ impl Extent {
                 .request_discard("the message takes up what the rest leaves");
         }
         let corner = Rect::from_min_size(content.right_bottom(), Vec2::splat(MARGIN));
-        let grip = ui.interact(corner, *GRIP, Sense::drag());
+        let grip = ui.interact(corner, *GRIP, Sense::DRAG);
         let grip = grip.on_hover_cursor(CursorIcon::ResizeNwSe);
         let ink = if grip.hovered() || grip.dragged() {
             env.theme.ink.text

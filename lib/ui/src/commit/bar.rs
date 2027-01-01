@@ -1,6 +1,10 @@
 use super::{files::Section, lines::LineAction, work::Work};
-use crate::{diff::show_staging_options, env::Env, widget::inside};
-use egui::{Align, Button, Layout, Rect, RichText, Ui, vec2};
+use crate::{
+    diff::show_staging_options,
+    env::Env,
+    widget::{accent_button, inside},
+};
+use egui::{Align, Button, Layout, Rect, Ui, vec2};
 
 pub(super) const HEIGHT: f32 = 50.0;
 /// In less than this the buttons are over each other.
@@ -66,9 +70,8 @@ impl BarState<'_> {
             show_staging_options(ui, env);
             self.work.show(ui);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let text = RichText::new("Commit").color(theme.ink.on_accent);
-                let commit = Button::new(text).fill(theme.surface.accent);
-                if ui.add_enabled(is_idle, commit).clicked() {
+                let show = |ui: &mut Ui| accent_button(ui, "Commit", theme.surface.accent, theme);
+                if ui.add_enabled_ui(is_idle, show).inner.clicked() {
                     action = Some(BarAction::Commit);
                 }
                 ui.add_enabled_ui(self.has_picks && is_idle, |ui| {

@@ -3,8 +3,9 @@ use crate::{
     theme::{HEADER_BUTTON, TEXT_SIZE, Theme},
 };
 use egui::{
-    Align, Color32, CornerRadius, Event, FontId, Id, Key, Modifiers, Painter, Popup, Rect,
-    Response, Role, Sense, Shape, Stroke, StrokeKind, TextEdit, Ui, UiBuilder, Vec2, WidgetInfo,
+    Align, Button as TextButton, Color32, CornerRadius, Event, FontId, Id, Key, Modifiers, Painter,
+    Popup, Rect, Response, RichText, Role, Sense, Shape, Stroke, StrokeKind, TextEdit, Ui,
+    UiBuilder, Vec2, WidgetInfo,
     epaint::ClippedShape,
     layers::PaintList,
     pos2,
@@ -215,6 +216,20 @@ pub(crate) fn outline_focus(painter: &Painter, response: &Response, radius: f32,
         let stroke = Stroke::new(1.5, theme.ink.link);
         painter.rect_stroke(response.rect, radius, stroke, StrokeKind::Inside);
     }
+}
+
+/// Draw a button for what the user most likely wants, in a colour of its own.
+pub(crate) fn accent_button(ui: &mut Ui, label: &str, fill: Color32, theme: &Theme) -> Response {
+    let ink = theme.ink.on_accent;
+    let button = TextButton::new(RichText::new(label).color(ink)).fill(fill);
+    let response = ui.add(button);
+    if response.has_focus() {
+        let rect = response.rect.shrink(2.0);
+        let stroke = Stroke::new(1.5, ink);
+        ui.painter()
+            .rect_stroke(rect, 2.0, stroke, StrokeKind::Inside);
+    }
+    response
 }
 
 /// Write one line in the middle of the height of `rect`, and cut what does not fit. Returns

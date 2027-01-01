@@ -276,6 +276,10 @@ impl Stage {
         pixels[top * usize::from(WIDTH) + left]
     }
 
+    pub(crate) fn pixels(&self) -> Vec<u8> {
+        self.screen.rasterizer.canvas().bytes().to_vec()
+    }
+
     pub(crate) fn is_watching(&self) -> bool {
         self.app.is_watching()
     }

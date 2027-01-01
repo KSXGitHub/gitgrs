@@ -182,7 +182,7 @@ pub(crate) fn show_labels<'label>(
         }
         let badge = paint_badge(&painter, rest, text, label.kind.colour(), theme);
         let area = badge.intersect(rect);
-        let mut response = ui.interact(area, id.with(&label.key), Sense::click());
+        let mut response = ui.interact(area, id.with(&label.key), Sense::CLICK);
         describe(&response, label.name());
         if !is_whole {
             response = response.on_hover_text(label.name());

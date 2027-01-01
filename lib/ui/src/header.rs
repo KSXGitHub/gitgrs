@@ -66,7 +66,7 @@ impl Header<'_> {
     ) -> HeaderAction {
         let surface = &env.theme.surface;
         ui.painter().rect_filled(rect, 0.0, surface.header_bar);
-        let bar = ui.interact(rect, Id::unique("header"), Sense::click_and_drag());
+        let bar = ui.interact(rect, Id::unique("header"), Sense::CLICK | Sense::DRAG);
         move_window(&bar, env);
         let mut action = HeaderAction::default();
         let inner = rect.shrink2(vec2(10.0, 0.0));
