@@ -9,11 +9,9 @@ use crate::{
     notice::sentence,
     scroll::Scroll,
     theme::{SMALL_TEXT_SIZE, TEXT_SIZE},
-    widget::{icon_button, inside, line, put_cursor_at_end},
+    widget::{icon_button, inside, line, paint_remark, put_cursor_at_end},
 };
-use egui::{
-    Align2, FontId, Id, Key, Modifiers, Rect, RichText, Sense, StrokeKind, TextEdit, Ui, vec2,
-};
+use egui::{FontId, Id, Key, Modifiers, Rect, RichText, Sense, StrokeKind, TextEdit, Ui, vec2};
 use file::{NewFile, Obstacle};
 use gitgrs_viewport::Rows;
 use listing::{Entry, Listing};
@@ -254,10 +252,7 @@ impl DirectoryDialog {
             }
             None => "No directory has such a name, unless it is hidden".to_owned(),
         };
-        let font = FontId::proportional(TEXT_SIZE);
-        let colour = env.theme.ink.dim;
-        let painter = ui.painter_at(rect);
-        painter.text(rect.center(), Align2::CENTER_CENTER, text, font, colour);
+        paint_remark(ui, rect, &text, env.theme);
     }
 
     /// Whether the chosen directory is there, as far as it is known.
