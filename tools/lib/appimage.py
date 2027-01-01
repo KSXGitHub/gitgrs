@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 import tempfile
 from pathlib import Path
@@ -27,6 +28,8 @@ WITHOUT_FUSE = {"APPIMAGE_EXTRACT_AND_RUN": "1"}
 
 def build(binary: Path, assets: Path, version: str, destination: Path, downloads: Path) -> None:
     """Write the AppImage of `binary`, whose launcher and icon are in `assets`, and try it."""
+    # With this and the date below, two builds of the same files are the same.
+    os.umask(0o022)
     builder, runtime = (_program(pinned, downloads) for pinned in (BUILDER, RUNTIME))
     destination.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as directory:
@@ -36,7 +39,6 @@ def build(binary: Path, assets: Path, version: str, destination: Path, downloads
             **WITHOUT_FUSE,
             "ARCH": ARCHITECTURE,
             "VERSION": version,
-            # Two builds of the same files are the same.
             "SOURCE_DATE_EPOCH": "0",
         }
         command: list[str | Path] = [builder, "--no-appstream", "--runtime-file", runtime, app, destination]
@@ -55,7 +57,6 @@ def lay_out(app: Path, binary: Path, assets: Path) -> None:
     for source, place in places.items():
         place.parent.mkdir(parents=True)
         shutil.copyfile(source, place)
-        place.chmod(0o644)
         (app / place.name).symlink_to(place.relative_to(app))
     places[binary].chmod(0o755)
     (app / name).rename(app / "AppRun")
