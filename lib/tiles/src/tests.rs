@@ -41,6 +41,9 @@ fn an_area_is_over_every_tile_that_it_touches() {
         ([64, 64, 128, 128], 1..2, 1..2),
         ([0, 0, 192, 138], 0..3, 0..3),
         ([191, 137, 192, 138], 2..3, 2..3),
+        ([190, 0, 999, 999], 0..3, 2..3),
+        ([70, 0, 70, 10], 0..0, 0..0),
+        ([200, 0, 210, 10], 0..0, 0..0),
     ] {
         let tiles = TileRange { rows, columns };
         assert_eq!(TILING.under(rect(area)), tiles, "{area:?}");
