@@ -110,7 +110,30 @@ fn follow(title: impl Into<String>, task: Task<Outcome, Notice>, env: &mut Env<'
     }));
 }
 
+/// Show one more operation. It takes the place of one that has failed, if that was about the
+/// same.
+pub(crate) fn begin(operations: &mut Vec<Operation>, new: Operation) {
+    operations.retain(|known| !(known.has_failed() && known.title == new.title));
+    operations.push(new);
+}
+
+/// Whether a failure is shown.
+pub(crate) fn has_failure(operations: &[Operation]) -> bool {
+    operations.iter().any(Operation::has_failed)
+}
+
+/// Close the latest failure, if there is one.
+pub(crate) fn close_failure(operations: &mut Vec<Operation>) {
+    let latest = operations.iter().rposition(Operation::has_failed);
+    let mut places = 0..;
+    operations.retain(|_| places.next() != latest);
+}
+
 impl Operation {
+    fn has_failed(&self) -> bool {
+        matches!(self.state, State::Failed(_))
+    }
+
     /// Take over the result. Returns whether there is nothing more to show.
     pub(crate) fn poll(&mut self, context: &Context, env: &mut Env<'_>) -> bool {
         let now = context.input(|input| input.time);

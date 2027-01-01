@@ -252,7 +252,7 @@ impl App {
             if let Some(workspace) = app.openings.poll(env) {
                 *app.screen = Screen::Workspace(Box::new(workspace));
             }
-            keys::react(ui, app.screen, &mut app.overlay.notices, env);
+            keys::react(ui, app.screen, app.overlay, env);
             let Parts {
                 screen,
                 projects,
@@ -354,7 +354,9 @@ impl App {
                     dialog::forget_fields(context);
                     self.overlay.dialogs.push(dialog);
                 }
-                Effect::Start(operation) => self.overlay.operations.push(operation),
+                Effect::Start(operation) => {
+                    operation::begin(&mut self.overlay.operations, operation);
+                }
                 Effect::Await(job) => self.overlay.awaited.push(job),
                 Effect::ShowProjects => {
                     self.screen = Screen::Projects;
