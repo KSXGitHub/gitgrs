@@ -13,6 +13,7 @@
 )]
 
 pub use commit::{Commit, CommitReader, Message};
+pub use config::ConfigGroup;
 pub use content::{Content, ContentReader, looks_binary};
 pub use error::{GitError, GitResult};
 pub use file::{ChangeKind, FileChange, FileMode, FileVersion, Source};
@@ -28,6 +29,7 @@ pub use tree::TreeEntry;
 pub use walk::{CommitSummary, WalkEvent, WalkOrder, WalkRequest};
 
 mod commit;
+mod config;
 mod content;
 mod encoding;
 mod error;
