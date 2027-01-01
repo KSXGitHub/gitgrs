@@ -26,6 +26,7 @@ gitgrs-settings = { path = "lib/settings" }
 gitgrs-text = { path = "lib/text" }
 gitgrs-ui = { path = "lib/ui" }
 gitgrs-viewport = { path = "lib/viewport" }
+gitgrs-watch = { path = "lib/watch" }
 gitgrs-worker = { path = "lib/worker" }
 
 base64 = "0.23.1"
@@ -57,6 +58,7 @@ gix-transport = { version = "0.63.0", default-features = false, features = ["blo
 jiff = { version = "1.2.0", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
 kbvm = { version = "0.2.0", default-features = false, features = ["compose", "x11"] }
 memchr = "2.8.4"
+notify = { version = "9.0.1", default-features = false }
 pipe-trait = "0.4.0"
 regex = "1.13.2"
 ring = "0.17.14"
