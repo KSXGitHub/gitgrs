@@ -1,0 +1,19 @@
+[package]
+name = "gitgrs-highlight"
+description = "Colours for the syntax of a file"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+gitgrs-worker.workspace = true
+syntect.workspace = true
+two-face.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+
+[lints]
+workspace = true
