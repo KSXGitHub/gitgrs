@@ -63,7 +63,7 @@ impl DiffRows {
     fn line_in(&self, row: usize, side: Side) -> Option<(Version, Line)> {
         let (old, new) = match self.layout.row(row)? {
             Row::Header(_) => return None,
-            Row::Unchanged { old, new } => (Some(old), Some(new)),
+            Row::Unchanged { old, new } | Row::Fold { old, new, .. } => (Some(old), Some(new)),
             Row::Changed { old, new, .. } => (old, new),
         };
         let old = old.map(|line| (Version::Old, line));
@@ -165,7 +165,7 @@ impl DiffStyle<'_> {
     fn fate(&self, row: usize) -> Fate {
         match self.rows.row(row) {
             Some(Row::Header(_)) | None => Fate::Header,
-            Some(Row::Unchanged { .. }) => Fate::Kept,
+            Some(Row::Unchanged { .. } | Row::Fold { .. }) => Fate::Kept,
             Some(Row::Changed { .. }) => match self.rows.line_in(row, self.rows.side) {
                 Some((Version::Old, _)) => Fate::Removed,
                 Some((Version::New, _)) => Fate::Added,
@@ -240,7 +240,9 @@ impl AreaStyle for DiffStyle<'_> {
         painter.rect_filled(rect, 0.0, colours.gutter);
         let fate = self.fate(row);
         let (old, new) = match self.rows.row(row) {
-            Some(Row::Unchanged { old, new }) => (Some(old), Some(new)),
+            Some(Row::Unchanged { old, new } | Row::Fold { old, new, .. }) => {
+                (Some(old), Some(new))
+            }
             Some(Row::Changed { old, new, .. }) => (old, new),
             Some(Row::Header(_)) | None => (None, None),
         };
