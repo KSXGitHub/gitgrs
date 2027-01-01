@@ -277,7 +277,8 @@ impl Stage {
 
     /// Keep what is on the screen as a picture, where `GITGRS_PICTURES` says.
     pub(crate) fn picture(&self, name: &str) {
-        let Some(directory) = env::var_os("GITGRS_PICTURES").map(PathBuf::from) else {
+        let directory = env::var_os("GITGRS_PICTURES").filter(|directory| !directory.is_empty());
+        let Some(directory) = directory.map(PathBuf::from) else {
             return;
         };
         let canvas = self.rasterizer.canvas();

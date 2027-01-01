@@ -29,7 +29,7 @@ fn a_failure_says_that_the_changes_are_in_the_stash() {
     assert_eq!(fixture.git(["stash", "show", "--name-only"]), "file");
     assert!(
         message.starts_with("Failed: ") && message.ends_with(STASHED),
-        "{message}"
+        "{message}",
     );
 }
 
