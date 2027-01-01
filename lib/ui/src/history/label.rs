@@ -20,6 +20,8 @@ const GAP: f32 = 4.0;
 const PADDING: Vec2 = vec2(6.0, 2.0);
 /// A name that needs more than this is cut in the middle.
 const MOST_WIDTH: f32 = 240.0;
+/// So many names beyond those in the row are listed.
+const MOST_NAMES: usize = 20;
 /// The part of a row that the labels may take, so that the subject is seen as well.
 const MOST_OF_ROW: f32 = 0.6;
 
@@ -201,8 +203,12 @@ fn show_count(ui: &Ui, rect: Rect, id: Id, hidden: &[Label], theme: &Theme) -> f
     let response = ui.interact(badge.intersect(rect), id, Sense::hover());
     describe(&response, &text);
     response.on_hover_ui(|ui| {
-        for label in hidden {
+        let (named, others) = hidden.split_at_checked(MOST_NAMES).unwrap_or((hidden, &[]));
+        for label in named {
             ui.label(label.name());
+        }
+        if !others.is_empty() {
+            ui.weak(format!("and {} more", others.len()));
         }
     });
     badge.right() + GAP
