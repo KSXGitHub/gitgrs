@@ -349,5 +349,18 @@ pub(crate) fn paint_remark(ui: &Ui, rect: Rect, text: &str, theme: &Theme) {
     ui.painter().text(place, anchor, text, font, theme.ink.dim);
 }
 
+/// A name for a menu, which is as wide as its widest item. A long one is cut in the middle.
+pub(crate) fn shortened(name: &str) -> String {
+    const MOST: usize = 48;
+    let count = name.chars().count();
+    if count <= MOST {
+        return name.to_owned();
+    }
+    let half = MOST / 2;
+    let head = name.chars().take(half);
+    let tail = name.chars().skip(count.saturating_sub(half));
+    head.chain(['…']).chain(tail).collect()
+}
+
 #[cfg(test)]
 mod tests;
