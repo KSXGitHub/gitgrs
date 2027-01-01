@@ -1,8 +1,9 @@
 use crate::support::{HttpServer, Options, bare, session};
+use bstr::ByteSlice;
 use gitgrs_fixture::Fixture;
 use gitgrs_remote::{CloneOptions, CloneReport, RemoteError, RemoteUrl, Session, clone};
 use pretty_assertions::assert_eq;
-use std::{fs, path::Path};
+use std::{ffi::OsStr, fs, os::unix::ffi::OsStrExt, path::Path};
 
 fn url(text: &str) -> RemoteUrl {
     RemoteUrl::parse(text).expect("a URL")
@@ -76,6 +77,30 @@ fn a_clone_checks_out_the_branch_that_the_remote_has() {
     );
     let work_dir = report.repository.work_dir().expect("it is not bare");
     assert_eq!(work_dir, twins.0.join("ours"));
+}
+
+#[test]
+fn a_clone_checks_out_a_branch_whose_name_is_not_utf_8() {
+    let source = Fixture::new();
+    source.commit_file("file", "1", "one");
+    let name = OsStr::from_bytes(b"caf\xE9");
+    source.git([
+        OsStr::new("checkout"),
+        OsStr::new("--quiet"),
+        OsStr::new("-b"),
+        name,
+    ]);
+    let (twins, _) = Twins::of(path(&source), CloneOptions::default());
+    for file in ["HEAD", "refs/remotes/origin/HEAD", "config"] {
+        let read = |clone: &str| twins.0.read(format!("{clone}/.git/{file}"));
+        let (ours, theirs) = (read("ours"), read("theirs"));
+        assert!(ours.contains_str(b"caf\xE9"), "{file}: {}", ours.as_bstr());
+        assert!(
+            theirs.contains_str(b"caf\xE9"),
+            "{file}: {}",
+            theirs.as_bstr(),
+        );
+    }
 }
 
 #[test]

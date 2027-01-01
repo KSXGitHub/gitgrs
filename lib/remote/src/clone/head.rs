@@ -1,6 +1,6 @@
 use super::receive::{Source, remote_name};
 use crate::{
-    RemoteResult,
+    RemoteError, RemoteResult,
     config::{self, Setting},
 };
 use gix::{
@@ -13,6 +13,7 @@ use gix::{
     },
     remote::fetch::RefMap,
 };
+use std::fs;
 
 /// What the remote has checked out.
 #[derive(Debug, Eq, PartialEq)]
@@ -49,11 +50,11 @@ pub(super) fn follow_remote(
             return Ok(());
         }
         RemoteHead::Unborn(name) => {
-            repository.edit_reference(edit.point("HEAD", symbolic(&name)?)?)?;
+            edit.follow(repository, "HEAD", &name)?;
             name
         }
         RemoteHead::Branch { name, commit } => {
-            repository.edit_reference(edit.point("HEAD", symbolic(&name)?)?)?;
+            edit.follow(repository, "HEAD", &name)?;
             if !source.bare {
                 let branch = RefEdit {
                     deref: true,
@@ -61,10 +62,10 @@ pub(super) fn follow_remote(
                 };
                 repository.edit_reference(branch)?;
                 let short = name.strip_prefix(BRANCHES.as_bytes()).unwrap_or(&name);
-                let followed = format!("refs/remotes/{remote}/{}", short.as_bstr());
+                let mut followed = BString::from(format!("refs/remotes/{remote}/"));
+                followed.extend_from_slice(short);
                 let head = format!("refs/remotes/{remote}/HEAD");
-                let target = symbolic(&followed.into())?;
-                repository.edit_reference(edit.point(&head, target)?)?;
+                edit.follow(repository, &head, &followed)?;
             }
             name
         }
@@ -106,11 +107,19 @@ impl Edit {
             deref: false,
         })
     }
-}
 
-fn symbolic(name: &BString) -> RemoteResult<Target> {
-    let name = FullName::try_from(name.clone()).map_err(gix::Error::from_error)?;
-    Ok(Target::Symbolic(name))
+    /// Let the reference `name` stand for `target`.
+    fn follow(&self, repository: &Repository, name: &str, target: &BString) -> RemoteResult<()> {
+        let full = FullName::try_from(target.clone()).map_err(gix::Error::from_error)?;
+        repository.edit_reference(self.point(name, Target::Symbolic(full))?)?;
+        if target.to_str().is_err() {
+            // The library has written something else for the bytes that are not UTF-8.
+            let path = repository.git_dir().join(name);
+            fs::write(&path, [b"ref: ", target.as_bytes(), b"\n"].concat())
+                .map_err(|source| RemoteError::File { path, source })?;
+        }
+        Ok(())
+    }
 }
 
 fn remote_head(repository: &Repository, ref_map: &RefMap) -> RemoteHead {
