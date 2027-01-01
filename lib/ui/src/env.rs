@@ -39,6 +39,8 @@ pub enum WindowCommand {
     OpenUri(String),
     /// Show a file or a directory in the program that the desktop has for it.
     OpenFile(PathBuf),
+    /// Show a file among the others of its directory.
+    ShowFile(PathBuf),
     /// Offer a text to the middle mouse button.
     SetPrimarySelection(String),
     /// Show the contents of files in a font of this family, or in the one of the desktop.

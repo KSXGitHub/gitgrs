@@ -172,13 +172,27 @@ fn a_file_is_found_in_the_working_directory() {
     stage.click("Copy file path");
     stage.wait_until("the path to be copied", |stage| stage.copied.is_some());
     assert_eq!(stage.copied.as_deref(), path.to_str());
-    for (label, path) in [
-        ("Open file", path.clone()),
-        ("Open containing folder", fixture.path().join("directory")),
+    for (label, command) in [
+        ("Open file", WindowCommand::OpenFile(path.clone())),
+        ("Open containing folder", WindowCommand::ShowFile(path)),
     ] {
         stage.secondary_click("directory/name");
         stage.click(label);
-        let expected = WindowCommand::OpenFile(path);
-        stage.wait_until(label, |stage| stage.commands.contains(&expected));
+        stage.wait_until(label, |stage| stage.commands.contains(&command));
     }
+}
+
+#[test]
+fn a_bare_repository_has_no_file_to_open() {
+    let fixture = Fixture::new();
+    fixture.commit_file("directory/name", "text\n", "Begin");
+    fixture.git(["config", "core.bare", "true"]);
+    let mut stage = Stage::open(&fixture);
+    stage.wait_for("directory/name");
+    stage.secondary_click("directory/name");
+    assert!(stage.shows("Open this version"));
+    assert!(!stage.shows("Open file") && !stage.shows("Open containing folder"));
+    stage.click("Copy file path");
+    stage.wait_until("the path to be copied", |stage| stage.copied.is_some());
+    assert_eq!(stage.copied.as_deref(), Some("directory/name"));
 }

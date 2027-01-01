@@ -3,7 +3,7 @@
 use crate::{
     directory::{Chosen, DirectoryDialog},
     disk::{Existing, write_file},
-    env::{Effect, Env},
+    env::{Effect, Env, WindowCommand},
     notice::Notice,
     operation::{self, Outcome},
     repository::Opened,
@@ -17,7 +17,6 @@ use gitgrs_patch_file::{PatchFileError, file_name, write_content, write_patch};
 use gitgrs_worker::Cancel;
 use std::{
     io::{self, Write},
-    path::PathBuf,
     sync::Arc,
 };
 
@@ -83,18 +82,18 @@ fn save(repository: Repository, patch: Patch, chosen: Chosen, env: &mut Env<'_>)
             written.map_err(io::Error::other)
         });
         match written {
-            Ok(()) => Ok(Outcome::done(format!("The patch is in {shown}."))
-                .with_offer("Open folder", move |env| open_folder(path, env))),
+            Ok(()) => Ok(
+                Outcome::done(format!("The patch is in {shown}.")).with_offer(
+                    "Open folder",
+                    move |env| {
+                        env.command(WindowCommand::ShowFile(path));
+                    },
+                ),
+            ),
             Err(_) if cancel.is_cancelled() => Ok(Outcome::default()),
             Err(error) => Err(Notice::error(FAILURE, &format!("{shown}: {error}"))),
         }
     });
-}
-
-fn open_folder(file: PathBuf, env: &mut Env<'_>) {
-    let mut folder = file;
-    folder.pop();
-    env.command(crate::WindowCommand::OpenFile(folder));
 }
 
 impl Patch {
