@@ -200,3 +200,6 @@ fn compare_all(
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

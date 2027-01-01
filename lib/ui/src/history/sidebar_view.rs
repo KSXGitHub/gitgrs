@@ -171,3 +171,6 @@ fn paint_icons(painter: &Painter, rect: Rect, row: &Row, ink: Color32) -> f32 {
     }
     left
 }
+
+#[cfg(test)]
+mod tests;

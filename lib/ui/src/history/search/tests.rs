@@ -1,8 +1,10 @@
 use crate::{
     history::tests::{brightest, fixture, opened},
+    testing::{Stage, rgb},
     theme::Theme,
 };
-use egui::{Key, Modifiers, vec2};
+use egui::{Key, Modifiers, pos2, vec2};
+use gitgrs_fixture::Fixture;
 use pretty_assertions::assert_eq;
 
 #[test]
@@ -76,4 +78,76 @@ fn the_buttons_between_matches_are_pale_without_a_match() {
             assert_eq!(shade > ink / 2, can_step, "{letters}: {shade}");
         }
     }
+}
+
+const SUBJECTS: [&str; 4] = ["Sow beans", "Water them", "Sow peas", "Pick beans"];
+
+fn searching(text: &str) -> (Fixture, Stage) {
+    let fixture = Fixture::new();
+    for subject in SUBJECTS {
+        fixture.commit(subject);
+    }
+    let mut stage = Stage::open(&fixture);
+    stage.wait_for("Sow beans");
+    stage.key(Modifiers::COMMAND, Key::F);
+    stage.write(text);
+    (fixture, stage)
+}
+
+#[test]
+fn the_keys_go_to_the_next_match_and_the_one_before() {
+    let (_fixture, mut stage) = searching("beans");
+    stage.wait_for("1 of 2");
+    for (modifiers, key) in [
+        (Modifiers::NONE, Key::ArrowDown),
+        (Modifiers::NONE, Key::ArrowUp),
+        (Modifiers::NONE, Key::Enter),
+        (Modifiers::SHIFT, Key::Enter),
+    ] {
+        let is_first = stage.shows("1 of 2");
+        stage.key(modifiers, key);
+        assert_eq!(stage.shows("1 of 2"), !is_first, "{key:?}");
+    }
+    // The first of three matches has none before it.
+    stage.key(Modifiers::COMMAND, Key::A);
+    stage.write("e");
+    stage.wait_for("1 of 4");
+    for (modifiers, key) in [
+        (Modifiers::NONE, Key::ArrowUp),
+        (Modifiers::SHIFT, Key::Enter),
+    ] {
+        stage.key(modifiers, key);
+    }
+    assert!(stage.shows("3 of 4"));
+}
+
+#[test]
+fn the_bar_says_how_far_the_search_is() {
+    let (_fixture, mut stage) = searching("");
+    for said in ["Searching", "No commit matches", "found"] {
+        assert!(!stage.shows(said), "{said}");
+    }
+    let jobs = stage.hold_jobs();
+    stage.write("turnips");
+    assert!(stage.shows("Searching…"));
+    drop(jobs);
+    stage.wait_for("No commit matches");
+    assert!(!stage.shows("Searching…"));
+    stage.wait_for_rest();
+}
+
+#[test]
+fn the_matches_stand_out_in_the_list() {
+    let (_fixture, mut stage) = searching("beans");
+    stage.wait_for("1 of 2");
+    let Theme { surface, .. } = Theme::dark();
+    let fill = |subject: &str| {
+        let places = stage.find_all(subject).into_iter();
+        let row = places.max_by(|one, other| one.left().total_cmp(&other.left()));
+        let row = row.expect("it is listed");
+        stage.colour_at(pos2(row.right() + 10.0, row.center().y))
+    };
+    assert_eq!(fill("Pick beans"), rgb(surface.accent));
+    assert_eq!(fill("Sow beans"), rgb(surface.selected));
+    assert_eq!(fill("Sow peas"), rgb(surface.content));
 }

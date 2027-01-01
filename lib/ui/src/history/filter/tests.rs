@@ -1,10 +1,17 @@
-use super::criteria::{Criteria, DateBound, DateKind, Dots};
+use super::{
+    FilterBar,
+    criteria::{Criteria, DateBound, DateKind, Dots},
+};
 use crate::testing::Stage;
 use egui::{Key, Modifiers};
 use gitgrs_fixture::Fixture;
 use gitgrs_git::RangeKind;
 use gitgrs_text::ZonedDateTime;
 use pretty_assertions::assert_eq;
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 
 fn fixture() -> Fixture {
     let fixture = Fixture::new();
@@ -167,4 +174,150 @@ fn forgetting_a_filter_empties_the_configuration() {
     let removed = keys(forgotten.configuration(&kept));
     assert_eq!(removed, expected(["", "", ""]));
     assert_eq!(keys(kept.configuration(&kept)), Vec::<String>::new());
+}
+
+const NOTHING: &str = "No commit passes the filter";
+
+/// The list would flicker with every letter.
+#[test]
+fn a_text_counts_once_the_user_pauses() {
+    let fixture = fixture();
+    let mut stage = with_filter(&fixture);
+    stage.stand_still();
+    stage.click_right_of("Author");
+    stage.write("nobody");
+    for _ in 0..5 {
+        stage.finish_jobs();
+    }
+    assert!(!stage.shows(NOTHING));
+    stage.go_on();
+    stage.wait_for(NOTHING);
+    stage.click("Clear");
+    stage.wait_for("Add the first file");
+}
+
+/// Nothing else would wake the window.
+#[test]
+fn a_window_wakes_up_when_the_pause_is_over() {
+    let fixture = fixture();
+    let mut stage = with_filter(&fixture);
+    stage.stand_still();
+    stage.click_right_of("Author");
+    stage.finish_jobs();
+    let is_asked = Arc::new(AtomicBool::new(false));
+    let asked = Arc::clone(&is_asked);
+    stage.context.set_request_repaint_callback(move |info| {
+        if (0.3..=0.5).contains(&info.delay.as_secs_f32()) {
+            asked.store(true, Ordering::Relaxed);
+        }
+    });
+    stage.write("nobody");
+    stage.wait_until("a call in time", |_| is_asked.load(Ordering::Relaxed));
+}
+
+#[test]
+fn a_date_is_entered_once_its_kind_is_chosen() {
+    let fixture = fixture();
+    let mut stage = with_filter(&fixture);
+    assert!(!stage.shows("This is not a date"));
+    assert!(stage.find("Committed").left() < stage.find("and").left());
+    let field = stage.find("2 weeks ago").center();
+    stage.click_at(field);
+    stage.write("1");
+    assert_eq!(stage.find_all("2 weeks ago").len(), 2);
+    stage.click("any time");
+    stage.wait_for("since");
+    stage.click("since");
+    stage.click_at(field);
+    stage.write("x");
+    stage.wait_for("This is not a date");
+    stage.key(Modifiers::COMMAND, Key::A);
+    stage.write("2100-01-01");
+    stage.wait_for(NOTHING);
+    assert!(!stage.shows("This is not a date"));
+}
+
+#[test]
+fn only_three_dots_have_a_common_ancestor() {
+    let fixture = fixture();
+    fixture.git(["switch", "--quiet", "old"]);
+    fixture.commit_file("three.txt", "3\n", "Add the third file");
+    let mut stage = with_filter(&fixture);
+    stage.click_right_of("Range");
+    stage.write("old");
+    stage.key(Modifiers::NONE, Key::Tab);
+    stage.key(Modifiers::NONE, Key::Tab);
+    stage.write("main");
+    let choose = |stage: &mut Stage, from: &str, to: &str| {
+        stage.click(from);
+        stage.wait_until("the list", |stage| stage.find_all(to).len() == 1);
+        stage.click(to);
+    };
+    choose(&mut stage, "None", "..");
+    stage.click("Show common ancestry");
+    stage.wait_until("fewer commits", |stage| !stage.shows("Add the first file"));
+    choose(&mut stage, "..", "...");
+    stage.wait_for("Add the second file");
+    stage.finish_jobs();
+    assert!(!stage.shows("Add the first file"));
+    stage.click("Show common ancestry");
+    stage.wait_for("Add the first file");
+}
+
+#[test]
+fn what_is_wrong_with_a_range_is_said_beside_it() {
+    let fixture = fixture();
+    let mut stage = with_filter(&fixture);
+    stage.click_right_of("Range");
+    stage.write("nowhere");
+    stage.key(Modifiers::NONE, Key::Tab);
+    stage.key(Modifiers::NONE, Key::Tab);
+    stage.write("main");
+    stage.click("None");
+    stage.wait_for("..");
+    stage.click("..");
+    stage.wait_until("the problem", |stage| {
+        let range = stage.find("Range").center().y;
+        let texts = stage
+            .texts()
+            .into_iter()
+            .filter(|text| text.contains("nowhere"));
+        let places = texts.map(|text| stage.find(text));
+        places
+            .filter(|place| (place.center().y - range).abs() < 8.0)
+            .count()
+            == 2
+    });
+    assert!(!stage.shows("The history could not be read"));
+}
+
+#[test]
+fn commits_without_a_label_are_left_out_on_demand() {
+    let fixture = fixture();
+    let mut stage = with_filter(&fixture);
+    stage.click("Only commits with a label");
+    stage.wait_until("fewer commits", |stage| !stage.shows("Add the second file"));
+    assert!(stage.shows("Add the first file") && stage.shows("Extend the first file"));
+    stage.click("Filter…");
+    stage.wait_for("A filter leaves out some commits");
+    stage.click("Change");
+    stage.wait_for("Only commits with a label");
+    stage.click("Filter…");
+    assert!(!stage.shows("Only commits with a label"));
+    stage.click("Clear");
+    stage.wait_for("Add the second file");
+}
+
+/// The box is about the next filter as well.
+#[test]
+fn a_cleared_filter_is_still_remembered() {
+    let mut bar = FilterBar::default();
+    bar.criteria.is_kept = true;
+    bar.criteria.paths = "src".to_owned();
+    bar.clear();
+    let expected = Criteria {
+        is_kept: true,
+        ..Criteria::default()
+    };
+    assert_eq!(bar.criteria, expected);
 }

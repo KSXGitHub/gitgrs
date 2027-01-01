@@ -76,3 +76,6 @@ impl Inspector {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
