@@ -26,6 +26,10 @@ struct TexelPosition {
 
 impl TexelPosition {
     /// The texel that holds a point.
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a cast of a float saturates"
+    )]
     fn holding([x, y]: TexelPoint) -> Self {
         Self {
             column: x.floor() as i64,
@@ -287,6 +291,11 @@ fn wrap(position: i64, length: usize, mode: TextureWrapMode) -> Option<usize> {
 
 /// The texels that a filter can read between two coordinates, one of which may be
 /// outside the texture.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a cast of a float saturates"
+)]
 fn reachable(from: f32, to: f32, length: usize) -> Range<usize> {
     let last = length.saturating_sub(1);
     let start = (from.min(to) - 1.0) as usize;

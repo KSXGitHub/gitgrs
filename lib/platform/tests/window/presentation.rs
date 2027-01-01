@@ -44,7 +44,13 @@ fn expected_picture(size: Vec2, number: u8) -> Vec<[u8; 3]> {
     let output = context.run_ui(input, |ui| {
         CentralPanel::default().show(ui, draw_scene);
     });
-    let mut rasterizer = Rasterizer::new(PixelSize::new(size.x as u16, size.y as u16));
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "the sizes are whole and fit"
+    )]
+    let size = PixelSize::new(size.x as u16, size.y as u16);
+    let mut rasterizer = Rasterizer::new(size);
     rasterizer.paint(Frame {
         textures: output.textures_delta,
         primitives: &context.tessellate(output.shapes, 1.0),
@@ -71,6 +77,11 @@ fn resize(observer: &Observer, window: &TestWindow, size: Vec2) {
     window.wait_for("the new size", |report| report.state.size == size);
 }
 
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "the sizes are whole and fit"
+)]
 fn configure(observer: &Observer, window: &TestWindow, size: Vec2) {
     let change = ConfigureWindowAux::new()
         .width(size.x as u32)

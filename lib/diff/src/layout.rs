@@ -227,8 +227,8 @@ impl Layout {
         let part = block_at(&self.ends, index);
         let start = self.start_of(part);
         let offset = index.saturating_sub(start);
-        // A part has no more rows than a text has lines.
-        self.parts.get(part).map(|part| part.row(offset as u32))
+        let part = self.parts.get(part)?;
+        Some(part.row(u32::try_from(offset).ok()?))
     }
 
     fn start_of(&self, part: usize) -> u64 {

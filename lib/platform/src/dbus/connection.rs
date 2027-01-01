@@ -146,7 +146,8 @@ impl Connection {
     ) -> io::Result<Message> {
         self.last_serial = self.last_serial.wrapping_add(1).max(1);
         let serial = self.last_serial;
-        let message = call.encode(serial, body, files.len() as u32);
+        let file_count = u32::try_from(files.len()).map_err(io::Error::other)?;
+        let message = call.encode(serial, body, file_count);
         self.send(&message, files, wait)?;
         loop {
             let message = self.receive(wait)?;

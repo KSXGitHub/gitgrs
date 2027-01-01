@@ -178,6 +178,10 @@ fn copied_axis([start, end]: [(Subpixel, f32); 2], length: f32) -> Option<i32> {
 
 /// The pixel and the texel that a side of a quad lies between, if it is between two
 /// of both. This runs for every glyph, so it rounds without calling the C library.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a cast of a float saturates"
+)]
 fn whole_stop((position, texel): (Subpixel, f32), length: f32) -> Option<(i32, i32)> {
     let pixel = position.to_whole_pixels()?;
     let whole_texel = (texel + 0.5) as i32;

@@ -119,6 +119,7 @@ impl Operation {
                 until: Some(until), ..
             } => {
                 let left = *until - now;
+                #[expect(clippy::cast_possible_truncation, reason = "it is a matter of seconds")]
                 context.request_repaint_after_secs(left.max(0.0) as f32);
                 return left <= 0.0;
             }

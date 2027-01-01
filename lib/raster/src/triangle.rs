@@ -218,6 +218,10 @@ struct Plane<const CHANNELS: usize> {
 
 impl<const CHANNELS: usize> Plane<CHANNELS> {
     /// The values at the centres of a row of pixels, from `column` to the right.
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a colour and a texel need no more"
+    )]
     fn along(&self, column: u16, row: u16) -> impl Iterator<Item = [f32; CHANNELS]> {
         let centre = [f64::from(column) + 0.5, f64::from(row) + 0.5];
         let [right, down] = difference(centre, self.origin);
@@ -234,6 +238,7 @@ impl<const CHANNELS: usize> Plane<CHANNELS> {
     }
 
     /// How far apart the values of two neighbouring pixels are at most.
+    #[expect(clippy::cast_possible_truncation, reason = "it only chooses a filter")]
     fn steepness(&self) -> f32 {
         let length = |slopes: [f64; CHANNELS]| slopes.iter().map(|slope| slope * slope).sum();
         f64::max(length(self.per_column), length(self.per_row)).sqrt() as f32

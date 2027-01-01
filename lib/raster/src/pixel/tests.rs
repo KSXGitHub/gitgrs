@@ -2,6 +2,11 @@ use super::Pixel;
 use egui::Color32;
 use pretty_assertions::assert_eq;
 
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a product of two bytes, by 255, is a byte"
+)]
 fn divided_by_255(product: u32) -> u8 {
     (f64::from(product) / 255.0).round() as u8
 }

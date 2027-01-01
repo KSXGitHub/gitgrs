@@ -25,12 +25,9 @@ pub(crate) fn write_literal(output: &mut impl Write, bytes: &[u8]) -> io::Result
 
 /// Write how many bytes there are, as a letter, and then the bytes in base 85.
 fn write_line(output: &mut impl Write, bytes: &[u8]) -> io::Result<()> {
-    let length = bytes.len() as u8;
-    let letter = match length {
-        ..=26 => b'@'.saturating_add(length),
-        _ => b'`'.saturating_add(length.saturating_sub(26)),
-    };
-    output.write_all(&[letter])?;
+    let mut letters = (b'A'..=b'Z').chain(b'a'..=b'z');
+    let letter = letters.nth(bytes.len().saturating_sub(1));
+    output.write_all(letter.as_slice())?;
     let (groups, rest) = bytes.as_chunks::<4>();
     for group in groups {
         output.write_all(&encode(*group))?;

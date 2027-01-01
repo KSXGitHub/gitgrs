@@ -97,6 +97,10 @@ impl Subpixel {
     const STEPS_BEFORE_CENTRE: i32 = 127;
 
     /// Nothing for infinity and for what is not a number.
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a cast of a float saturates"
+    )]
     pub(crate) fn from_pixels(pixels: f32) -> Option<Self> {
         let steps = pixels * f32::from(Self::STEPS_PER_PIXEL);
         pixels
@@ -122,7 +126,7 @@ impl Subpixel {
     fn first_centre(self) -> u16 {
         let steps = self.0.saturating_add(Self::STEPS_BEFORE_CENTRE);
         let pixel = steps.div_euclid(i32::from(Self::STEPS_PER_PIXEL));
-        pixel.clamp(0, i32::from(u16::MAX)) as u16
+        u16::try_from(pixel.max(0)).unwrap_or(u16::MAX)
     }
 }
 
@@ -130,6 +134,11 @@ impl Subpixel {
 ///
 /// `f64::ceil` is a call to the C library on a baseline x86-64, and this runs
 /// twice for every row of every triangle.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a cast of a float saturates"
+)]
 pub(crate) fn first_centre_from(position: f64) -> u16 {
     let offset = position - 0.5;
     let truncated = offset as u16;

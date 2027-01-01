@@ -59,8 +59,7 @@ impl Chunk {
             row.place(lanes);
         }
         let id = |row: u32| commits.get(row as usize).map(|commit| commit.id);
-        // A walk sends far fewer commits at a time than a `u32` can count.
-        let mut by_id: Vec<_> = (0..commits.len() as u32).collect();
+        let mut by_id: Vec<u32> = (0..).zip(&commits).map(|(row, _)| row).collect();
         by_id.sort_unstable_by_key(|row| id(*row));
         Self {
             commits,
