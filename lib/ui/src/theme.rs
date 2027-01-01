@@ -247,6 +247,8 @@ impl Theme {
             state.corner_radius = CornerRadius::same(6);
             state.expansion = 0.0;
         }
+        // It is the state of what has the focus as well.
+        widgets.active.bg_stroke = Stroke::new(1.5, self.ink.link);
     }
 }
 
