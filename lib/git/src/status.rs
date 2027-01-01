@@ -45,12 +45,6 @@ impl Status {
         !self.staged.is_empty()
     }
 
-    /// Whether a file that git tracks has changed.
-    #[must_use]
-    pub fn is_dirty(&self) -> bool {
-        self.has_staged() || !self.unstaged.is_empty() || !self.conflicts.is_empty()
-    }
-
     fn sort(&mut self) {
         for changes in [&mut self.staged, &mut self.unstaged, &mut self.untracked] {
             changes.sort_by(|left, right| left.path().cmp(&right.path()));
