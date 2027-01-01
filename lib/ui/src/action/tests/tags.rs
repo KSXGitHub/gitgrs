@@ -39,6 +39,8 @@ fn a_tag_can_be_deleted_while_no_branch_is_checked_out() {
     stage.wait_until("the branch to be left", |stage| {
         !stage.shows("HEAD -> main")
     });
+    // The list of the refs is read again as well, and has a row more above the tag then.
+    stage.finish_jobs();
     choose(&mut stage, "v1", "Delete…");
     stage.wait_for("The tag “v1” will be deleted here.");
 }

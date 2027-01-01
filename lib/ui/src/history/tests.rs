@@ -521,6 +521,7 @@ fn a_box_in_a_menu_has_an_outline() {
     let mut stage = opened(&fixture);
     stage.secondary_click("side");
     stage.wait_for("Mainline");
+    stage.wait_for_rest();
     stage.settled_picture("menu-box");
     let middle = stage.find("Mainline").left_center() - vec2(14.0, 0.0);
     let surface = Theme::dark().surface;
