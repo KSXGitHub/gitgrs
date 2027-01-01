@@ -21,12 +21,18 @@ struct Image {
     options: TextureOptions,
 }
 
-/// Red, green, blue and alpha, as the integers that a canvas stores.
+/// What a layer may add to the difference. The canvas rounds the colour of the layer, its
+/// alpha, and what it leaves of the layers below.
+const ROUNDING: f64 = 2.0;
+
+/// Red, green, blue and alpha, from 0 to 255.
 type Channels = [f64; 4];
 
 #[derive(Clone, Copy, Default)]
 struct ReferencePixel {
     channels: Channels,
+    /// How far the canvas may be from it.
+    tolerance: f64,
     is_ambiguous: bool,
 }
 
@@ -46,6 +52,7 @@ impl Reference {
     ) -> Self {
         let background = ReferencePixel {
             channels: channels(background),
+            tolerance: 0.0,
             is_ambiguous: false,
         };
         let mut reference = Self {
@@ -95,7 +102,7 @@ impl Reference {
         match &primitive.primitive {
             Primitive::Mesh(mesh) => {
                 for indices in mesh.indices.as_chunks().0 {
-                    self.paint_triangle(mesh, *indices, clip, f64::from(pixels_per_point));
+                    self.paint_triangle(mesh, *indices, clip, pixels_per_point);
                 }
             }
             Primitive::Clear(_) | Primitive::Callback(_) => {
@@ -104,7 +111,7 @@ impl Reference {
         }
     }
 
-    fn paint_triangle(&mut self, mesh: &Mesh, indices: [u32; 3], clip: [f64; 4], scale: f64) {
+    fn paint_triangle(&mut self, mesh: &Mesh, indices: [u32; 3], clip: [f64; 4], scale: f32) {
         let Some(texture) = self.textures.get(&mesh.texture_id).cloned() else {
             return;
         };
@@ -127,8 +134,8 @@ impl Reference {
         }
     }
 
-    /// Fail unless every pixel of the canvas is within `tolerance` of this one.
-    pub fn assert_matches(&self, canvas: &Canvas, tolerance: f64) {
+    /// Fail unless every pixel of the canvas is as close as rounding allows.
+    pub fn assert_matches(&self, canvas: &Canvas) {
         assert_eq!(canvas.size(), self.size);
         for (index, expected) in self.pixels.iter().enumerate() {
             if expected.is_ambiguous {
@@ -137,6 +144,7 @@ impl Reference {
             let column = u16::try_from(index % usize::from(self.size.width)).unwrap();
             let row = u16::try_from(index / usize::from(self.size.width)).unwrap();
             let actual = channels(canvas.pixel(column, row).unwrap());
+            let tolerance = expected.tolerance;
             let is_close = actual
                 .iter()
                 .zip(expected.channels)
@@ -163,8 +171,8 @@ impl<'scene> Triangle<'scene> {
         let [width, height] = texture.image.resolution();
         let texels = corners.map(|corner| {
             [
-                f64::from(corner.uv.x) * width as f64,
-                f64::from(corner.uv.y) * height as f64,
+                f64::from(corner.uv.x * width as f32),
+                f64::from(corner.uv.y * height as f32),
             ]
         });
         let mut triangle = Self {
@@ -202,9 +210,13 @@ impl<'scene> Triangle<'scene> {
 
     fn shade(&self, pixel: &mut ReferencePixel, centre: [f64; 2]) {
         let color = blend(self.weights(centre), self.colors);
-        let texel = self.texel(centre);
-        let sample = self.texture.sample(texel, self.filter);
         let is_solid = self.texels[0] == self.texels[1] && self.texels[1] == self.texels[2];
+        let texel = if is_solid {
+            self.texels[0]
+        } else {
+            self.texel(centre)
+        };
+        let sample = self.texture.sample(texel, self.filter);
         let is_near_border = |position: f64| (position - position.round()).abs() < AMBIGUOUS;
         pixel.is_ambiguous |= self.filter == TextureFilter::Nearest
             && !is_solid
@@ -213,8 +225,9 @@ impl<'scene> Triangle<'scene> {
         for channel in 0..4 {
             let source = color[channel] * sample[channel] / 255.0;
             let sum = source + pixel.channels[channel] * transparency;
-            pixel.channels[channel] = sum.round().clamp(0.0, 255.0);
+            pixel.channels[channel] = sum.min(255.0);
         }
+        pixel.tolerance = pixel.tolerance * transparency + ROUNDING;
     }
 }
 
@@ -281,8 +294,10 @@ fn contains([left, top, right, bottom]: [f64; 4], [column, row]: [f64; 2]) -> bo
     (left..right).contains(&column) && (top..bottom).contains(&row)
 }
 
-fn position(corner: &Vertex, scale: f64) -> [i64; 2] {
-    [corner.pos.x, corner.pos.y].map(|points| (f64::from(points) * scale * STEPS).round() as i64)
+/// Where a vertex is, in steps. The position in pixels is an `f32` as in the rasteriser,
+/// because one more digit can decide which step is the nearest.
+fn position(corner: &Vertex, scale: f32) -> [i64; 2] {
+    [corner.pos.x, corner.pos.y].map(|points| (f64::from(points * scale) * STEPS).round() as i64)
 }
 
 fn doubled_area([a, b, c]: [[i64; 2]; 3]) -> i64 {

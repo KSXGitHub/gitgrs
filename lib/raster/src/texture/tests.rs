@@ -53,7 +53,7 @@ fn a_fingerprint_follows_the_texels_that_can_be_read() {
     assert_eq!(fingerprints(&texture), (near, far));
 }
 
-/// A linear filter at the left side of a block reads the block to the left of it.
+/// A linear filter near the side of a block reads the block next to it.
 #[test]
 fn a_fingerprint_includes_the_neighbors_that_a_filter_reads() {
     let image = ColorImage::filled([100, 100], Color32::WHITE);
@@ -61,6 +61,10 @@ fn a_fingerprint_includes_the_neighbors_that_a_filter_reads() {
     let before = texture.fingerprint([64.0, 64.0], [70.0, 70.0]);
     texture.update([63, 64], &ColorImage::filled([1, 1], Color32::RED));
     assert_ne!(texture.fingerprint([64.0, 64.0], [70.0, 70.0]), before);
+
+    let before = texture.fingerprint([40.0, 40.0], [63.6, 63.6]);
+    texture.update([64, 64], &ColorImage::filled([1, 1], Color32::RED));
+    assert_ne!(texture.fingerprint([40.0, 40.0], [63.6, 63.6]), before);
 }
 
 #[test]

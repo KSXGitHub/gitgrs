@@ -13,7 +13,7 @@ use std::{num::NonZeroUsize, thread};
 /// More threads than this wait for memory rather than paint faster.
 const MOST_THREADS: NonZeroUsize = NonZeroUsize::MIN.saturating_add(3);
 
-/// What egui wants on the screen.
+/// What a frame of egui consists of.
 #[derive(Debug)]
 pub struct Frame<'output> {
     /// The change since the last frame, which egui reports once.

@@ -56,12 +56,12 @@ proptest! {
         shared in scenes::primitives(0..4),
         before in scenes::primitives(0..4),
         after in scenes::primitives(0..4),
-        clip in scenes::rect(),
+        change in scenes::change(),
     ) {
         let before = [shared.clone(), before].concat();
         let mut shared = shared;
         if let Some(first) = shared.first_mut() {
-            first.clip_rect = clip;
+            change.apply(first);
         }
         let after = [shared, after].concat();
         let mut incremental = rasterizer(SIZE);
@@ -122,6 +122,21 @@ fn a_change_reports_the_tiles_around_it() {
         bottom: 64,
     };
     assert_eq!(damage, [tile]);
+}
+
+#[test]
+fn a_new_scale_moves_everything() {
+    let mut rasterizer = rasterizer(SIZE);
+    let primitives = [square(5.0, 5.0, Color32::RED)];
+    paint(&mut rasterizer, linear_textures(), &primitives);
+    rasterizer.paint(Frame {
+        textures: TexturesDelta::default(),
+        primitives: &primitives,
+        pixels_per_point: 2.0,
+        background: BACKGROUND,
+    });
+    assert_eq!(rasterizer.canvas().pixel(5, 5), Some(BACKGROUND));
+    assert_eq!(rasterizer.canvas().pixel(29, 29), Some(Color32::RED));
 }
 
 #[test]
@@ -204,6 +219,36 @@ fn changing_part_of_a_texture_repaints_what_shows_it() {
     assert_eq!(canvas.pixel(13, 16), Some(Color32::GOLD));
     assert_eq!(canvas.pixel(14, 16), Some(Color32::GOLD));
     assert_eq!(differences(&before, canvas), [(13, 16), (14, 16)]);
+}
+
+#[test]
+fn changing_the_filters_of_a_texture_repaints_what_shows_it() {
+    use egui::TextureFilter::{Linear, Nearest};
+    let photo = |scale: f32| {
+        let mut mesh = Mesh::with_texture(PHOTO);
+        let area = Rect::from_min_size(pos2(3.0, 4.0), scale * vec2(5.0, 7.0));
+        let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+        mesh.add_rect_with_uv(area, whole, Color32::WHITE);
+        [unclipped(mesh)]
+    };
+    let filters = |magnification, minification| TextureOptions {
+        magnification,
+        minification,
+        ..TextureOptions::LINEAR
+    };
+    for (scale, changed) in [
+        (4.0, filters(Nearest, Linear)),
+        (0.6, filters(Linear, Nearest)),
+    ] {
+        let mut rasterizer = rasterizer(SIZE);
+        paint(&mut rasterizer, linear_textures(), &photo(scale));
+        let before = rasterizer.canvas().clone();
+        // A patch brings its options along, however small it is.
+        let patch = ColorImage::filled([0, 0], Color32::WHITE);
+        let delta = ImageDelta::partial([0, 0], patch, changed);
+        paint(&mut rasterizer, change(PHOTO, delta), &photo(scale));
+        assert_ne!(differences(&before, rasterizer.canvas()), [], "{scale}");
+    }
 }
 
 #[test]

@@ -1,7 +1,7 @@
 use crate::{geometry::Subpixel, triangle::Corner};
 use std::ops::Range;
 
-/// An upright rectangle of one colour, whose texture is upright too.
+/// An upright rectangle of one colour, with an upright texture.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Quad {
     pub(crate) top_left: Corner,

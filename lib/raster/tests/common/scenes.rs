@@ -1,12 +1,12 @@
 //! Random things to paint.
 
 use egui::{
-    ClippedPrimitive, Color32, Rect, TextureFilter, TextureId, TextureOptions, TextureWrapMode,
-    TexturesDelta,
+    ClippedPrimitive, Color32, Pos2, Rect, TextureFilter, TextureId, TextureOptions,
+    TextureWrapMode, TexturesDelta,
     epaint::{ColorImage, ImageDelta, Mesh, Primitive, Vertex, WHITE_UV},
-    pos2,
+    pos2, vec2,
 };
-use proptest::{collection::vec, prelude::*, sample::select, strategy::Union};
+use proptest::{collection, num::f32::ANY, prelude::*, sample::select, strategy::Union};
 
 /// The texture that shapes without a texture of their own refer to.
 pub const ATLAS: TextureId = TextureId::Managed(0);
@@ -87,15 +87,15 @@ pub fn options() -> impl Strategy<Value = TextureOptions> {
     })
 }
 
-/// A premultiplied colour, often opaque, and additive when its alpha is the least
-/// of its channels.
+/// A premultiplied colour: opaque, translucent, or one that adds to what it is drawn
+/// over, which has less alpha than colour and often none.
 pub fn color() -> impl Strategy<Value = Color32> {
     let opaque = |[red, green, blue, _]: [u8; 4]| Color32::from_rgb(red, green, blue);
     let translucent = |[red, green, blue, alpha]: [u8; 4]| {
         Color32::from_rgba_unmultiplied(red, green, blue, alpha)
     };
     let additive = |[red, green, blue, alpha]: [u8; 4]| {
-        Color32::from_rgba_premultiplied(red, green, blue, alpha.min(40))
+        Color32::from_rgba_premultiplied(red, green, blue, alpha.saturating_sub(200))
     };
     Union::new([
         any::<[u8; 4]>().prop_map(opaque).boxed(),
@@ -110,6 +110,12 @@ pub fn coordinate() -> impl Strategy<Value = f32> {
     let on_the_grid = (-80..480_i16).prop_map(|quarters| f32::from(quarters) / 4.0);
     let anywhere = -20.0..120.0_f32;
     Union::new([on_the_grid.boxed(), anywhere.boxed()])
+}
+
+/// Any number, and often one that is not finite or that lies on the canvas.
+pub fn any_number() -> impl Strategy<Value = f32> {
+    let not_finite = select(vec![f32::NAN, f32::INFINITY, f32::NEG_INFINITY]);
+    Union::new([ANY.boxed(), not_finite.boxed(), coordinate().boxed()])
 }
 
 pub fn rect() -> impl Strategy<Value = Rect> {
@@ -131,18 +137,29 @@ fn vertex() -> impl Strategy<Value = Vertex> {
     })
 }
 
-/// A triangle whose corners have a colour and a texture coordinate each.
+/// A triangle whose corners have a colour and a texture coordinate each. Two of them
+/// may refer to the same texel.
 fn textured_triangle() -> impl Strategy<Value = Mesh> {
-    [vertex(), vertex(), vertex()].prop_map(|corners| triangle(corners, PHOTO))
+    let corners = [vertex(), vertex(), vertex()];
+    (corners, any::<bool>()).prop_map(|(mut corners, is_shared)| {
+        if is_shared {
+            corners[1].uv = corners[0].uv;
+        }
+        triangle(corners, PHOTO)
+    })
 }
 
+/// A triangle whose corners all refer to the same texel.
 fn solid_triangle() -> impl Strategy<Value = Mesh> {
-    [vertex(), vertex(), vertex()].prop_map(|corners| {
-        let corners = corners.map(|corner| Vertex {
-            uv: WHITE_UV,
-            ..corner
-        });
-        triangle(corners, ATLAS)
+    let corners = [vertex(), vertex(), vertex()];
+    (corners, 0..3_u8).prop_map(|(corners, kind)| {
+        let [Vertex { uv, .. }, ..] = corners;
+        let (texture, uv) = match kind {
+            0 => (ATLAS, WHITE_UV),
+            1 => (PHOTO, pos2(0.0, uv.y)),
+            _ => (PHOTO, uv),
+        };
+        triangle(corners.map(|corner| Vertex { uv, ..corner }), texture)
     })
 }
 
@@ -164,12 +181,24 @@ fn stretched_photo() -> impl Strategy<Value = Mesh> {
     })
 }
 
+/// The whole photo, a little smaller or larger than it is.
+fn resized_photo() -> impl Strategy<Value = Mesh> {
+    let scale = [0.4..1.6_f32, 0.4..1.6_f32];
+    (coordinate(), coordinate(), scale, color()).prop_map(|(left, top, [x, y], color)| {
+        let mut mesh = Mesh::with_texture(PHOTO);
+        let rect = Rect::from_min_size(pos2(left, top), vec2(5.0 * x, 7.0 * y));
+        let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+        mesh.add_rect_with_uv(rect, whole, color);
+        mesh
+    })
+}
+
 /// A piece of the atlas at its own size, as text is drawn.
 pub fn glyph() -> impl Strategy<Value = Mesh> {
     let texels = (1..8_u8, 1..8_u8, 1..9_u8, 1..9_u8);
     (-10..100_i16, -10..100_i16, texels, color()).prop_map(|(x, y, texels, color)| {
         let (left, top, width, height) = texels;
-        let size = egui::vec2(f32::from(width), f32::from(height));
+        let size = vec2(f32::from(width), f32::from(height));
         let texel = pos2(f32::from(left), f32::from(top));
         let uv = Rect::from_min_size(texel, size) / ATLAS_SIZE as f32;
         let rect = Rect::from_min_size(pos2(f32::from(x), f32::from(y)), size);
@@ -187,12 +216,57 @@ pub fn primitives(
         solid_triangle().boxed(),
         solid_rect().boxed(),
         stretched_photo().boxed(),
+        resized_photo().boxed(),
         glyph().boxed(),
     ]);
-    vec((clip(), mesh), count).prop_map(|primitives| {
+    collection::vec((clip(), mesh), count).prop_map(|primitives| {
         primitives
             .into_iter()
             .map(|(clip, mesh)| clipped(clip, mesh))
             .collect()
     })
+}
+
+/// One thing about a shape that differs in the next frame.
+#[derive(Clone, Copy, Debug)]
+pub enum Change {
+    Clip(Rect),
+    Color(Color32),
+    ColorOfCorner(Color32),
+    TexelOfCorner(Pos2),
+    PositionOfCorner(Pos2),
+}
+
+pub fn change() -> impl Strategy<Value = Change> {
+    Union::new([
+        rect().prop_map(Change::Clip).boxed(),
+        color().prop_map(Change::Color).boxed(),
+        color().prop_map(Change::ColorOfCorner).boxed(),
+        vertex()
+            .prop_map(|vertex| Change::TexelOfCorner(vertex.uv))
+            .boxed(),
+        vertex()
+            .prop_map(|vertex| Change::PositionOfCorner(vertex.pos))
+            .boxed(),
+    ])
+}
+
+impl Change {
+    pub fn apply(self, shape: &mut ClippedPrimitive) {
+        let Primitive::Mesh(mesh) = &mut shape.primitive else {
+            return;
+        };
+        let corner = &mut mesh.vertices[0];
+        match self {
+            Self::Clip(clip) => shape.clip_rect = clip,
+            Self::ColorOfCorner(color) => corner.color = color,
+            Self::TexelOfCorner(uv) => corner.uv = uv,
+            Self::PositionOfCorner(position) => corner.pos = position,
+            Self::Color(color) => {
+                for vertex in &mut mesh.vertices {
+                    vertex.color = color;
+                }
+            }
+        }
+    }
 }
