@@ -65,7 +65,7 @@ pub fn push(
     };
     let mut attempts = Vec::new();
     for remote_url in urls_of(&configured, remote)? {
-        let outcome = push.to(&remote_url);
+        let outcome = push.push_to(&remote_url);
         let is_cancelled = matches!(outcome, Err(RemoteError::Cancelled));
         if is_cancelled && attempts.is_empty() {
             return Err(RemoteError::Cancelled);
@@ -96,7 +96,7 @@ struct Push<'a> {
 }
 
 impl Push<'_> {
-    fn to(&self, url: &RemoteUrl) -> RemoteResult<PushReport> {
+    fn push_to(&self, url: &RemoteUrl) -> RemoteResult<PushReport> {
         let Self {
             options, session, ..
         } = self;
