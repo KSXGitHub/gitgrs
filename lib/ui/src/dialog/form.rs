@@ -4,7 +4,7 @@ use crate::{
     notice::Notice,
     operation::Outcome,
 };
-use egui::{Id, Key, Label, RichText, TextEdit, Ui};
+use egui::{Id, Key, Label, Memory, RichText, TextEdit, Ui};
 use gitgrs_worker::{JobFailure, Task};
 use std::sync::LazyLock;
 
@@ -50,6 +50,8 @@ pub(crate) struct FormDialog<Fields> {
     fields: Fields,
     is_new: bool,
     job: Option<Task<Outcome, Notice>>,
+    /// What had the focus when the job began. Nothing that is disabled keeps it.
+    focused: Option<Id>,
     problem: Option<Notice>,
 }
 
@@ -59,6 +61,7 @@ impl<Fields: Form + 'static> FormDialog<Fields> {
             fields,
             is_new: true,
             job: None,
+            focused: None,
             problem: None,
         })));
     }
@@ -99,6 +102,9 @@ impl<Fields: Form> Dialog for FormDialog<Fields> {
         }
         focus_once(ui, &mut self.is_new, *FIRST_FIELD);
         let is_idle = self.job.is_none();
+        if let Some(focused) = self.focused.take_if(|_| is_idle) {
+            ui.memory_mut(|memory| memory.request_focus(focused));
+        }
         let fields = ui.add_enabled_ui(is_idle, |ui| self.fields.show(ui, env));
         let is_entered = fields.inner;
         let readiness = self.fields.readiness();
@@ -123,6 +129,7 @@ impl<Fields: Form> Dialog for FormDialog<Fields> {
             Some(Choice::Cancel) => Step::Close,
             Some(Choice::Confirm) => {
                 self.problem = None;
+                self.focused = ui.memory(Memory::focused);
                 self.job = self.fields.submit(env);
                 if self.job.is_some() {
                     Step::Stay
@@ -149,3 +156,6 @@ pub(crate) fn text_field(ui: &mut Ui, label: &str, text: &mut String, id: Id) ->
     }
     is_entered
 }
+
+#[cfg(test)]
+mod tests;

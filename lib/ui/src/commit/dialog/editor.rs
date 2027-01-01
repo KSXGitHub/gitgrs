@@ -180,8 +180,14 @@ impl Editor {
         self.last_job = last_job;
     }
 
-    /// Have the keyboard when the dialog opens.
+    /// Have the keyboard when the dialog opens, and again after a commit has failed. Nothing
+    /// that is disabled keeps it.
     fn take_focus(&mut self, ui: &Ui) {
+        if !ui.is_enabled() {
+            let has_focus = ui.memory(|memory| memory.has_focus(*FIELD));
+            self.has_opened &= !has_focus;
+            return;
+        }
         let mut is_new = !self.has_opened;
         focus_once(ui, &mut is_new, *FIELD);
         self.has_opened = !is_new;
