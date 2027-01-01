@@ -1,5 +1,4 @@
 pub(crate) use command::Command;
-pub(crate) use plan::is_ancestor;
 pub use plan::{PushSource, PushSpec};
 pub use status::{PushAttempt, PushReport, PushStatus, PushedRef, Rejection};
 
@@ -113,7 +112,7 @@ impl Push<'_> {
         } = connect(local, url, &purpose, session)?;
         let advertisement = Advertisement::read(&mut *transport, local.object_hash())
             .map_err(|error| failures.prefer(session, error))?;
-        let mut plan = Plan::new(local, self.specs, &advertisement)?;
+        let mut plan = Plan::new(local, self.specs, &advertisement, session)?;
         if options.atomic {
             plan.make_atomic();
         }

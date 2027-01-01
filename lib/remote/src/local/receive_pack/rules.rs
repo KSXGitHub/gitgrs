@@ -1,12 +1,13 @@
-use crate::{
-    RemoteResult,
-    push::{Command, is_ancestor},
-};
+use crate::{RemoteResult, ancestry::Ancestry, push::Command};
 use gitgrs_git::{RefKind, RefName};
 use gix::{ObjectId, Repository, bstr::ByteSlice, objs::Kind, refs::FullName};
 
 /// Why `repository` does not take a command.
-pub(super) fn refusal(repository: &Repository, command: &Command) -> RemoteResult<Option<String>> {
+pub(super) fn refusal(
+    repository: &Repository,
+    ancestry: &mut Ancestry<'_>,
+    command: &Command,
+) -> RemoteResult<Option<String>> {
     let Command { name, old, new } = command;
     if name.kind() != RefKind::Branch {
         return Ok(None);
@@ -19,7 +20,7 @@ pub(super) fn refusal(repository: &Repository, command: &Command) -> RemoteResul
         (_, Some(new)) if !is_commit(repository, *new)? => {
             Some("failed to update ref: a branch has to point at a commit")
         }
-        (Some(old), Some(new)) => refuses_move(repository, *old, *new)?,
+        (Some(old), Some(new)) => refuses_move(repository, ancestry, *old, *new)?,
         (None, Some(_)) => None,
     };
     Ok(reason.map(str::to_owned))
@@ -39,6 +40,7 @@ fn refuses_deletion(repository: &Repository, name: &RefName) -> RemoteResult<Opt
 
 fn refuses_move(
     repository: &Repository,
+    ancestry: &mut Ancestry<'_>,
     old: ObjectId,
     new: ObjectId,
 ) -> RemoteResult<Option<&'static str>> {
@@ -48,7 +50,7 @@ fn refuses_move(
     if !is_commit(repository, old)? {
         return Ok(Some("bad ref"));
     }
-    let is_fast_forward = is_ancestor(repository, old, new)?;
+    let is_fast_forward = ancestry.is_ancestor(old, new)?;
     Ok((!is_fast_forward).then_some("non-fast-forward"))
 }
 
