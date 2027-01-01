@@ -1,5 +1,5 @@
 use derive_more::{Display, Error, From};
-use std::path::PathBuf;
+use std::{io, path::PathBuf};
 
 /// Why reading a repository failed.
 #[derive(Debug, Display, Error, From)]
@@ -9,10 +9,7 @@ pub enum GitError {
     Library(#[error(source)] gix::Error),
     #[display("{}: {source}", path.display())]
     #[from(ignore)]
-    File {
-        path: PathBuf,
-        source: std::io::Error,
-    },
+    File { path: PathBuf, source: io::Error },
     #[display("this is a bare repository, which has no working directory")]
     Bare,
     #[display("cancelled")]
@@ -20,6 +17,15 @@ pub enum GitError {
 }
 
 pub type GitResult<Value> = Result<Value, GitError>;
+
+/// What the system said, if that is the cause.
+pub(crate) fn system_error(error: &gix::Error) -> Option<io::Error> {
+    let cause = error.downcast_any_ref::<io::Error>()?;
+    Some(match cause.raw_os_error() {
+        Some(code) => io::Error::from_raw_os_error(code),
+        None => cause.kind().into(),
+    })
+}
 
 /// The error and its causes on one line, without the source locations that the
 /// library appends to its own rendering and the classes that it marks an error with.

@@ -14,7 +14,7 @@ use bar::{BarAction, BarState};
 use egui::{Align2, FontId, Id, Key, KeyboardShortcut, Modifiers, Rect, Ui};
 use files::{Item, Section};
 use gitgrs_change::{ChangeError, Unfinished, save_stash};
-use gitgrs_git::{ChangeKind, GitError};
+use gitgrs_git::{ChangeKind, GitError, RepoPath};
 use gitgrs_worker::Task;
 use lines::LineAction;
 use menu::{Request, has_patch};
@@ -65,6 +65,8 @@ struct Reader {
     has_read: bool,
     /// Whether something may have happened since the last job started.
     is_outdated: bool,
+    /// The directories that the last one was not let into.
+    closed: Vec<RepoPath>,
 }
 
 /// What is shown about the chosen files.
@@ -152,7 +154,11 @@ impl CommitView {
         }
     }
 
-    fn take_over(&mut self, survey: Survey, env: &Env<'_>) {
+    fn take_over(&mut self, survey: Survey, env: &mut Env<'_>) {
+        if self.reader.closed != survey.closed {
+            self.reader.closed = survey.closed;
+            self.warn_of_closed_directories(env);
+        }
         self.unfinished = survey.unfinished;
         let listing = &mut self.sidebar.listing;
         if mem::replace(&mut self.reader.has_read, true) {
@@ -162,6 +168,16 @@ impl CommitView {
         }
         self.doubt_detail(env);
         self.inspect(env);
+    }
+
+    fn warn_of_closed_directories(&self, env: &mut Env<'_>) {
+        let closed = self.reader.closed.iter().map(RepoPath::to_string);
+        let closed: Vec<_> = closed.collect();
+        if !closed.is_empty() {
+            let title = "Some directories may not be entered, so their files are left out";
+            let text = format!("Nothing is known about {}", closed.join(", "));
+            env.report(Notice::warning(title, &text));
+        }
     }
 
     /// Have what is shown about the chosen files read again.

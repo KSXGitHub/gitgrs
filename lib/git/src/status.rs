@@ -4,16 +4,17 @@ use crate::{
 };
 use gitgrs_worker::Cancel;
 use gix::{
-    bstr::BString,
     dir::entry::Kind,
     index::entry::Mode,
     status::{
-        Item, UntrackedFiles,
         index_worktree::Item as WorkDirItem,
         plumbing::index_as_worktree::{Change, ConflictIndexEntry, EntryStatus},
     },
 };
+use scan::scan;
 use std::collections::HashSet;
+
+mod scan;
 
 /// How the index and the working directory differ from the commit that is checked out.
 /// Every list is sorted by path.
@@ -27,6 +28,9 @@ pub struct Status {
     pub conflicts: Vec<Conflict>,
     /// Submodules whose own files have changed.
     pub dirty_submodules: Vec<RepoPath>,
+    /// Directories with tracked files that the user may not enter. Nothing is known about
+    /// what is in them.
+    pub closed_directories: Vec<RepoPath>,
 }
 
 /// A file that a merge could not decide on.
@@ -63,13 +67,7 @@ impl Repository {
     pub fn status(&self, cancel: &Cancel) -> GitResult<Status> {
         let local = self.local();
         local.workdir().ok_or(GitError::Bare)?;
-        let scan = local
-            .status(gix::progress::Discard)?
-            .untracked_files(UntrackedFiles::Files)
-            .tree_index_track_renames(gix::status::tree_index::TrackRenames::Disabled)
-            .index_worktree_rewrites(None)
-            .should_interrupt_owned(cancel.shared());
-        let status = collect(scan.into_iter(None::<BString>));
+        let status = scan(&local, cancel);
         if cancel.is_cancelled() {
             return Err(GitError::Cancelled);
         }
@@ -78,17 +76,6 @@ impl Repository {
         status.sort();
         Ok(status)
     }
-}
-
-fn collect(items: Result<gix::status::Iter, gix::Error>) -> GitResult<Status> {
-    let mut status = Status::default();
-    for item in items? {
-        match item? {
-            Item::TreeIndex(change) => status.staged.extend(read_staged(change)),
-            Item::IndexWorktree(item) => status.add(item),
-        }
-    }
-    Ok(status)
 }
 
 impl Status {
@@ -222,7 +209,7 @@ fn read_conflict(path: RepoPath, entries: [Option<ConflictIndexEntry>; 3]) -> Co
     }
 }
 
-fn read_staged(change: gix::diff::index::Change) -> Option<FileChange> {
+fn read_staged(change: gix::diff::index::ChangeRef<'_, '_>) -> Option<FileChange> {
     use gix::diff::index::ChangeRef;
     let (old, new) = match change {
         ChangeRef::Addition {
