@@ -47,7 +47,7 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
-      id-token: write # for actions/attest-build-provenance
+      id-token: write # for actions/attest
       attestations: write
     steps:
       - uses: actions/checkout@v7
@@ -68,7 +68,7 @@ jobs:
         run: just package
 
       - name: Attest the provenance
-        uses: actions/attest-build-provenance@v4
+        uses: actions/attest@v4
         with:
           subject-path: dist/*
 
