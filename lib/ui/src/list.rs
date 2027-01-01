@@ -126,7 +126,8 @@ impl List<'_> {
             index,
             rect,
             is_selected: self.selected == Some(index),
-            response: ui.interact(shown, id, Sense::click()),
+            // Tab goes to the list, whose rows the arrow keys select, and not to every row.
+            response: ui.interact(shown, id, Sense::CLICK),
         }
     }
 

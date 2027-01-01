@@ -78,6 +78,22 @@ fn arrows_go_up_one_row_each_before_anything_has_the_focus() {
 }
 
 #[test]
+fn tab_does_not_stop_at_every_commit() {
+    let fixture = Fixture::new();
+    for number in 0..40_u8 {
+        fixture.commit_file("file", number.to_string(), &format!("Number {number}"));
+    }
+    let mut stage = opened_at(&fixture, "Number 39");
+    stage.key(Modifiers::NONE, Key::ArrowDown);
+    let mut tabs = 0..30;
+    let comes_back = tabs.any(|_| {
+        stage.key(Modifiers::NONE, Key::Tab);
+        has_frame(&stage)
+    });
+    assert!(comes_back);
+}
+
+#[test]
 fn arrows_leave_the_commits_alone_while_a_menu_is_open() {
     let fixture = fixture();
     let mut stage = opened(&fixture);
@@ -102,4 +118,51 @@ fn arrows_leave_the_changed_files_alone_while_a_menu_is_open() {
     stage.key(Modifiers::NONE, Key::Escape);
     stage.frame();
     assert!(stage.shows("three"));
+}
+
+/// Go around with Tab, and find the stops at which the window looks as it does `without` a focus.
+fn hidden_stops(stage: &mut Stage, without: &[u8]) -> Vec<u8> {
+    let is_hidden = |_: &u8| {
+        stage.key(Modifiers::NONE, Key::Tab);
+        // From the last stop to the first one it takes one frame more.
+        stage.frame();
+        stage.pixels() == without
+    };
+    (1..30).filter(is_hidden).collect()
+}
+
+#[test]
+fn every_stop_of_tab_can_be_seen() {
+    let fixture = fixture();
+    let history = opened(&fixture);
+    let mut commit = Stage::open_to_commit(&fixture);
+    commit.wait_for("three");
+    let mut projects = Stage::with_home();
+    projects.add_project(fixture.path(), 1);
+    projects.frame();
+    for (name, mut stage) in [
+        ("history", history),
+        ("commit", commit),
+        ("projects", projects),
+    ] {
+        stage.key(Modifiers::NONE, Key::Tab);
+        stage.key(Modifiers::NONE, Key::Escape);
+        let without = stage.pixels();
+        assert_eq!(hidden_stops(&mut stage, &without), [], "{name}");
+    }
+}
+
+#[test]
+fn every_stop_of_tab_in_a_dialog_can_be_seen() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    stage.secondary_click("Go on");
+    stage.click("Create tag…");
+    stage.wait_for("Cancel");
+    stage.write("v1");
+    stage.click_last("Create tag");
+    stage.frame();
+    let without = stage.pixels();
+    assert_eq!(hidden_stops(&mut stage, &without), []);
+    assert!(stage.shows("Cancel"));
 }

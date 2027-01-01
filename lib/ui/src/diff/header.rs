@@ -2,7 +2,7 @@ use super::{content::Extent, file::FileBlock};
 use crate::{
     icon::Icon,
     theme::{SMALL_TEXT_SIZE, TEXT_SIZE, Theme},
-    widget::{describe_choice, elide_middle, elided},
+    widget::{describe_choice, elide_middle, elided, outline_focus},
 };
 use egui::{
     Align2, CornerRadius, FontId, Id, Painter, Rect, Response, Sense, Stroke, Ui, pos2, vec2,
@@ -45,6 +45,7 @@ pub(super) fn show(
         surface.pane
     };
     painter.rect_filled(rect, 0.0, fill);
+    outline_focus(&painter, &response, 0.0, theme);
     let middle = rect.center().y;
     let icon = if file.is_open {
         Icon::Open
@@ -235,6 +236,7 @@ fn paint_tab(ui: &Ui, tab: &Response, name: &str, is_current: bool, theme: &Them
     };
     let rect = tab.rect;
     let painter = ui.painter_at(rect);
+    outline_focus(&painter, tab, 0.0, theme);
     let font = FontId::proportional(TEXT_SIZE);
     painter.text(rect.center(), Align2::CENTER_CENTER, name, font, ink);
     if let Some(line) = line {

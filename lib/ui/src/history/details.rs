@@ -6,7 +6,7 @@ use crate::{
     notice::Notice,
     repository::{Opened, links::MessageLinks},
     theme::{SMALL_TEXT_SIZE, TEXT_SIZE},
-    widget::{bold, describe_choice},
+    widget::{bold, describe_choice, outline_focus},
 };
 use egui::{
     Align, FontId, Label, Layout, Margin, Rect, RichText, Sense, TextStyle, TextWrapMode, Ui,
@@ -291,6 +291,7 @@ impl Shown {
         } else {
             colour
         };
+        outline_focus(ui.painter(), &response, 2.0, env.theme);
         icon.paint(ui.painter(), arrow, colour);
         let corner = rect.min + vec2(20.0, 2.0);
         ui.painter()

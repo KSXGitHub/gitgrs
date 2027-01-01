@@ -4,9 +4,9 @@ pub(crate) use form::{FIRST_FIELD, Form, FormDialog, Readiness, SECRET_FIELD, te
 pub(crate) use name_draft::NameDraft;
 pub(crate) use question::Question;
 
-use crate::{env::Env, notice::Notice};
+use crate::{env::Env, notice::Notice, widget::accent_button};
 use egui::{
-    Align, Button, Context, Frame, Id, Label, Layout, Margin, Modal, RichText, Ui,
+    Align, Context, Frame, Id, Label, Layout, Margin, Modal, RichText, Ui,
     text_edit::TextEditState, vec2,
 };
 
@@ -135,9 +135,8 @@ fn show_confirm(ui: &mut Ui, env: &Env<'_>, confirm: Confirm<'_>) -> bool {
     } else {
         env.theme.surface.accent
     };
-    let label = RichText::new(confirm.label).color(env.theme.ink.on_accent);
-    ui.add_enabled(confirm.is_enabled, Button::new(label).fill(fill))
-        .clicked()
+    let show = |ui: &mut Ui| accent_button(ui, confirm.label, fill, env.theme).clicked();
+    ui.add_enabled_ui(confirm.is_enabled, show).inner
 }
 
 /// Draw the button of a dialog that only shows something. Returns whether it was clicked.

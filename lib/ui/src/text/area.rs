@@ -167,7 +167,7 @@ impl TextArea {
         let visible = area.visible(self.height(area.grid));
         let gutter = area.left + style.gutter(area.grid);
         let text = visible.with_min_x(gutter.min(visible.right()));
-        let response = ui.interact(visible, area.id, Sense::click_and_drag());
+        let response = ui.interact(visible, area.id, Sense::CLICK | Sense::DRAG);
         self.measure(env, area, text.width() - 2.0 * PADDING);
         let bar = self.scroll_sideways(ui, area, text);
         let sheet = Sheet {
@@ -331,7 +331,7 @@ impl TextArea {
         }
         let share = text.width() / content;
         let track = text.with_min_y(text.bottom() - BAR - 4.0);
-        let response = ui.interact(track, area.id.with("bar"), Sense::drag());
+        let response = ui.interact(track, area.id.with("bar"), Sense::DRAG);
         self.scrolled += response.drag_delta().x / share;
         self.scrolled = self.scrolled.clamp(0.0, furthest);
         let corner = track.min + vec2(self.scrolled * share, 2.0);

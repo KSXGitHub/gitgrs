@@ -41,7 +41,7 @@ impl Divider {
             Axis::Vertical => rect.height(),
         };
         let (_, divider, _) = cut(rect, axis, self.fitting(*size, whole));
-        let response = ui.interact(divider.expand(REACH), self.id, Sense::drag());
+        let response = ui.interact(divider.expand(REACH), self.id, Sense::DRAG);
         let (cursor, moved) = match axis {
             Axis::Horizontal => (CursorIcon::ResizeHorizontal, response.drag_delta().x),
             Axis::Vertical => (CursorIcon::ResizeVertical, response.drag_delta().y),

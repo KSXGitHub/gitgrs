@@ -123,7 +123,7 @@ impl Widths {
                 .vline(edge, titles.y_range().shrink(6.0), stroke);
             let grip = titles.with_min_x(edge - GRIP).with_max_x(edge + GRIP);
             let id = Id::unique("column edge").with(index);
-            let response = ui.interact(grip, id, Sense::drag());
+            let response = ui.interact(grip, id, Sense::DRAG);
             let moved = response.drag_delta().x;
             response.on_hover_and_drag_cursor(CursorIcon::ResizeHorizontal);
             if moved != 0.0 {
