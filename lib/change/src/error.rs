@@ -171,6 +171,13 @@ impl ChangeError {
         }
     }
 
+    /// Whether this says only that somebody cancelled the operation. If it could not take
+    /// everything back, it says more than that.
+    #[must_use]
+    pub fn is_cancellation(&self) -> bool {
+        matches!(self, Self::Cancelled | Self::Git(GitError::Cancelled))
+    }
+
     /// Say as well what the failed operation could not take back.
     pub(crate) fn with_unrestored(self, unrestored: Vec<Unrestored>) -> Self {
         if unrestored.is_empty() {

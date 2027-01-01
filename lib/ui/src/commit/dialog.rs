@@ -53,7 +53,7 @@ pub(super) struct CommitDialog {
     options: Options,
     amending: Amending,
     recall: Recall,
-    committing: Option<Task<Committed, Refusal>>,
+    committing: Option<Task<Option<Committed>, Refusal>>,
     problem: Option<Notice>,
 }
 
@@ -130,7 +130,7 @@ impl CommitDialog {
         self.committing = None;
         env.emit(Effect::Reload);
         match result {
-            Ok(committed) => {
+            Ok(Some(committed)) => {
                 if let HookOutcome::Failed(failure) = committed.hook {
                     env.report(Notice::error(
                         "The commit was made, but a hook failed",
@@ -139,7 +139,9 @@ impl CommitDialog {
                 }
                 return true;
             }
-            Err(_) if is_cancelled => {}
+            Ok(None) => {}
+            // It never began.
+            Err(JobFailure::Abandoned) if is_cancelled => {}
             Err(JobFailure::Failed(refusal)) => {
                 self.problem = Some(refusal.notice);
                 if let Some(basis) = refusal.basis {
