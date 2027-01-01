@@ -29,10 +29,13 @@ use std::mem;
 use creusot_std::{
     invariant::Invariant,
     logic::Int,
-    macros::{ensures, invariant, logic, requires, snapshot},
+    macros::{ensures, invariant, logic, proof_assert, requires, snapshot},
 };
 #[cfg(creusot)]
-use logic::{awaited, carried, distinct, edges_lead, first_is_met, has_edge_to, parks};
+use logic::{
+    are_kept, awaited, carried, distinct, edges_lead, edges_to_parents_stay, first_is_met,
+    has_edge_to, parks,
+};
 
 /// How many colours the lanes take turns in.
 pub const COLOURS: u8 = 14;
@@ -177,7 +180,11 @@ impl Lanes {
             && parent < commit.parents@.len()
             ==> has_edge_to(row.edges@, self.lanes@, dot@, commit.parents@[parent])))]
         while index < commit.parents.len() {
+            #[cfg(creusot)]
+            let (edges, below) = (snapshot! { row.edges@ }, snapshot! { self.lanes@ });
             let to = self.reserve(commit.parents[index]);
+            #[cfg(creusot)]
+            proof_assert! { are_kept(*below, self.lanes@) };
             self.lanes[to.0].is_visible = true;
             self.lanes[to.0].idle = 0;
             row.edges.push(Edge {
@@ -185,6 +192,15 @@ impl Lanes {
                 to,
                 colour: self.lanes[to.0].colour,
             });
+            #[cfg(creusot)]
+            proof_assert! { are_kept(*below, self.lanes@) };
+            #[cfg(creusot)]
+            proof_assert! {
+                edges_to_parents_stay((*edges, row.edges@), (*below, self.lanes@), dot@);
+                has_edge_to(row.edges@, self.lanes@, dot@, commit.parents@[index@])
+                    && forall<parent: Int> 0 <= parent && parent < index@
+                        ==> has_edge_to(row.edges@, self.lanes@, dot@, commit.parents@[parent])
+            };
             index += 1;
         }
         row
