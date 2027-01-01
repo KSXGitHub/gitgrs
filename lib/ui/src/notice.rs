@@ -47,6 +47,13 @@ impl Notices {
         self.0.pop();
     }
 
+    /// Forget the failures with this title.
+    pub(crate) fn settle(&mut self, title: &str) {
+        let is_settled =
+            |notice: &Notice| notice.severity == Severity::Error && notice.title == title;
+        self.0.retain(|notice| !is_settled(notice));
+    }
+
     pub(crate) fn clear(&mut self) {
         self.0.clear();
     }

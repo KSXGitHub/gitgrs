@@ -56,6 +56,8 @@ pub(crate) enum Effect {
     Window(WindowCommand),
     /// Show a message under the header bar.
     Report(Notice),
+    /// Take back the messages about failures with this title, because it has worked since.
+    Settle(&'static str),
     Show(Box<dyn Dialog>),
     /// Show how something goes that the user has started.
     Start(Operation),

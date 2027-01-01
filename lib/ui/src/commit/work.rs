@@ -1,4 +1,8 @@
-use crate::{env::Env, notice::Notice, operation::Outcome};
+use crate::{
+    env::{Effect, Env},
+    notice::Notice,
+    operation::Outcome,
+};
 use egui::{Spinner, Ui};
 use gitgrs_change::ChangeResult;
 use gitgrs_git::Repository;
@@ -29,6 +33,7 @@ pub(super) struct Work {
 
 struct Running {
     title: &'static str,
+    failure: &'static str,
     is_harmless: bool,
     /// When it was first seen to run.
     since: Option<f64>,
@@ -83,6 +88,7 @@ impl Work {
         };
         self.running = Some(Running {
             title: change.title,
+            failure,
             is_harmless: change.is_harmless,
             since: None,
             task: env.spawner.spawn_writing(job),
@@ -99,9 +105,11 @@ impl Work {
         };
         let is_cancelled = running.task.cancel_token().is_cancelled();
         let has_changed = !running.is_harmless;
+        let failure_title = running.failure;
         self.running = None;
         let notice = match result {
             Ok(Some(outcome)) => {
+                env.emit(Effect::Settle(failure_title));
                 if let Some(sequel) = outcome.sequel {
                     sequel(env);
                 }
