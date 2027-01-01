@@ -2,7 +2,7 @@ use super::{CommitDialog, Setting, basis::Basis};
 use crate::{
     commit::work::Change,
     env::{Effect, Env},
-    notice::{Notice, sentence},
+    notice::Notice,
     operation::Outcome,
 };
 use gitgrs_change::{
@@ -67,11 +67,7 @@ pub(in crate::commit) fn prepare(skips_hooks: bool) -> Change {
         let committer = match repository.signature(Role::Committer)? {
             Ok(committer) => committer,
             Err(missing) => {
-                let text = format!(
-                    "{}. Set `user.name` and `user.email` in the configuration of git.",
-                    sentence(&missing.to_string()),
-                );
-                let notice = Notice::error("Missing author details", &text);
+                let notice = Notice::error("Failed to prepare the commit", &missing);
                 return Ok(Outcome::then(move |env| env.report(notice)));
             }
         };
