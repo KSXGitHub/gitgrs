@@ -1,5 +1,5 @@
 use crate::{Start, WindowCommand, testing::Stage};
-use egui::{Key, Modifiers};
+use egui::{Key, Modifiers, vec2};
 use gitgrs_fixture::Fixture;
 use pretty_assertions::assert_eq;
 use std::{fs, path::PathBuf};
@@ -134,6 +134,9 @@ fn typing_finds_projects_by_name_and_path() {
             .commands
             .contains(&WindowCommand::SetTitle("other - gitgrs".to_owned()))
     });
+    // Whoever comes back finds all of them.
+    stage.key(Modifiers::ALT, Key::Num0);
+    stage.wait_for("third");
 }
 
 #[test]
@@ -150,7 +153,9 @@ fn the_button_of_the_search_shows_and_hides_it() {
     let fixture = repository();
     let mut stage = listed(&fixture, &["."]);
     stage.wait_for("main");
+    assert!(!stage.shows("Name or path"));
     stage.click_search_button();
+    assert!(stage.shows("Name or path"));
     stage.write("no such project");
     stage.wait_for("No project has that");
     stage.click_search_button();
@@ -241,18 +246,25 @@ fn a_directory_can_be_scanned() {
         fixture.git(["init", "--quiet", name]);
     }
     let mut stage = listed(&fixture, &["work/one"]);
-    stage.click("Add");
-    stage.wait_for("Scan for all git repositories from this directory");
-    stage.click("Scan for all git repositories from this directory");
-    stage.click_last(&format!("{}/", stage.user_home().display()));
-    stage.key(Modifiers::COMMAND, Key::A);
-    stage.write(&format!("{}/work/", fixture.path().display()));
-    stage.wait_for("repository");
-    stage.key(Modifiers::NONE, Key::Enter);
-    stage.wait_for("2 repositories were found, 1 of them new.");
+    fs::create_dir(fixture.join("empty")).expect("make a directory");
+    for (directory, found) in [
+        ("empty", "No repository was found."),
+        ("play", "1 repository was found, 1 of them new."),
+        ("work", "2 repositories were found, 1 of them new."),
+    ] {
+        stage.click("Add");
+        stage.wait_for("Scan for all git repositories from this directory");
+        stage.click("Scan for all git repositories from this directory");
+        stage.click_last(&format!("{}/", stage.user_home().display()));
+        stage.key(Modifiers::COMMAND, Key::A);
+        stage.write(&format!("{}/{directory}/", fixture.path().display()));
+        stage.wait_until("the directory to be read", |stage| !stage.shows("Reading…"));
+        stage.key(Modifiers::NONE, Key::Enter);
+        stage.wait_for(found);
+    }
     assert_eq!(
         paths(&stage),
-        [fixture.join("work/one"), fixture.join("work/two")],
+        ["work/one", "play/three", "work/two"].map(|name| fixture.join(name)),
     );
 }
 
@@ -292,4 +304,72 @@ fn another_repository_opens_in_the_same_window() {
     open(&mut stage, &format!("{}/.git", two.path().display()));
     stage.wait_for("Something else");
     assert_eq!(stage.commands, [], "nothing is opened twice");
+}
+
+#[test]
+fn the_arrows_choose_among_what_a_search_finds() {
+    let fixture = repository();
+    let names = ["work/one", "work/two", "work/three", "work/four"];
+    for name in names {
+        fixture.git(["init", "--quiet", name]);
+    }
+    let mut stage = listed(&fixture, &names);
+    stage.write("work/");
+    stage.frame();
+    // The search has chosen the first one, and the last one stays chosen.
+    let row = |stage: &Stage, name: &str| {
+        let beside = stage.find(name).right_center() + vec2(8.0, 0.0);
+        stage.colour_at(beside)
+    };
+    assert_ne!(row(&stage, "one"), row(&stage, "two"));
+    for _ in 0..4 {
+        stage.key(Modifiers::NONE, Key::ArrowDown);
+    }
+    stage.key(Modifiers::NONE, Key::ArrowUp);
+    stage.key(Modifiers::NONE, Key::Enter);
+    stage.wait_until("the third repository to open", |stage| {
+        let title = WindowCommand::SetTitle("three - gitgrs".to_owned());
+        stage.commands.contains(&title)
+    });
+}
+
+#[test]
+fn projects_are_checked_with_the_mouse_and_the_keyboard() {
+    let fixture = repository();
+    fixture.git(["init", "--quiet", "other"]);
+    let mut stage = listed(&fixture, &["other", "."]);
+    stage.click_select_button();
+    stage.wait_for("0 selected");
+    stage.click("other");
+    stage.wait_for("1 selected");
+    let check = stage.find("other").left_bottom() - vec2(22.0, 0.0);
+    let checked = stage.colour_at(check);
+    stage.key(Modifiers::NONE, Key::Enter);
+    stage.wait_for("0 selected");
+    assert_ne!(stage.colour_at(check), checked);
+    // Each click of two counts.
+    stage.double_click("other");
+    stage.frame();
+    assert!(stage.shows("0 selected"));
+}
+
+#[test]
+fn a_project_says_when_it_was_opened_if_it_ever_was() {
+    let fixture = repository();
+    fixture.git(["init", "--quiet", "never"]);
+    let mut stage = listed(&fixture, &["."]);
+    stage.add_project(&fixture.join("never"), 0);
+    stage.wait_for("never");
+    assert!(stage.find("2023").top() < stage.find("never").top());
+    assert!(!stage.shows("1970"));
+}
+
+#[test]
+fn a_user_without_a_name_is_told_until_there_is_one() {
+    let mut stage = Stage::with_home();
+    stage.wait_for("Git does not know who you are");
+    let config = "[user]\n\tname = A U Thor\n\temail = author@example.com\n";
+    fs::write(stage.user_home().join(".gitconfig"), config).expect("write the configuration");
+    stage.key(Modifiers::NONE, Key::F5);
+    stage.wait_until("the hint to go", |stage| !stage.shows("Git does not know"));
 }

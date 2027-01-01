@@ -138,6 +138,11 @@ fn what_cannot_be_deleted_stays_in_the_list() {
     stage.click("Delete permanently");
     stage.wait_for("Some sources are still there");
     stage.settled_picture("not-deleted");
+    let reason = format!(
+        "{}: there is no repository any more",
+        fixture.join("one").display(),
+    );
+    assert!(stage.shows(&reason));
     assert!(stage.shows("one") && fixture.join("one").exists());
 }
 
@@ -182,5 +187,24 @@ fn what_is_no_repository_does_not_go_to_the_trash() {
         let path = fixture.join(name);
         let refused = remove_sources(&path, Fate::Trash, &user, &Cancel::default());
         assert!(refused.is_err() && path.exists(), "{name}");
+    }
+}
+
+#[test]
+fn a_question_about_many_projects_counts_those_it_does_not_name() {
+    for (count, rest) in [(10, None), (12, Some("and 2 more"))] {
+        let fixture = Fixture::empty_directory();
+        let mut stage = Stage::with_home();
+        for number in 0..count {
+            stage.add_project(&fixture.join(format!("gone-{number}")), 0);
+        }
+        stage.frame();
+        stage.click_select_button();
+        stage.wait_for("Select all");
+        stage.click("Select all");
+        stage.click("Delete sources…");
+        stage.wait_for(&format!("Delete the sources of {count} projects?"));
+        let text = rest.unwrap_or("more");
+        assert_eq!(stage.shows(text), rest.is_some());
     }
 }
