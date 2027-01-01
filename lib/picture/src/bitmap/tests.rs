@@ -28,7 +28,10 @@ fn an_odd_column_counts_twice() {
 #[test]
 fn what_is_the_same_is_black() {
     let picture = grey(&[7, 200], 2);
-    assert_eq!(picture.difference(&picture).unwrap().pixels(), [BLACK, BLACK]);
+    assert_eq!(
+        picture.difference(&picture).unwrap().pixels(),
+        [BLACK, BLACK],
+    );
 }
 
 #[test]
