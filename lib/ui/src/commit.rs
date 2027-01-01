@@ -11,7 +11,10 @@ use crate::{
     theme::TEXT_SIZE,
 };
 use bar::{BarAction, BarState};
-use egui::{Align2, FontId, Id, Key, KeyboardShortcut, Modifiers, Rect, Ui};
+use egui::{
+    Align, Align2, Button, FontId, Id, Key, KeyboardShortcut, Label, Layout, Modifiers, Rect,
+    RichText, Ui, UiBuilder, vec2,
+};
 use files::{Item, Section};
 use gitgrs_change::{ChangeError, Unfinished, save_stash};
 use gitgrs_git::{ChangeKind, GitError, RepoPath};
@@ -65,6 +68,8 @@ struct Reader {
     has_read: bool,
     /// Whether something may have happened since the last job started.
     is_outdated: bool,
+    /// Why the last job has no answer.
+    problem: Option<Notice>,
     /// The directories that the last one was not let into.
     closed: Vec<RepoPath>,
 }
@@ -150,11 +155,17 @@ impl CommitView {
         reader.job = None;
         match result {
             Ok(survey) => self.take_over(survey, env),
-            Err(error) => env.report(Notice::error("The changes could not be read", &error)),
+            Err(error) => {
+                let root = self.opened.repository.location().root().to_owned();
+                let root = env.user.abbreviate(&root);
+                let title = format!("The changes in {root} could not be read");
+                self.reader.problem = Some(Notice::error(title, &error));
+            }
         }
     }
 
     fn take_over(&mut self, survey: Survey, env: &mut Env<'_>) {
+        self.reader.problem = None;
         if self.reader.closed != survey.closed {
             self.reader.closed = survey.closed;
             self.warn_of_closed_directories(env);
@@ -252,6 +263,12 @@ impl CommitView {
     /// Draw the activity in `rect`.
     pub(crate) fn show(&mut self, ui: &mut Ui, rect: Rect, env: &mut Env<'_>) {
         self.poll(env);
+        if let Some(problem) = &self.reader.problem {
+            if show_problem(ui, rect, problem, self.reader.job.is_some(), env) {
+                self.refresh();
+            }
+            return;
+        }
         let mut sizes = *env.files.window.get();
         let before = sizes;
         let divider = Divider {
@@ -423,6 +440,30 @@ impl CommitView {
             }
         });
     }
+}
+
+/// Say why nothing can be shown. Returns whether the user wants to try again.
+fn show_problem(
+    ui: &mut Ui,
+    rect: Rect,
+    problem: &Notice,
+    is_reading: bool,
+    env: &Env<'_>,
+) -> bool {
+    ui.painter().rect_filled(rect, 0.0, env.theme.surface.pane);
+    let size = vec2((rect.width() - 40.0).min(640.0), 160.0);
+    let middle = Rect::from_center_size(rect.center(), size);
+    let layout = Layout::top_down(Align::Center);
+    let builder = UiBuilder::new().max_rect(middle).layout(layout);
+    let shown = ui.scope_builder(builder, |ui| {
+        ui.heading(&problem.title);
+        let reason = RichText::new(&problem.text).color(env.theme.ink.dim);
+        ui.add(Label::new(reason).selectable(true).wrap());
+        ui.add_space(8.0);
+        let again = Button::new("Try Again");
+        ui.add_enabled(!is_reading, again).clicked()
+    });
+    shown.inner
 }
 
 /// Write a sentence in the middle of `rect`, and nothing else there.

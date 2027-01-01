@@ -12,6 +12,9 @@ pub enum GitError {
     File { path: PathBuf, source: io::Error },
     #[display("this is a bare repository, which has no working directory")]
     Bare,
+    #[display("there is no repository at {} any more", git_dir.display())]
+    #[from(ignore)]
+    Gone { git_dir: PathBuf },
     #[display("cancelled")]
     Cancelled,
 }

@@ -182,9 +182,10 @@ impl Workspace {
             return;
         }
         let repository = self.opened.repository.clone();
-        let job = env
-            .spawner
-            .spawn(move |_, _| Opened::read(repository.reopen()?));
+        let job = env.spawner.spawn(move |_, _| {
+            let opened = repository.reopen().and_then(Opened::read);
+            opened.map_err(|error| repository.explain(error))
+        });
         self.refresh = Some(Refresh {
             job,
             reason,
@@ -223,7 +224,11 @@ impl Workspace {
                     self.commit.refresh();
                 }
             }
-            Err(error) => env.report(Notice::error("The repository could not be read", &error)),
+            Err(error) => {
+                env.report(Notice::error("The repository could not be read", &error));
+                // It can say what that means for the files.
+                self.commit.refresh();
+            }
         }
     }
 

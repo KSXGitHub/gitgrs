@@ -100,6 +100,17 @@ impl Repository {
         local
     }
 
+    /// Say so if an operation failed because somebody has removed the repository.
+    #[must_use]
+    pub fn explain(&self, error: GitError) -> GitError {
+        let git_dir = self.location().git_dir;
+        if matches!(git_dir.try_exists(), Ok(false)) {
+            GitError::Gone { git_dir }
+        } else {
+            error
+        }
+    }
+
     #[must_use]
     pub fn location(&self) -> Location {
         let local = self.0.to_thread_local();

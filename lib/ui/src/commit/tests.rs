@@ -135,6 +135,25 @@ fn enter_selects_a_row_before_it_stages_it() {
     wait_for_status(&mut stage, &fixture, &[" M a", "MM b", "D  c", "?? d"]);
 }
 
+/// Somebody moves the repository away, and puts it back.
+#[test]
+fn a_repository_that_is_gone_is_told_in_the_place_of_the_files() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    let (git_dir, away) = (fixture.join(".git"), fixture.join("away"));
+    fs::rename(&git_dir, &away).expect("move the repository");
+    stage.key(Modifiers::NONE, Key::F5);
+    stage.wait_for("The changes in");
+    let reason = format!("There is no repository at {} any more", git_dir.display());
+    assert!(stage.shows(&reason));
+    assert!(!stage.shows("Loading…") && !stage.shows("Unstaged"));
+    stage.picture("gone");
+    fs::rename(&away, &git_dir).expect("move it back");
+    stage.key(Modifiers::NONE, Key::Escape);
+    stage.click("Try Again");
+    stage.wait_for("Unstaged (3)");
+}
+
 #[test]
 fn the_menu_offers_what_makes_sense() {
     let fixture = fixture();
