@@ -1,5 +1,5 @@
 use crate::{
-    RemoteError, RemoteResult, RemoteUrl, Session,
+    RemoteResult, RemoteUrl, Session,
     config::{self, Setting},
     fetch::{Received, Transfer, Transferred, find_remote},
     transport::{ChosenBy, check_allowed},
@@ -8,6 +8,7 @@ use gitgrs_git::{InvalidName, RemoteName};
 use gix::{
     ObjectId, Remote, Repository,
     bstr::{BString, ByteSlice},
+    error::Message,
     hash::Kind,
     refspec::{self, RefSpec, parse::Operation},
     remote::{
@@ -117,9 +118,9 @@ pub(super) fn remote_name(repository: &Repository) -> RemoteResult<RemoteName> {
         .config_snapshot()
         .string("clone.defaultRemoteName")
         .unwrap_or_else(|| "origin".into());
-    RemoteName::new(configured.as_bstr()).map_err(|error: InvalidName| RemoteError::InvalidUrl {
-        url: configured.to_string(),
-        reason: error.to_string(),
+    RemoteName::new(configured.as_bstr()).map_err(|error: InvalidName| {
+        let problem = format!("clone.defaultRemoteName: {error}");
+        gix::Error::from(Message::new(problem)).into()
     })
 }
 
@@ -145,3 +146,6 @@ fn adopt_format(repository: &mut Repository, format: Kind) -> RemoteResult<()> {
     ];
     config::write(repository, settings)
 }
+
+#[cfg(test)]
+mod tests;
