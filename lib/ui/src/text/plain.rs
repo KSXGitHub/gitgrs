@@ -1,12 +1,23 @@
-use super::{AreaStyle, Grid, RowStyle, TextRows};
+use super::{AreaStyle, Grid, RowStyle, TextRows, decode};
 use crate::{repository::links::MessageLinks, syntax::Syntax, theme::Theme};
 use egui::{Align2, Painter, Rect, Stroke, pos2};
 use gitgrs_diff::{Line, Text};
 use gitgrs_highlight::{Colour, Span};
+use gitgrs_text::Link;
 use std::{borrow::Cow, sync::Arc};
+
+/// How many bytes of a row are searched for links, which happens in every frame.
+const SEARCHED: usize = 4096;
 
 /// The lines of a text.
 pub(crate) struct PlainRows(pub(crate) Text);
+
+impl PlainRows {
+    fn bytes(&self, row: usize) -> &[u8] {
+        let line = u32::try_from(row).map(Line).unwrap_or_default();
+        self.0.line(line).0
+    }
+}
 
 impl TextRows for PlainRows {
     fn count(&self) -> usize {
@@ -14,8 +25,7 @@ impl TextRows for PlainRows {
     }
 
     fn text(&self, row: usize) -> Cow<'_, str> {
-        let line = u32::try_from(row).map(Line).unwrap_or_default();
-        String::from_utf8_lossy(self.0.line(line).0)
+        decode(self.bytes(row))
     }
 }
 
@@ -26,9 +36,16 @@ pub(crate) struct ProseStyle<'frame> {
     pub(crate) theme: &'frame Theme,
 }
 
+impl ProseStyle<'_> {
+    fn links_in(&self, row: usize) -> Vec<Link> {
+        let bytes = self.rows.bytes(row);
+        let searched = bytes.get(..SEARCHED).unwrap_or(bytes);
+        self.links.find(&decode(searched))
+    }
+}
+
 impl AreaStyle for ProseStyle<'_> {
     fn row(&self, row: usize) -> RowStyle<'_> {
-        let text = self.rows.text(row);
         let span = |length: usize, colour: egui::Color32| {
             let [red, green, blue, _] = colour.to_array();
             Span {
@@ -41,7 +58,7 @@ impl AreaStyle for ProseStyle<'_> {
         let ink = &self.theme.ink;
         let mut end = 0;
         let mut spans = Vec::new();
-        for link in self.links.find(&text) {
+        for link in self.links_in(row) {
             let between = link.range.start.saturating_sub(end);
             spans.push(span(between, ink.text));
             let colour = self.links.colour(&link).unwrap_or(ink.link);
@@ -55,8 +72,7 @@ impl AreaStyle for ProseStyle<'_> {
     }
 
     fn link_at(&self, row: usize, byte: usize) -> Option<String> {
-        let text = self.rows.text(row);
-        let mut links = self.links.find(&text).into_iter();
+        let mut links = self.links_in(row).into_iter();
         let link = links.find(|link| link.range.contains(&byte))?;
         Some(link.target)
     }

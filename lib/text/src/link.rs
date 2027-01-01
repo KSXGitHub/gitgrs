@@ -87,19 +87,22 @@ impl CustomLink {
 pub fn find_links(text: &str, custom: &[CustomLink]) -> Vec<Link> {
     let mut links: Vec<_> = Addresses { text, position: 0 }.collect();
     for (index, pattern) in custom.iter().enumerate() {
-        for (range, target) in pattern.find(text) {
-            let is_free =
-                |link: &Link| link.range.end <= range.start || range.end <= link.range.start;
-            if links.iter().all(is_free) {
-                links.push(Link {
-                    range,
-                    target,
-                    custom: Some(index),
-                });
-            }
-        }
+        // The matches of one pattern do not overlap each other.
+        let is_free = |range: &Range<usize>| {
+            let next = links.partition_point(|link| link.range.end <= range.start);
+            let next = links.get(next);
+            next.is_none_or(|next| range.end <= next.range.start)
+        };
+        let matches = pattern.find(text).filter(|(range, _)| is_free(range));
+        let matches = matches.map(|(range, target)| Link {
+            range,
+            target,
+            custom: Some(index),
+        });
+        let matches: Vec<_> = matches.collect();
+        links.extend(matches);
+        links.sort_by_key(|link| link.range.start);
     }
-    links.sort_by_key(|link| link.range.start);
     links
 }
 

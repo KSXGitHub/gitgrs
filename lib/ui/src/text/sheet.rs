@@ -1,6 +1,7 @@
 use super::{
     Grid, RowStyle,
-    cells::{column_of, columns},
+    cells::{column_of, end_column},
+    measures::Part,
 };
 use crate::theme::Theme;
 use egui::{Align2, Color32, FontId, Painter, Rect, pos2, vec2};
@@ -12,6 +13,18 @@ pub(super) struct Line<'text> {
     pub(super) text: &'text str,
     /// Where it starts in the row.
     pub(super) start: usize,
+    /// Whether the row ends with it.
+    is_last: bool,
+}
+
+impl<'text> Line<'text> {
+    pub(super) fn new(row: &'text str, part: &Part) -> Option<Self> {
+        Some(Self {
+            text: part.of(row)?,
+            start: part.bytes.as_ref()?.start,
+            is_last: part.is_last(),
+        })
+    }
 }
 
 /// The spans of a row without what comes before one of its bytes.
@@ -61,7 +74,7 @@ impl Sheet<'_> {
         let shown = self.shown_columns();
         self.grid
             .paint(&self.painter, origin, line.text, shown, &spans, style.ink);
-        if let Some(remark) = &style.remark {
+        if let Some(remark) = style.remark.as_ref().filter(|_| line.is_last) {
             self.remark(top, line, remark);
         }
     }
@@ -80,9 +93,13 @@ impl Sheet<'_> {
 
     /// Put a colour behind some bytes of the row.
     fn mark(&self, top: f32, line: &Line<'_>, bytes: &Range<usize>, colour: Color32) {
+        let limit = self.shown_columns().end;
         let left_of = |byte: usize| {
             let byte = byte.saturating_sub(line.start).min(line.text.len());
-            self.left + self.grid.width(column_of(line.text, self.grid.tab, byte))
+            self.left
+                + self
+                    .grid
+                    .width(column_of(line.text, self.grid.tab, byte, limit))
         };
         let corner = pos2(left_of(bytes.start), top);
         let size = vec2(left_of(bytes.end) - corner.x, self.grid.cell.y);
@@ -91,9 +108,12 @@ impl Sheet<'_> {
     }
 
     fn remark(&self, top: f32, line: &Line<'_>, remark: &str) {
-        let end = columns(line.text, self.grid.tab).saturating_add(1);
+        let limit = self.shown_columns().end;
+        let Some(end) = end_column(line.text, self.grid.tab, limit) else {
+            return;
+        };
         let position = pos2(
-            self.left + self.grid.width(end),
+            self.left + self.grid.width(end.saturating_add(1)),
             top + self.grid.cell.y / 2.0,
         );
         let font = FontId::proportional(self.grid.font.size * 0.85);

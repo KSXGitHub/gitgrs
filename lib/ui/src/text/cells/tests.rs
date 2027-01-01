@@ -1,4 +1,4 @@
-use super::{Cell, breaks, byte_at, cells_in, column_of, columns};
+use super::{Cell, breaks, byte_at, cells_in, column_of, columns, end_column};
 use pretty_assertions::assert_eq;
 
 const TAB: usize = 4;
@@ -65,9 +65,26 @@ fn a_place_on_screen_is_the_nearest_boundary() {
 #[test]
 fn a_byte_is_in_the_column_that_its_letter_starts_in() {
     for cell in cells_in(MIXED, TAB, 0..100) {
-        assert_eq!(column_of(MIXED, TAB, cell.start), cell.column, "{cell:?}");
+        let column = column_of(MIXED, TAB, cell.start, 100);
+        assert_eq!(column, cell.column, "{cell:?}");
     }
-    assert_eq!(column_of(MIXED, TAB, MIXED.len()), 9);
+    assert_eq!(column_of(MIXED, TAB, MIXED.len(), 100), 9);
+}
+
+#[test]
+fn a_byte_beyond_the_limit_is_at_the_limit() {
+    assert_eq!(column_of(MIXED, TAB, MIXED.len(), 6), 6);
+    assert_eq!(column_of("plain", TAB, 4, 4), 4);
+    assert_eq!(column_of("plain", TAB, 4, 2), 2);
+}
+
+#[test]
+fn a_line_that_ends_beyond_the_limit_has_no_end_column() {
+    assert_eq!(end_column(MIXED, TAB, 9), Some(9));
+    assert_eq!(end_column(MIXED, TAB, 8), None);
+    assert_eq!(end_column("漢", TAB, 1), None);
+    assert_eq!(end_column("", TAB, 0), Some(0));
+    assert_eq!(end_column("a", TAB, 0), None);
 }
 
 #[test]

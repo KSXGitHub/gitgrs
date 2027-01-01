@@ -1,20 +1,17 @@
 use super::{
     Grid,
-    cells::{breaks, columns},
+    measures::{Limits, Measures, Part},
     selection::{Place, Selection, Unit},
     sheet::{Line, Sheet},
 };
 use crate::{env::Env, scroll::View};
 use egui::{Color32, CursorIcon, Id, Painter, Pos2, Rect, Response, Sense, Ui, pos2, vec2};
 use gitgrs_highlight::Span;
-use gitgrs_viewport::block_at;
 use gitgrs_worker::{Cancel, Task};
 use std::{borrow::Cow, convert::Infallible, ops::Range, sync::Arc};
 
 const PADDING: f32 = 6.0;
 const BAR: f32 = 6.0;
-/// How many rows are measured between two looks at whether to go on.
-const MEASURED_AT_ONCE: usize = 1024;
 
 /// The rows of a text. They do not change, so that a job can measure them while they are on
 /// screen.
@@ -105,7 +102,9 @@ pub(crate) struct Area<'frame> {
 pub(crate) struct TextArea {
     rows: Arc<dyn TextRows>,
     measuring: Option<(Limits, Task<Measures, Infallible>)>,
-    measured: Option<(Limits, Measures)>,
+    /// What the rows have been measured for, and the result.
+    limits: Option<Limits>,
+    measures: Measures,
     /// How far it is scrolled to the right.
     scrolled: f32,
     selection: Option<Selection>,
@@ -113,53 +112,13 @@ pub(crate) struct TextArea {
     press: Press,
 }
 
-/// What the measures of a text depend on.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct Limits {
-    tab: usize,
-    /// How many columns a line may have.
-    columns: Option<usize>,
-}
-
-#[derive(Debug, Default)]
-struct Measures {
-    /// How many columns the longest row has.
-    widest: usize,
-    /// The line after each row, if rows may take more than one.
-    ends: Option<Vec<u64>>,
-}
-
-impl Measures {
-    fn new(rows: &dyn TextRows, limits: Limits, cancel: &Cancel) -> Self {
-        let mut measures = Self::default();
-        let mut ends = Vec::new();
-        let mut end = 0_u64;
-        for row in 0..rows.count() {
-            if row.is_multiple_of(MEASURED_AT_ONCE) && cancel.is_cancelled() {
-                break;
-            }
-            let text = rows.text(row);
-            if let Some(limit) = limits.columns {
-                let breaks = |text: &str| breaks(text, limits.tab, limit).len();
-                let neighbour = rows.neighbour(row).unwrap_or_default();
-                let lines = breaks(&text).max(breaks(&neighbour)).saturating_add(1);
-                end = end.saturating_add(lines as u64);
-                ends.push(end);
-            } else {
-                measures.widest = measures.widest.max(columns(&text, limits.tab));
-            }
-        }
-        measures.ends = limits.columns.map(|_| ends);
-        measures
-    }
-}
-
 impl TextArea {
     pub(crate) fn new(rows: Arc<dyn TextRows>) -> Self {
         Self {
             rows,
             measuring: None,
-            measured: None,
+            limits: None,
+            measures: Measures::default(),
             scrolled: 0.0,
             selection: None,
             unit: Unit::default(),
@@ -169,14 +128,7 @@ impl TextArea {
 
     /// How many lines there are on screen for all of the rows.
     fn line_count(&self) -> u64 {
-        let ends = self
-            .measured
-            .as_ref()
-            .and_then(|(_, measures)| measures.ends.as_ref());
-        match ends {
-            Some(ends) => ends.last().copied().unwrap_or_default(),
-            None => self.rows.count() as u64,
-        }
+        self.measures.line_count(&*self.rows)
     }
 
     pub(crate) fn height(&self, grid: &Grid) -> u64 {
@@ -185,17 +137,7 @@ impl TextArea {
 
     /// Where a row starts, in points from the top.
     pub(crate) fn top_of(&self, row: usize, grid: &Grid) -> u64 {
-        let ends = self
-            .measured
-            .as_ref()
-            .and_then(|(_, measures)| measures.ends.as_ref());
-        let line = match ends {
-            Some(ends) => {
-                let before = row.checked_sub(1).and_then(|before| ends.get(before));
-                before.copied().unwrap_or_default()
-            }
-            None => row as u64,
-        };
+        let line = self.measures.start_of(row);
         line.saturating_mul(grid.row_height().into())
     }
 
@@ -238,9 +180,7 @@ impl TextArea {
             self.select(ui, area, sheet.left, &response);
         }
         let painter = ui.painter_at(visible);
-        for number in area.lines(visible, self.line_count()) {
-            self.paint_line(&painter, &sheet, area, number, style);
-        }
+        self.paint_lines(&painter, &sheet, area, style);
         if let Some((thumb, colour)) = bar {
             painter.rect_filled(thumb, BAR / 2.0, colour);
         }
@@ -251,31 +191,37 @@ impl TextArea {
         react_to_pointer(response, place, style)
     }
 
-    /// Draw one line, and what is in front of it. `painter` may draw everywhere.
-    fn paint_line(
+    /// Draw the lines on screen, and what is in front of them. `painter` may draw everywhere.
+    fn paint_lines(
         &self,
         painter: &Painter,
         sheet: &Sheet<'_>,
         area: &Area<'_>,
-        number: u64,
         style: &impl AreaStyle,
     ) {
-        let Some((row, part)) = self.locate(number) else {
-            return;
-        };
-        let rect = area.line(number);
-        let style_of_row = style.row(row);
-        if let Some(fill) = style_of_row.fill {
-            painter.rect_filled(rect, 0.0, fill);
-        }
-        if part == 0 {
-            let gutter = rect.with_max_x(area.left + style.gutter(area.grid));
-            style.paint_gutter(painter, gutter, row, area.grid);
-        }
-        let content = self.rows.text(row);
-        if let Some(line) = self.line(&content, part) {
-            let selected = self.selected_in(row, content.len());
-            sheet.paint(rect.top(), &line, &style_of_row, selected);
+        let lines = area.lines(painter.clip_rect(), self.line_count());
+        let parts = lines.filter_map(|line| Some((area.line(line), self.measures.part(line)?)));
+        let parts: Vec<_> = parts.collect();
+        // A row may be long, so that it is only looked at once.
+        for lines in parts.chunk_by(|(_, part), (_, next)| part.row == next.row) {
+            let Some((_, Part { row, .. })) = lines.first() else {
+                continue;
+            };
+            let text = self.rows.text(*row);
+            let row_style = style.row(*row);
+            let selected = self.selected_in(*row, text.len());
+            for (rect, part) in lines {
+                if let Some(fill) = row_style.fill {
+                    painter.rect_filled(*rect, 0.0, fill);
+                }
+                if part.is_first() {
+                    let gutter = rect.with_max_x(area.left + style.gutter(area.grid));
+                    style.paint_gutter(painter, gutter, *row, area.grid);
+                }
+                if let Some(line) = Line::new(&text, part) {
+                    sheet.paint(rect.top(), &line, &row_style, selected.clone());
+                }
+            }
         }
     }
 
@@ -298,53 +244,16 @@ impl TextArea {
         if let Some((limits, task)) = &mut self.measuring
             && let Some(result) = task.poll()
         {
-            self.measured = Some((*limits, result.unwrap_or_default()));
+            self.limits = Some(*limits);
+            self.measures = result.unwrap_or_default();
             self.measuring = None;
         }
         let running = self.measuring.as_ref().map(|(limits, _)| *limits);
-        let latest = running.or_else(|| self.measured.as_ref().map(|(limits, _)| *limits));
-        if latest != Some(limits) {
+        if running.or(self.limits) != Some(limits) {
             let rows = Arc::clone(&self.rows);
             let job = move |cancel: &Cancel, _: &_| Ok(Measures::new(&*rows, limits, cancel));
             self.measuring = Some((limits, env.spawner.spawn(job)));
         }
-    }
-
-    /// The row that a line belongs to, and how many lines of the row come before it.
-    fn locate(&self, line: u64) -> Option<(usize, usize)> {
-        let ends = self
-            .measured
-            .as_ref()
-            .and_then(|(_, measures)| measures.ends.as_ref());
-        let Some(ends) = ends else {
-            let row = usize::try_from(line).ok()?;
-            return (row < self.rows.count()).then_some((row, 0));
-        };
-        let row = block_at(ends, line);
-        let start = row
-            .checked_sub(1)
-            .and_then(|before| ends.get(before))
-            .copied();
-        let part = line.checked_sub(start.unwrap_or_default())?;
-        (row < ends.len()).then_some((row, usize::try_from(part).ok()?))
-    }
-
-    /// The part of a row that one of its lines shows.
-    fn line<'text>(&self, text: &'text str, part: usize) -> Option<Line<'text>> {
-        let limits = self.measured.as_ref().map(|(limits, _)| *limits);
-        let limits = limits.and_then(|limits| Some((limits.tab, limits.columns?)));
-        // What has not been measured yet is not broken up.
-        let Some((tab, limit)) = limits else {
-            return Some(Line { text, start: 0 });
-        };
-        let breaks = breaks(text, tab, limit);
-        let start = match part.checked_sub(1) {
-            None => 0,
-            Some(before) => *breaks.get(before)?,
-        };
-        let end = breaks.get(part).copied().unwrap_or(text.len());
-        let text = text.get(start..end)?;
-        Some(Line { text, start })
     }
 
     fn select(&mut self, ui: &Ui, area: &Area<'_>, origin: f32, response: &Response) {
@@ -371,9 +280,12 @@ impl TextArea {
         let line = area
             .line_at(position.y)
             .min(self.line_count().saturating_sub(1));
-        let (row, part) = self.locate(line).unwrap_or_default();
+        let Some(part) = self.measures.part(line) else {
+            return Default::default();
+        };
+        let row = part.row;
         let text = self.rows.text(row);
-        let Some(line) = self.line(&text, part) else {
+        let Some(line) = Line::new(&text, &part) else {
             return Default::default();
         };
         let grid = area.grid;
@@ -392,8 +304,7 @@ impl TextArea {
     /// React to what moves the text to the left or to the right. Returns the thumb of the
     /// scroll bar and its colour, if the text is wider than its room.
     fn scroll_sideways(&mut self, ui: &Ui, area: &Area<'_>, text: Rect) -> Option<(Rect, Color32)> {
-        let widest = self.measured.as_ref().map(|(_, measures)| measures.widest);
-        let content = area.grid.width(widest.unwrap_or_default()) + 2.0 * PADDING;
+        let content = area.grid.width(self.measures.widest) + 2.0 * PADDING;
         let furthest = (content - text.width()).max(0.0);
         if ui.rect_contains_pointer(text) {
             self.scrolled -= ui.input(egui::InputState::smooth_scroll_delta).x;

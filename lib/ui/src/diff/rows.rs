@@ -2,7 +2,7 @@ use super::content::TextDiff;
 use crate::{
     icon::Icon,
     syntax::Syntax,
-    text::{AreaStyle, Grid, RowStyle, TextRows},
+    text::{AreaStyle, Grid, RowStyle, TextRows, decode},
     theme::Theme,
 };
 use egui::{Align2, Color32, Painter, Rect, Stroke, Vec2, pos2};
@@ -127,7 +127,7 @@ impl DiffRows {
             return Cow::default();
         };
         let (bytes, _) = self.diff.text(version).line(line);
-        String::from_utf8_lossy(bytes)
+        decode(bytes)
     }
 
     /// How many digits the longest line number has.
@@ -149,7 +149,7 @@ impl DiffRows {
         }
         let of = |version: Version, line: Option<Line>| {
             let (bytes, _) = self.diff.text(version).line(line?);
-            Some(String::from_utf8_lossy(bytes))
+            Some(decode(bytes))
         };
         let offset = match version {
             Version::Old => line.0.checked_sub(block.old.start.0)?,
