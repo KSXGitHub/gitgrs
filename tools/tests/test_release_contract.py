@@ -161,6 +161,17 @@ class Repository(unittest.TestCase):
                 self.assertEqual(status, 1)
                 self.assertIn(f"{name} changes more", narration)
 
+    def test_a_tagged_release_changed_nothing_else_either(self) -> None:
+        self.write("1.2.4", "1.2.4")
+        self.git("commit", "--quiet", "--message", "1.2.4")
+        with redirect_stderr(io.StringIO()):
+            self.assertEqual(release_contract.check_tag(self.repo, "1.2.4", "HEAD"), 0)
+        self.stage("other", "")
+        self.git("commit", "--quiet", "--amend", "--no-edit")
+        with redirect_stderr(io.StringIO()) as narration:
+            self.assertEqual(release_contract.check_tag(self.repo, "1.2.4", "HEAD"), 1)
+        self.assertIn("other changes as well", narration.getvalue())
+
     def test_the_version_that_is_already_stated_can_be_released(self) -> None:
         self.assertEqual(self.check_staged("1.2.3\n")[0], 0)
 
