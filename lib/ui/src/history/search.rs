@@ -211,3 +211,6 @@ fn pressed_step(ui: &Ui) -> Option<Step> {
     let is_next = pressed(Modifiers::NONE, Key::ArrowDown) || pressed(Modifiers::NONE, Key::Enter);
     is_next.then_some(Step::Next)
 }
+
+#[cfg(test)]
+mod tests;
