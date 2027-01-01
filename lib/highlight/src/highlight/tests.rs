@@ -1,8 +1,8 @@
-use super::{LONGEST_LINE, Line, Source, highlight};
+use super::{BATCH_TIME, LONGEST_LINE, Line, Source, highlight};
 use crate::Scheme;
 use gitgrs_worker::Cancel;
 use pretty_assertions::assert_eq;
-use std::path::Path;
+use std::{cell::Cell, path::Path, thread::sleep};
 
 fn highlighted(path: &str, text: &str) -> Vec<Line> {
     let source = Source {
@@ -96,4 +96,32 @@ fn a_cancelled_job_sends_nothing_more() {
     highlight(source, lines, scheme, &cancel, |batch| {
         assert!(!cancel.is_cancelled(), "{batch:?}");
     });
+}
+
+/// Otherwise nothing of a long file would have its colours before all of it has.
+#[test]
+fn the_first_lines_do_not_wait_for_the_last_one() {
+    let source = Source {
+        path: Path::new("a.rs"),
+        first_line: "",
+    };
+    let sent = Cell::new(0);
+    let lines = (0..3).map(|index| {
+        assert!(index < 2 || sent.get() > 0, "nothing was sent");
+        sleep(BATCH_TIME);
+        "let a;"
+    });
+    let scheme = Scheme::named("GitHub").expect("it exists");
+    highlight(source, lines, scheme, &Cancel::default(), |batch| {
+        sent.set(sent.get() + batch.len());
+    });
+    assert_eq!(sent.get(), 3);
+}
+
+#[test]
+fn whoever_wrote_the_syntaxes_is_named_with_the_licence() {
+    let text = crate::acknowledgements();
+    for expected in ["Permission is hereby granted", "Copyright"] {
+        assert!(text.contains(expected), "{expected} is not in {text:.200}");
+    }
 }
