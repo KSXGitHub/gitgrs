@@ -9,7 +9,8 @@
 //! - [`Viewport::reveal`] brings a row that fits on screen there in full;
 //! - the thumb of a scroll bar stays in its track, and dragging it to either end of the
 //!   track scrolls to that end of the content;
-//! - [`block_at`] finds the block that covers a pixel, among blocks of any heights.
+//! - [`block_at`] finds the block that covers a pixel, among blocks of any heights, and a
+//!   pixel counted from [`start_of`] a block is found in that block.
 
 #![expect(
     clippy::arithmetic_side_effects,
@@ -31,7 +32,7 @@ use creusot_std::{
     macros::{ensures, invariant, proof_assert, requires},
 };
 #[cfg(creusot)]
-use logic::{in_rows, max_top, on_screen, sorted};
+use logic::{in_rows, max_top, on_screen, sorted, start};
 
 /// The part of the content that is on screen, in pixels.
 #[cfg_attr(not(creusot), derive(Debug, Default, Eq, PartialEq))]
@@ -270,6 +271,18 @@ pub fn block_at(ends: &[u64], pixel: u64) -> usize {
         }
     }
     low
+}
+
+/// The first pixel of `block`, where `ends` says at which pixel each block ends. Right
+/// after the last block this is the end of that one, and further on it is 0.
+#[cfg_attr(creusot, ensures(result@ == start(ends@, block@)))]
+#[must_use]
+pub fn start_of(ends: &[u64], block: usize) -> u64 {
+    if block == 0 || block > ends.len() {
+        0
+    } else {
+        ends[block - 1]
+    }
 }
 
 #[cfg(test)]

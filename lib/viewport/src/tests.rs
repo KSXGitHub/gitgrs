@@ -1,4 +1,4 @@
-use crate::{Rows, ScrollBar, Thumb, Viewport, block_at};
+use crate::{Rows, ScrollBar, Thumb, Viewport, block_at, start_of};
 use pretty_assertions::assert_eq;
 use proptest::prelude::*;
 
@@ -182,6 +182,14 @@ fn a_block_covers_the_pixels_before_its_end() {
     let blocks = [0, 9, 10, 29, 30, 99].map(|pixel| block_at(&ends, pixel));
     assert_eq!(blocks, [0, 0, 2, 2, 3, 3]);
     assert_eq!(block_at(&[], 0), 0);
+}
+
+#[test]
+fn a_block_starts_where_the_one_before_it_ends() {
+    let ends = [10, 10, 30];
+    let starts = [0, 1, 2, 3, 4].map(|block| start_of(&ends, block));
+    assert_eq!(starts, [0, 10, 10, 30, 0]);
+    assert_eq!(start_of(&[], 0), 0);
 }
 
 proptest! {

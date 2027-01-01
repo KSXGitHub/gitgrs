@@ -12,6 +12,7 @@ derive_more.workspace = true
 gitgrs-git.workspace = true
 gitgrs-lanes.workspace = true
 gitgrs-text.workspace = true
+gitgrs-viewport.workspace = true
 gitgrs-worker.workspace = true
 gix.workspace = true
 regex.workspace = true

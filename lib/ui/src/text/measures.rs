@@ -4,7 +4,7 @@ use super::{
     cells::{breaks, columns},
 };
 use gitgrs_settings::TabWidth;
-use gitgrs_viewport::block_at;
+use gitgrs_viewport::{block_at, start_of};
 use gitgrs_worker::Cancel;
 use std::ops::Range;
 
@@ -86,12 +86,6 @@ impl Wrapped {
         wrapped
     }
 
-    /// The first line of a row.
-    fn start_of(&self, row: usize) -> u64 {
-        let before = row.checked_sub(1).and_then(|before| self.ends.get(before));
-        before.copied().unwrap_or_default()
-    }
-
     fn part(&self, line: u64) -> Option<Part> {
         let row = block_at(&self.ends, line);
         let end = *self.ends.get(row)?;
@@ -137,7 +131,7 @@ impl Measures {
     /// The first line of a row.
     pub(super) fn start_of(&self, row: RowIndex) -> u64 {
         match &self.wrapped {
-            Some(wrapped) => wrapped.start_of(row.0),
+            Some(wrapped) => start_of(&wrapped.ends, row.0),
             None => row.0 as u64,
         }
     }
