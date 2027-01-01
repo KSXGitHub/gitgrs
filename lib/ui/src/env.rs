@@ -1,4 +1,5 @@
 use crate::{
+    Start,
     dialog::Dialog,
     notice::Notice,
     operation::{Operation, Outcome},
@@ -34,8 +35,8 @@ pub enum WindowCommand {
     /// Move the window along with the pointer.
     BeginMove,
     ShowMenu,
-    /// Open another window, on a repository or on the list of projects.
-    Open(Option<PathBuf>),
+    /// Open another window.
+    Open(Start),
     OpenUri(String),
     /// Show a file or a directory in the program that the desktop has for it.
     OpenFile(PathBuf),

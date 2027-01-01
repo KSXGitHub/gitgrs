@@ -126,7 +126,7 @@ impl<Handle> AppWindow<Handle> {
                 let position = ui.input(|input| input.pointer.latest_pos());
                 window.show_window_menu(position.unwrap_or_default());
             }
-            WindowCommand::Open(repository) => self.seat.open(repository),
+            WindowCommand::Open(start) => self.seat.open(start),
             WindowCommand::OpenUri(uri) => ui.open_url(OpenUrl::new_tab(uri)),
             WindowCommand::OpenFile(path) => self.ask(move |portal| portal.open_file(&path)),
             WindowCommand::ShowFile(path) => self.ask(move |portal| show_file(portal, &path)),

@@ -29,12 +29,23 @@ mod opening;
 const BACKGROUND_THREADS: NonZeroUsize = NonZeroUsize::new(2).unwrap();
 
 /// What a window shows at first.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Start {
     /// The repository to open. Without one the window lists the projects.
     pub repository: Option<PathBuf>,
     pub activity: Option<Activity>,
     pub selection: StartSelection,
+}
+
+impl Start {
+    /// Open a repository in the way that the user prefers.
+    #[must_use]
+    pub fn on(repository: PathBuf) -> Self {
+        Self {
+            repository: Some(repository),
+            ..Self::default()
+        }
+    }
 }
 
 /// Everything in a window.

@@ -1,5 +1,5 @@
 use crate::{
-    about, custom,
+    Start, about, custom,
     env::{Effect, Env, WindowCommand},
     icon::Icon,
     preferences,
@@ -60,7 +60,7 @@ impl Item {
 
     fn perform(&self, opened: Option<&Arc<Opened>>, env: &mut Env<'_>) {
         match self {
-            Self::NewWindow => env.command(WindowCommand::Open(None)),
+            Self::NewWindow => env.command(WindowCommand::Open(Start::default())),
             Self::OpenExternally => {
                 if let Some(opened) = opened {
                     let root = opened.repository.location().root().to_owned();

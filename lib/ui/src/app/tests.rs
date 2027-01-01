@@ -49,7 +49,11 @@ fn the_menu_of_a_repository_does_what_it_says() {
     choose(&mut stage, "Reload");
     stage.wait_for("Go on");
     choose(&mut stage, "New Window");
-    assert!(stage.commands.contains(&WindowCommand::Open(None)));
+    assert!(
+        stage
+            .commands
+            .contains(&WindowCommand::Open(Start::default())),
+    );
 }
 
 #[test]
@@ -76,7 +80,7 @@ fn keys_switch_between_the_screens() {
     stage.key(Modifiers::ALT, Key::Num0);
     stage.wait_for("Projects");
     for (key, command) in [
-        (Key::N, WindowCommand::Open(None)),
+        (Key::N, WindowCommand::Open(Start::default())),
         (Key::W, WindowCommand::Close),
         (Key::Q, WindowCommand::Quit),
     ] {

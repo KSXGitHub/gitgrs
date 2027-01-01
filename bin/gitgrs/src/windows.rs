@@ -113,11 +113,8 @@ impl<Handle> Seat<Handle> {
         self.tell(News::Shows(repository));
     }
 
-    pub(crate) fn open(&self, repository: Option<PathBuf>) {
-        self.tell(News::Wanted(Start {
-            repository,
-            ..Start::default()
-        }));
+    pub(crate) fn open(&self, start: Start) {
+        self.tell(News::Wanted(start));
     }
 
     pub(crate) fn quit(&self) {

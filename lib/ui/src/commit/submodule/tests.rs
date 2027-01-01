@@ -4,6 +4,7 @@ use crate::{
 };
 use egui::{Key, Modifiers};
 use gitgrs_fixture::Fixture;
+use gitgrs_settings::Activity;
 use pretty_assertions::assert_eq;
 
 /// Commit a file to the submodule.
@@ -73,9 +74,11 @@ fn a_dirty_submodule_shows_its_own_changes() {
         assert!(stage.shows(text), "{text}");
     }
     stage.click("Open");
-    let module = fixture.join("module");
-    let opens = stage.commands.iter().any(
-        |command| matches!(command, WindowCommand::Open(Some(path)) if path.ends_with("module")),
-    );
-    assert!(opens, "{} in {:?}", module.display(), stage.commands);
+    let start = stage.commands.iter().find_map(|command| match command {
+        WindowCommand::Open(start) => Some(start),
+        _ => None,
+    });
+    let start = start.expect("another window");
+    assert!(start.repository.as_ref().unwrap().ends_with("module"));
+    assert_eq!(start.activity, Some(Activity::Commit));
 }
