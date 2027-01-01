@@ -115,7 +115,9 @@ impl<'bytes> Reader<'bytes> {
             b'a' => Value::Array(self.array(inner, depth)?),
             b'(' | b'{' => {
                 self.align(8)?;
-                let (_, inner) = inner.split_last()?;
+                // A structure without members takes no bytes, so that an array of them
+                // would never end.
+                let (_, inner) = inner.split_last().filter(|(_, inner)| !inner.is_empty())?;
                 Value::Structure(self.nested_values(inner, depth)?)
             }
             _ => {

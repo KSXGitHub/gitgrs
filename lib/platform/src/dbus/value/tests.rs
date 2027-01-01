@@ -116,6 +116,15 @@ fn malformed_values_are_declined() {
     assert_eq!(read("a", &[0; 8]), None, "an array of nothing");
 }
 
+/// The specification forbids it, and it takes no bytes.
+#[test]
+fn an_empty_structure_is_declined() {
+    let eight_bytes = [8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    assert_eq!(read("a()", &eight_bytes), None);
+    assert_eq!(read("a{}", &eight_bytes), None);
+    assert_eq!(read("()", &[0; 8]), None);
+}
+
 #[test]
 fn bottomless_nesting_is_declined() {
     let variants = [1, b'v', 0].repeat(1000);
