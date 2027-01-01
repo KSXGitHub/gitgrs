@@ -73,5 +73,14 @@ def lockfile_versions(text: str) -> dict[str, str]:
     return members
 
 
+def without_member_versions(text: str) -> dict[str, Any]:
+    """What a lockfile says apart from the version of each workspace member."""
+    lockfile = _parse(text, LOCKFILE)
+    for package in lockfile.get("package", []):
+        if "source" not in package:
+            del package["version"]
+    return lockfile
+
+
 def read_manifest_version(root: Path) -> str:
     return manifest_version((root / MANIFEST).read_text(encoding="utf-8"))

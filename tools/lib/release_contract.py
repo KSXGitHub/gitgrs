@@ -11,6 +11,7 @@ from collections.abc import Iterable, Iterator
 from pathlib import Path
 
 from . import commit_message, version
+from .commit_checks import WRITTEN_BY_GIT
 from .commit_message import CommitMessage
 from .console import say
 from .gitcmd import GitError, git_output
@@ -46,6 +47,17 @@ def files_problems(manifest: str, lockfile: str, tag: str) -> list[str]:
         if found != tag
     ]
     return problems
+
+
+def version_problems(old: list[str], new: list[str], tag: str) -> list[str]:
+    """Where a release commit changes more of the two files than their version."""
+    try:
+        is_manifest_kept = version.with_version(old[0], tag) == new[0]
+        is_lockfile_kept = version.without_member_versions(old[1]) == version.without_member_versions(new[1])
+    except VersionError as error:
+        return [str(error)]
+    kept = {version.MANIFEST: is_manifest_kept, version.LOCKFILE: is_lockfile_kept}
+    return [f"{name} changes more than the version" for name, is_kept in kept.items() if not is_kept]
 
 
 def report(tag: str, problems: list[str]) -> int:
@@ -89,17 +101,48 @@ def check_tag(repo: Path, ref: str, commit: str) -> int:
     return report(tag, check_commit(tag, commit, repo))
 
 
+def staged_problems(repo: Path, tag: str) -> list[str]:
+    """What the index holds that a release of `tag` may not."""
+    new, missing = _contents(repo, "")
+    if missing:
+        return missing
+    problems = files_problems(new[0], new[1], tag)
+    old, _ = _contents(repo, "HEAD")
+    if old and not problems:
+        problems = version_problems(old, new, tag)
+    changed = git_output(["diff", "--cached", "--name-only", "-z"], cwd=repo).split("\0")
+    others = sorted({name for name in changed if name} - set(RELEASE_FILES)) if old else []
+    return problems + [f"{name} changes as well, which belongs in a commit before the release" for name in others]
+
+
+def check_staged_version(repo: Path) -> int:
+    """Refuse a new version in a commit that does not announce it."""
+    old, _ = _contents(repo, "HEAD")
+    new, _ = _contents(repo, "")
+    if not old or not new:
+        return 0
+    try:
+        before, after = version.manifest_version(old[0]), version.manifest_version(new[0])
+    except VersionError:
+        return 0
+    if before == after:
+        return 0
+    say(
+        f"✖ {version.MANIFEST} changes the version from {before} to {after}.\n\n"
+        f"Only a release commit does that, and its whole message is {after}."
+    )
+    return 1
+
+
 def check_staged_message(repo: Path, message: CommitMessage) -> int:
     """Judge the message a commit is about to be written with.
 
-    Only a subject that reads as a version claims to be a release. The staged
-    files then have to state that version.
+    Only a subject that reads as a version claims to be a release.
     """
-    tag = message.subject
-    if not version.is_version(tag):
-        return 0
-    contents, missing = _contents(repo, "")
-    return report(tag, message_problems(message, tag) + (missing or files_problems(contents[0], contents[1], tag)))
+    subject = message.subject
+    if version.is_version(subject):
+        return report(subject, message_problems(message, subject) + staged_problems(repo, subject))
+    return 0 if subject.startswith(WRITTEN_BY_GIT) else check_staged_version(repo)
 
 
 def check_refs(repo: Path, updates: Iterable[tuple[str, str]]) -> int:

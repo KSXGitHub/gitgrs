@@ -122,9 +122,47 @@ class Repository(unittest.TestCase):
             self.assertEqual(release_contract.check_staged_message(self.repo, from_stored("1.2.4\n")), 0)
             self.assertEqual(release_contract.check_staged_message(self.repo, from_stored("1.2.5\n")), 1)
 
-    def test_an_ordinary_message_is_nothing_to_check(self) -> None:
-        self.write("1.2.4", "1.2.5")
-        self.assertEqual(release_contract.check_staged_message(self.repo, from_stored("fix: a thing\n")), 0)
+    def check_staged(self, message: str) -> tuple[int, str]:
+        with redirect_stderr(io.StringIO()) as narration:
+            status = release_contract.check_staged_message(self.repo, from_stored(message))
+        return status, narration.getvalue()
+
+    def stage(self, name: str, text: str) -> None:
+        (self.repo / name).write_text(text, encoding="utf-8")
+        self.git("add", name)
+
+    def test_only_a_release_changes_the_version(self) -> None:
+        self.write("1.2.4", "1.2.4")
+        status, narration = self.check_staged("chore: a new version\n")
+        self.assertEqual(status, 1)
+        self.assertIn("from 1.2.3 to 1.2.4", narration)
+        self.assertEqual(self.check_staged('Revert "1.2.3"\n')[0], 0)
+
+    def test_an_ordinary_commit_keeps_the_version(self) -> None:
+        self.stage(version.MANIFEST, manifest("1.2.3") + "[workspace.lints]\n")
+        self.stage("other", "")
+        self.assertEqual(self.check_staged("fix: a thing\n"), (0, ""))
+
+    def test_a_release_changes_nothing_else(self) -> None:
+        self.write("1.2.4", "1.2.4")
+        self.stage("other", "")
+        status, narration = self.check_staged("1.2.4\n")
+        self.assertEqual(status, 1)
+        self.assertIn("other changes as well", narration)
+        self.git("rm", "--quiet", "--cached", "other")
+        for name, text in (
+            (version.MANIFEST, manifest("1.2.4") + "[workspace.lints]\n"),
+            (version.LOCKFILE, lockfile("1.2.4") + lockfile("9.9.9").replace("gitgrs", "new") + 'source = "a"\n'),
+        ):
+            with self.subTest(name):
+                self.write("1.2.4", "1.2.4")
+                self.stage(name, text)
+                status, narration = self.check_staged("1.2.4\n")
+                self.assertEqual(status, 1)
+                self.assertIn(f"{name} changes more", narration)
+
+    def test_the_version_that_is_already_stated_can_be_released(self) -> None:
+        self.assertEqual(self.check_staged("1.2.3\n")[0], 0)
 
     def test_a_pushed_tag_is_checked_against_its_commit(self) -> None:
         good = f"refs/tags/1.2.3 {self.commit} refs/tags/1.2.3 {ZERO_SHA}"
