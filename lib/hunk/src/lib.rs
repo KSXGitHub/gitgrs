@@ -6,8 +6,7 @@
 //! - every block is in exactly one of the hunks that [`group`] returns;
 //! - the hunks of a difference are in order and do not touch, in either text, and each has
 //!   as many unchanged lines around its blocks in one text as in the other;
-//! - the two parts that [`LineRange::cut`] returns are the range, without a line lost
-//!   between them or in both;
+//! - a range of lines that is cut in two loses no line, and has none in both parts;
 //! - the rows of a [`Layout`] show every line of a hunk once, except for those that a fold
 //!   hides, and none of these is shown as well;
 //! - [`Layout::row_of`] finds the first row that shows a block.
