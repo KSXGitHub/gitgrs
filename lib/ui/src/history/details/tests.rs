@@ -163,3 +163,16 @@ fn what_a_commit_says_stays_beside_the_list_in_a_narrow_window() {
         assert!(shown.width() > 20.0, "{text} at {shown:?}");
     }
 }
+
+#[test]
+fn the_path_of_a_file_can_be_read_in_a_narrow_window() {
+    let fixture = Fixture::new();
+    fixture.commit_file("notes.txt", "first\n", "Begin");
+    let mut stage = Stage::open(&fixture);
+    stage.wait_for("first");
+    for (width, has_tabs) in [(1366.0, true), (800.0, true), (640.0, false)] {
+        stage.screen.size = vec2(width, 400.0);
+        stage.wait_for("notes.txt");
+        assert_eq!(stage.shows("Split"), has_tabs, "{width}");
+    }
+}

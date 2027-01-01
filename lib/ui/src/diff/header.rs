@@ -14,6 +14,10 @@ use gitgrs_settings::TextDiffMode;
 pub(super) const HEIGHT: u32 = 41;
 const STAT_WIDTH: f32 = 74.0;
 const TAB_WIDTH: f32 = 96.0;
+/// In less than this a tab cannot be read.
+const LEAST_TAB_WIDTH: f32 = 44.0;
+/// Where the path of the file begins.
+const PATH_START: f32 = 28.0 + STAT_WIDTH + 12.0;
 /// The ways to show the lines, and nothing for a picture of what they describe.
 const TABS: [(Option<TextDiffMode>, &str); 3] = [
     (Some(TextDiffMode::Unified), "Unif"),
@@ -60,7 +64,7 @@ pub(super) fn show(
     if file.is_open && file.has_text() {
         right = show_tabs(ui, rect, id, file, mode, theme);
     }
-    let left = rect.left() + 28.0 + STAT_WIDTH + 12.0;
+    let left = rect.left() + PATH_START;
     let font = FontId::proportional(TEXT_SIZE);
     let path = path_within(&painter, file, &font, right - left);
     let galley = elided(&painter, &path, font, theme.ink.text, right - left);
@@ -182,6 +186,14 @@ fn paint_bar(painter: &Painter, bar: Rect, stat: LineStat, theme: &Theme) {
     }
 }
 
+/// How wide each of so many tabs is in a header of that width. They leave half of the room to
+/// the path, and are not there where that is too little for them.
+fn tab_width(header: f32, count: usize) -> Option<f32> {
+    let room = (header - PATH_START) / 2.0;
+    let width = (room / count as f32).min(TAB_WIDTH);
+    (width >= LEAST_TAB_WIDTH).then_some(width)
+}
+
 /// Draw the ways to show the file. Returns where they start.
 fn show_tabs(
     ui: &Ui,
@@ -196,11 +208,15 @@ fn show_tabs(
     let has_image = file.has_drawing();
     let tabs = TABS.into_iter();
     let tabs = tabs.filter(|(mode, _)| mode.is_some() || has_image);
-    let start = header.right() - tabs.clone().count() as f32 * TAB_WIDTH;
+    let count = tabs.clone().count();
+    let Some(width) = tab_width(header.width(), count) else {
+        return header.right() - 12.0;
+    };
+    let start = header.right() - count as f32 * width;
     let mut left = start;
     for (mode, name) in tabs {
-        let rect = Rect::from_min_size(pos2(left, header.top()), vec2(TAB_WIDTH, header.height()));
-        left += TAB_WIDTH;
+        let rect = Rect::from_min_size(pos2(left, header.top()), vec2(width, header.height()));
+        left += width;
         let response = ui.interact(rect, id.with(name), Sense::click());
         describe_choice(&response, name, mode == current);
         let (ink, line) = if mode == current {
