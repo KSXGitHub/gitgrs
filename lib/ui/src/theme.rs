@@ -206,8 +206,15 @@ impl Theme {
             weak_text_color: Some(self.ink.dim),
             ..base
         };
-        visuals.selection.bg_fill = self.surface.accent;
-        visuals.selection.stroke = Stroke::new(1.0, self.ink.on_accent);
+        // egui draws the frame of a field that has the focus with this stroke as well, so that
+        // it has to be seen on a page and on the colour behind it.
+        let (fill, ink) = if self.is_dark {
+            (self.surface.accent, self.ink.on_accent)
+        } else {
+            (self.surface.selected, self.ink.on_selected)
+        };
+        visuals.selection.bg_fill = fill;
+        visuals.selection.stroke = Stroke::new(1.0, ink);
         let widgets = &mut visuals.widgets;
         let states = [
             (&mut widgets.noninteractive, self.surface.pane),
@@ -234,3 +241,6 @@ impl Theme {
 pub(crate) const ROW_HEIGHT: u32 = 25;
 /// The size of a button in the header bar.
 pub(crate) const HEADER_BUTTON: Vec2 = Vec2::new(36.0, 36.0);
+
+#[cfg(test)]
+mod tests;
