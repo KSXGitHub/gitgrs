@@ -352,6 +352,15 @@ pub(crate) fn typed_text(ui: &Ui) -> String {
     })
 }
 
+/// Select everything in a field.
+pub(crate) fn select_whole(ui: &Ui, field: Id, text: &str) {
+    let mut state = TextEdit::load_state(ui.ctx(), field).unwrap_or_default();
+    let end = CCursor::new(text.chars().count());
+    let whole = CCursorRange::two(CCursor::new(0), end);
+    state.cursor.set_char_range(Some(whole));
+    state.store(ui.ctx(), field);
+}
+
 /// Move the cursor of a field behind a text that the user has not typed.
 pub(crate) fn put_cursor_at_end(ui: &Ui, field: Id, text: &str) {
     let mut state = TextEdit::load_state(ui.ctx(), field).unwrap_or_default();
