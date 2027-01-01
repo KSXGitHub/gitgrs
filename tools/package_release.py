@@ -7,9 +7,8 @@ import argparse
 import sys
 from pathlib import Path
 
-from lib.console import say
-
 from lib import release_assets
+from lib.console import say
 
 
 def main() -> int:

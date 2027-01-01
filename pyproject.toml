@@ -10,6 +10,8 @@ warn_unreachable = true
 
 [tool.ruff]
 include = ["tools/**/*.py"]
+# The commands import `tools/lib` as `lib`, which the crates in `/lib` must not be taken for.
+src = ["tools"]
 target-version = "py311"
 line-length = 120
 

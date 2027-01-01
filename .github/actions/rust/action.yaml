@@ -11,7 +11,6 @@ runs:
   steps:
     - name: Cache
       uses: actions/cache@v6
-      timeout-minutes: 3
       continue-on-error: true
       with:
         path: |

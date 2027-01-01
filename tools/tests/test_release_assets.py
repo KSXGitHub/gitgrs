@@ -7,9 +7,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from lib.version import VersionError
-
 from lib import release_assets
+from lib.version import VersionError
 
 ASSET = Path("dist/gitgrs-x86_64-unknown-linux-musl")
 
