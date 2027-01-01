@@ -354,9 +354,11 @@ impl CommitView {
         };
         let files = &self.sidebar.listing.files;
         match &mut self.detail {
-            Detail::Nothing if !self.reader.has_read => say(ui, rect, "Loading…", env),
-            Detail::Nothing if files.is_empty() => say(ui, rect, "Nothing has changed", env),
-            Detail::Nothing => say(ui, rect, "No changes to show", env),
+            Detail::Nothing if !self.reader.has_read => paint_sentence(ui, rect, "Loading…", env),
+            Detail::Nothing if files.is_empty() => {
+                paint_sentence(ui, rect, "Nothing has changed", env)
+            }
+            Detail::Nothing => paint_sentence(ui, rect, "No changes to show", env),
             Detail::Diff { view, .. } => view.show(ui, rect, env, &settings),
             Detail::DirtySubmodule(view) => view.show(ui, rect, env, &settings),
             Detail::Move(section, view) => {
@@ -407,8 +409,8 @@ impl CommitView {
     }
 }
 
-/// Write a sentence in the middle of `rect`.
-fn say(ui: &Ui, rect: Rect, text: &str, env: &Env<'_>) {
+/// Write a sentence in the middle of `rect`, and nothing else there.
+fn paint_sentence(ui: &Ui, rect: Rect, text: &str, env: &Env<'_>) {
     let font = FontId::proportional(TEXT_SIZE);
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, 0.0, env.theme.surface.pane);
