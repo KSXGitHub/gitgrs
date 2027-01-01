@@ -202,15 +202,13 @@ impl Projection {
         .intersect(self.canvas)
     }
 
-    /// Nothing for a vertex that is at infinity or not a number.
+    /// Nothing for a vertex whose position is infinite or not a number.
     fn corner(self, vertex: &Vertex, texture: &Texture) -> Option<Corner> {
         let [width, height] = texture.size();
-        let texel = [vertex.uv.x * width, vertex.uv.y * height];
-        let has_texel = texel[0].is_finite() && texel[1].is_finite();
         Some(Corner {
             x: Subpixel::from_pixels(vertex.pos.x * self.pixels_per_point)?,
             y: Subpixel::from_pixels(vertex.pos.y * self.pixels_per_point)?,
-            texel: has_texel.then_some(texel)?,
+            texel: [vertex.uv.x * width, vertex.uv.y * height],
             color: vertex.color.into(),
         })
     }

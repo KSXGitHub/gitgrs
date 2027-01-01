@@ -17,15 +17,13 @@ use common::{
 };
 use egui::{
     Color32, Context, RawInput, Rect, TextureOptions,
-    epaint::{ClippedPrimitive, Mesh, Primitive, Vertex},
+    epaint::{ClippedPrimitive, Mesh, PaintCallback, Primitive, Vertex},
     pos2, vec2,
 };
 use gitgrs_raster::{Frame, PixelRect, PixelSize, Rasterizer};
 use pretty_assertions::assert_eq;
-use proptest::prelude::*;
-
-/// What rounding once per layer may add up to.
-const ROUNDING: f64 = 2.0;
+use proptest::{prelude::*, strategy::Union};
+use std::sync::Arc;
 
 proptest! {
     #[test]
@@ -46,7 +44,7 @@ proptest! {
         });
         let textures = scenes::textures(options);
         Reference::paint(size, textures, &primitives, pixels_per_point, BACKGROUND)
-            .assert_matches(rasterizer.canvas(), ROUNDING);
+            .assert_matches(rasterizer.canvas());
     }
 
     /// Triangles around a shared point, as the fill of a convex shape is cut up.
@@ -87,9 +85,9 @@ proptest! {
 
     #[test]
     fn no_coordinate_is_too_strange(
-        numbers in proptest::collection::vec(any::<f32>(), 12..60),
-        clip in any::<[f32; 4]>(),
-        pixels_per_point in any::<f32>(),
+        numbers in proptest::collection::vec(scenes::any_number(), 12..60),
+        clip in [scenes::any_number(), scenes::any_number(), scenes::any_number(), scenes::any_number()],
+        pixels_per_point in Union::new([Just(1.0).boxed(), scenes::any_number().boxed()]),
         color in scenes::color(),
     ) {
         let (vertices, _) = numbers.as_chunks::<4>();
@@ -140,9 +138,9 @@ fn a_rectangle_far_larger_than_the_canvas_covers_it() {
         paint(&mut rasterizer, textures, &[unclipped(mesh)]);
         let expected = BACKGROUND.blend(color);
         let canvas = rasterizer.canvas();
-        assert_eq!(canvas.pixel(0, 0), Some(expected));
-        assert_eq!(canvas.pixel(69, 69), Some(expected));
-        assert_eq!(common::differences(canvas, canvas), []);
+        let colors = (0..70).flat_map(|row| (0..70).map(move |column| canvas.pixel(column, row)));
+        let uncovered = colors.filter(|color| *color != Some(expected)).count();
+        assert_eq!(uncovered, 0, "{color:?}");
     }
 }
 
@@ -161,6 +159,27 @@ fn a_cleared_area_becomes_transparent() {
     for (column, row) in [(1, 3), (2, 2), (5, 3), (4, 7)] {
         assert_eq!(canvas.pixel(column, row), Some(BACKGROUND));
     }
+}
+
+/// A callback draws with a GPU, and there is none.
+#[test]
+fn a_callback_paints_nothing_and_the_rest_is_painted() {
+    let everywhere = Rect::from_min_size(pos2(0.0, 0.0), vec2(10.0, 10.0));
+    let callback = ClippedPrimitive {
+        clip_rect: everywhere,
+        primitive: Primitive::Callback(PaintCallback {
+            rect: everywhere,
+            callback: Arc::new(()),
+        }),
+    };
+    let mut mesh = Mesh::default();
+    mesh.add_colored_rect(everywhere.with_max_x(5.0), Color32::RED);
+    let mut rasterizer = rasterizer(PixelSize::new(10, 10));
+    let textures = scenes::textures(TextureOptions::LINEAR);
+    paint(&mut rasterizer, textures, &[callback, unclipped(mesh)]);
+    let canvas = rasterizer.canvas();
+    assert_eq!(canvas.pixel(2, 5), Some(Color32::RED));
+    assert_eq!(canvas.pixel(7, 5), Some(BACKGROUND));
 }
 
 #[test]
@@ -216,5 +235,5 @@ fn a_window_of_widgets_looks_as_the_definition_says() {
         background: BACKGROUND,
     });
     assert_eq!(damage, [PixelRect::from(size)]);
-    expected.assert_matches(rasterizer.canvas(), ROUNDING);
+    expected.assert_matches(rasterizer.canvas());
 }

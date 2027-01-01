@@ -8,7 +8,6 @@ use crate::{
     texture::{TexelPoint, Texture},
     triangle::{self, Corner},
 };
-use egui::TextureFilter;
 
 /// How far from a whole number a texture coordinate may be, in texels, for its
 /// shape to be a copy of the texels.
@@ -144,7 +143,9 @@ impl<'frame> MeshBuilder<'frame> {
 }
 
 fn sample_solid(texture: &Texture, texel: TexelPoint) -> Pixel {
-    Pixel::from_channels(texture.sample(texel, TextureFilter::Linear))
+    // Neighbouring pixels all show this point.
+    let filter = texture.filter(0.0);
+    Pixel::from_channels(texture.sample(texel, filter))
 }
 
 fn look_up(corners: &[Option<Corner>], triangle: &[u32; 3]) -> Option<[Corner; 3]> {
