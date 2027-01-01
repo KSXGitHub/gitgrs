@@ -25,7 +25,7 @@ impl RefreshRate {
     }
 
     fn interval(self) -> Duration {
-        Duration::from_secs_f64(self.0.recip())
+        Duration::try_from_secs_f64(self.0.recip()).unwrap_or_default()
     }
 }
 

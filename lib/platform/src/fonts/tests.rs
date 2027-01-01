@@ -38,7 +38,7 @@ pub(super) fn ask(provider: &dyn FontProvider, character: char) -> Option<FontIn
 fn break_table(mut font: Vec<u8>, tag: &[u8; 4], filler: u8) -> Vec<u8> {
     // An entry of the directory holds the tag, a checksum, the offset and the length.
     let entry = font
-        .windows(16)
+        .array_windows::<16>()
         .find(|entry| entry.starts_with(tag))
         .unwrap();
     let (words, _) = entry.as_chunks();
