@@ -4,10 +4,11 @@ use jiff::{ZonedDateTime, civil::date};
 use pretty_assertions::assert_eq;
 use rustix::process::getuid;
 use std::{
+    ffi::OsString,
     fs::{self, Permissions},
-    io,
+    io::{self, Write},
     os::unix::fs::{MetadataExt, PermissionsExt, symlink},
-    path::Path,
+    path::{Path, PathBuf},
 };
 
 fn user() -> u32 {
@@ -148,4 +149,62 @@ fn a_note_is_plain_text_whatever_the_name_is() {
     let expected = "[Trash Info]\nPath=/a%20b/%C3%BC%25%0A~.git\n\
          DeletionDate=2026-03-04T05:06:07\n";
     assert_eq!(note, expected);
+}
+
+/// A file in the trash of a disk, which the user may have other files in.
+struct Trashed {
+    trash: PathBuf,
+    name: OsString,
+}
+
+impl Trashed {
+    fn file(&self) -> PathBuf {
+        self.trash.join("files").join(&self.name)
+    }
+
+    fn note(&self) -> PathBuf {
+        let mut name = self.name.clone();
+        name.push(".trashinfo");
+        self.trash.join("info").join(name)
+    }
+}
+
+impl Drop for Trashed {
+    fn drop(&mut self) {
+        drop(fs::remove_file(self.file()));
+        drop(fs::remove_file(self.note()));
+        // These stay if something else is in them.
+        for directory in ["files", "info", ""] {
+            drop(fs::remove_dir(self.trash.join(directory)));
+        }
+    }
+}
+
+#[test]
+fn a_file_stays_on_its_disk() {
+    let home = Fixture::empty_directory();
+    let top = Path::new("/dev/shm");
+    let device = |path: &Path| fs::metadata(path).map(|metadata| metadata.dev()).ok();
+    let others = [Path::new("/dev"), home.path()].map(device);
+    let is_usable = !others.contains(&device(top)) && !top.join(".Trash").exists();
+    let directory = is_usable.then(|| tempfile::tempdir_in(top).ok()).flatten();
+    let Some(directory) = directory else {
+        let text = format!("skipped: {} is no other disk to write to", top.display());
+        writeln!(io::stderr(), "{text}").expect("write to the terminal");
+        return;
+    };
+    let name = directory.path().file_name().expect("it has a name");
+    let path = directory.path().join(name);
+    fs::write(&path, "content").expect("write a file");
+    let trashed = Trashed {
+        trash: top.join(format!(".Trash-{}", user())),
+        name: name.to_owned(),
+    };
+    let trash = Trash::new(home.join("Trash"));
+    trash.put(&path).expect("move it");
+    assert!(!path.exists());
+    assert_eq!(fs::read(trashed.file()).ok(), Some(b"content".to_vec()));
+    let note = fs::read_to_string(trashed.note()).expect("read the note");
+    let name = name.display();
+    assert!(note.contains(&format!("\nPath={name}/{name}\n")), "{note}");
 }
