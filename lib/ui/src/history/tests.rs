@@ -429,6 +429,11 @@ fn a_repository_without_commits_says_so() {
 }
 
 /// Whether there is an arrow down among the lines at the left of a subject.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "it is on screen"
+)]
 fn has_grey_beside(stage: &Stage, subject: Rect) -> bool {
     let edge = subject.left() as usize;
     (subject.top() as usize..subject.bottom() as usize).any(|top| {

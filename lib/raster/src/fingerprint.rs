@@ -11,8 +11,8 @@ impl Fingerprint {
 
     #[must_use]
     pub(crate) fn with(self, word: u64) -> Self {
-        let product = u128::from(self.0 ^ word).wrapping_mul(u128::from(MULTIPLIER));
-        Self((product as u64) ^ ((product >> 64) as u64))
+        let (low, high) = (self.0 ^ word).carrying_mul(MULTIPLIER, 0);
+        Self(low ^ high)
     }
 
     #[must_use]

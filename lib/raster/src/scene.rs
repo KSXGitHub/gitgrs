@@ -192,6 +192,11 @@ impl Projection {
     /// A rectangle that bounds where a primitive may paint, rounded to whole
     /// pixels as egui's own painters round it.
     fn rect(self, rect: Rect) -> PixelRect {
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "a cast of a float saturates"
+        )]
         let round = |position: f32| (position * self.pixels_per_point).round() as u16;
         PixelRect {
             left: round(rect.min.x),

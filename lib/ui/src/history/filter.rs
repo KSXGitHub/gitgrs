@@ -86,6 +86,7 @@ impl FilterBar {
             return false;
         };
         if now < due {
+            #[expect(clippy::cast_possible_truncation, reason = "it is a matter of seconds")]
             ui.ctx().request_repaint_after_secs((due - now) as f32);
             return false;
         }

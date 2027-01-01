@@ -182,7 +182,7 @@ fn icon(image: &ColorImage) -> Vec<u32> {
     if width.max(height) > WIDEST_ICON {
         return Vec::new();
     }
-    let size = [width as u32, height as u32];
+    let size = [width, height].map(|side| u32::try_from(side).unwrap_or_default());
     let pixels = image.pixels().iter().map(|pixel| {
         let [red, green, blue, alpha] = pixel.to_srgba_unmultiplied();
         u32::from_be_bytes([alpha, red, green, blue])

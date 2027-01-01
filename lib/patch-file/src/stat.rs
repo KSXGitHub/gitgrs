@@ -82,8 +82,7 @@ fn scaled(lines: u32, most: u32) -> u32 {
     }
     let signs = u64::from(lines).saturating_mul(WIDEST_GRAPH.into());
     let signs = signs.checked_div(most.into()).unwrap_or_default();
-    // No more than `WIDEST_GRAPH`, because `lines` is no more than `most`.
-    (signs as u32).max(1)
+    u32::try_from(signs).unwrap_or(WIDEST_GRAPH).max(1)
 }
 
 #[cfg(test)]

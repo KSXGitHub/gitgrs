@@ -218,6 +218,11 @@ impl Stage {
     }
 
     /// The colour of a pixel, without its alpha.
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "it is on screen"
+    )]
     pub(crate) fn colour_at(&self, position: Pos2) -> [u8; 3] {
         let pixels = self.screen.rasterizer.canvas().to_rgba();
         let index = position.y as usize * usize::from(WIDTH) + position.x as usize;

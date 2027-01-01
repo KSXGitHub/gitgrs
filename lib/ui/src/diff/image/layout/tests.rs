@@ -66,6 +66,11 @@ fn a_composite_has_the_larger_width_and_the_larger_height() {
 fn the_height_follows_the_mode_and_the_width() {
     let extents = pictures((100, 100), (100, 300));
     let height = |mode, width| extents.height(mode, pane(width));
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a cast of a float saturates"
+    )]
     let sum = |parts: &[f32]| parts.iter().sum::<f32>().ceil() as u64;
     let fixed = CONTROLS + MARGIN;
     let wide = height(Mode::SideBySide, 1000.0);

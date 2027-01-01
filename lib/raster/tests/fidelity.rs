@@ -116,10 +116,10 @@ proptest! {
 /// A point on the outline of a square, given by a side and how far along it is.
 fn on_the_rim(position: f32, length: f32) -> egui::Pos2 {
     let along = position.fract() * length;
-    match position as u8 {
-        0 => pos2(along, 0.0),
-        1 => pos2(length, along),
-        2 => pos2(length - along, length),
+    match position {
+        ..1.0 => pos2(along, 0.0),
+        ..2.0 => pos2(length, along),
+        ..3.0 => pos2(length - along, length),
         _ => pos2(0.0, length - along),
     }
 }

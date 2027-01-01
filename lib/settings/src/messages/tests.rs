@@ -10,8 +10,8 @@ const LIMITS: MessageLimits = MessageLimits {
 #[test]
 fn a_message_is_remembered_once_and_newest_first() {
     let mut messages = Messages::default();
-    for (now, text) in ["a", "b", "a", "c", "d"].into_iter().enumerate() {
-        messages.remember(text, now as i64, LIMITS);
+    for (now, text) in (0..).zip(["a", "b", "a", "c", "d"]) {
+        messages.remember(text, now, LIMITS);
     }
     assert_eq!(messages.texts(), ["d", "c", "a"]);
 }

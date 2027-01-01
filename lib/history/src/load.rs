@@ -79,7 +79,10 @@ struct Nodes {
 
 impl Nodes {
     fn get(&mut self, commit: CommitId) -> Node {
-        // A history with more commits than a `u32` can count does not fit in memory.
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a history of so many commits does not fit in memory"
+        )]
         let next = self.numbers.len() as u32;
         Node(*self.numbers.entry(commit.object_id()).or_insert(next))
     }

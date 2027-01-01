@@ -44,6 +44,11 @@ impl Pixel {
     }
 
     /// Round each channel, which runs from 0 to 255, to the nearest integer.
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a cast of a float saturates"
+    )]
     pub(crate) fn from_channels(channels: [f32; 4]) -> Self {
         Self::from_bytes(channels.map(|channel| (channel + 0.5) as u8))
     }
@@ -107,7 +112,8 @@ impl From<Pixel> for Color32 {
 
 /// `left * right / 255`, rounded to the nearest integer.
 fn multiply(left: u8, right: u8) -> u8 {
-    scale_lanes(u32::from(left), right) as u8
+    let [product, ..] = scale_lanes(u32::from(left), right).to_le_bytes();
+    product
 }
 
 /// Multiply each lane by `factor / 255`, rounded to the nearest integer.

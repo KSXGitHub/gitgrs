@@ -25,14 +25,14 @@ fn settings(theme: &str, dots_per_inch: i32) -> Vec<u8> {
     let pad = |bytes: &mut Vec<u8>| bytes.resize(bytes.len().next_multiple_of(4), 0);
     let begin = |bytes: &mut Vec<u8>, kind: u8, name: &str| {
         bytes.extend([kind, 0]);
-        bytes.extend((name.len() as u16).to_le_bytes());
+        bytes.extend(u16::try_from(name.len()).unwrap().to_le_bytes());
         bytes.extend(name.as_bytes());
         pad(bytes);
         bytes.extend([0; 4]);
     };
     let mut bytes = vec![0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0];
     begin(&mut bytes, 1, "Net/ThemeName");
-    bytes.extend((theme.len() as u32).to_le_bytes());
+    bytes.extend(u32::try_from(theme.len()).unwrap().to_le_bytes());
     bytes.extend(theme.as_bytes());
     pad(&mut bytes);
     begin(&mut bytes, 0, "Xft/DPI");

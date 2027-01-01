@@ -26,6 +26,10 @@ impl TryFrom<Vec<u8>> for Text {
 
     fn try_from(bytes: Vec<u8>) -> Result<Self, TooLong> {
         let length = u32::try_from(bytes.len()).map_err(|_| TooLong)?;
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "the length fits, and so does a place before it"
+        )]
         let newlines = bytes.find_iter(b"\n").map(|at| at.saturating_add(1) as u32);
         let mut ends: Vec<_> = newlines.collect();
         if ends.last().copied().unwrap_or_default() != length {
@@ -46,8 +50,11 @@ impl Text {
 
     /// How many lines there are. One without a terminator counts.
     #[must_use]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "there are no more lines than bytes, which a `u32` can count"
+    )]
     pub fn line_count(&self) -> u32 {
-        // No longer than the bytes, of which there are no more than a `u32` can count.
         self.ends.len() as u32
     }
 

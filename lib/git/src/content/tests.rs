@@ -190,11 +190,11 @@ fn the_size_is_that_of_the_raw_content() {
     fixture.write("file", "newer\n");
     let repository = open(&fixture);
     let FileChange { old, new, .. } = unstaged(&fixture);
-    for (version, expected) in [(old, 4), (new, 6)] {
+    for (version, expected) in [(old, 4), (new, 6_u8)] {
         let version = version.expect("both are there");
         let size = repository.raw_size(&version).expect("find the size");
         let content = repository.raw_content(&version).expect("read the file");
-        assert_eq!((size, content.len()), (expected, expected as usize));
+        assert_eq!((size, content.len()), (expected.into(), expected.into()));
     }
     fs::remove_file(fixture.join("file")).expect("remove the file");
     let gone = in_work_dir("file", FileMode::Regular)

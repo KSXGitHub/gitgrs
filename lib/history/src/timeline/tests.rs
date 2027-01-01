@@ -57,7 +57,8 @@ fn every_row_has_the_commit_whose_position_it_is() {
     assert!(HISTORY.chunks().len() > 1);
     for row in 0..COUNT {
         let commit = HISTORY.commit(CommitRow(row)).expect("a commit");
-        assert_eq!(commit.committed.seconds, (1000 + COUNT - row) as i64);
+        let seconds = i64::try_from(1000 + COUNT - row).expect("a small number");
+        assert_eq!(commit.committed.seconds, seconds);
         assert_eq!(HISTORY.position(commit.id), Some(CommitRow(row)));
     }
     assert_eq!(HISTORY.commit(CommitRow(COUNT)), None);

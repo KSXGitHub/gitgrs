@@ -122,6 +122,7 @@ impl Opening {
         let now = ui.input(|input| input.time);
         let waited = now - *self.since.get_or_insert(now);
         if waited < PATIENCE {
+            #[expect(clippy::cast_possible_truncation, reason = "it is a matter of seconds")]
             ui.ctx()
                 .request_repaint_after_secs((PATIENCE - waited) as f32);
             return;

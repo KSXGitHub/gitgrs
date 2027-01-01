@@ -254,6 +254,11 @@ impl Image {
         }
     }
 
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "the wrapped position is in the texture"
+    )]
     fn texel(&self, column: f64, row: f64) -> Channels {
         let [width, height] = self.image.resolution();
         let wrap = |position: f64, length: usize| {
@@ -296,6 +301,7 @@ fn contains([left, top, right, bottom]: [f64; 4], [column, row]: [f64; 2]) -> bo
 
 /// Where a vertex is, in steps. The position in pixels is an `f32` as in the rasteriser,
 /// because one more digit can decide which step is the nearest.
+#[expect(clippy::cast_possible_truncation, reason = "a scene is small")]
 fn position(corner: &Vertex, scale: f32) -> [i64; 2] {
     [corner.pos.x, corner.pos.y].map(|points| (f64::from(points * scale) * STEPS).round() as i64)
 }
@@ -305,6 +311,7 @@ fn doubled_area([a, b, c]: [[i64; 2]; 3]) -> i64 {
 }
 
 /// Whether a triangle with a positive area covers the centre of a pixel.
+#[expect(clippy::cast_possible_truncation, reason = "a scene is small")]
 fn covers(points: [[i64; 2]; 3], pixel: [f64; 2]) -> bool {
     let centre = pixel.map(|position| ((position + 0.5) * STEPS) as i64);
     let [a, b, c] = points;

@@ -41,20 +41,20 @@ impl Writer {
 
     fn header(&mut self, kind: u8, name: &str) {
         self.bytes.extend([kind, 0]);
-        self.u16(name.len() as u16);
+        self.u16(name.len().try_into().unwrap());
         self.text(name);
         self.u32(3);
     }
 
     fn integer(mut self, name: &str, number: i32) -> Self {
         self.header(0, name);
-        self.u32(number as u32);
+        self.u32(number.cast_unsigned());
         self
     }
 
     fn string(mut self, name: &str, text: &str) -> Self {
         self.header(1, name);
-        self.u32(text.len() as u32);
+        self.u32(text.len().try_into().unwrap());
         self.text(text);
         self
     }

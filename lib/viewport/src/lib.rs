@@ -226,6 +226,10 @@ impl ScrollBar {
 #[cfg_attr(creusot, ensures(result@ == value@ * part@ / whole@))]
 #[cfg_attr(creusot, ensures(part@ == 0 ==> result@ == 0))]
 #[cfg_attr(creusot, ensures(part == whole ==> result == value))]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "`part` is no more than `whole`"
+)]
 fn scale(value: u64, part: u64, whole: u64) -> u64 {
     let product = u128::from(value) * u128::from(part);
     let scaled = product / u128::from(whole);
@@ -234,6 +238,7 @@ fn scale(value: u64, part: u64, whole: u64) -> u64 {
 
 /// `value`, or `limit` if that is smaller.
 #[cfg_attr(creusot, ensures(result@ == if value@ < limit@ { value@ } else { limit@ }))]
+#[expect(clippy::cast_possible_truncation, reason = "it is less than `limit`")]
 fn narrow(value: u64, limit: u32) -> u32 {
     if value < u64::from(limit) {
         value as u32

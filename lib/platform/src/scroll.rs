@@ -76,8 +76,13 @@ impl ScrollAxis {
             .value
             .replace(value)
             .map_or_default(|last| (value - last) / self.increment);
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "what an `f32` cannot hold becomes infinite"
+        )]
+        let travelled = travelled as f32;
         match travelled.is_finite() {
-            true => travelled as f32,
+            true => travelled,
             false => 0.0,
         }
     }

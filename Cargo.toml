@@ -153,6 +153,10 @@ unwrap_used = "deny"
 disallowed_methods = "deny"
 disallowed_macros = "deny"
 
+# A cast must not change a value unseen. That one to a float can round is known.
+cast_possible_truncation = "deny"
+cast_possible_wrap = "deny"
+cast_sign_loss = "deny"
 clone_on_ref_ptr = "warn"
 cloned_instead_of_copied = "warn"
 exit = "warn"

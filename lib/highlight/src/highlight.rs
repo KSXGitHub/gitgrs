@@ -41,8 +41,7 @@ pub struct Span {
 impl Span {
     fn new((style, text): (Style, &str)) -> Self {
         Self {
-            // A line is cut long before this matters.
-            length: text.len() as u32,
+            length: u32::try_from(text.len()).unwrap_or(u32::MAX),
             colour: style.foreground.into(),
             is_bold: style.font_style.contains(FontStyle::BOLD),
             is_italic: style.font_style.contains(FontStyle::ITALIC),
