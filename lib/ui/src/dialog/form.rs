@@ -89,6 +89,22 @@ impl<Fields: Form> FormDialog<Fields> {
         }
         false
     }
+
+    /// Returns whether Enter was pressed in a field.
+    fn show_fields(&mut self, ui: &mut Ui, env: &mut Env<'_>, is_idle: bool) -> bool {
+        focus_once(ui, &mut self.is_new, *FIRST_FIELD);
+        let focused = self.focused.take_if(|_| is_idle);
+        let edited = focused.and_then(|field| {
+            ui.memory_mut(|memory| memory.request_focus(field));
+            Some((field, TextEdit::load_state(ui.ctx(), field)?))
+        });
+        let fields = ui.add_enabled_ui(is_idle, |ui| self.fields.show(ui, env));
+        if let Some((field, state)) = edited {
+            // The user goes on where the job interrupted them, and not with everything selected.
+            state.store(ui.ctx(), field);
+        }
+        fields.inner
+    }
 }
 
 impl<Fields: Form> Dialog for FormDialog<Fields> {
@@ -100,13 +116,8 @@ impl<Fields: Form> Dialog for FormDialog<Fields> {
         if self.poll(env) {
             return Step::Close;
         }
-        focus_once(ui, &mut self.is_new, *FIRST_FIELD);
         let is_idle = self.job.is_none();
-        if let Some(focused) = self.focused.take_if(|_| is_idle) {
-            ui.memory_mut(|memory| memory.request_focus(focused));
-        }
-        let fields = ui.add_enabled_ui(is_idle, |ui| self.fields.show(ui, env));
-        let is_entered = fields.inner;
+        let is_entered = self.show_fields(ui, env, is_idle);
         let readiness = self.fields.readiness();
         match (&readiness, &self.problem) {
             (Readiness::Invalid(reason), _) => {

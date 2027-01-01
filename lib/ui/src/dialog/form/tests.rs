@@ -49,13 +49,13 @@ fn a_form_has_the_keyboard_again_after_a_long_job_has_failed() {
     };
     stage.act(|env| FormDialog::open(form, env));
     stage.wait_for("A form");
+    stage.key(Modifiers::NONE, Key::End);
     stage.key(Modifiers::NONE, Key::Enter);
     for _ in 0..3 {
         stage.frame();
     }
     drop(release);
     stage.wait_for("Refused: The name is taken");
-    stage.key(Modifiers::COMMAND, Key::A);
-    stage.write("second");
-    assert!(stage.shows("second"), "{:#?}", stage.texts());
+    stage.write(" or second");
+    assert!(stage.shows("first or second"), "{:#?}", stage.texts());
 }
