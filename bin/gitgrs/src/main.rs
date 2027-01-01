@@ -103,10 +103,11 @@ fn show(starts: Vec<Start>, mut problems: Vec<Problem>) -> Result<usize, Box<dyn
     let files = Arc::new(files);
     let failures = Windows::<Desktop>::new(Arc::clone(&files), problems).run(starts);
     failures.iter().for_each(complain);
-    files.save()?;
+    let saved = files.save();
     if are_programs_printing() {
         complain("a program that was started here is still running, and this ends with it");
         wait_for_programs();
     }
+    saved?;
     Ok(failures.len())
 }
