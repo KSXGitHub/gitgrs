@@ -1,0 +1,14 @@
+/target
+/dist
+/.dev-tools
+/.vscode
+/verif
+/why3find.proofs
+/.why3find
+/mutants.out*
+__pycache__
+.mypy_cache
+.ruff_cache
+tmp
+*.tmp
+tmp.*

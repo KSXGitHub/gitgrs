@@ -1,0 +1,25 @@
+# This repository ships no Python package. The file is here because mypy and
+# ruff read their configuration from it.
+
+[tool.mypy]
+files = ["tools"]
+mypy_path = "tools"
+python_version = "3.11"
+strict = true
+warn_unreachable = true
+
+[tool.ruff]
+include = ["tools/**/*.py"]
+target-version = "py311"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "UP", "B", "S", "RUF", "EXE", "T20"]
+# Every subprocess call here names a fixed program and builds its own arguments.
+ignore = ["S603", "S607"]
+
+[tool.ruff.lint.per-file-ignores]
+# A test narrows a type with `assert`.
+"tools/tests/**/*.py" = ["S101"]
+# `unittest` names its TestResult hooks in camelCase.
+"tools/lib/test_report.py" = ["N802"]

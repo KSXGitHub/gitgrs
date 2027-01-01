@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# git runs this for every ref update, and it is the only hook a `git tag`
+# reaches. Starting Python costs about 200ms, so an update that holds no tag
+# leaves before that.
+set -euo pipefail
+mapfile -t refs
+case "${refs[*]}" in
+  *refs/tags/*) ;;
+  *) exit 0 ;;
+esac
+root=$(git rev-parse --show-toplevel)
+printf '%s\n' "${refs[@]}" | python3 "$root/tools/githook.py" --repo "$root" reference-transaction "${1-}"
