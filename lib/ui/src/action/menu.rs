@@ -3,6 +3,7 @@ use crate::{
     custom::{Offers, Subject},
     history::{Row, RowKey, Section, Target, column_title},
     repository::Opened,
+    widget::context_menu,
 };
 use egui::{Button, Response, ScrollArea, Ui};
 use gitgrs_change::CheckoutTarget;
@@ -128,7 +129,7 @@ pub(crate) fn commit_menu(
     match target {
         Target::Label(label) => menu.attach(response, &label.key),
         Target::Commit(commit) => {
-            response.context_menu(|ui| menu.commit(ui, commit));
+            context_menu(response, |ui| menu.commit(ui, commit));
         }
     }
     chosen
@@ -140,24 +141,28 @@ impl Menu<'_> {
         match key {
             RowKey::AllCommits => {}
             RowKey::Section(Section::Remotes) => {
-                response.context_menu(|ui| self.remotes(ui));
+                context_menu(response, |ui| self.remotes(ui));
             }
             RowKey::Section(_) => {}
             RowKey::Remote(remote) => {
-                response.context_menu(|ui| self.remote(ui, remote));
+                context_menu(response, |ui| self.remote(ui, remote));
             }
             RowKey::DetachedHead => {
-                response.context_menu(|ui| self.detached_head(ui));
+                context_menu(response, |ui| self.detached_head(ui));
             }
             RowKey::Ref(name) => {
                 let mut refs = snapshot.refs.iter();
                 let found = refs.find(|reference| reference.name == *name);
-                found.map(|found| response.context_menu(|ui| self.reference(ui, found)));
+                if let Some(found) = found {
+                    context_menu(response, |ui| self.reference(ui, found));
+                }
             }
             RowKey::Stash(index) => {
                 let mut stashes = snapshot.stashes.iter();
                 let found = stashes.find(|stash| stash.index == *index);
-                found.map(|found| response.context_menu(|ui| self.stash(ui, found)));
+                if let Some(found) = found {
+                    context_menu(response, |ui| self.stash(ui, found));
+                }
             }
         }
     }

@@ -3,7 +3,7 @@ use crate::{
     theme::Theme,
     widget::describe_choice,
 };
-use egui::{EventFilter, Id, Key, Modifiers, Rect, Response, Sense, Ui};
+use egui::{EventFilter, Id, Key, Modifiers, Popup, Rect, Response, Sense, Ui};
 use gitgrs_viewport::Rows;
 
 /// A list of rows of the same height, of which one may be selected.
@@ -32,6 +32,18 @@ pub(crate) struct ListAction {
     pub(crate) activated: Option<usize>,
 }
 
+/// Kept while a menu that the keyboard has opened has the focus of its list.
+#[derive(Clone, Default)]
+struct HasLentFocus;
+
+/// Whether the key for the menu of something has been pressed.
+fn is_menu_wanted(ui: &Ui) -> bool {
+    ui.input_mut(|input| {
+        input.consume_key(Modifiers::NONE, Key::Menu)
+            || input.consume_key(Modifiers::SHIFT, Key::F10)
+    })
+}
+
 impl Entry {
     /// Tell tests and assistive technology what the row says.
     pub(crate) fn describe(&self, name: &str) {
@@ -49,7 +61,9 @@ impl List<'_> {
     ) -> ListAction {
         let mut action = ListAction::default();
         let list = ui.interact(self.rect, self.id, Sense::click());
+        let mut wants_menu = false;
         if list.has_focus() {
+            wants_menu = is_menu_wanted(ui);
             action = self.react_to_keys(ui);
         }
         if let Some(row) = action.selected {
@@ -66,8 +80,12 @@ impl List<'_> {
             if entry.response.double_clicked() {
                 action.activated = Some(index);
             }
+            if wants_menu && entry.is_selected {
+                self.open_menu(ui, &entry);
+            }
             draw(ui, &entry);
         }
+        self.take_focus_back(ui);
         scroll.bar(ui, self.id, &view, content, self.theme);
         action
     }
@@ -81,6 +99,22 @@ impl List<'_> {
             rect,
             is_selected: self.selected == Some(index),
             response: ui.interact(shown, id, Sense::click()),
+        }
+    }
+
+    /// Open the menu of a row, if it has one.
+    fn open_menu(&self, ui: &Ui, entry: &Entry) {
+        Popup::open_id(ui.ctx(), Popup::default_response_id(&entry.response));
+        ui.memory_mut(|memory| memory.surrender_focus(self.id));
+        ui.data_mut(|data| data.insert_temp(self.id, HasLentFocus));
+    }
+
+    /// Have the focus again once a menu has closed that the keyboard had opened.
+    fn take_focus_back(&self, ui: &Ui) {
+        let has_lent = ui.data(|data| data.get_temp::<HasLentFocus>(self.id).is_some());
+        if has_lent && !Popup::is_any_open(ui.ctx()) {
+            ui.data_mut(|data| data.remove_temp::<HasLentFocus>(self.id));
+            ui.memory_mut(|memory| memory.request_focus(self.id));
         }
     }
 

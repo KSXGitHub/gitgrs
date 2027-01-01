@@ -10,6 +10,7 @@ use crate::{
     env::{Effect, Env},
     notice::Notice,
     operation::Outcome,
+    widget::context_menu,
 };
 use bstr::ByteSlice;
 use egui::{Button, CursorIcon, Response, Ui};
@@ -307,7 +308,7 @@ impl DiffView {
     /// Draw the menu of the selected lines.
     pub(super) fn show_pick_menu(&self, responses: &[Response], env: &mut Env<'_>) {
         for response in responses {
-            response.context_menu(|ui| {
+            context_menu(response, |ui| {
                 let can_copy = self.has_picks();
                 let copy = Button::new("Copy selected lines").shortcut_text("Ctrl+C");
                 if ui.add_enabled(can_copy, copy).clicked()

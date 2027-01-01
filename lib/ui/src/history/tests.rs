@@ -112,6 +112,36 @@ fn nothing_is_searched_behind_a_dialog() {
 }
 
 #[test]
+fn the_keyboard_opens_the_menu_of_a_row_and_chooses_from_it() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    stage.click("Merge side");
+    for (modifiers, key) in [(Modifiers::NONE, Key::Menu), (Modifiers::SHIFT, Key::F10)] {
+        stage.key(modifiers, key);
+        stage.wait_for("Create branch…");
+        assert!(stage.find("Create branch…").top() > stage.find("Merge side").top());
+        stage.key(Modifiers::NONE, Key::Escape);
+        assert!(!stage.shows("Create branch…"));
+    }
+    stage.key(Modifiers::NONE, Key::Menu);
+    stage.key(Modifiers::NONE, Key::ArrowDown);
+    stage.key(Modifiers::NONE, Key::Enter);
+    stage.wait_for("Create Tag");
+}
+
+#[test]
+fn a_list_has_the_keyboard_again_after_its_menu() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    stage.click("Merge side");
+    stage.key(Modifiers::NONE, Key::Menu);
+    stage.key(Modifiers::NONE, Key::Escape);
+    stage.key(Modifiers::NONE, Key::ArrowDown);
+    let second = fixture.git(["log", "--skip=1", "--max-count=1", "--format=%H"]);
+    stage.wait_for(&second);
+}
+
+#[test]
 fn the_filter_has_a_shortcut() {
     let fixture = fixture();
     let mut stage = opened(&fixture);
