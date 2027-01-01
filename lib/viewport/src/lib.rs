@@ -105,15 +105,14 @@ impl Rows {
         proof_assert! {
             forall<row: Int> row > last@ / height@ ==> row * height@ > last@
         };
-        let start = at_most(first / height, self.count);
-        let end = at_most(last / height + 1, self.count);
+        let start = index_at_most(first / height, self.count);
+        let end = index_at_most(last / height + 1, self.count);
         start..end
     }
 }
 
-/// `value`, or `limit` if that is smaller.
 #[cfg_attr(creusot, ensures(result@ == if value@ < limit@ { value@ } else { limit@ }))]
-fn at_most(value: u128, limit: usize) -> usize {
+fn index_at_most(value: u128, limit: usize) -> usize {
     if value < limit as u128 {
         value as usize
     } else {
@@ -169,7 +168,7 @@ impl ScrollBar {
         let free = self.track - length;
         let start = scale(u64::from(free), view.top.min(hidden), hidden);
         Some(Thumb {
-            start: narrow(start, free),
+            start: length_at_most(start, free),
             length,
         })
     }
@@ -215,7 +214,7 @@ impl ScrollBar {
         ==> result@ >= self.shortest_thumb@))]
     fn thumb_length(self, view: Viewport) -> u32 {
         let length = scale(self.track.into(), view.height, self.content);
-        narrow(length, self.track)
+        length_at_most(length, self.track)
             .max(self.shortest_thumb)
             .min(self.track)
     }
@@ -237,10 +236,9 @@ fn scale(value: u64, part: u64, whole: u64) -> u64 {
     scaled as u64
 }
 
-/// `value`, or `limit` if that is smaller.
 #[cfg_attr(creusot, ensures(result@ == if value@ < limit@ { value@ } else { limit@ }))]
 #[expect(clippy::cast_possible_truncation, reason = "it is less than `limit`")]
-fn narrow(value: u64, limit: u32) -> u32 {
+fn length_at_most(value: u64, limit: u32) -> u32 {
     if value < u64::from(limit) {
         value as u32
     } else {
