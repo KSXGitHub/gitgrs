@@ -87,16 +87,16 @@ impl<Value: Clone + Default + DeserializeOwned + Serialize> Stored<Value> {
     /// If the file cannot be written. The changes are lost then, but for this process.
     pub fn save(&self) -> Result<(), StoreError> {
         let error = |reason: io::Error| StoreError::new(self.file.clone(), &reason);
+        let changes = std::mem::take(&mut self.state().unsaved);
+        if changes.is_empty() {
+            return Ok(());
+        }
         if let Some(directory) = self.file.parent() {
             fs::create_dir_all(directory).map_err(error)?;
         }
         // Held until the end, so that no other process reads before this one has written.
         let lock = File::create(self.file.with_added_extension("lock")).map_err(error)?;
         lock.lock().map_err(error)?;
-        let changes = std::mem::take(&mut self.state().unsaved);
-        if changes.is_empty() {
-            return Ok(());
-        }
         let mut value = match read::<Value>(&self.file) {
             Ok(value) => value,
             Err(_) => {

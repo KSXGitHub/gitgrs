@@ -48,6 +48,22 @@ fn a_change_is_seen_at_once_and_saved_later() {
 }
 
 #[test]
+fn a_change_that_cannot_be_saved_is_not_tried_again() {
+    let directory = directory();
+    let blocked = directory.path().join("blocked");
+    fs::write(&blocked, "a file where the directory belongs").expect("write it");
+    let stored = load(&directory.path().join("words.toml"));
+    let stored = Stored {
+        file: blocked.join("words.toml"),
+        ..stored
+    };
+    stored.update(add("a"));
+    stored.save().expect_err("there is no such directory");
+    assert!(stored.is_saved());
+    assert_eq!(stored.get().words, ["a"]);
+}
+
+#[test]
 fn changes_of_two_processes_are_both_kept() {
     let directory = directory();
     let file = directory.path().join("words.toml");
