@@ -157,10 +157,13 @@ fn removing_a_remote_leaves_nothing_of_it() {
     assert!(!config.contains_str("origin"), "{}", config.as_bstr());
 }
 
+/// Recent versions of git refuse to add such a remote, but go on with one that is there.
 #[test]
 fn a_remote_whose_name_continues_another_one_is_left_alone() {
     let fixture = cloned();
-    fixture.git(["remote", "add", "origin/mirror", "/mirror"]);
+    fixture.git(["config", "remote.origin/mirror.url", "/mirror"]);
+    let refspec = "+refs/heads/*:refs/remotes/origin/mirror/*";
+    fixture.git(["config", "remote.origin/mirror.fetch", refspec]);
     fixture.git(["update-ref", "refs/remotes/origin/mirror/main", "HEAD"]);
     remove_remote(&open(&fixture), &remote("origin")).unwrap();
     assert_eq!(fixture.git(["remote"]), "origin/mirror");

@@ -38,7 +38,7 @@ lint:
 
 # Run the Rust tests
 test *args:
-  cargo test --workspace --all-targets {{locked}} {{args}}
+  cargo test --workspace --all-targets --no-fail-fast {{locked}} {{args}}
 
 # Install the pinned Dylint into .dev-tools
 install-dylint:
