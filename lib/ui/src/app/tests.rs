@@ -144,3 +144,67 @@ fn a_repository_that_does_not_answer_holds_up_nothing() {
     stage.click("main");
     stage.wait_for("Begin");
 }
+
+#[test]
+fn the_program_knows_which_repository_is_open() {
+    let fixture = Fixture::new();
+    let mut stage = opened(&fixture);
+    assert_eq!(stage.app.repository().as_deref(), Some(fixture.path()));
+    stage.key(Modifiers::ALT, Key::Num0);
+    stage.wait_for("Projects");
+    assert_eq!(stage.app.repository(), None);
+}
+
+#[test]
+fn what_went_wrong_outside_of_the_app_is_shown() {
+    let mut stage = Stage::start(Start::default());
+    stage
+        .app
+        .report("The link could not be opened", &"nobody answers");
+    stage.frame();
+    assert!(stage.shows("The link could not be opened"));
+    assert!(stage.shows("Nobody answers"));
+}
+
+#[test]
+fn the_font_is_asked_for_when_the_user_changes_it() {
+    let mut stage = Stage::start(Start::default());
+    let mut asked_for = |name: Option<&str>| {
+        let name = name.map(ToOwned::to_owned);
+        stage.files.preferences.update(move |preferences| {
+            preferences.interface.monospace_font.clone_from(&name);
+        });
+        stage.commands.clear();
+        stage.frame();
+        stage.frame();
+        stage.commands.clone()
+    };
+    assert_eq!(asked_for(None), []);
+    let font = |name: &str| WindowCommand::UseTextFont(Some(name.to_owned()));
+    assert_eq!(asked_for(Some("Hack")), [font("Hack")]);
+    assert_eq!(asked_for(Some("Mono")), [font("Mono")]);
+    assert_eq!(asked_for(None), [WindowCommand::UseTextFont(None)]);
+}
+
+#[test]
+fn nothing_fades_for_a_user_who_wants_no_motion() {
+    let mut stage = Stage::start(Start::default());
+    for reduces_motion in [false, true, false] {
+        stage.screen.window.reduces_motion = reduces_motion;
+        stage.frame();
+        let time = stage.context.global_style().animation_time;
+        assert_eq!(time == 0.0, reduces_motion);
+    }
+}
+
+/// A maximised window ends where the screen ends.
+#[test]
+fn a_window_has_a_border_unless_it_is_maximised() {
+    let mut stage = Stage::start(Start::default());
+    let [edge, inside] = [[0, 300], [1, 300]];
+    stage.frame();
+    assert_ne!(stage.pixel(edge), stage.pixel(inside));
+    stage.screen.window.is_maximized = true;
+    stage.frame();
+    assert_eq!(stage.pixel(edge), stage.pixel(inside));
+}

@@ -18,6 +18,8 @@ pub struct WindowInfo {
     pub is_focused: bool,
     /// Whether the desktop prefers light text on a dark background, if it says.
     pub prefers_dark: Option<bool>,
+    /// Whether nothing is to move by itself.
+    pub reduces_motion: bool,
 }
 
 /// What the app asks of the window system.
@@ -39,6 +41,8 @@ pub enum WindowCommand {
     OpenFile(PathBuf),
     /// Offer a text to the middle mouse button.
     SetPrimarySelection(String),
+    /// Show the contents of files in a font of this family, or in the one of the desktop.
+    UseTextFont(Option<String>),
 }
 
 /// What a view wants to happen outside of it once the frame is drawn.

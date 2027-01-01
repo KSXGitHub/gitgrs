@@ -1,5 +1,5 @@
 use super::{Reason, StartSelection, Workspace};
-use crate::{repository::Opened, testing::Stage};
+use crate::{Start, repository::Opened, testing::Stage};
 use gitgrs_fixture::Fixture;
 use gitgrs_git::Repository;
 use gitgrs_settings::Activity;
@@ -43,4 +43,22 @@ fn reading_the_repository_ends_even_if_changes_do_not() {
         let waiting = workspace.refresh.as_ref().and_then(|refresh| refresh.next);
         assert_eq!(waiting, Some(Reason::Noticed));
     });
+}
+
+#[test]
+fn a_ref_that_is_not_there_is_named() {
+    let fixture = Fixture::new();
+    fixture.commit_file("file", "1", "Begin");
+    let start = |name: &str| Start {
+        repository: Some(fixture.path().to_owned()),
+        selection: StartSelection::Ref(name.into()),
+        ..Start::default()
+    };
+    let mut stage = Stage::start(start("gone"));
+    stage.wait_for("There is no ref called gone");
+    assert!(stage.shows("All commits are shown instead"));
+    stage.wait_for("Begin");
+    let mut stage = Stage::start(start("main"));
+    stage.wait_for("Begin");
+    assert!(!stage.shows("There is no ref"));
 }

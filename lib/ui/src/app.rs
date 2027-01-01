@@ -13,12 +13,12 @@ use crate::{
     user::User,
     workspace::{StartSelection, Workspace},
 };
-use egui::{Context, Rect, Ui, UiBuilder};
+use egui::{Context, Rect, Stroke, StrokeKind, Ui, UiBuilder};
 use gitgrs_remote::Credentials;
 use gitgrs_settings::{Activity, Files, StoreError, ThemeChoice};
 use gitgrs_worker::{JobFailure, SpawnError, Spawner, Task, Waker};
 use opening::Openings;
-use std::{mem, num::NonZeroUsize, path::PathBuf, sync::Arc, thread};
+use std::{fmt::Display, mem, num::NonZeroUsize, path::PathBuf, sync::Arc, thread};
 
 mod keys;
 mod menu;
@@ -45,6 +45,14 @@ pub struct App {
     external: External,
     saving: Option<Task<(), StoreError>>,
     effects: Vec<Effect>,
+    in_effect: InEffect,
+}
+
+/// What has been done about the preferences and the desktop so far.
+#[derive(Default)]
+struct InEffect {
+    reduces_motion: bool,
+    font: Option<String>,
 }
 
 /// What every view needs.
@@ -104,7 +112,7 @@ impl App {
         let waker = context.clone();
         let waker = Waker::new(move || waker.request_repaint());
         let theme = Theme::dark();
-        theme.apply(context);
+        theme.apply(context, false);
         let (credentials, questions) = credentials(waker.clone());
         let tools = Tools {
             credentials,
@@ -129,6 +137,7 @@ impl App {
             saving: None,
             external: External::default(),
             effects: Vec::new(),
+            in_effect: InEffect::default(),
         })
     }
 
@@ -155,9 +164,22 @@ impl App {
         self.with_env(WindowInfo::default(), |_, env| act(env));
     }
 
+    /// Show the user that something outside of the app went wrong.
+    pub fn report(&mut self, title: impl Into<String>, reason: &(impl Display + 'static)) {
+        self.overlay.notice = Some(Notice::error(title, reason));
+    }
+
+    /// The directory of the repository that is open.
+    #[must_use]
+    pub fn repository(&self) -> Option<PathBuf> {
+        let opened = self.screen.opened()?;
+        Some(opened.repository.location().root().to_owned())
+    }
+
     /// Draw the window, and say what it asks of the window system.
     pub fn frame(&mut self, ui: &mut Ui, window: WindowInfo) -> Vec<WindowCommand> {
         self.choose_theme(ui.ctx(), window);
+        self.choose_font();
         let rect = ui.max_rect();
         let pane = self.tools.theme.surface.pane;
         ui.painter().rect_filled(rect, 0.0, pane);
@@ -165,7 +187,6 @@ impl App {
             app.external.poll(env);
             if let Some(workspace) = app.openings.poll(env) {
                 *app.screen = Screen::Workspace(Box::new(workspace));
-                app.overlay.notice = None;
             }
             keys::react(ui, app.screen, &mut app.overlay.notice, env);
             let Parts {
@@ -189,6 +210,11 @@ impl App {
             }
             overlay.show(ui, env);
         });
+        if !window.is_maximized {
+            let border = Stroke::new(1.0, self.tools.theme.surface.border);
+            ui.painter()
+                .rect_stroke(rect, 0.0, border, StrokeKind::Inside);
+        }
         let commands = self.apply(ui.ctx());
         self.save();
         commands
@@ -226,13 +252,26 @@ impl App {
             ThemeChoice::Light => false,
             ThemeChoice::Dark => true,
         };
-        if wants_dark != self.tools.theme.is_dark {
+        let is_known = wants_dark == self.tools.theme.is_dark
+            && window.reduces_motion == self.in_effect.reduces_motion;
+        if !is_known {
             self.tools.theme = if wants_dark {
                 Theme::dark()
             } else {
                 Theme::light()
             };
-            self.tools.theme.apply(context);
+            self.tools.theme.apply(context, window.reduces_motion);
+            self.in_effect.reduces_motion = window.reduces_motion;
+        }
+    }
+
+    fn choose_font(&mut self) {
+        let preferences = self.tools.files.preferences.get();
+        let wanted = &preferences.interface.monospace_font;
+        if *wanted != self.in_effect.font {
+            self.in_effect.font.clone_from(wanted);
+            let command = WindowCommand::UseTextFont(wanted.clone());
+            self.effects.push(Effect::Window(command));
         }
     }
 
@@ -254,9 +293,12 @@ impl App {
                     commands.push(WindowCommand::SetTitle("gitgrs".to_owned()));
                 }
                 Effect::Reload => self.reload(),
-                Effect::Open(path) => self.with_env(WindowInfo::default(), |app, env| {
-                    app.openings.start(path, app.screen.opened(), env);
-                }),
+                Effect::Open(path) => {
+                    self.overlay.notice = None;
+                    self.with_env(WindowInfo::default(), |app, env| {
+                        app.openings.start(path, app.screen.opened(), env);
+                    });
+                }
                 Effect::ShowAuthorDetails => {
                     self.with_env(WindowInfo::default(), |app, env| {
                         author::show(app.screen.opened(), env);
