@@ -45,8 +45,15 @@ two forms. It runs on x86-64 Linux, under X11, or under Wayland through XWayland
   in a directory on your `PATH`, under the name `gitgrs`.
 - **`gitgrs-x86_64.AppImage`** has an icon and an entry for the menu as well, which a program
   such as AppImageLauncher adds to your desktop. Make it executable and start it. It needs
-  `fusermount` or `fusermount3`, which most distributions have. Where there is none, start it
-  with `--appimage-extract-and-run`.
+  FUSE, with `fusermount` or `fusermount3`, which most distributions have. Where that does not
+  work, take the other form.
+
+GitHub attests that its own machines built these files from this repository. To check a
+download, give it to the [GitHub CLI](https://cli.github.com):
+
+```bash
+gh attestation verify gitgrs-x86_64.AppImage --repo KSXGitHub/gitgrs
+```
 
 ## Use
 
@@ -82,8 +89,9 @@ a C compiler for the musl target (`musl-tools` on Debian and Ubuntu).
 just package
 ```
 
-This writes the binary and its checksum to `dist`. `just install-release` puts the binary in
-`~/.local/bin` instead. `just --list` shows the other commands, and
+This writes the binary, its AppImage and their checksums to `dist`. It downloads what builds
+the AppImage once. `just install-release` puts the binary in `~/.local/bin` instead.
+`just --list` shows the other commands, and
 [`CLAUDE.md`](https://github.com/KSXGitHub/gitgrs/blob/master/CLAUDE.md) describes how the
 code is organised.
 
