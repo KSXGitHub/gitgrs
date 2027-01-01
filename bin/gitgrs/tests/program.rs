@@ -13,6 +13,7 @@ use pretty_assertions::assert_eq;
 use std::{
     fs::{self, File},
     io::{BufRead, BufReader},
+    os::unix::fs::symlink,
     path::Path,
     process::{Command, Output, Stdio},
     thread,
@@ -194,15 +195,26 @@ fn press(connection: &RustConnection, window: Window, symbol: u32) {
 /// What a program prints goes to this one, and without a reader it would be ended.
 #[test]
 fn a_program_that_outlives_the_last_window_can_still_print() {
+    for can_save in [true, false] {
+        let Some(server) = XServer::start() else {
+            return;
+        };
+        outlive_the_window(&server, can_save);
+    }
+}
+
+/// Close the window while an action runs, and let that go on. `can_save` says whether there
+/// is a place for the size of the window.
+fn outlive_the_window(server: &XServer, can_save: bool) {
     const F7: u32 = 0xffc4;
-    let Some(server) = XServer::start() else {
-        return;
-    };
     let home = Fixture::empty_directory();
+    if !can_save {
+        fs::create_dir(home.join(".local")).unwrap();
+        symlink("/nonexistent/directory", home.join(".local/state")).unwrap();
+    }
     let fixture = Fixture::new();
     fixture.commit_file("file", "", "Begin");
-    let script =
-        "touch began; until test -e go; do sleep 0.01; done; echo warning >&2; touch saved";
+    let script = "touch began; while test -e began -a ! -e go; do sleep 0.01; done; echo warning >&2; touch saved";
     let name = "gitg.actions.global.edit";
     for (key, value) in [
         ("name", "Edit"),
@@ -234,8 +246,8 @@ fn a_program_that_outlives_the_last_window_can_still_print() {
     let reason = complaints.find(|line| line.as_ref().unwrap().contains("still running"));
     assert!(reason.is_some(), "it ends with the last window");
     fixture.write("go", "");
-    assert!(program.wait().unwrap().success());
-    assert!(fixture.join("saved").exists());
+    assert_eq!(program.wait().unwrap().success(), can_save);
+    assert!(fixture.join("saved").exists(), "{can_save}");
 }
 
 #[test]
