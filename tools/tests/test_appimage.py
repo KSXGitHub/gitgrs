@@ -19,7 +19,7 @@ class AppImage(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
         self.binary = self.root / "gitgrs"
-        self.binary.write_text("#!/bin/sh\necho gitgrs 1.2.3\n", encoding="utf-8")
+        self.binary.write_text('#!/bin/sh\n[ "$1" = --version ] && echo gitgrs 1.2.3\n', encoding="utf-8")
 
     def test_everything_is_where_it_is_looked_for(self) -> None:
         app = self.root / "app"
@@ -33,8 +33,8 @@ class AppImage(unittest.TestCase):
         }.items():
             with self.subTest(name):
                 self.assertEqual((moved / name).read_bytes(), (ASSETS / name).read_bytes())
-                self.assertFalse((moved / place).is_symlink())
-        self.assertEqual(subprocess.check_output([moved / "AppRun"]), b"gitgrs 1.2.3\n")
+                self.assertTrue((moved / place).is_file() and not (moved / place).is_symlink())
+        self.assertEqual(subprocess.check_output([moved / "AppRun", "--version"]), b"gitgrs 1.2.3\n")
 
     def test_another_program_is_refused(self) -> None:
         self.binary.chmod(0o755)
