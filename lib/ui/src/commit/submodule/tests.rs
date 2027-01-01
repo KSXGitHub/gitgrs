@@ -82,3 +82,26 @@ fn a_dirty_submodule_shows_its_own_changes() {
     assert!(start.repository.as_ref().unwrap().ends_with("module"));
     assert_eq!(start.activity, Some(Activity::Commit));
 }
+
+/// The changes of the submodule may be nowhere else.
+#[test]
+fn a_submodule_among_the_discarded_files_stays_as_it_is() {
+    let fixture = fixture();
+    fixture.commit_file("note", "1\n", "Add a note");
+    fixture.write("note", "2\n");
+    let last = commit_inside(&fixture, "2\n", "Improve the module");
+    let mut stage = opened(&fixture);
+    stage.click("Unstaged (2)");
+    stage.key(Modifiers::COMMAND, Key::D);
+    let is_question = |text: &&str| text.contains("This cannot be undone.");
+    stage.wait_until("the question", |stage| {
+        stage.texts().iter().any(is_question)
+    });
+    let question = stage.texts().into_iter().find(is_question).unwrap();
+    assert!(question.ends_with("\n\nnote"), "{question}");
+    stage.click("Discard");
+    wait_for_status(&mut stage, &fixture, &[" M module"]);
+    let module = fixture.join("module");
+    assert_eq!(fixture.git_in(&module, ["rev-parse", "HEAD"]), last);
+    assert_eq!(fixture.read("note"), b"1\n");
+}
