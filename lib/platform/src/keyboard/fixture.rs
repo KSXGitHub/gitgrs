@@ -9,11 +9,12 @@ use kbvm::{
 /// the key that is labelled B elsewhere writes `x`.
 const LAYOUTS: &str = r#"
 xkb_keymap {
-  xkb_keycodes { <AE02> = 11; <AD03> = 26; <RTRN> = 36; <AC01> = 38; <AB03> = 54; <AB04> = 55; <AB05> = 56; <DELE> = 119; };
+  xkb_keycodes { <AE02> = 11; <AD03> = 26; <RTRN> = 36; <AC01> = 38; <AB03> = 54; <AB04> = 55; <AB05> = 56; <KPAD> = 86; <DELE> = 119; };
   xkb_types {
     type "ONE_LEVEL" { modifiers = none; };
     type "ALPHABETIC" { modifiers = Shift+Lock; map[Shift] = 2; map[Lock] = 2; };
     type "THREE_LEVEL" { modifiers = Shift+Mod5; map[Shift] = 2; map[Mod5] = 3; };
+    type "CTRL_ALT" { modifiers = Control+Mod1; map[Control+Mod1] = 2; map[Control] = 1; };
   };
   xkb_compat { };
   xkb_symbols {
@@ -31,6 +32,7 @@ xkb_keymap {
       symbols[Group1] = [ x, X ],
       symbols[Group2] = [ Cyrillic_i, Cyrillic_I ]
     };
+    key <KPAD> { type = "CTRL_ALT", [ KP_Add, XF86Next_VMode ] };
     key <DELE> { [ Delete ] };
     key <AB03> {
       type = "ALPHABETIC",
@@ -48,6 +50,8 @@ pub(crate) const KEY_A: u8 = 38;
 pub(crate) const KEY_C: u8 = 54;
 pub(crate) const KEY_V: u8 = 55;
 pub(crate) const KEY_X: u8 = 56;
+/// The plus of the keypad.
+pub(crate) const KEY_PLUS: u8 = 86;
 pub(crate) const KEY_DELETE: u8 = 119;
 /// The key right of Return, which the layouts leave out.
 pub(crate) const KEY_UNBOUND: u8 = 40;

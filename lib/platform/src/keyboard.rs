@@ -129,6 +129,10 @@ impl Keyboard {
     }
 
     fn write(&mut self, state: KeyState) -> String {
+        // The keys of the keypad take Ctrl as a part of their level, though they write the same.
+        if state.modifiers.contains(ModifierMask::CONTROL) {
+            return String::new();
+        }
         let held = self
             .layouts
             .lookup(state.group, state.modifiers, state.keycode)

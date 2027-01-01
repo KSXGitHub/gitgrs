@@ -1,6 +1,8 @@
 use super::{
     KeyMeaning, KeyState, Keyboard,
-    fixture::{KEY_2, KEY_A, KEY_C, KEY_E, KEY_RETURN, KEY_UNBOUND, KEY_X, RUSSIAN, layouts},
+    fixture::{
+        KEY_2, KEY_A, KEY_C, KEY_E, KEY_PLUS, KEY_RETURN, KEY_UNBOUND, KEY_X, RUSSIAN, layouts,
+    },
     modifiers,
 };
 use egui::{Key, Modifiers};
@@ -52,6 +54,13 @@ fn a_shortcut_writes_nothing() {
         let russian = RUSSIAN | u16::from(modifier);
         assert_eq!(press(KEY_C, russian), meaning(Key::C, Some(Key::C), ""));
     }
+}
+
+#[test]
+fn the_keypad_writes_nothing_with_control() {
+    assert_eq!(press(KEY_PLUS, 0_u16).text, "+");
+    let pressed = press(KEY_PLUS, KeyButMask::CONTROL);
+    assert_eq!((pressed.key, pressed.text.as_str()), (Some(Key::Plus), ""));
 }
 
 #[test]
