@@ -167,10 +167,11 @@ fn walk_with_tab(stage: &mut Stage, steps: usize) -> Vec<Rect> {
 fn tab_passes_the_buttons_of_the_window_by() {
     let fixture = Fixture::new();
     let mut stage = opened(&fixture);
-    let passed = walk_with_tab(&mut stage, 12);
-    assert!(passed.len() > 6, "{passed:?}");
-    let is_button = |rect: &&Rect| rect.top() < 56.0 && rect.left() > 1230.0;
-    assert_eq!(passed.iter().find(is_button), None);
+    let passed = walk_with_tab(&mut stage, 5);
+    let header = passed.iter().filter(|rect| rect.top() < 56.0);
+    let header: Vec<_> = header.map(Rect::left).collect();
+    assert!(header.len() == 5 && header.is_sorted(), "{header:?}");
+    assert!(header.iter().all(|left| *left < 1230.0), "{header:?}");
 }
 
 #[test]

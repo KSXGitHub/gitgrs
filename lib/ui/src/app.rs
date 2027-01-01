@@ -445,14 +445,14 @@ fn show_projects(
     let header = Header {
         title: &title,
         subtitle: "",
-        place: Place::Projects,
+        place: projects.place(env),
         is_searching: projects.is_searching(env),
     };
     let action = header.show(ui, bar, env, &mut |ui, env, side| match side {
         Side::Start => projects.show_header_start(ui, env),
         Side::End => {
-            menu::show_for_projects(ui, env);
             projects.show_header_end(ui, env);
+            menu::show_for_projects(ui, env);
         }
     });
     if action.toggles_search {
