@@ -60,10 +60,15 @@ Document = tuple[Block, ...]
 
 MARKDOWN = {".md", ".markdown"}
 # Formats with a markup that would end up on the screen.
-UNREADABLE = {".adoc", ".asciidoc", ".htm", ".html", ".org", ".rst", ".rtf"}
+UNREADABLE = {".adoc", ".asciidoc", ".htm", ".html", ".org", ".rst", ".rtf", ".tex", ".xhtml"}
 
-# What plain text does not have. A licence in markdown may be in a file without an extension.
-MARKUP = re.compile(r"^#{1,6} \S|\[[^\]\n]+\]\([^)\s]+\)", re.MULTILINE)
+# What plain text does not have. `parts[1](2)` is no link. The name of a file in markdown need not say so.
+MARKUP = re.compile(r"\A\s*#{1,6} \S|\[[^\]\n]+\]\([^)\s]{4,}\)|</[a-z][a-z0-9]*>", re.IGNORECASE)
+
+# The elements that a text may have within a paragraph. Without the others something could be
+# missing: a script has no text to show, and `<jane at example.com>` looks like an element.
+INLINE = {"a", "abbr", "b", "big", "center", "cite", "code", "em", "font", "i", "kbd", "small", "span", "strong", "sub"}
+INLINE |= {"sup", "tt", "u"}
 
 
 def read(name: str, text: str) -> Document:
@@ -72,7 +77,7 @@ def read(name: str, text: str) -> Document:
     if suffix in UNREADABLE:
         raise DocumentError(f"{name}: there is no way to show a {suffix} file yet")
     text = tidy(text)
-    if suffix in MARKDOWN or (not suffix and MARKUP.search(text)):
+    if suffix in MARKDOWN or (suffix != ".txt" and MARKUP.search(text)):
         return tuple(_blocks(MarkdownIt().parse(text)))
     return (Preformatted(text),)
 
@@ -88,9 +93,13 @@ def tidy(text: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip("\n")
 
 
+# Control and format characters, and those that no font knows: private ones and unassigned ones.
+INVISIBLE = {"Cc", "Cf", "Cn", "Co"}
+
+
 def _visible(text: str) -> str:
     return "".join(
-        character for character in text if character == "\t" or unicodedata.category(character) not in ("Cc", "Cf")
+        character for character in text if character == "\t" or unicodedata.category(character) not in INVISIBLE
     )
 
 
@@ -152,13 +161,15 @@ def _spans(tokens: Sequence[Token]) -> tuple[Span, ...]:
             case "code_inline":
                 spans.append(Span(token.content, is_code=True))
             case "html_inline":
-                text = "\n" if re.match(r"<br\b", token.content, re.IGNORECASE) else ""
+                text = _text_of_tag(token.content)
             case "link_open":
                 addresses.append(str(token.attrs.get("href", "")))
             case "link_close":
                 address = addresses.pop()
+                is_useful = address.startswith(("http://", "https://", "mailto:"))
+                address = address.removeprefix("mailto:")
                 is_shown = spans and spans[-1].text.endswith(address)
-                text = f" ({address})" if address.startswith(("http://", "https://")) and not is_shown else ""
+                text = f" ({address})" if is_useful and not is_shown else ""
             case "em_open" | "em_close" | "strong_open" | "strong_close":
                 pass
             case other:
@@ -168,6 +179,16 @@ def _spans(tokens: Sequence[Token]) -> tuple[Span, ...]:
         elif text:
             spans.append(Span(text))
     return tuple(spans)
+
+
+def _text_of_tag(tag: str) -> str:
+    """What a reader sees of a tag within a paragraph."""
+    name = re.match(r"</?([a-z][a-z0-9]*)", tag, re.IGNORECASE)
+    if name and name[1].lower() == "br":
+        return "\n"
+    if name and name[1].lower() not in INLINE:
+        raise DocumentError(f"there is no way to show {tag} yet")
+    return ""
 
 
 class _TextOfHtml(HTMLParser):
@@ -189,6 +210,8 @@ class _TextOfHtml(HTMLParser):
     def handle_endtag(self, tag: str) -> None:
         if tag in self.HIDDEN and self.hidden:
             self.hidden -= 1
+        elif tag not in INLINE:
+            self.pieces.append("\n")
 
     def handle_data(self, data: str) -> None:
         if not self.hidden:
