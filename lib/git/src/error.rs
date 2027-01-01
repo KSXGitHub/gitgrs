@@ -22,13 +22,15 @@ pub enum GitError {
 pub type GitResult<Value> = Result<Value, GitError>;
 
 /// The error and its causes on one line, without the source locations that the
-/// library appends to its own rendering.
+/// library appends to its own rendering and the classes that it marks an error with.
 fn describe(error: &gix::Error) -> String {
+    let classes = error.classify().map(|found| found.class());
+    let classes: Vec<_> = classes.map(|class| format!("{class:?}")).collect();
     let mut text = error.to_string();
     let mut cause = std::error::Error::source(error);
     while let Some(next) = cause {
         let message = next.to_string();
-        if !text.contains(&message) {
+        if !text.contains(&message) && !classes.contains(&message) {
             text.push_str(": ");
             text.push_str(&message);
         }

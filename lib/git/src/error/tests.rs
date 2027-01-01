@@ -30,3 +30,12 @@ fn an_error_tells_each_of_its_causes_once_on_one_line() {
         "{text:?}",
     );
 }
+
+#[test]
+fn an_error_does_not_show_its_class() {
+    let fixture = Fixture::empty_directory();
+    let error = Repository::discover(fixture.path())
+        .unwrap_err()
+        .to_string();
+    assert!(error.ends_with("or in any of its parents"), "{error:?}");
+}
