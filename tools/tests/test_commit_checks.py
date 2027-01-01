@@ -46,6 +46,42 @@ class MultilineSubject(unittest.TestCase):
         self.assertIsNone(commit_checks.multiline_subject(from_stored("fix: a thing\n\nand another\n")))
 
 
+class ConventionalSubject(unittest.TestCase):
+    def test_passes_a_header_a_release_and_what_git_writes(self) -> None:
+        for subject in (
+            "fix: a thing",
+            "feat(ui)!: a thing",
+            "refactor!: a thing",
+            "docs(read me): a thing",
+            "1.2.3",
+            "1.2.3-rc.1",
+            "Merge branch 'a'",
+            'Revert "fix: a thing"',
+        ):
+            with self.subTest(subject):
+                self.assertIsNone(commit_checks.conventional_subject(from_stored(f"{subject}\n")))
+
+    def test_reports_anything_else(self) -> None:
+        for subject in (
+            "a thing",
+            "fixes: a thing",
+            "Fix: a thing",
+            "fix a thing",
+            "fix:a thing",
+            "fix:  a thing",
+            "fix: ",
+            "fix(): a thing",
+            "fix(ui: a thing",
+            "fix((ui)): a thing",
+            "fix!!: a thing",
+            "fix!(ui): a thing",
+            "1.2",
+            "Merged a thing",
+        ):
+            with self.subTest(subject):
+                self.assertIsNotNone(commit_checks.conventional_subject(from_stored(f"{subject}\n")))
+
+
 class SubjectLength(unittest.TestCase):
     def test_passes_a_subject_at_the_limit(self) -> None:
         with mock.patch.dict(os.environ, {}, clear=True):

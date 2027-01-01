@@ -3,13 +3,18 @@
 from __future__ import annotations
 
 import os
+import string
 
-from . import github_text
+from . import github_text, version
 from .commit_message import CommitMessage
+from .take import Taken, take_literal, take_while
 
 SUBJECT_LIMIT = 72
 LONG_SUBJECT_OPT_OUT = "GITGRS_ALLOW_LONG_SUBJECT"
 REPOSITORY = "KSXGitHub/gitgrs"
+TYPES = ("build", "chore", "ci", "docs", "feat", "fix", "perf", "refactor", "revert", "style", "test")
+WRITTEN_BY_GIT = ("Merge ", 'Revert "', "fixup! ", "squash! ", "amend! ")
+"""How the subjects begin that git writes itself."""
 
 
 def _listed(items: list[str]) -> str:
@@ -130,6 +135,49 @@ If a longer subject is genuinely warranted, re-run the commit with
 commit-message checks still apply."""
 
 
-CHECKS = (bare_issue_references, bare_mentions, multiline_subject, subject_length)
-"""Run in this order, so that the subject is known to be one line before its
-length is measured."""
+def take_scope(text: str) -> Taken:
+    """Take a scope together with its parentheses. Anything but a parenthesis may be in it."""
+    opening = take_literal(text, "(")
+    if opening is None:
+        return None
+    scope, closing, rest = opening[1].partition(")")
+    if not scope.strip() or "(" in scope or not closing:
+        return None
+    return f"({scope})", rest
+
+
+def is_conventional(subject: str) -> bool:
+    """Whether the whole subject is `type: description` or `type(scope)!: description`."""
+    kind = take_while(subject, string.ascii_lowercase)
+    if kind is None or kind[0] not in TYPES:
+        return False
+    rest = kind[1]
+    scope = take_scope(rest)
+    if scope is not None:
+        rest = scope[1]
+    separator = take_literal(rest.removeprefix("!"), ": ")
+    return separator is not None and bool(separator[1]) and not separator[1][0].isspace()
+
+
+def conventional_subject(message: CommitMessage) -> str | None:
+    """Reject a subject that is neither a Conventional Commits header nor a release."""
+    subject = message.subject
+    if is_conventional(subject) or version.is_version(subject) or subject.startswith(WRITTEN_BY_GIT):
+        return None
+    return f"""✖ Commit message rejected: the subject is no Conventional Commits header.
+
+    {subject}
+
+Write it as one of:
+
+    type: what the commit does
+    type(scope): what the commit does
+    type(scope)!: what the commit does, and breaks
+
+The type is one of {", ".join(TYPES)}.
+
+The subject of a release commit is its version alone, such as 1.2.3."""
+
+
+CHECKS = (bare_issue_references, bare_mentions, multiline_subject, conventional_subject, subject_length)
+"""Run in this order, so that the subject is known to be one line before it is read."""
