@@ -1,6 +1,6 @@
 mod record;
 
-use crate::support::{follower, open, origin, refs, session};
+use crate::support::{follower, kept_packs, open, origin, refs, session};
 use gitgrs_fixture::Fixture;
 use gitgrs_remote::{FetchOptions, FetchReport, RefUpdateKind, RemoteError, TagPolicy, fetch};
 use pretty_assertions::assert_eq;
@@ -97,6 +97,7 @@ impl Pair {
             self.theirs.git(["rev-list", "--all", "--objects"]),
         );
         self.ours.git(["fsck", "--strict"]);
+        assert_eq!(kept_packs(&self.ours.join(".git")), 0);
         report
     }
 }
@@ -429,4 +430,16 @@ fn a_cancelled_session_fetches_nothing() {
     );
     assert!(matches!(outcome, Err(RemoteError::Cancelled)));
     assert_eq!(refs(&follower), "");
+}
+
+#[test]
+fn a_fetch_that_cannot_move_a_ref_leaves_no_keep_file() {
+    let source = Fixture::new();
+    source.commit_file("file", "1", "one");
+    let follower = follower(&url(&source));
+    follower.write(".git/refs/remotes/origin/main.lock", "");
+    let options = FetchOptions::default();
+    fetch(&open(&follower), &origin(), options, &session()).expect_err("the ref is locked");
+    assert_eq!(refs(&follower), "");
+    assert_eq!(kept_packs(&follower.join(".git")), 0);
 }

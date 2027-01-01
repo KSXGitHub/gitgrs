@@ -1,6 +1,7 @@
 use super::{RefUpdate, RefUpdateKind, prune};
 use crate::{
     RemoteError, RemoteResult, RemoteUrl, Session,
+    keep_file::{KeepFile, KeepFiles},
     transfer_progress::TransferProgress,
     transport::{Link, Purpose, connect},
 };
@@ -96,16 +97,17 @@ impl Transfer<'_> {
             Vec::new()
         };
         let before = current_targets(repository, &ref_map)?;
+        let keep_files = KeepFiles::of(repository.objects.store_ref().path().join("pack"));
         let outcome = prepared
             .with_reflog_message(RefLogMessage::Override {
                 message: self.reflog.as_str().into(),
             })
             .with_write_packed_refs_only(self.into_packed_refs)
             .receive(progress.sink(), session.cancel.flag())
+            .inspect_err(|_| keep_files.remove_new())
             .map_err(explain)?;
+        let update_refs = updated_refs(outcome.status);
         session.check_cancelled()?;
-        let (Status::NoPackReceived { update_refs, .. } | Status::Change { update_refs, .. }) =
-            outcome.status;
         updates.extend(self.describe(&update_refs, &ref_map, &before)?);
         let missing_tags = missing_tags(repository, &update_refs, &ref_map);
         Ok(Transferred::Done(Received {
@@ -144,6 +146,22 @@ impl Transfer<'_> {
             });
         }
         Ok(updates)
+    }
+}
+
+/// What happened to the refs, which no longer need the keep file of a new pack.
+fn updated_refs(status: Status) -> Outcome {
+    match status {
+        Status::NoPackReceived { update_refs, .. } => update_refs,
+        Status::Change {
+            write_pack_bundle,
+            update_refs,
+            ..
+        } => {
+            // The library leaves the file there if no ref was updated.
+            drop(KeepFile::of(write_pack_bundle));
+            update_refs
+        }
     }
 }
 

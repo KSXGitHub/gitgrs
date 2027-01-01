@@ -12,6 +12,7 @@ use gitgrs_remote::{
     PushReport, PushSpec, RemoteResult, Session,
 };
 use std::{
+    ffi::OsStr,
     fs::{self, Permissions},
     io::{self, Write},
     iter,
@@ -92,6 +93,19 @@ pub fn bare() -> Fixture {
     let fixture = Fixture::empty_directory();
     fixture.git(["init", "--quiet", "--bare", "--initial-branch=main"]);
     fixture
+}
+
+/// How many packs of a repository have a keep file, with which no better pack
+/// replaces them.
+pub fn kept_packs(git_dir: &Path) -> usize {
+    let Ok(files) = fs::read_dir(git_dir.join("objects/pack")) else {
+        return 0;
+    };
+    files
+        .map(|file| file.expect("read the directory"))
+        .map(|file| file.path())
+        .filter(|path| path.extension() == Some(OsStr::new("keep")))
+        .count()
 }
 
 /// Bytes that do not compress.
