@@ -108,13 +108,7 @@ pub(crate) fn show_named_buttons(
     let mut choice = None;
     ui.add_space(4.0);
     ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-        let (fill, ink) = if confirm.is_destructive {
-            (env.theme.diff.removed_count, env.theme.ink.on_accent)
-        } else {
-            (env.theme.surface.accent, env.theme.ink.on_accent)
-        };
-        let button = Button::new(RichText::new(confirm.label).color(ink)).fill(fill);
-        if ui.add_enabled(confirm.is_enabled, button).clicked() {
+        if show_confirm(ui, env, confirm) {
             choice = Some(Choice::Confirm);
         }
         if ui.button(cancel).clicked() {
@@ -122,6 +116,18 @@ pub(crate) fn show_named_buttons(
         }
     });
     choice
+}
+
+/// Draw a button that does what a dialog is there for. Returns whether it was clicked.
+fn show_confirm(ui: &mut Ui, env: &Env<'_>, confirm: Confirm<'_>) -> bool {
+    let fill = if confirm.is_destructive {
+        env.theme.diff.removed_count
+    } else {
+        env.theme.surface.accent
+    };
+    let label = RichText::new(confirm.label).color(env.theme.ink.on_accent);
+    ui.add_enabled(confirm.is_enabled, Button::new(label).fill(fill))
+        .clicked()
 }
 
 /// Draw the button of a dialog that only shows something. Returns whether it was clicked.

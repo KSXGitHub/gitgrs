@@ -16,6 +16,7 @@ use gitgrs_fixture::Fixture;
 use gitgrs_raster::{Frame, PixelSize, Rasterizer};
 use gitgrs_settings::{Activity, Files};
 use gitgrs_spelling::Places;
+use gitgrs_trash::Trash;
 use gitgrs_worker::Task;
 use lines::{Line, lines};
 use std::{
@@ -171,6 +172,7 @@ impl Stage {
         app.act_for(User {
             home: home.join("home"),
             config_file: Some(home.join("home/.gitconfig")),
+            trash: Some(Trash::new(home.join("trash"))),
             dictionaries: Places::new(vec![home.join("dictionaries")], None),
         });
         let size = PixelSize {

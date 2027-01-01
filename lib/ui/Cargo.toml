@@ -27,6 +27,7 @@ gitgrs-remote.workspace = true
 gitgrs-settings.workspace = true
 gitgrs-spelling.workspace = true
 gitgrs-text.workspace = true
+gitgrs-trash.workspace = true
 gitgrs-viewport.workspace = true
 gitgrs-watch.workspace = true
 gitgrs-worker.workspace = true

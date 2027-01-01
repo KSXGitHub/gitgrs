@@ -30,6 +30,7 @@ gitgrs-remote = { path = "lib/remote" }
 gitgrs-settings = { path = "lib/settings" }
 gitgrs-spelling = { path = "lib/spelling" }
 gitgrs-text = { path = "lib/text" }
+gitgrs-trash = { path = "lib/trash" }
 gitgrs-ui = { path = "lib/ui" }
 gitgrs-viewport = { path = "lib/viewport" }
 gitgrs-watch = { path = "lib/watch" }

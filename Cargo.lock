@@ -1826,6 +1826,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "gitgrs-trash"
+version = "0.0.0"
+dependencies = [
+ "derive_more",
+ "gitgrs-fixture",
+ "gitgrs-settings",
+ "jiff",
+ "pretty_assertions",
+ "rustix",
+]
+
+[[package]]
 name = "gitgrs-ui"
 version = "0.0.0"
 dependencies = [
@@ -1851,6 +1863,7 @@ dependencies = [
  "gitgrs-settings",
  "gitgrs-spelling",
  "gitgrs-text",
+ "gitgrs-trash",
  "gitgrs-viewport",
  "gitgrs-watch",
  "gitgrs-worker",

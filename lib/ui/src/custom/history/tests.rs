@@ -10,6 +10,7 @@ fn a_file_is_found_from_where_the_user_would_look() {
     let user = User {
         home: "/home/me".into(),
         config_file: None,
+        trash: None,
         dictionaries: gitgrs_spelling::Places::default(),
     };
     let keeper = |file: &str| {
