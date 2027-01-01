@@ -28,7 +28,9 @@ mod tracking;
 
 #[derive(Clone, Default)]
 pub struct PushOptions {
-    /// Update either all refs or none of them.
+    /// Update either all refs or none of them. Where the remote is a repository on this
+    /// machine, a disk that fails can still stop the push between two of them, and
+    /// [`PushReport::refs`] says which ones have moved.
     pub atomic: bool,
     /// What runs the hooks. Without it, no hook runs.
     pub hooks: Option<Arc<dyn HookRunner>>,
