@@ -14,6 +14,7 @@ use std::borrow::Cow;
 mod area;
 mod cells;
 mod grid;
+mod legible;
 mod measures;
 mod plain;
 mod selection;

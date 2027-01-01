@@ -1,4 +1,4 @@
-use super::{Grid, Kind, runs};
+use super::{Colouring, Grid, Kind, runs};
 use egui::{Color32, FontId, vec2};
 use gitgrs_highlight::{Colour, Span};
 use pretty_assertions::assert_eq;
@@ -45,11 +45,16 @@ fn a_part_of_a_line_keeps_its_colours() {
         is_italic: false,
     };
     let spans = [span(3, 1), span(4, 2), span(2, 3)];
-    let job = grid.coloured("234567890", 2..11, &spans, Color32::WHITE);
+    let colouring = Colouring {
+        spans: &spans,
+        ink: Color32::BLACK,
+        behind: Color32::WHITE,
+    };
+    let job = grid.coloured("234567890", 2..11, colouring);
     let sections = job.sections.iter().map(|section| {
         let range = section.byte_range.start.0..section.byte_range.end.0;
         (job.text.get(range).unwrap(), section.format.color.r())
     });
     let sections: Vec<_> = sections.collect();
-    assert_eq!(sections, [("2", 1), ("3456", 2), ("78", 3), ("90", 255)]);
+    assert_eq!(sections, [("2", 1), ("3456", 2), ("78", 3), ("90", 0)]);
 }
