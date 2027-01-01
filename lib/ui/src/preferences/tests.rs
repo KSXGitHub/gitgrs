@@ -1,5 +1,5 @@
 use crate::{WindowCommand, testing::Stage};
-use egui::{Key, Modifiers, pos2};
+use egui::{Color32, Key, Modifiers, pos2};
 use gitgrs_settings::{
     Activity, Column, DefaultSelection, Orientation, Preferences, RefOrder, TextDiffMode,
     ThemeChoice,
@@ -47,10 +47,70 @@ fn columns_are_hidden_and_moved() {
 }
 
 #[test]
+fn a_column_is_moved_with_the_arrows_beside_it() {
+    let mut stage = shown("General");
+    let click_beside = |stage: &mut Stage, column: &str, distance: f32| {
+        let label = stage.find(column);
+        stage.click_at(pos2(label.left() + distance, label.center().y));
+    };
+    let (up, down) = (258.0, 306.0);
+    click_beside(&mut stage, "Committer date", up);
+    click_beside(&mut stage, "Subject", down);
+    assert_eq!(
+        preferences(&stage).general.columns,
+        [
+            Column::CommitterDate,
+            Column::Subject,
+            Column::CommitterName
+        ],
+    );
+    assert!(
+        stage.shows("Author e-mail"),
+        "the hidden ones are listed too",
+    );
+}
+
+#[test]
+fn the_chosen_page_is_marked() {
+    let mut stage = shown("General");
+    let colour = |stage: &Stage, tab: &str| {
+        let label = stage.find_all(tab)[0];
+        stage.colour_at(pos2(label.left() - 10.0, label.center().y))
+    };
+    let mut accent = Color32::TRANSPARENT;
+    stage.act(|env| accent = env.theme.surface.accent);
+    let accent = [accent.r(), accent.g(), accent.b()];
+    for (marked, other) in [("General", "Diff"), ("Diff", "General")] {
+        stage.click(marked);
+        assert_eq!(colour(&stage, marked), accent);
+        assert_ne!(colour(&stage, other), accent);
+    }
+}
+
+#[test]
+fn a_line_ends_as_early_as_the_slider_says() {
+    let mut stage = shown("History");
+    let middle = stage.find("Early").center();
+    for (left, patience) in [
+        (stage.find("Late").left() - 12.0, 4),
+        (stage.find("Early").right() + 12.0, 0),
+    ] {
+        stage.click_at(pos2(left, middle.y));
+        let history = preferences(&stage).history.clone();
+        assert_eq!(history.collapse_patience.get(), patience);
+    }
+}
+
+#[test]
 fn the_syntax_is_shown_in_the_chosen_scheme() {
     let mut stage = shown("Interface");
     stage.scroll(-2000.0);
     stage.wait_for("Say hello");
+    let paper = |stage: &Stage| {
+        let sample = stage.find("Say hello");
+        stage.colour_at(pos2(sample.left() - 5.0, sample.center().y))
+    };
+    let before = paper(&stage);
     stage.click("OneHalfDark");
     stage.wait_for("Catppuccin Frappe");
     stage.settled_picture("schemes");
@@ -61,6 +121,7 @@ fn the_syntax_is_shown_in_the_chosen_scheme() {
     );
     stage.wait_for("Say hello");
     stage.settled_picture("preferences-interface");
+    assert_ne!(paper(&stage), before);
     stage.click("Colour the syntax of files");
     assert!(!preferences(&stage).interface.highlight_syntax);
 }
