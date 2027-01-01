@@ -1,0 +1,223 @@
+use super::{PickOutcome, cherry_pick, revert};
+use crate::{
+    ChangeError, Destination, HookName, HookOutcome, checkout_conflicts,
+    testing::{branch, log, new_fixture, open, revision, state},
+};
+use gitgrs_fixture::Fixture;
+use gitgrs_worker::Cancel;
+use pretty_assertions::assert_eq;
+
+const WHO: &str = "A U Thor <author@example.com>";
+
+/// `theirs` has a commit by somebody else, which adds `c`. `main` is checked out.
+fn diverged() -> Fixture {
+    let fixture = new_fixture();
+    fixture.commit_file("a", "1\n", "first");
+    fixture.git(["branch", "other"]);
+    fixture.git(["switch", "--quiet", "--create", "theirs"]);
+    fixture.write("c", "1\n");
+    fixture.git(["add", "c"]);
+    let author = "--author=Some Body <some@example.com>";
+    let date = "--date=1234567890 +0300";
+    fixture.git([
+        "commit",
+        "--quiet",
+        author,
+        date,
+        "--message=Add c\n\nBecause.\n",
+    ]);
+    fixture.git(["switch", "--quiet", "main"]);
+    fixture.commit_file("b", "1\n", "add b");
+    fixture
+}
+
+fn pick(fixture: &Fixture, name: &str, to: &Destination) -> Result<PickOutcome, ChangeError> {
+    let commit = revision(fixture, name);
+    cherry_pick(&open(fixture), commit, to, &Cancel::default())
+}
+
+fn undo(fixture: &Fixture, name: &str) -> Result<PickOutcome, ChangeError> {
+    let commit = revision(fixture, name);
+    revert(
+        &open(fixture),
+        commit,
+        &Destination::Head,
+        &Cancel::default(),
+    )
+}
+
+fn show(fixture: &Fixture, name: &str) -> String {
+    fixture.git([
+        "show",
+        "--no-patch",
+        "--format=%P|%an <%ae> %ad|%cn|%B",
+        "--date=raw",
+        name,
+    ])
+}
+
+#[test]
+fn a_cherry_pick_keeps_the_author_the_date_and_the_message() {
+    let fixture = diverged();
+    fixture.hook("pre-commit", "exit 1");
+    fixture.hook("post-commit", "echo done");
+    let parent = fixture.git(["rev-parse", "main"]);
+    let PickOutcome::Committed(committed) = pick(&fixture, "theirs", &Destination::Head).unwrap()
+    else {
+        panic!("not committed");
+    };
+    assert_eq!(committed.commit, revision(&fixture, "main"));
+    assert_eq!(
+        committed.hook,
+        HookOutcome::Passed {
+            output: "done\n".to_owned()
+        },
+    );
+    let person = "Some Body <some@example.com> 1234567890 +0300";
+    let expected = format!("{parent}|{person}|A U Thor|Add c\n\nBecause.");
+    assert_eq!(show(&fixture, "HEAD"), expected);
+    assert_eq!(fixture.git(["status", "--porcelain"]), "");
+    assert_eq!(fixture.read("c"), b"1\n");
+    let entry = format!("{WHO}\tcherry-pick: Add c");
+    assert_eq!(log(&fixture, "HEAD").pop(), Some(entry));
+}
+
+#[test]
+fn a_cherry_pick_onto_another_branch_leaves_the_working_directory_alone() {
+    let fixture = diverged();
+    fixture.hook("post-commit", "echo done");
+    fixture.write("c", "mine");
+    let before = state(&fixture, fixture.path());
+    let outcome = pick(&fixture, "theirs", &Destination::Branch(branch("other"))).unwrap();
+    assert!(matches!(outcome, PickOutcome::Committed(new) if new.hook == HookOutcome::Absent));
+    assert_eq!(state(&fixture, fixture.path()), before);
+    assert_eq!(fixture.git(["ls-tree", "--name-only", "other"]), "a\nc");
+}
+
+#[test]
+fn the_bytes_of_the_message_and_their_encoding_are_kept() {
+    let fixture = diverged();
+    fixture.git(["switch", "--quiet", "theirs"]);
+    fixture.write("message", b"caf\xe9\n");
+    fixture.write("d", "1");
+    fixture.git(["add", "d"]);
+    let encoding = "i18n.commitEncoding=ISO-8859-1";
+    fixture.git(["-c", encoding, "commit", "--quiet", "--file=message"]);
+    fixture.git(["switch", "--quiet", "main"]);
+    pick(&fixture, "theirs", &Destination::Head).unwrap();
+    let raw = fixture.git(["log", "-1", "--format=%e|%s"]);
+    assert_eq!(raw, "ISO-8859-1|café");
+}
+
+#[test]
+fn a_change_that_is_there_already_makes_no_commit() {
+    let fixture = diverged();
+    pick(&fixture, "theirs", &Destination::Head).unwrap();
+    let before = state(&fixture, fixture.path());
+    let outcome = pick(&fixture, "theirs", &Destination::Head).unwrap();
+    assert!(matches!(outcome, PickOutcome::Empty));
+    assert_eq!(state(&fixture, fixture.path()), before);
+}
+
+#[test]
+fn a_merge_is_neither_picked_nor_reverted() {
+    let fixture = diverged();
+    fixture.git(["merge", "--quiet", "--no-edit", "theirs"]);
+    let commit = revision(&fixture, "HEAD");
+    for outcome in [
+        pick(&fixture, "HEAD", &Destination::Head),
+        undo(&fixture, "HEAD"),
+    ] {
+        assert!(matches!(outcome, Err(ChangeError::MergeCommit(merge)) if merge == commit));
+    }
+}
+
+/// A commit without a parent adds all its files.
+#[test]
+fn the_first_commit_can_be_picked_and_reverted() {
+    let fixture = diverged();
+    undo(&fixture, "main~1").unwrap();
+    assert_eq!(fixture.git(["ls-files"]), "b");
+    pick(&fixture, "theirs~1", &Destination::Head).unwrap();
+    assert_eq!(fixture.git(["ls-files"]), "a\nb");
+    assert_eq!(fixture.git(["status", "--porcelain"]), "");
+}
+
+#[test]
+fn a_local_change_in_the_way_stops_a_cherry_pick() {
+    let fixture = diverged();
+    fixture.write("c", "mine");
+    let before = state(&fixture, fixture.path());
+    let outcome = pick(&fixture, "theirs", &Destination::Head);
+    assert!(matches!(outcome, Err(ChangeError::Collisions(_))));
+    assert_eq!(state(&fixture, fixture.path()), before);
+}
+
+#[test]
+fn the_message_hook_can_refuse_a_cherry_pick() {
+    let fixture = diverged();
+    fixture.hook("commit-msg", "exit 1");
+    let before = state(&fixture, fixture.path());
+    let outcome = pick(&fixture, "theirs", &Destination::Head);
+    assert!(
+        matches!(outcome, Err(ChangeError::Hook(failure)) if failure.hook == HookName::CommitMsg),
+    );
+    assert_eq!(state(&fixture, fixture.path()), before);
+}
+
+/// Revert three times over, here and with git.
+#[test]
+fn reverts_are_called_what_git_calls_them() {
+    let fixture = diverged();
+    fixture.git(["cherry-pick", "theirs"]);
+    for _ in 0..4 {
+        fixture.git(["revert", "--no-edit", "HEAD"]);
+        let expected = fixture.git(["log", "-1", "--format=%an %T %B|%gs", "--walk-reflogs"]);
+        fixture.git(["reset", "--quiet", "--hard", "HEAD~1"]);
+        let outcome = undo(&fixture, "HEAD").unwrap();
+        assert!(matches!(outcome, PickOutcome::Committed(_)));
+        let actual = fixture.git(["log", "-1", "--format=%an %T %B|%gs", "--walk-reflogs"]);
+        assert_eq!(actual, expected);
+        assert_eq!(fixture.git(["status", "--porcelain"]), "");
+    }
+}
+
+/// The user settles the conflict, and git makes the commit.
+#[test]
+fn a_cherry_pick_with_conflicts_is_finished_by_the_next_commit() {
+    let fixture = diverged();
+    fixture.commit_file("c", "2\n", "add another c");
+    let id = revision(&fixture, "theirs");
+    let PickOutcome::Conflicts(conflicts) = pick(&fixture, "theirs", &Destination::Head).unwrap()
+    else {
+        panic!("no conflict");
+    };
+    checkout_conflicts(&open(&fixture), &conflicts, &Cancel::default()).unwrap();
+    assert_eq!(
+        fixture.git(["rev-parse", "CHERRY_PICK_HEAD"]),
+        id.to_string(),
+    );
+    assert_eq!(fixture.git(["status", "--porcelain"]), "AA c");
+    let message = String::from_utf8(fixture.read(".git/MERGE_MSG")).unwrap();
+    assert_eq!(message, "Add c\n\nBecause.\n\n# Conflicts:\n#\tc\n");
+    fixture.write("c", "3\n");
+    fixture.git(["add", "c"]);
+    fixture.git(["commit", "--quiet", "--cleanup=strip", "--no-edit"]);
+    assert!(show(&fixture, "HEAD").contains("|Some Body <some@example.com> 1234567890 +0300|"));
+}
+
+#[test]
+fn a_revert_with_conflicts_says_so_to_git() {
+    let fixture = diverged();
+    fixture.commit_file("b", "2\n", "change b");
+    let id = revision(&fixture, "HEAD~1");
+    let PickOutcome::Conflicts(conflicts) = undo(&fixture, "HEAD~1").unwrap() else {
+        panic!("no conflict");
+    };
+    checkout_conflicts(&open(&fixture), &conflicts, &Cancel::default()).unwrap();
+    assert_eq!(fixture.git(["rev-parse", "REVERT_HEAD"]), id.to_string());
+    assert_eq!(fixture.git(["status", "--porcelain"]), "UD b");
+    let message = String::from_utf8(fixture.read(".git/MERGE_MSG")).unwrap();
+    let expected = format!("Revert \"add b\"\n\nThis reverts commit {id}.\n\n# Conflicts:\n#\tb\n");
+    assert_eq!(message, expected);
+}

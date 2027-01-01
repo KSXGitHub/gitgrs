@@ -1,0 +1,24 @@
+[package]
+name = "gitgrs-change"
+description = "Every operation that changes a local repository"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+bstr.workspace = true
+command-extra.workspace = true
+derive_more.workspace = true
+gitgrs-git.workspace = true
+gitgrs-worker.workspace = true
+gix.workspace = true
+rustix.workspace = true
+
+[dev-dependencies]
+gitgrs-fixture.workspace = true
+pretty_assertions.workspace = true
+
+[lints]
+workspace = true

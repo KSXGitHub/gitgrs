@@ -1,0 +1,333 @@
+//! The files of the working directory, reached without following a symbolic link
+//! that stands where a directory belongs.
+
+use crate::{ChangeError, ChangeResult};
+use bstr::ByteSlice;
+use gitgrs_git::{GitError, RepoPath};
+use gix::{
+    index::{entry::Mode, fs::Metadata},
+    validate::path::component,
+};
+use std::{
+    ffi::OsString,
+    fs::{self, File, OpenOptions},
+    io, iter,
+    os::unix::{
+        ffi::OsStringExt,
+        fs::{OpenOptionsExt, symlink},
+    },
+    path::{Path, PathBuf},
+    process,
+    sync::atomic::{AtomicU64, Ordering},
+};
+
+/// What stands at a path.
+pub(crate) enum Occupant {
+    Nothing,
+    /// A parent of the path is no directory, so the path cannot exist.
+    BehindObstacle(RepoPath),
+    Directory,
+    /// A regular file, a symbolic link, or something that git cannot hold.
+    Entry(Metadata),
+}
+
+/// What the configuration says the file system can do.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Capabilities {
+    pub(crate) symlink: bool,
+    pub(crate) executable_bit: bool,
+    pub(crate) ignore_case: bool,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct Worktree {
+    root: PathBuf,
+    pub(crate) capabilities: Capabilities,
+    protection: component::Options,
+}
+
+/// The paths of the directories that hold `path`, from the root down.
+pub(crate) fn parents(path: &RepoPath) -> impl Iterator<Item = RepoPath> {
+    let bytes = path.as_bstr();
+    bytes
+        .find_iter(b"/")
+        .filter_map(|end| bytes.get(..end))
+        .map(RepoPath::from)
+}
+
+/// Whether the system says that a path cannot exist, rather than that it cannot
+/// be read.
+fn is_absent(error: &io::Error) -> bool {
+    matches!(
+        error.kind(),
+        io::ErrorKind::NotFound | io::ErrorKind::NotADirectory,
+    )
+}
+
+impl Worktree {
+    pub(crate) fn of(repository: &gix::Repository) -> ChangeResult<Self> {
+        let config = repository.config_snapshot();
+        let flag = |key: &str, default: bool| config.boolean(key).unwrap_or(default);
+        let options = repository.filesystem_options()?;
+        Ok(Self {
+            root: repository.workdir().ok_or(GitError::Bare)?.to_owned(),
+            capabilities: Capabilities {
+                symlink: options.symlink,
+                executable_bit: options.executable_bit,
+                ignore_case: options.ignore_case,
+            },
+            protection: component::Options {
+                protect_windows: flag("gitoxide.core.protectWindows", cfg!(windows)),
+                protect_hfs: flag("core.protectHFS", cfg!(target_os = "macos")),
+                protect_ntfs: flag("core.protectNTFS", true),
+            },
+        })
+    }
+
+    pub(crate) fn absolute(&self, path: &RepoPath) -> PathBuf {
+        self.root.join(path.as_path())
+    }
+
+    /// Refuse a path that leaves the working directory or names a git directory,
+    /// which a crafted tree can hold.
+    pub(crate) fn check_name(&self, path: &RepoPath, mode: Mode) -> ChangeResult<()> {
+        let leaf = (mode == Mode::SYMLINK).then_some(component::Mode::Symlink);
+        let mut components = path.as_bstr().split_str("/").peekable();
+        while let Some(name) = components.next() {
+            let mode = leaf.filter(|_| components.peek().is_none());
+            gix::validate::path::component(name.as_bstr(), mode, self.protection)
+                .map_err(|_| ChangeError::ForbiddenPath(path.clone()))?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn occupant(&self, path: &RepoPath) -> ChangeResult<Occupant> {
+        for parent in parents(path) {
+            match self.metadata(&parent)? {
+                None => return Ok(Occupant::Nothing),
+                Some(metadata) if metadata.is_dir() => {}
+                Some(_) => return Ok(Occupant::BehindObstacle(parent)),
+            }
+        }
+        Ok(match self.metadata(path)? {
+            None => Occupant::Nothing,
+            Some(metadata) if metadata.is_dir() => Occupant::Directory,
+            Some(metadata) => Occupant::Entry(metadata),
+        })
+    }
+
+    fn metadata(&self, path: &RepoPath) -> ChangeResult<Option<Metadata>> {
+        let absolute = self.absolute(path);
+        match Metadata::from_path_no_follow(&absolute) {
+            Ok(metadata) => Ok(Some(metadata)),
+            Err(error) if is_absent(&error) => Ok(None),
+            Err(error) => Err(ChangeError::file(absolute)(error)),
+        }
+    }
+
+    /// Whether a path is a directory with a repository of its own.
+    pub(crate) fn is_repository(&self, path: &RepoPath) -> ChangeResult<bool> {
+        let mut git_directory = path.as_bstr().to_owned();
+        git_directory.extend_from_slice(b"/.git");
+        Ok(matches!(
+            self.occupant(&git_directory.into())?,
+            Occupant::Directory | Occupant::Entry(_),
+        ))
+    }
+
+    /// The bytes of a file, or the destination of a symbolic link.
+    pub(crate) fn read(&self, path: &RepoPath, metadata: &Metadata) -> ChangeResult<Vec<u8>> {
+        let absolute = self.absolute(path);
+        let bytes = if metadata.is_symlink() {
+            fs::read_link(&absolute)
+                .map(PathBuf::into_os_string)
+                .map(OsString::into_vec)
+        } else {
+            fs::read(&absolute)
+        };
+        bytes.map_err(ChangeError::file(&absolute))
+    }
+
+    /// The names in a directory, as paths of the repository.
+    pub(crate) fn children(&self, directory: &RepoPath) -> ChangeResult<Vec<RepoPath>> {
+        let absolute = self.absolute(directory);
+        let names: io::Result<Vec<_>> = fs::read_dir(&absolute)
+            .map(|entries| entries.map(|entry| Ok(entry?.file_name())))
+            .and_then(Iterator::collect);
+        Ok(names
+            .map_err(ChangeError::file(&absolute))?
+            .into_iter()
+            .map(|name| {
+                let mut path = directory.as_bstr().to_owned();
+                path.push(b'/');
+                path.extend_from_slice(name.as_encoded_bytes());
+                RepoPath::from(path)
+            })
+            .collect())
+    }
+
+    /// Delete a file or a symbolic link, and every directory that is empty
+    /// without it. Nothing at the path is no error.
+    pub(crate) fn remove(&self, path: &RepoPath) -> ChangeResult<()> {
+        match self.occupant(path)? {
+            Occupant::BehindObstacle(_) | Occupant::Directory => return Ok(()),
+            Occupant::Nothing => {}
+            Occupant::Entry(_) => {
+                let absolute = self.absolute(path);
+                fs::remove_file(&absolute).map_err(ChangeError::file(&absolute))?;
+            }
+        }
+        if let Some(parent) = parents(path).last() {
+            self.prune(&parent);
+        }
+        Ok(())
+    }
+
+    /// Delete a directory if it is empty, and then its parents if they are.
+    pub(crate) fn prune(&self, directory: &RepoPath) {
+        let directories: Vec<RepoPath> = parents(directory).collect();
+        for directory in iter::once(directory).chain(directories.iter().rev()) {
+            match fs::remove_dir(self.absolute(directory)) {
+                Ok(()) => {}
+                Err(error) if is_absent(&error) => {}
+                // One that still holds something refuses.
+                Err(_) => return,
+            }
+        }
+    }
+
+    /// Delete the directory of a submodule that is not checked out.
+    pub(crate) fn remove_submodule(&self, path: &RepoPath) -> ChangeResult<()> {
+        if matches!(self.occupant(path)?, Occupant::Directory) {
+            // One that is checked out keeps its files, as with git.
+            let _ = fs::remove_dir(self.absolute(path));
+        }
+        // The path is absent now, or it is a directory, which this leaves alone.
+        self.remove(path)
+    }
+
+    /// Delete a directory that holds nothing but directories.
+    pub(crate) fn remove_hollow_directory(&self, path: &RepoPath) -> ChangeResult<()> {
+        for child in self.children(path)? {
+            self.remove_hollow_directory(&child)?;
+        }
+        let absolute = self.absolute(path);
+        fs::remove_dir(&absolute).map_err(ChangeError::file(&absolute))
+    }
+
+    /// Create a directory unless there is one, and its parents.
+    pub(crate) fn create_directory(&self, path: &RepoPath) -> ChangeResult<()> {
+        self.create_parents(path)?;
+        self.create_child_directory(path)
+    }
+
+    fn create_parents(&self, path: &RepoPath) -> ChangeResult<()> {
+        parents(path).try_for_each(|parent| self.create_child_directory(&parent))
+    }
+
+    fn create_child_directory(&self, path: &RepoPath) -> ChangeResult<()> {
+        match self.metadata(path)? {
+            None => {
+                let absolute = self.absolute(path);
+                fs::create_dir(&absolute).map_err(ChangeError::file(&absolute))
+            }
+            Some(metadata) if metadata.is_dir() => Ok(()),
+            Some(_) => Err(ChangeError::ContentMoved(path.clone())),
+        }
+    }
+
+    /// Put a regular file or a symbolic link at a path, whose parents are created
+    /// and whose previous entry is replaced in one step. Return what the system
+    /// says about the new one.
+    pub(crate) fn write(
+        &self,
+        path: &RepoPath,
+        mode: Mode,
+        content: &mut dyn io::Read,
+    ) -> ChangeResult<Metadata> {
+        self.create_parents(path)?;
+        let target = self.absolute(path);
+        let directory = target.parent().unwrap_or(&self.root);
+        let draft = if mode == Mode::SYMLINK && self.capabilities.symlink {
+            draft_link(directory, content)
+        } else {
+            draft_file(directory, mode == Mode::FILE_EXECUTABLE, content)
+        }
+        .map_err(ChangeError::file(&target))?;
+        draft
+            .replace(&target)
+            .and_then(|()| Metadata::from_path_no_follow(&target))
+            .map_err(ChangeError::file(&target))
+    }
+}
+
+/// A finished file under a temporary name, deleted unless it replaces another.
+struct Draft {
+    path: PathBuf,
+    is_kept: bool,
+}
+
+impl Draft {
+    fn replace(mut self, target: &Path) -> io::Result<()> {
+        fs::rename(&self.path, target)?;
+        self.is_kept = true;
+        Ok(())
+    }
+}
+
+impl Drop for Draft {
+    fn drop(&mut self) {
+        if !self.is_kept {
+            let _ = fs::remove_file(&self.path);
+        }
+    }
+}
+
+/// Create something under a name that nothing in the directory has.
+fn draft<Created>(
+    directory: &Path,
+    create: impl Fn(&Path) -> io::Result<Created>,
+) -> io::Result<(Draft, Created)> {
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    loop {
+        let number = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let path = directory.join(format!(".gitgrs-{}-{number}", process::id()));
+        match create(&path) {
+            Ok(created) => {
+                let draft = Draft {
+                    path,
+                    is_kept: false,
+                };
+                return Ok((draft, created));
+            }
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(error),
+        }
+    }
+}
+
+fn draft_link(directory: &Path, content: &mut dyn io::Read) -> io::Result<Draft> {
+    let mut destination = Vec::new();
+    content.read_to_end(&mut destination)?;
+    let destination = destination.to_path().map_err(io::Error::other)?;
+    let (draft, ()) = draft(directory, |path| symlink(destination, path))?;
+    Ok(draft)
+}
+
+fn draft_file(
+    directory: &Path,
+    is_executable: bool,
+    content: &mut dyn io::Read,
+) -> io::Result<Draft> {
+    // The umask of the user takes its bits away from these.
+    let permissions = if is_executable { 0o777 } else { 0o666 };
+    let (draft, mut file): (_, File) = draft(directory, |path| {
+        OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(permissions)
+            .open(path)
+    })?;
+    io::copy(content, &mut file)?;
+    Ok(draft)
+}

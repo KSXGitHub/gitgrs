@@ -1,0 +1,93 @@
+use super::{Ending, run};
+use command_extra::CommandExtra;
+use gitgrs_worker::Cancel;
+use std::{
+    io,
+    process::Command,
+    thread,
+    time::{Duration, Instant},
+};
+
+fn shell(script: &str) -> Command {
+    Command::new("sh").with_args(["-c", script])
+}
+
+fn output(script: &str, input: &[u8]) -> (bool, String) {
+    match run(&mut shell(script), input.to_owned(), &Cancel::default()).unwrap() {
+        Ending::Exited { is_success, output } => (is_success, output),
+        Ending::Cancelled => panic!("nobody cancelled"),
+    }
+}
+
+#[test]
+fn the_output_holds_both_streams_in_the_order_of_writing() {
+    let script = "echo one; echo two >&2; echo three; exit 3";
+    assert_eq!(output(script, b""), (false, "one\ntwo\nthree\n".to_owned()));
+}
+
+#[test]
+fn output_that_is_no_utf8_is_still_shown() {
+    assert_eq!(output(r"printf 'a\377b'", b""), (true, "a�b".to_owned()));
+}
+
+#[test]
+fn more_output_and_input_than_a_pipe_holds_does_not_block() {
+    let input = vec![b'x'; 300_000];
+    let (is_success, text) = output("yes | head -c 300000; wc -c", &input);
+    assert!(is_success);
+    assert!(text.ends_with("300000\n"));
+    assert!(text.len() > 300_000);
+}
+
+#[test]
+fn a_program_need_not_read_its_input() {
+    let input = vec![b'x'; 300_000];
+    assert_eq!(output("echo done", &input), (true, "done\n".to_owned()));
+}
+
+#[test]
+fn a_process_that_is_left_running_does_not_delay_the_end() {
+    let started = Instant::now();
+    assert_eq!(
+        output("echo done; sleep 20 &", b""),
+        (true, "done\n".to_owned()),
+    );
+    assert!(started.elapsed() < Duration::from_secs(10));
+}
+
+/// The outer shell waits for the inner one, so the message appears only if both are
+/// asked to end. The inner one says that it has started, because a process that the
+/// outer one has just forked would still run the trap.
+#[test]
+fn cancelling_ends_the_program_and_what_it_started() {
+    let directory = gitgrs_fixture::Fixture::empty_directory();
+    let script = format!(
+        "trap 'echo ended > {0}/ended' TERM; sh -c 'echo > {0}/started; exec sleep 20'",
+        directory.path().display(),
+    );
+    let cancel = Cancel::default();
+    let started = Instant::now();
+    let mark = directory.join("started");
+    let ending = thread::scope(|scope| {
+        scope.spawn(|| {
+            while !mark.exists() {
+                thread::sleep(Duration::from_millis(5));
+            }
+            cancel.cancel();
+        });
+        run(&mut shell(&script), Vec::new(), &cancel)
+    });
+    assert!(matches!(ending, Ok(Ending::Cancelled)));
+    assert!(started.elapsed() < Duration::from_secs(10));
+    assert_eq!(directory.read("ended"), b"ended\n");
+}
+
+#[test]
+fn a_program_that_does_not_exist_is_an_error() {
+    let outcome = run(
+        &mut Command::new("/nonexistent/program"),
+        Vec::new(),
+        &Cancel::default(),
+    );
+    assert_eq!(outcome.unwrap_err().kind(), io::ErrorKind::NotFound);
+}

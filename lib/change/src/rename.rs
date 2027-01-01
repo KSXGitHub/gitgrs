@@ -1,0 +1,171 @@
+//! Giving references other names, along with their logs.
+
+use crate::{
+    ChangeError, ChangeResult, reflog,
+    refs::{delete, edit, target},
+};
+use bstr::ByteSlice;
+use gitgrs_git::RefName;
+use gix::{
+    actor::Signature,
+    refs::{
+        Target,
+        transaction::{Change, LogChange, PreviousValue, RefEdit, RefLog},
+    },
+};
+use std::collections::BTreeMap;
+
+struct Move {
+    from: RefName,
+    to: RefName,
+    old: Target,
+    new: Target,
+    /// What `from` has for a log.
+    log: Option<Vec<u8>>,
+}
+
+/// Rename references at once. `verb` starts the entry that their logs get.
+pub(crate) fn rename_refs(
+    local: &gix::Repository,
+    names: &BTreeMap<RefName, RefName>,
+    author: &Signature,
+    verb: &str,
+) -> ChangeResult<()> {
+    let mut moves = Vec::new();
+    for (from, to) in names {
+        refuse_obstacles(local, to, |existing| names.contains_key(existing))?;
+        if let Some(old) = target(local, from)? {
+            moves.push(Move {
+                from: from.clone(),
+                to: to.clone(),
+                new: renamed_target(&old, names),
+                old,
+                log: reflog::read(local, from)?,
+            });
+        }
+    }
+    let message = |change: &Move| format!("{verb}: renamed {} to {}", change.from, change.to);
+    let deletions: Vec<RefEdit> = moves
+        .iter()
+        .map(|change| delete(change.from.clone(), change.old.clone()))
+        .collect();
+    let creations: Vec<RefEdit> = moves
+        .iter()
+        .map(|change| create(change.to.clone(), change.new.clone(), message(change)))
+        .collect();
+    if names.values().any(|to| is_nested(to, names)) {
+        // A file cannot be replaced by a directory in one step.
+        edit(local, deletions, author)?;
+        edit(local, creations, author).map_err(|cause| match take_back(local, &moves, author) {
+            Ok(()) => cause,
+            Err(source) => ChangeError::Unrestored {
+                cause: Box::new(cause),
+                path: local.common_dir().to_owned(),
+                source: Box::new(source),
+            },
+        })?;
+    } else {
+        edit(local, deletions.into_iter().chain(creations), author)?;
+    }
+    for change in &moves {
+        if let (Some(log), Target::Object(id)) = (&change.log, &change.new) {
+            let message = message(change);
+            reflog::inherit(local, &change.to, log.clone(), *id, author, &message)?;
+        }
+    }
+    Ok(())
+}
+
+/// Give deleted references their old names and logs back, after some of them may have
+/// got the new ones.
+fn take_back(local: &gix::Repository, moves: &[Move], author: &Signature) -> ChangeResult<()> {
+    for change in moves {
+        if target(local, &change.to)?.as_ref() == Some(&change.new) {
+            let deletion = delete(change.to.clone(), change.new.clone());
+            edit(local, [deletion], author)?;
+        }
+        // A reference that could not be created has a log already, whose file can take
+        // the place of a directory.
+        reflog::remove(local, &change.to);
+    }
+    let restorations = moves
+        .iter()
+        .map(|change| create(change.from.clone(), change.old.clone(), String::new()));
+    edit(local, restorations, author)?;
+    moves
+        .iter()
+        .filter_map(|change| Some((&change.from, change.log.as_ref()?)))
+        .try_for_each(|(name, log)| reflog::replace(local, name, log))
+}
+
+/// A symbolic reference to one that is renamed has to follow it.
+fn renamed_target(old: &Target, names: &BTreeMap<RefName, RefName>) -> Target {
+    match old {
+        Target::Object(id) => Target::Object(*id),
+        Target::Symbolic(name) => {
+            let name = RefName::from(name.as_ref());
+            Target::Symbolic(names.get(&name).unwrap_or(&name).clone().into())
+        }
+    }
+}
+
+fn create(name: RefName, new: Target, message: String) -> RefEdit {
+    RefEdit {
+        change: Change::Update {
+            log: LogChange {
+                mode: RefLog::AndReference,
+                force_create_reflog: false,
+                message: message.into(),
+            },
+            expected: PreviousValue::MustNotExist,
+            new,
+        },
+        name: name.into(),
+        deref: false,
+    }
+}
+
+fn is_below(name: &RefName, directory: &RefName) -> bool {
+    name.as_bstr()
+        .strip_prefix(directory.as_bstr().as_bytes())
+        .is_some_and(|rest| rest.starts_with(b"/"))
+}
+
+fn is_nested(to: &RefName, names: &BTreeMap<RefName, RefName>) -> bool {
+    names
+        .keys()
+        .any(|from| is_below(to, from) || is_below(from, to))
+}
+
+/// Refuse a name that is taken, or that needs the place of another reference.
+/// References that `is_leaving` holds for do not count.
+pub(crate) fn refuse_obstacles(
+    local: &gix::Repository,
+    wanted: &RefName,
+    is_leaving: impl Fn(&RefName) -> bool,
+) -> ChangeResult<()> {
+    let refused = |existing: RefName| ChangeError::RefInTheWay {
+        wanted: wanted.clone(),
+        existing,
+    };
+    let mut names: Vec<RefName> = vec![wanted.clone()];
+    let full = wanted.as_bstr();
+    let directories = full.find_iter("/").filter_map(|end| full.get(..end));
+    // `refs` and `refs/heads` are not names of references.
+    names.extend(directories.skip(2).map(RefName::new).filter_map(Result::ok));
+    for name in names {
+        if !is_leaving(&name) && target(local, &name)?.is_some() {
+            return Err(refused(name));
+        }
+    }
+    let mut prefix = full.to_owned();
+    prefix.push(b'/');
+    for below in local.references()?.prefixed(prefix.as_bstr())? {
+        let Ok(below) = below else { continue };
+        let name = RefName::from(below.name());
+        if !is_leaving(&name) {
+            return Err(refused(name));
+        }
+    }
+    Ok(())
+}

@@ -1,0 +1,98 @@
+use super::{decode, sign_off, subject, tidy_message};
+use command_extra::CommandExtra;
+use gitgrs_fixture::Fixture;
+use gitgrs_git::Identity;
+use pretty_assertions::assert_eq;
+use std::{
+    io::Write,
+    process::{Command, Stdio},
+};
+
+fn piped_through_git(arguments: &[&str], input: &str) -> String {
+    let directory = Fixture::empty_directory();
+    let mut child = Command::new("git")
+        .with_current_dir(directory.path())
+        .with_args(arguments)
+        .with_stdin(Stdio::piped())
+        .with_stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    stdin.write_all(input.as_bytes()).unwrap();
+    drop(stdin);
+    String::from_utf8(child.wait_with_output().unwrap().stdout).unwrap()
+}
+
+#[test]
+fn a_message_is_tidied_as_git_does() {
+    for text in [
+        "",
+        " \n\t\r\n",
+        "one",
+        "\n\n one \t \r\n\n\n \ntwo\n# three\n\n",
+        "tab\tin the middle  \nvertical\u{b}\nno-break\u{a0}",
+    ] {
+        assert_eq!(tidy_message(text), piped_through_git(&["stripspace"], text));
+    }
+}
+
+#[test]
+fn a_nul_never_reaches_git() {
+    assert_eq!(tidy_message("a\0b\n\0\n"), "ab\n");
+}
+
+fn committer() -> Identity {
+    Identity {
+        name: "C O Mitter".into(),
+        email: "committer@example.com".into(),
+    }
+}
+
+const TRAILER: &str = "Signed-off-by: C O Mitter <committer@example.com>";
+
+#[test]
+fn the_sign_off_joins_trailers_and_starts_a_paragraph_after_anything_else() {
+    for message in [
+        "subject\n",
+        "Fix: subject\n",
+        "subject\n\nbody\n",
+        "subject\n\nbody: 1\nmore\n",
+        "subject\n\nReviewed-by: A\n",
+        "subject\n\nReviewed-by: A\n and B\n",
+        "subject\n\n one: 1\n",
+        "subject\n\ntext\nmore\ntext\nSigned-off-by: A <a>\n",
+        "subject\n\ntext\nmore\ntext\neven\nSigned-off-by: A <a>\n",
+        "subject\n\n(cherry picked from commit 1234)\n",
+    ] {
+        let expected = piped_through_git(
+            &[
+                "interpret-trailers",
+                "--if-exists=addIfDifferent",
+                "--trailer",
+                TRAILER,
+            ],
+            message,
+        );
+        assert_eq!(sign_off(message, &committer()), expected);
+    }
+}
+
+#[test]
+fn a_message_is_signed_off_once_whatever_the_case() {
+    let message = format!("subject\n\n{}\n\nmore\n", TRAILER.to_uppercase());
+    assert_eq!(sign_off(&message, &committer()), message);
+}
+
+#[test]
+fn the_subject_is_the_first_line() {
+    assert_eq!(subject("one\ntwo\n"), "one");
+    assert_eq!(subject(""), "");
+}
+
+#[test]
+fn a_message_is_read_in_its_encoding_or_else_as_far_as_it_makes_sense() {
+    assert_eq!(decode(b"\xcf\xcb".into(), Some("KOI8-R".into())), "ок");
+    assert_eq!(decode("ок".into(), None), "ок");
+    assert_eq!(decode(b"a\xff".into(), None), "a�");
+    assert_eq!(decode(b"a\xff".into(), Some("no-such".into())), "a�");
+}

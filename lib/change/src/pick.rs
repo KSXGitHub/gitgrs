@@ -1,0 +1,155 @@
+use crate::{
+    ChangeError, ChangeResult, Committed, Conflicts, Destination,
+    commit::message_of,
+    conflict::Stopped,
+    head::tree_of,
+    message::{self, Encoded, subject},
+    place::{Addition, Place},
+    three_way::{merge_trees, plain_labels},
+    transition::check,
+};
+use bstr::BString;
+use gitgrs_git::{CommitId, Repository, TreeId};
+use gitgrs_worker::Cancel;
+
+#[derive(Clone, Debug)]
+pub enum PickOutcome {
+    /// The destination holds the change already, so that there is nothing to commit.
+    Empty,
+    Committed(Committed),
+    Conflicts(Conflicts),
+}
+
+/// Make the change of a commit on another branch, as a new commit in the name of
+/// the same author.
+///
+/// It fails with [`ChangeError::Collisions`] if it would overwrite local changes.
+/// After a cherry-pick with conflicts nothing has changed.
+pub fn cherry_pick(
+    repository: &Repository,
+    commit: CommitId,
+    destination: &Destination,
+    cancel: &Cancel,
+) -> ChangeResult<PickOutcome> {
+    let local = repository.local();
+    let (before, after) = change(&local, repository, commit)?;
+    let text = message_of(&local, commit)?;
+    let original = local.find_commit(commit.object_id())?;
+    let original = original.decode()?;
+    let pick = Pick {
+        base: before,
+        theirs: after,
+        stopped: Stopped::CherryPick(commit),
+        addition: Addition {
+            tree: after,
+            merged: None,
+            author: Some(repository.commit(commit)?.author),
+            // The bytes stay as they are, whatever encoding is configured here.
+            message: Encoded {
+                bytes: original.message.to_owned(),
+                encoding: original.encoding.map(BString::from),
+            },
+            log: format!("cherry-pick: {}", subject(&text)),
+        },
+        text,
+    };
+    pick.run(repository, &local, destination, cancel)
+}
+
+/// Undo the change of a commit in a new one.
+///
+/// It fails with [`ChangeError::Collisions`] if it would overwrite local changes.
+/// After a revert with conflicts nothing has changed.
+pub fn revert(
+    repository: &Repository,
+    commit: CommitId,
+    destination: &Destination,
+    cancel: &Cancel,
+) -> ChangeResult<PickOutcome> {
+    let local = repository.local();
+    let (before, after) = change(&local, repository, commit)?;
+    let title = title_of_revert(subject(&message_of(&local, commit)?));
+    let text = format!("{title}\n\nThis reverts commit {commit}.\n");
+    let pick = Pick {
+        base: after,
+        theirs: before,
+        stopped: Stopped::Revert(commit),
+        addition: Addition {
+            tree: before,
+            merged: None,
+            author: None,
+            message: message::encode(&local, &text)?,
+            log: format!("revert: {title}"),
+        },
+        text,
+    };
+    pick.run(repository, &local, destination, cancel)
+}
+
+/// Reverting a revert brings the change back, which git calls a reapplication the
+/// first time.
+fn title_of_revert(reverted: &str) -> String {
+    let inner = reverted
+        .strip_prefix(r#"Revert ""#)
+        .filter(|inner| !inner.starts_with(r#"Revert ""#));
+    match inner {
+        Some(inner) => format!(r#"Reapply "{inner}"#),
+        None => format!(r#"Revert "{reverted}""#),
+    }
+}
+
+/// The trees before and after a commit.
+fn change(
+    local: &gix::Repository,
+    repository: &Repository,
+    commit: CommitId,
+) -> ChangeResult<(TreeId, TreeId)> {
+    let parents = repository.commit(commit)?.parents;
+    let before = match parents.as_slice() {
+        [] => repository.empty_tree(),
+        [parent] => tree_of(local, *parent)?,
+        _ => return Err(ChangeError::MergeCommit(commit)),
+    };
+    Ok((before, tree_of(local, commit)?))
+}
+
+/// The change from one tree to another, on its way to a branch.
+struct Pick {
+    base: TreeId,
+    theirs: TreeId,
+    stopped: Stopped,
+    /// The commit to add, whose tree is yet to be found.
+    addition: Addition,
+    text: String,
+}
+
+impl Pick {
+    fn run(
+        self,
+        repository: &Repository,
+        local: &gix::Repository,
+        destination: &Destination,
+        cancel: &Cancel,
+    ) -> ChangeResult<PickOutcome> {
+        let place = Place::resolve(local, destination)?;
+        let ours = tree_of(local, place.tip)?;
+        let merged = merge_trees(local, self.base, ours, self.theirs, plain_labels())?;
+        check(cancel)?;
+        if !merged.is_clean {
+            let conflicts = Conflicts::new(place, merged, self.stopped, self.text);
+            return Ok(PickOutcome::Conflicts(conflicts));
+        }
+        if merged.tree == ours {
+            return Ok(PickOutcome::Empty);
+        }
+        let addition = Addition {
+            tree: merged.tree,
+            ..self.addition
+        };
+        let committed = addition.commit(repository, local, &place, cancel)?;
+        Ok(PickOutcome::Committed(committed))
+    }
+}
+
+#[cfg(test)]
+mod tests;

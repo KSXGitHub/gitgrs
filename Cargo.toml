@@ -23,6 +23,7 @@ gitgrs-raster = { path = "lib/raster" }
 gitgrs-remote = { path = "lib/remote" }
 gitgrs-settings = { path = "lib/settings" }
 gitgrs-text = { path = "lib/text" }
+gitgrs-ui = { path = "lib/ui" }
 gitgrs-viewport = { path = "lib/viewport" }
 gitgrs-worker = { path = "lib/worker" }
 
@@ -31,7 +32,7 @@ bstr = "1.14.0"
 caseless = "0.2.2"
 creusot-std = "=0.15.0" # Exact: it has to match the release that `just install-creusot` installs.
 crossbeam-channel = "0.5.17"
-derive_more = { version = "2.1.1", features = ["as_ref", "deref", "display", "error", "from", "into"] }
+derive_more = { version = "2.1.1", features = ["as_ref", "deref", "display", "error", "from", "from_str", "into"] }
 egui = { version = "0.38.1", default-features = false, features = ["default_fonts"] }
 encoding_rs = "0.8.35"
 epaint = { version = "0.38.1", default-features = false, features = ["color_fonts"] }
@@ -61,6 +62,7 @@ russh = { version = "0.67.1", default-features = false, features = [
   "cipher-aes-ctr",
   "cipher-aes-gcm",
   "flate2",
+  "kex-dh",
   "kex-ecdh",
   "kex-mlkem",
   "key-ecdsa",
@@ -78,6 +80,7 @@ tokio = { version = "1.55.1", default-features = false, features = ["io-util", "
 toml = { version = "0.9.8", default-features = false, features = ["display", "parse", "serde", "std"] }
 two-face = { version = "0.5.3", default-features = false, features = ["syntect-fancy"] }
 unicode-normalization = "0.1.26"
+unicode-segmentation = "1.14.0"
 unicode-width = "0.2.3"
 ureq = { version = "3.6.1", default-features = false, features = [
   "gzip",
@@ -103,6 +106,7 @@ pretty_assertions = "1.4.1"
 proptest = "1.12.0"
 rcgen = { version = "0.14.12", default-features = false, features = ["crypto", "pem", "ring"] }
 tempfile = "3.27.0"
+text-block-macros = "0.2.0"
 
 [workspace.lints.rust]
 missing_docs = "allow"

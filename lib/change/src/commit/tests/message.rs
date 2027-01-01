@@ -1,0 +1,136 @@
+use super::resolved;
+use crate::{
+    ChangeError, HookOutcome, initial_message,
+    testing::{copy, new_fixture, open},
+};
+use gitgrs_fixture::Fixture;
+use gitgrs_worker::Cancel;
+use pretty_assertions::assert_eq;
+use std::fs;
+
+fn text(fixture: &Fixture, amend: bool) -> String {
+    let initial = initial_message(&open(fixture), amend, &Cancel::default()).unwrap();
+    assert!(!matches!(initial.hook, HookOutcome::Failed(_)));
+    initial.text
+}
+
+/// What git calls the hook with when it opens an editor.
+fn arguments_from_git(fixture: &Fixture, arguments: &[&str]) -> String {
+    let reference = Fixture::empty_directory();
+    copy(fixture, &reference);
+    reference.try_git_in(reference.path(), arguments);
+    String::from_utf8(reference.read("seen")).unwrap()
+}
+
+#[test]
+fn a_plain_commit_starts_with_nothing() {
+    assert_eq!(text(&new_fixture(), false), "");
+}
+
+#[test]
+fn the_template_is_proposed_wherever_it_is() {
+    let fixture = new_fixture();
+    fixture.write("doc/template", "\n\n# subject\n\nbody\n\n");
+    fixture.git(["config", "commit.template", "doc/template"]);
+    assert_eq!(text(&fixture, false), "# subject\n\nbody");
+    fs::remove_file(fixture.join("doc/template")).unwrap();
+    assert_eq!(text(&fixture, false), "");
+}
+
+#[test]
+fn a_merge_proposes_its_message_without_the_list_of_conflicts() {
+    let fixture = resolved(&["merge", "other"]);
+    assert!(
+        fixture
+            .read(".git/MERGE_MSG")
+            .ends_with(b"# Conflicts:\n#\tfile\n"),
+    );
+    assert_eq!(text(&fixture, false), "Merge branch 'other'\n");
+    fixture.git(["config", "core.commentChar", "%"]);
+    fixture.write(".git/MERGE_MSG", "one\n% two\n# three\n");
+    assert_eq!(text(&fixture, false), "one\n# three\n");
+}
+
+#[test]
+fn a_cherry_pick_and_a_squash_propose_theirs() {
+    assert_eq!(
+        text(&resolved(&["cherry-pick", "other"]), false),
+        "picked\n",
+    );
+    let fixture = resolved(&["merge", "--squash", "other"]);
+    fs::remove_file(fixture.join(".git/MERGE_MSG")).ok();
+    let squash = text(&fixture, false);
+    assert!(
+        squash.starts_with("Squashed commit of the following:\n\ncommit "),
+        "{squash}",
+    );
+    assert!(fixture.join(".git/SQUASH_MSG").exists());
+}
+
+#[test]
+fn amending_proposes_the_whole_old_message() {
+    let fixture = new_fixture();
+    fixture.git(["config", "i18n.commitEncoding", "ISO-8859-1"]);
+    fixture.commit("sujet\nencore\n\ncorps");
+    fixture.write("message", b"caf\xe9\n");
+    fixture.git([
+        "commit",
+        "--quiet",
+        "--amend",
+        "--allow-empty",
+        "--file=message",
+    ]);
+    assert_eq!(text(&fixture, true), "café\n");
+    let empty = new_fixture();
+    let outcome = initial_message(&open(&empty), true, &Cancel::default());
+    assert!(matches!(outcome, Err(ChangeError::NoCommitYet)));
+}
+
+#[test]
+fn the_hook_gets_the_source_as_from_git() {
+    let plain = new_fixture();
+    plain.commit("first");
+    plain.write("template", "text");
+    let templated = new_fixture();
+    copy(&plain, &Fixture::empty_directory());
+    templated.commit("first");
+    templated.write("template", "text");
+    templated.git(["config", "commit.template", "template"]);
+    let squashed = resolved(&["merge", "--squash", "other"]);
+    fs::remove_file(squashed.join(".git/MERGE_MSG")).ok();
+    for fixture in [
+        &plain,
+        &templated,
+        &squashed,
+        &resolved(&["merge", "other"]),
+    ] {
+        fixture.hook("prepare-commit-msg", r#"shift; echo "$# $*" > seen"#);
+        let expected = arguments_from_git(fixture, &["commit", "--allow-empty"]);
+        text(fixture, false);
+        assert_eq!(String::from_utf8(fixture.read("seen")).unwrap(), expected);
+    }
+    let head = plain.git(["rev-parse", "HEAD"]);
+    text(&plain, true);
+    assert_eq!(
+        String::from_utf8(plain.read("seen")).unwrap(),
+        format!("2 commit {head}\n"),
+    );
+}
+
+#[test]
+fn the_hook_changes_the_proposal() {
+    let fixture = new_fixture();
+    fixture.commit("first");
+    fixture.hook("prepare-commit-msg", r#"echo "ticket $(cat "$1")" > "$1""#);
+    assert_eq!(text(&fixture, true), "ticket first\n");
+}
+
+#[test]
+fn a_hook_that_fails_leaves_the_proposal() {
+    let fixture = new_fixture();
+    fixture.commit("first");
+    fixture.hook("prepare-commit-msg", r#"echo > "$1"; exit 1"#);
+    let initial = initial_message(&open(&fixture), true, &Cancel::default()).unwrap();
+    assert_eq!(initial.text, "first\n");
+    assert!(matches!(initial.hook, HookOutcome::Failed(_)));
+}

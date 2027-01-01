@@ -1,0 +1,248 @@
+use super::{ref_name, signature};
+use crate::{
+    ChangeError, ChangeResult, Signing,
+    commit::message_of,
+    commit_object::Draft,
+    content::Staged,
+    head::{Head, tree_of},
+    index::{LockedIndex, is_skipped, refuse_unresolved},
+    inspect::{FileState, Inspector},
+    message,
+    reflog::one_line,
+    refs::{prepare, target},
+    staging::{Found, Reader, displace},
+    transition::{LocalChanges, Transition, check},
+    tree::write_tree,
+    unfinished,
+    worktree::{Occupant, Worktree},
+};
+use bstr::ByteSlice;
+use gitgrs_git::{CommitId, RefName, RepoPath, Repository, Signature, TreeId};
+use gitgrs_worker::Cancel;
+use gix::{
+    actor,
+    index::entry::Stat,
+    refs::{
+        Target,
+        store::WriteReflog,
+        transaction::{Change, LogChange, PreviousValue, RefEdit, RefLog},
+    },
+};
+use std::collections::BTreeMap;
+
+/// Set the local changes of tracked files aside, staged and not, and return to what
+/// the commit that is checked out holds.
+///
+/// Untracked files stay where they are. Without a `message`, the stash is named after
+/// the commit, as git does it. The result is the commit of the stash, which is the
+/// newest one of the list.
+pub fn save_stash(
+    repository: &Repository,
+    message: Option<&str>,
+    cancel: &Cancel,
+) -> ChangeResult<CommitId> {
+    let mut local = repository.local();
+    // Without its log, the list would hold one stash at most.
+    local.refs.write_reflog = WriteReflog::Always;
+    unfinished::refuse(&local)?;
+    let mut index = LockedIndex::acquire(&local)?;
+    refuse_unresolved(index.state())?;
+    let head = Head::read(&local)?;
+    let commit = head.commit().ok_or(ChangeError::NoCommitYet)?;
+    let trees = Trees::collect(&local, &mut index, tree_of(&local, commit)?, cancel)?;
+    let names = Names::new(&local, &head, commit)?;
+    let author = signature(repository)?;
+    let stash = trees.store(&local, commit, &names, message, &author)?;
+    let added = prepare(&local, [push(&local, stash)?])?;
+    let applied = Transition::between_trees(&local, trees.files, trees.committed, &index)?.apply(
+        &local,
+        index,
+        LocalChanges::Protect,
+        cancel,
+    )?;
+    // Once the files are gone, something has to point at the stash.
+    if let Err(cause) = added.commit(&actor::Signature::from(&author)) {
+        return Err(applied.roll_back(cause));
+    }
+    applied.commit()?;
+    Ok(stash)
+}
+
+/// What there is to set aside.
+struct Trees {
+    committed: TreeId,
+    index: TreeId,
+    files: TreeId,
+}
+
+impl Trees {
+    /// Store what the index and the files hold. The index, in memory, then holds
+    /// what the files do.
+    fn collect(
+        local: &gix::Repository,
+        index: &mut LockedIndex,
+        committed: TreeId,
+        cancel: &Cancel,
+    ) -> ChangeResult<Self> {
+        let staged = write_tree(local, index.state())?;
+        if !index.is_born() {
+            return Err(ChangeError::NothingToStash);
+        }
+        capture(local, index, committed, cancel)?;
+        let files = write_tree(local, index.state())?;
+        if (staged, files) == (committed, committed) {
+            return Err(ChangeError::NothingToStash);
+        }
+        Ok(Self {
+            committed,
+            index: staged,
+            files,
+        })
+    }
+
+    /// Make the two commits that git expects, of the index and of the files.
+    fn store(
+        &self,
+        local: &gix::Repository,
+        head: CommitId,
+        names: &Names,
+        message: Option<&str>,
+        author: &Signature,
+    ) -> ChangeResult<CommitId> {
+        let store = |tree, parents, text: &str| {
+            let draft = Draft {
+                tree,
+                parents,
+                author,
+                committer: author,
+                message: message::encode(local, text)?,
+                extra_headers: Vec::new(),
+            };
+            draft.store(local, Signing::Never)
+        };
+        let Names { branch, place } = names;
+        let index = store(self.index, vec![head], &format!("index on {place}\n"))?;
+        let title = match message {
+            Some(message) => format!("On {branch}: {message}"),
+            None => format!("WIP on {place}"),
+        };
+        store(self.files, vec![head, index], &title)
+    }
+}
+
+/// What git calls the commit that is checked out.
+struct Names {
+    branch: String,
+    /// The branch and the commit.
+    place: String,
+}
+
+impl Names {
+    fn new(local: &gix::Repository, head: &Head, commit: CommitId) -> ChangeResult<Self> {
+        let branch = match head.ref_name().and_then(RefName::branch) {
+            Some(branch) => branch.to_string(),
+            None => "(no branch)".to_owned(),
+        };
+        let id = local.find_commit(commit.object_id())?.id().shorten_or_id();
+        let message = message_of(local, commit)?;
+        let title = message.trim_start().split("\n\n").next();
+        let title = one_line(title.unwrap_or_default().as_bytes().as_bstr());
+        Ok(Self {
+            place: format!("{branch}: {id} {title}"),
+            branch,
+        })
+    }
+}
+
+/// The edit that puts a stash on top of the list.
+fn push(local: &gix::Repository, stash: CommitId) -> ChangeResult<RefEdit> {
+    let name = ref_name()?;
+    let message = message_of(local, stash)?;
+    Ok(RefEdit {
+        change: Change::Update {
+            log: LogChange {
+                mode: RefLog::AndReference,
+                force_create_reflog: true,
+                message: one_line(message.as_bytes().as_bstr()).into(),
+            },
+            expected: match target(local, &name)? {
+                Some(newest) => PreviousValue::MustExistAndMatch(newest),
+                None => PreviousValue::MustNotExist,
+            },
+            new: Target::Object(stash.object_id()),
+        },
+        name: name.into(),
+        deref: false,
+    })
+}
+
+/// Make the index, in memory, hold every tracked file as it is on disk. Files that
+/// the commit has and the index does not are still tracked for this purpose, since
+/// the commit will replace them.
+fn capture(
+    local: &gix::Repository,
+    index: &mut LockedIndex,
+    committed: TreeId,
+    cancel: &Cancel,
+) -> ChangeResult<()> {
+    let mut capture = Capture {
+        reader: Reader::new(local, index.state())?,
+        staged: BTreeMap::new(),
+        stats: Vec::new(),
+    };
+    let worktree = Worktree::of(local)?;
+    let mut inspector = Inspector::new(local, &worktree, index.state())?;
+    for entry in index.state().entries() {
+        check(cancel)?;
+        let path = RepoPath::from(entry.path(index.state()));
+        match inspector.file_state(&path, entry, index.state())? {
+            FileState::Unchanged(_) => {}
+            FileState::Missing if is_skipped(entry) => {}
+            FileState::Missing => {
+                capture.staged.insert(path, Staged::Nothing);
+            }
+            FileState::Changed => capture.read(path)?,
+        }
+    }
+    let committed = local.index_from_tree(&committed.object_id())?;
+    for entry in committed.entries() {
+        check(cancel)?;
+        let path = RepoPath::from(entry.path(&committed));
+        if index.state().entry_range(path.as_bstr()).is_none()
+            && matches!(worktree.occupant(&path)?, Occupant::Entry(_))
+        {
+            capture.read(path)?;
+        }
+    }
+    let Capture {
+        mut staged, stats, ..
+    } = capture;
+    displace(index.state(), &mut staged);
+    index.stage(&staged);
+    for (path, stat) in stats {
+        index.record_stat(&path, stat);
+    }
+    Ok(())
+}
+
+struct Capture<'run> {
+    reader: Reader<'run>,
+    staged: BTreeMap<RepoPath, Staged>,
+    stats: Vec<(RepoPath, Stat)>,
+}
+
+impl Capture<'_> {
+    fn read(&mut self, path: RepoPath) -> ChangeResult<()> {
+        match self.reader.read(&path)? {
+            Found::AsStaged => {}
+            Found::Nothing => {
+                self.staged.insert(path, Staged::Nothing);
+            }
+            Found::Content(content, stat) => {
+                self.stats.extend(stat.map(|stat| (path.clone(), stat)));
+                self.staged.insert(path, Staged::Content(content));
+            }
+        }
+        Ok(())
+    }
+}

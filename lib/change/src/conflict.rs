@@ -1,0 +1,179 @@
+use crate::{
+    ChangeError, ChangeResult, HookCall, HookOutcome,
+    content::{Content, Sides},
+    head::{Destination as NewHead, LockedHead},
+    hook::run_afterwards,
+    index::{LockedIndex, refuse_staged_changes, refuse_unresolved},
+    message,
+    place::Place,
+    reflog,
+    three_way::Merged,
+    transition::{LocalChanges, Transition},
+    unfinished::{
+        self, AUTO_MERGE, CHERRY_PICK_HEAD, MERGE_HEAD, MERGE_MODE, MERGE_MSG, ORIG_HEAD,
+        REVERT_HEAD,
+    },
+};
+use gitgrs_git::{CommitId, Conflict, FileMode, FileVersion, RepoPath, Repository, Source};
+use gitgrs_worker::Cancel;
+use gix::index::entry::Mode;
+
+/// A merge, a cherry-pick or a revert that the user has to settle. Nothing has
+/// changed yet.
+///
+/// [`checkout_conflicts`] writes it to the working directory.
+#[derive(Clone, Debug)]
+pub struct Conflicts {
+    /// In the order of the paths.
+    pub files: Vec<Conflict>,
+    pub(crate) place: Place,
+    pub(crate) merged: Merged,
+    pub(crate) stopped: Stopped,
+    /// What the commit that ends it will say, unless the user changes it.
+    pub(crate) message: String,
+}
+
+/// The operation that stopped, and the commit that it was to bring in.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Stopped {
+    Merge {
+        commit: CommitId,
+        may_fast_forward: bool,
+    },
+    CherryPick(CommitId),
+    Revert(CommitId),
+}
+
+impl Conflicts {
+    pub(crate) fn new(place: Place, merged: Merged, stopped: Stopped, message: String) -> Self {
+        Self {
+            files: describe(&merged),
+            place,
+            merged,
+            stopped,
+            message,
+        }
+    }
+}
+
+/// The conflicts of a merge, as the status of a working directory has them.
+pub(crate) fn describe(merged: &Merged) -> Vec<Conflict> {
+    let conflicts = merged.conflicts.iter();
+    conflicts
+        .map(|(path, Sides { base, ours, theirs })| {
+            let version = |content: &Option<Content>| version(path, content.as_ref()?);
+            Conflict {
+                path: path.clone(),
+                base: version(base),
+                ours: version(ours),
+                theirs: version(theirs),
+            }
+        })
+        .collect()
+}
+
+fn version(path: &RepoPath, content: &Content) -> Option<FileVersion> {
+    let mode = match content.mode {
+        Mode::FILE => FileMode::Regular,
+        Mode::FILE_EXECUTABLE => FileMode::Executable,
+        Mode::SYMLINK => FileMode::Symlink,
+        Mode::COMMIT => FileMode::Submodule,
+        _ => return None,
+    };
+    let source = if mode == FileMode::Submodule {
+        Source::Commit(content.id.into())
+    } else {
+        Source::Blob(content.id.into())
+    };
+    Some(FileVersion {
+        path: path.clone(),
+        mode,
+        source,
+    })
+}
+
+/// Write the files with conflict markers, and let the next commit finish the
+/// operation, as after a `git merge` that failed.
+///
+/// A branch that is not checked out is checked out first, and the result is that of
+/// the `post-checkout` hook. The index must hold nothing that is not committed, and a
+/// local change that would be overwritten is [`ChangeError::Collisions`].
+pub fn checkout_conflicts(
+    repository: &Repository,
+    conflicts: &Conflicts,
+    cancel: &Cancel,
+) -> ChangeResult<HookOutcome> {
+    let local = repository.local();
+    unfinished::refuse(&local)?;
+    let index = LockedIndex::acquire(&local)?;
+    refuse_unresolved(index.state())?;
+    let head = LockedHead::acquire(&local)?;
+    let place = conflicts.place.resolve_again(&local)?;
+    let old = head.current.tree(&local)?;
+    refuse_staged_changes(&local, old, index.state())?;
+    let applied = Transition::to_merged(&local, old, &conflicts.merged, &index)?.apply(
+        &local,
+        index,
+        LocalChanges::Protect,
+        cancel,
+    )?;
+    if let Err(cause) = conflicts.write_state(&local) {
+        return Err(applied.roll_back(forget(&local, cause)));
+    }
+    applied.commit().map_err(|cause| forget(&local, cause))?;
+    if place.is_head {
+        return Ok(HookOutcome::Absent);
+    }
+    let before = head.current.commit();
+    let destination = NewHead {
+        branch: place.branch,
+        commit: place.tip,
+    };
+    head.switch(&local, &destination, &reflog::author(repository)?)?;
+    let call = HookCall::after_checkout(before, destination.commit);
+    Ok(run_afterwards(repository, call, cancel))
+}
+
+/// Take back what says that an operation waits.
+fn forget(local: &gix::Repository, cause: ChangeError) -> ChangeError {
+    match unfinished::clean_up(local) {
+        Ok(()) => cause,
+        Err(source) => ChangeError::Unrestored {
+            cause: Box::new(cause),
+            path: local.git_dir().to_owned(),
+            source: Box::new(source),
+        },
+    }
+}
+
+impl Conflicts {
+    /// Tell the next commit, of this program or of git, what it ends. What makes the
+    /// operation one in progress comes last.
+    fn write_state(&self, local: &gix::Repository) -> ChangeResult<()> {
+        let message = message::encode(local, &self.message_with_list())?;
+        unfinished::write(local, MERGE_MSG, &message.bytes)?;
+        unfinished::write_id(local, AUTO_MERGE, self.merged.tree)?;
+        match &self.stopped {
+            Stopped::Merge {
+                commit,
+                may_fast_forward,
+            } => {
+                let mode = if *may_fast_forward { "" } else { "no-ff" };
+                unfinished::write(local, MERGE_MODE, mode)?;
+                unfinished::write_id(local, ORIG_HEAD, self.place.tip)?;
+                unfinished::write_id(local, MERGE_HEAD, commit)
+            }
+            Stopped::CherryPick(commit) => unfinished::write_id(local, CHERRY_PICK_HEAD, commit),
+            Stopped::Revert(commit) => unfinished::write_id(local, REVERT_HEAD, commit),
+        }
+    }
+
+    fn message_with_list(&self) -> String {
+        let mut text = self.message.trim_end().to_owned();
+        text.push_str("\n\n# Conflicts:\n");
+        for path in self.merged.conflicts.keys() {
+            text.push_str(&format!("#\t{path}\n"));
+        }
+        text
+    }
+}

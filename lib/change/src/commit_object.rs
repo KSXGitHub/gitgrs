@@ -1,0 +1,75 @@
+//! Storing a commit, which no reference points at yet.
+
+use crate::{ChangeError, ChangeResult, message::Encoded};
+use bstr::{BString, ByteSlice};
+use gitgrs_git::{CommitId, Signature, TreeId};
+use gix::{
+    actor,
+    error::MetadataValue,
+    objs::{self, signature::sign::Options},
+};
+
+/// Whether a commit gets a cryptographic signature.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Signing {
+    /// If `commit.gpgSign` is set.
+    #[default]
+    AsConfigured,
+    Always,
+    Never,
+}
+
+pub(crate) struct Draft<'run> {
+    pub(crate) tree: TreeId,
+    pub(crate) parents: Vec<CommitId>,
+    pub(crate) author: &'run Signature,
+    pub(crate) committer: &'run Signature,
+    pub(crate) message: Encoded,
+    /// Headers that this program does not know.
+    pub(crate) extra_headers: Vec<(BString, BString)>,
+}
+
+impl Draft<'_> {
+    pub(crate) fn store(self, local: &gix::Repository, signing: Signing) -> ChangeResult<CommitId> {
+        let commit = objs::Commit {
+            tree: self.tree.object_id(),
+            parents: self.parents.into_iter().map(CommitId::object_id).collect(),
+            author: actor::Signature::from(self.author),
+            committer: actor::Signature::from(self.committer),
+            encoding: self.message.encoding,
+            message: self.message.bytes,
+            extra_headers: self.extra_headers,
+        };
+        let options = match signing {
+            Signing::Never => None,
+            Signing::Always => Some(local.commit_signing_options()),
+            Signing::AsConfigured => local.commit_signing_options_if_enabled().transpose(),
+        };
+        let commit = match options.transpose().map_err(|error| refused(&error))? {
+            Some(options) => sign(commit, options)?,
+            None => commit,
+        };
+        Ok(local.write_object(&commit)?.detach().into())
+    }
+}
+
+fn sign(commit: objs::Commit, options: Options) -> ChangeResult<objs::Commit> {
+    commit.sign(options).map_err(|error| refused(&error))
+}
+
+/// What the program said about it is what the user needs to know.
+fn refused(error: &gix::Error) -> ChangeError {
+    let printed = error
+        .metadata()
+        .filter_map(|values| values.get("stderr"))
+        .filter_map(|value| match value {
+            MetadataValue::Bytes(bytes) => Some(bytes.to_str_lossy().trim().to_owned()),
+            _ => None,
+        })
+        .find(|printed| !printed.is_empty());
+    let causes = || {
+        let causes: Vec<String> = error.iter_errors().map(ToString::to_string).collect();
+        causes.join(": ")
+    };
+    ChangeError::Signing(printed.unwrap_or_else(causes))
+}
