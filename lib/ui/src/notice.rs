@@ -67,8 +67,13 @@ fn missing_identity(failure: &dyn Any) -> Option<MissingIdentity> {
     failure.downcast_ref().copied()
 }
 
-/// The text with a capital letter at the start.
+/// The text with a capital letter at the start, unless it starts with an address or a path.
 pub(crate) fn sentence(text: &str) -> String {
+    let word = text.split_whitespace().next().unwrap_or_default();
+    let is_plain = |letter: char| letter.is_alphabetic() || "-',".contains(letter);
+    if !word.chars().all(is_plain) {
+        return text.to_owned();
+    }
     let mut letters = text.chars();
     let first = letters.next().into_iter().flat_map(char::to_uppercase);
     first.chain(letters.clone()).collect()
@@ -146,3 +151,6 @@ impl Notice {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
