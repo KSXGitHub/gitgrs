@@ -91,7 +91,7 @@ pub(super) fn show_for_repository(ui: &mut Ui, opened: &Arc<Opened>, env: &mut E
 
 /// Draw the button of the menu, and the menu while it is open.
 fn show(ui: &mut Ui, groups: &[&[Item]], opened: Option<&Arc<Opened>>, env: &mut Env<'_>) {
-    let button = header_button(ui, Icon::Dots, "Menu", env.theme);
+    let button = header_button(ui, Icon::Dots, "Menu", "F10", env.theme);
     // With Shift, the key is for the menu of a row.
     let is_key = |event: &mut Event| {
         matches!(

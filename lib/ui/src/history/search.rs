@@ -1,7 +1,7 @@
 use crate::{
     env::Env,
     icon::Icon,
-    widget::{describe, icon_button, put_cursor_at_end},
+    widget::{describe, hint, icon_button, put_cursor_at_end},
 };
 use egui::{Align, Id, Key, Layout, Modifiers, RichText, TextEdit, Ui};
 use gitgrs_git::{GitError, Repository};
@@ -186,10 +186,12 @@ impl Search {
                 self.edited(selected);
             }
             ui.add_enabled_ui(self.query.is_some(), |ui| {
-                if icon_button(ui, Icon::Up, "Previous result", env.theme).clicked() {
+                let previous = hint("Previous result", "Ctrl+Shift+G");
+                if icon_button(ui, Icon::Up, &previous, env.theme).clicked() {
                     action.step = Some(Step::Previous);
                 }
-                if icon_button(ui, Icon::Down, "Next result", env.theme).clicked() {
+                let next = hint("Next result", "Ctrl+G");
+                if icon_button(ui, Icon::Down, &next, env.theme).clicked() {
                     action.step = Some(Step::Next);
                 }
             });

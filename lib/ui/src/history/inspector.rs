@@ -20,9 +20,9 @@ enum Panel {
     Files,
 }
 
-const PANELS: [(Panel, Icon, &str); 2] = [
-    (Panel::Diff, Icon::Changes, "Changes"),
-    (Panel::Files, Icon::File, "Files"),
+const PANELS: [(Panel, Icon, &str, &str); 2] = [
+    (Panel::Diff, Icon::Changes, "Changes", "Alt+D"),
+    (Panel::Files, Icon::File, "Files", "Alt+F"),
 ];
 
 impl Inspector {

@@ -5,7 +5,7 @@ use crate::{
     testing::Stage,
 };
 use command_extra::CommandExtra;
-use egui::{Key, Memory, Modifiers, Rect, pos2};
+use egui::{Event, Key, Memory, Modifiers, Rect, pos2};
 use gitgrs_change::ChangeError;
 use gitgrs_fixture::Fixture;
 use pretty_assertions::assert_eq;
@@ -384,4 +384,19 @@ fn an_earlier_notice_comes_back_when_the_last_one_is_closed() {
     }
     stage.frame();
     assert!(!stage.shows("First") && !stage.shows("Second"));
+}
+
+#[test]
+fn a_tooltip_names_the_keys_that_do_the_same() {
+    let fixture = Fixture::new();
+    let mut stage = opened(&fixture);
+    for (left, hint) in [
+        (28.0, "Projects (Alt+0)"),
+        (1073.0, "Find (Ctrl+F)"),
+        (1120.0, "History (Alt+1)"),
+        (1163.0, "Commit (Alt+2)"),
+    ] {
+        stage.send(Event::PointerMoved(pos2(left, 28.0)));
+        stage.wait_for(hint);
+    }
 }

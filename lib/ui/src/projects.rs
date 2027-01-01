@@ -136,7 +136,7 @@ impl ProjectsView {
             }
         } else if env.files.projects.get().count() > 0 {
             let name = "Select and manage projects";
-            if header_toggle(ui, Icon::Check, name, false, env.theme).clicked() {
+            if header_toggle(ui, Icon::Check, name, "", false, env.theme).clicked() {
                 self.checked = Some(BTreeSet::new());
             }
         }
