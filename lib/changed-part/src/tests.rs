@@ -1,4 +1,4 @@
-use super::changed_part;
+use crate::changed_part;
 use pretty_assertions::assert_eq;
 use proptest::prelude::*;
 use std::ops::Range;

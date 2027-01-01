@@ -1597,6 +1597,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "gitgrs-changed-part"
+version = "0.0.0"
+dependencies = [
+ "creusot-std",
+ "pretty_assertions",
+ "proptest",
+]
+
+[[package]]
 name = "gitgrs-custom-action"
 version = "0.0.0"
 dependencies = [
@@ -1616,6 +1625,7 @@ version = "0.0.0"
 dependencies = [
  "bstr",
  "derive_more",
+ "gitgrs-changed-part",
  "gitgrs-fixture",
  "gitgrs-hunk",
  "gitgrs-patch",

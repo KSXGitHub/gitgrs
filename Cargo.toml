@@ -12,6 +12,7 @@ repository = "https://github.com/KSXGitHub/gitgrs"
 [workspace.dependencies]
 gitgrs-avatar = { path = "lib/avatar" }
 gitgrs-change = { path = "lib/change" }
+gitgrs-changed-part = { path = "lib/changed-part" }
 gitgrs-custom-action = { path = "lib/custom-action" }
 gitgrs-diff = { path = "lib/diff" }
 gitgrs-doap = { path = "lib/doap" }
