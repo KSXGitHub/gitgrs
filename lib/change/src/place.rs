@@ -12,6 +12,7 @@ use crate::{
     transition::{LocalChanges, Transition, check},
     unfinished::{self, ORIG_HEAD},
 };
+use bstr::BString;
 use gitgrs_git::{BranchName, CommitId, RefName, Repository, Role, Signature, TreeId};
 use gitgrs_host::Host;
 use gitgrs_worker::Cancel;
@@ -121,7 +122,7 @@ impl Place {
 /// How a place moves.
 pub(crate) struct Advance<'run> {
     pub(crate) to: CommitId,
-    pub(crate) log: String,
+    pub(crate) log: BString,
     /// Who the log says it was.
     pub(crate) author: &'run actor::Signature,
     /// Whether git remembers where the place was, which it does for merges alone.
@@ -143,7 +144,7 @@ pub(crate) enum Log {
     /// What was done, and the subject that the commit has in the end.
     Subject { operation: &'static str },
     /// The same whatever the message is.
-    Fixed(String),
+    Fixed(BString),
 }
 
 impl Addition {
@@ -161,7 +162,9 @@ impl Addition {
         };
         let message = pass_commit_msg(repository, local, self.message, &author, cancel)?;
         let log = match self.log {
-            Log::Subject { operation } => format!("{operation}: {}", message.subject()),
+            Log::Subject { operation } => [operation.as_bytes(), b": ", &message.subject()]
+                .concat()
+                .into(),
             Log::Fixed(log) => log,
         };
         let parents = [place.tip].into_iter().chain(self.merged).collect();

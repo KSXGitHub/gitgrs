@@ -85,7 +85,7 @@ pub fn revert(
             tree: before,
             merged: None,
             author: None,
-            message: message::encode(&local, &text)?,
+            message: message::encode(&local, text.as_bytes())?,
             log: Log::Subject {
                 operation: "revert",
             },
@@ -169,7 +169,7 @@ impl Pick {
         let merged = merge_trees(local, self.base, ours, self.theirs, names)?;
         check(cancel)?;
         if !merged.is_clean {
-            let conflicts = Conflicts::new(place, merged, self.stopped, self.text);
+            let conflicts = Conflicts::new(place, merged, self.stopped, self.text.into());
             return Ok(PickOutcome::Conflicts(conflicts));
         }
         if merged.tree == ours {

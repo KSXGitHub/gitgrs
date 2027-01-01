@@ -117,6 +117,6 @@ fn the_subject_is_the_first_line() {
 fn a_message_is_read_in_its_encoding_or_else_as_far_as_it_makes_sense() {
     assert_eq!(decode(b"\xcf\xcb".into(), Some("KOI8-R".into())), "ок");
     assert_eq!(decode("ок".into(), None), "ок");
-    assert_eq!(decode(b"a\xff".into(), None), "a�");
-    assert_eq!(decode(b"a\xff".into(), Some("no-such".into())), "a�");
+    assert_eq!(decode(b"a\xff".into(), None), "aÿ");
+    assert_eq!(decode(b"a\xff".into(), Some("no-such".into())), "aÿ");
 }

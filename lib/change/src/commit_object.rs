@@ -1,6 +1,9 @@
 //! Storing a commit, which no reference points at yet.
 
-use crate::{ChangeError, ChangeResult, message::Encoded};
+use crate::{
+    ChangeError, ChangeResult,
+    message::{Encoded, mend_utf8},
+};
 use bstr::{BString, ByteSlice};
 use gitgrs_git::{CommitId, Signature, TreeId};
 use gix::{
@@ -31,13 +34,17 @@ pub(crate) struct Draft<'run> {
 
 impl Draft<'_> {
     pub(crate) fn store(self, local: &gix::Repository, signing: Signing) -> ChangeResult<CommitId> {
+        let message = match self.message.encoding {
+            None => mend_utf8(&self.message.bytes).into(),
+            Some(_) => self.message.bytes,
+        };
         let commit = objs::Commit {
             tree: self.tree.object_id(),
             parents: self.parents.into_iter().map(CommitId::object_id).collect(),
             author: actor::Signature::from(self.author),
             committer: actor::Signature::from(self.committer),
             encoding: self.message.encoding,
-            message: self.message.bytes,
+            message,
             extra_headers: self.extra_headers,
         };
         let options = match signing {

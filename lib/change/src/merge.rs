@@ -7,7 +7,7 @@ use crate::{
     three_way::merge_commits,
     transition::check,
 };
-use bstr::{BStr, ByteSlice};
+use bstr::{BStr, BString, ByteSlice, ByteVec};
 use gitgrs_git::{CommitId, RefKind, RefName, Repository};
 use gitgrs_worker::Cancel;
 use gix::glob::wildmatch;
@@ -63,7 +63,7 @@ pub fn merge(
     let name = source.log_name();
     if fast_forward == FastForward::Allow && is_base(place.tip) {
         let author = reflog::author(repository)?;
-        let log = format!("merge {name}: Fast-forward");
+        let log = source.log("Fast-forward");
         let advance = Advance {
             to: theirs,
             log,
@@ -77,7 +77,7 @@ pub fn merge(
         }));
     }
     let text = source.message(&local, &place)?;
-    let merged = merge_commits(&local, place.tip, theirs, &name)?;
+    let merged = merge_commits(&local, place.tip, theirs, name.as_bstr())?;
     check(cancel)?;
     if !merged.is_clean {
         let stopped = Stopped::Merge {
@@ -94,7 +94,7 @@ pub fn merge(
         author: None,
         message: message::encode(&local, &text)?,
         // The words that git's own log has, which other programs look for.
-        log: Log::Fixed(format!("merge {name}: Merge made by the 'ort' strategy.")),
+        log: Log::Fixed(source.log("Merge made by the 'ort' strategy.")),
     };
     addition
         .commit(repository, &local, &place, cancel)
@@ -112,14 +112,19 @@ impl MergeSource {
         })
     }
 
-    fn log_name(&self) -> String {
+    /// What the logs say about the merge.
+    fn log(&self, how: &str) -> BString {
+        bytes(&[b"merge ", &self.log_name(), b": ", how.as_bytes()])
+    }
+
+    fn log_name(&self) -> BString {
         match self {
-            Self::Ref(name) => name.short().to_string(),
-            Self::Commit(commit) => commit.to_string(),
+            Self::Ref(name) => name.short().to_owned(),
+            Self::Commit(commit) => commit.to_string().into(),
         }
     }
 
-    fn message(&self, local: &gix::Repository, place: &Place) -> ChangeResult<String> {
+    fn message(&self, local: &gix::Repository, place: &Place) -> ChangeResult<BString> {
         let kind = match self {
             Self::Commit(_) => "commit",
             Self::Ref(name) => match name.kind() {
@@ -129,22 +134,25 @@ impl MergeSource {
                 _ => "commit",
             },
         };
-        let mut message = format!("Merge {kind} '{}'", self.log_name());
+        let mut message = bytes(&[b"Merge ", kind.as_bytes(), b" '", &self.log_name(), b"'"]);
         match &place.branch {
             Some(branch) if is_suppressed(local, branch.as_bstr()) => {}
-            Some(branch) => message.push_str(&format!(" into {branch}")),
+            Some(branch) => {
+                message.push_str(" into ");
+                message.push_str(branch.as_bstr());
+            }
             None => message.push_str(" into HEAD"),
         }
-        message.push('\n');
+        message.push(b'\n');
         if let Some(annotation) = self.annotation(local)? {
-            message.push('\n');
+            message.push(b'\n');
             message.push_str(&annotation);
         }
         Ok(message)
     }
 
     /// The message of an annotated tag.
-    fn annotation(&self, local: &gix::Repository) -> ChangeResult<Option<String>> {
+    fn annotation(&self, local: &gix::Repository) -> ChangeResult<Option<BString>> {
         let Self::Ref(name) = self else {
             return Ok(None);
         };
@@ -155,9 +163,13 @@ impl MergeSource {
         let Ok(tag) = id.object()?.try_into_tag() else {
             return Ok(None);
         };
-        let text = tag.decode()?.message.to_str_lossy();
-        Ok(Some(message::tidy_message(&text)).filter(|text| !text.is_empty()))
+        let text = message::tidy(tag.decode()?.message);
+        Ok(Some(text).filter(|text| !text.is_empty()))
     }
+}
+
+fn bytes(parts: &[&[u8]]) -> BString {
+    parts.concat().into()
 }
 
 /// Whether merges into this branch do not say so, as it is the one that everything

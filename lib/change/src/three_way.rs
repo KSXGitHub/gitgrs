@@ -4,6 +4,7 @@ use crate::{
     ChangeResult,
     content::{Content, Sides},
 };
+use bstr::BStr;
 use gitgrs_git::{CommitId, RepoPath, TreeId};
 use gix::{
     index::{State, entry::Stage},
@@ -53,13 +54,13 @@ pub(crate) fn merge_commits(
     local: &gix::Repository,
     ours: CommitId,
     theirs: CommitId,
-    name: &str,
+    name: &BStr,
 ) -> ChangeResult<Merged> {
     let labels = Labels {
         // The library names it as git does.
         ancestor: None,
         current: Some(OURS.into()),
-        other: Some(name.into()),
+        other: Some(name),
     };
     let options = commit::Options::from(local.tree_merge_options()?);
     let outcome = local.merge_commits(ours.object_id(), theirs.object_id(), labels, options)?;
