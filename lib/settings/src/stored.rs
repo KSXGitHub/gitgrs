@@ -25,6 +25,8 @@ const PRIVATE_FILE: u32 = 0o600;
 pub struct Stored<Value> {
     file: PathBuf,
     state: Mutex<State<Value>>,
+    /// Held while the file is written.
+    saving: Mutex<()>,
 }
 
 struct State<Value> {
@@ -69,6 +71,7 @@ impl<Value: Clone + Default + DeserializeOwned + Serialize> Stored<Value> {
         let stored = Self {
             file,
             state: Mutex::new(state),
+            saving: Mutex::default(),
         };
         (stored, error)
     }
@@ -85,6 +88,7 @@ impl<Value: Clone + Default + DeserializeOwned + Serialize> Stored<Value> {
         state.unsaved.push(Box::new(change));
     }
 
+    /// Whether the file has every change, or is being written with the last ones.
     #[must_use]
     pub fn is_saved(&self) -> bool {
         self.state().unsaved.is_empty()
@@ -92,6 +96,9 @@ impl<Value: Clone + Default + DeserializeOwned + Serialize> Stored<Value> {
 
     /// Apply the changes since the last time to the file. A broken file is replaced, and a
     /// copy of it kept beside it, along with the copies of earlier ones.
+    ///
+    /// This returns after what other threads are saving has been written too, so that the
+    /// program can end.
     ///
     /// # Errors
     ///
@@ -112,6 +119,7 @@ impl<Value: Clone + Default + DeserializeOwned + Serialize> Stored<Value> {
             + FsSyncAll,
     {
         let error = |reason: io::Error| StoreError::new(self.file.clone(), &reason);
+        let _saving = self.saving.lock().unwrap_or_else(PoisonError::into_inner);
         let changes = std::mem::take(&mut self.state().unsaved);
         if changes.is_empty() {
             return Ok(());
