@@ -15,7 +15,7 @@ can reach. This skill finds those holes and settles each one.
 just coverage
 ```
 
-It prints one line per file and writes `target/coverage/lcov.info` and an
+`just install-test-tools` installs what it needs, once. It prints one line per file and writes `target/coverage/lcov.info` and an
 annotated copy of each source file under `target/coverage/text/`. Unlike the
 build that ships, the instrumented one lives in `target/coverage`, so it does not
 disturb the ordinary cache.
