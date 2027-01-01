@@ -1,0 +1,19 @@
+[package]
+name = "gitgrs-process"
+description = "Runs the programs that the user configured"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+gitgrs-worker.workspace = true
+rustix.workspace = true
+
+[dev-dependencies]
+command-extra.workspace = true
+gitgrs-fixture.workspace = true
+
+[lints]
+workspace = true
