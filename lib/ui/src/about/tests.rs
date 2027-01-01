@@ -77,11 +77,8 @@ fn the_licence_of_the_program_is_shown_first() {
 fn a_part_shows_where_it_comes_from_and_its_text() {
     let mut about = About::open();
     about.choose("Standard library");
-    assert!(
-        about
-            .stage
-            .shows("Copyright (c) The Rust Project Contributors")
-    );
+    let owner = "Copyright (c) The Rust Project Contributors";
+    assert!(about.stage.shows(owner));
     let home = "https://github.com/rust-lang/rust";
     about.stage.click(home);
     let expected = WindowCommand::OpenUri(home.to_owned());
