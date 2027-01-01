@@ -161,3 +161,37 @@ fn a_text_has_a_menu_that_copies_what_is_selected() {
         stage.copied.as_deref() == Some("# A title")
     });
 }
+
+#[test]
+fn the_menu_of_an_entry_copies_its_path_and_opens_files_alone() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    stage.click("src");
+    stage.wait_for("part2");
+    stage.secondary_click("part2");
+    assert!(!stage.shows("Open externally"));
+    stage.click("Copy path");
+    assert_eq!(stage.copied.as_deref(), Some("src/part2"));
+    stage.secondary_click("main.rs");
+    stage.click("Copy path");
+    assert_eq!(stage.copied.as_deref(), Some("src/main.rs"));
+    stage.secondary_click("main.rs");
+    stage.click("Open externally");
+    stage.wait_until("the file", |stage| stage.opened_file().is_some());
+}
+
+#[test]
+fn a_file_that_an_earlier_commit_does_not_have_is_gone_there() {
+    let fixture = fixture();
+    fixture.commit_file("later.txt", "not yet\n", "Add a note");
+    let mut stage = opened(&fixture);
+    stage.click("later.txt");
+    stage.wait_for("not yet");
+    stage.click("Begin");
+    stage.wait_until("the older tree", |stage| !stage.shows("later.txt"));
+    stage.wait_until("nothing in place of the file", |stage| {
+        !stage.shows("not yet")
+    });
+    stage.click("Add a note");
+    stage.wait_for("not yet");
+}
