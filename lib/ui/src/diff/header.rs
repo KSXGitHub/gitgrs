@@ -73,11 +73,14 @@ pub(super) fn show(
 
 fn path_text(file: &FileBlock) -> String {
     let change = &file.change;
-    let path = change.path().map(ToString::to_string).unwrap_or_default();
-    match change.renamed_from() {
-        Some(old) => format!("{path} <- {old}"),
-        None => path,
+    let mut text = change.path().map(ToString::to_string).unwrap_or_default();
+    if let Some(old) = change.renamed_from() {
+        text = format!("{text} <- {old}");
     }
+    if let Some((old, new)) = change.mode_change() {
+        text = format!("{text} ({} → {})", old.octal(), new.octal());
+    }
+    text
 }
 
 /// Write how many lines changed, and draw how many of them were added.
