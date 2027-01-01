@@ -40,7 +40,10 @@ pub(super) fn follow_remote(
     };
     let remote = remote_name(repository)?;
     let branch = match remote_head(repository, ref_map) {
-        RemoteHead::Unknown => return Ok(()),
+        RemoteHead::Unknown => match repository.head_name()? {
+            Some(name) => name.as_bstr().to_owned(),
+            None => return Ok(()),
+        },
         RemoteHead::Commit(commit) => {
             repository.edit_reference(edit.point("HEAD", Target::Object(commit))?)?;
             return Ok(());

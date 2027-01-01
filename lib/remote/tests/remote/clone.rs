@@ -1,4 +1,4 @@
-use crate::support::{bare, session};
+use crate::support::{HttpServer, Options, bare, session};
 use gitgrs_fixture::Fixture;
 use gitgrs_remote::{CloneOptions, CloneReport, RemoteError, RemoteUrl, Session, clone};
 use pretty_assertions::assert_eq;
@@ -104,6 +104,56 @@ fn a_detached_head_stays_detached_unless_a_branch_is_there() {
     let (twins, _) = Twins::of(path(&source), CloneOptions::default());
     assert_eq!(twins.ours(&["rev-parse", "HEAD"]), first);
     assert_eq!(twins.0.read("ours/file"), b"1");
+    source.git(["branch", "b"]);
+    source.git(["branch", "a"]);
+    let (twins, _) = Twins::of(path(&source), CloneOptions::default());
+    assert_eq!(twins.ours(&["symbolic-ref", "HEAD"]), "refs/heads/a");
+    source.git(["branch", "master"]);
+    let (twins, _) = Twins::of(path(&source), CloneOptions::default());
+    assert_eq!(twins.ours(&["symbolic-ref", "HEAD"]), "refs/heads/master");
+}
+
+#[test]
+fn a_clone_of_a_branch_without_commits_has_no_files() {
+    let source = Fixture::new();
+    source.commit_file("file", "1", "one");
+    source.git(["symbolic-ref", "HEAD", "refs/heads/missing"]);
+    let (twins, _) = Twins::of(path(&source), CloneOptions::default());
+    assert_eq!(twins.ours(&["symbolic-ref", "HEAD"]), "refs/heads/missing");
+    assert!(!twins.0.join("ours/file").exists());
+}
+
+/// An old server does not tell which branch is current if it has no commit.
+#[test]
+fn the_first_branch_of_a_clone_follows_the_remote_whatever_its_name() {
+    let source = Fixture::new();
+    source.commit_file("file", "1", "one");
+    source.git(["symbolic-ref", "HEAD", "refs/heads/missing"]);
+    let options = Options {
+        is_old: true,
+        ..Options::default()
+    };
+    let server = HttpServer::with_options(source.path(), options);
+    let directory = Fixture::empty_directory();
+    let ours = directory.join("ours");
+    let options = CloneOptions::default();
+    clone(&url(&server.url(".git")), &ours, options, &session()).expect("clone");
+    let head = directory.git_in(&ours, ["symbolic-ref", "HEAD"]);
+    let short = directory.git_in(&ours, ["symbolic-ref", "--short", "HEAD"]);
+    let followed = ["config", &format!("branch.{short}.merge")];
+    assert_eq!(directory.git_in(&ours, followed), head);
+    assert!(!ours.join("file").exists());
+}
+
+/// A symbolic ref that leads nowhere is left out.
+#[test]
+fn a_symbolic_ref_is_cloned_as_what_it_points_at() {
+    let source = Fixture::new();
+    source.commit_file("file", "1", "one");
+    source.git(["symbolic-ref", "refs/heads/alias", "refs/heads/main"]);
+    source.git(["symbolic-ref", "refs/heads/broken", "refs/heads/missing"]);
+    let (twins, _) = Twins::of(path(&source), CloneOptions::default());
+    twins.ours(&["rev-parse", "origin/alias"]);
 }
 
 #[test]

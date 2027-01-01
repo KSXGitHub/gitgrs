@@ -135,6 +135,24 @@ fn with_submodules(submodules: &[(&str, &str)], url: &str, commit: &str) -> Fixt
     repository
 }
 
+/// One that is not to be updated and one that no commit names are no failures, as
+/// for git.
+#[test]
+fn a_submodule_that_is_not_to_be_cloned_is_left_out() {
+    let submodules = [("unwanted", "unwanted")];
+    let source = with_submodules(&submodules, "/nowhere", &"1".repeat(40));
+    let config = source.read(".gitmodules");
+    let config = String::from_utf8(config).expect("plain text");
+    let removed = "[submodule \"removed\"]\npath = removed\nurl = /nowhere\n";
+    source.write(".gitmodules", format!("{config}update = none\n{removed}"));
+    source.git(["add", ".gitmodules"]);
+    source.git(["commit", "--quiet", "-m", "update"]);
+    let (_parent, ours, report) = clone_of(source.path().to_str().expect("a temporary path"));
+    let report = report.expect("clone");
+    assert!(report.submodule_failures.is_empty(), "{report:?}");
+    assert!(!ours.join(".git/modules").exists());
+}
+
 #[test]
 fn a_failure_further_down_names_the_whole_path() {
     let outer = with_submodules(&[("missing", "missing")], "/nowhere", &"1".repeat(40));
