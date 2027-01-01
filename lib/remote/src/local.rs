@@ -51,7 +51,7 @@ pub(crate) fn connect(
     session: &Session,
     failures: &FailureSlot,
 ) -> RemoteResult<Box<dyn Transport>> {
-    let served = open(url)?;
+    let served = open(&url.seen_from(repository)?)?;
     check_owner(&served, purpose)?;
     let served = served.into_sync();
     let server = match purpose {

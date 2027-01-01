@@ -346,3 +346,21 @@ fn a_remote_without_a_url_is_an_error() {
         "{error:?}",
     );
 }
+
+/// The tests run in another directory, as the program does.
+#[test]
+fn a_relative_path_starts_at_the_working_directory() {
+    let scene = Scene::new();
+    let [first, second] = &scene.remotes;
+    let name = first.path().file_name().and_then(|name| name.to_str());
+    let url = format!("../{}", name.expect("a plain name"));
+    assert_eq!(first.path().parent(), scene.local.path().parent());
+    scene
+        .local
+        .git(["config", "--unset-all", "remote.origin.pushurl"]);
+    scene.local.git(["config", "remote.origin.pushurl", &url]);
+    assert_eq!(scene.push(spec(MAIN, MAIN)), [UPDATED]);
+    let tip = scene.local.git(["rev-parse", "HEAD"]);
+    assert_eq!(refs(first), format!("{MAIN} {tip}"));
+    assert_eq!(refs(second), "");
+}
