@@ -4,7 +4,7 @@ use crate::{
     conflict::Stopped,
     head::tree_of,
     message::{self, Encoded, subject},
-    place::{Addition, Place},
+    place::{Addition, Log, Place},
     three_way::{merge_trees, plain_labels},
     transition::check,
 };
@@ -49,7 +49,9 @@ pub fn cherry_pick(
                 bytes: original.message.to_owned(),
                 encoding: original.encoding.map(BString::from),
             },
-            log: format!("cherry-pick: {}", subject(&text)),
+            log: Log::Subject {
+                operation: "cherry-pick",
+            },
         },
         text,
     };
@@ -79,7 +81,9 @@ pub fn revert(
             merged: None,
             author: None,
             message: message::encode(&local, &text)?,
-            log: format!("revert: {title}"),
+            log: Log::Subject {
+                operation: "revert",
+            },
         },
         text,
     };

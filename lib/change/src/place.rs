@@ -134,7 +134,15 @@ pub(crate) struct Addition {
     /// Nobody for the configured author.
     pub(crate) author: Option<Signature>,
     pub(crate) message: Encoded,
-    pub(crate) log: String,
+    pub(crate) log: Log,
+}
+
+/// What the logs of references say about a new commit.
+pub(crate) enum Log {
+    /// What was done, and the subject that the commit has in the end.
+    Subject { operation: &'static str },
+    /// The same whatever the message is.
+    Fixed(String),
 }
 
 impl Addition {
@@ -151,6 +159,10 @@ impl Addition {
             None => repository.signature(Role::Author)??,
         };
         let message = pass_commit_msg(repository, local, self.message, &author, cancel)?;
+        let log = match self.log {
+            Log::Subject { operation } => format!("{operation}: {}", message.subject()),
+            Log::Fixed(log) => log,
+        };
         let parents = [place.tip].into_iter().chain(self.merged).collect();
         let draft = Draft {
             tree: self.tree,
@@ -164,7 +176,7 @@ impl Addition {
         let logged = actor::Signature::from(&committer);
         let advance = Advance {
             to: commit,
-            log: self.log,
+            log,
             author: &logged,
             is_merge: self.merged.is_some(),
         };

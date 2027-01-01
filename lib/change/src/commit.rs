@@ -7,7 +7,7 @@ use crate::{
     head::{Head, tree_of},
     hook::{run_afterwards, run_hook},
     index::snapshot,
-    message::{self, Encoded, subject, tidy_message},
+    message::{self, Encoded, tidy, tidy_message},
     refs::{edit, update},
     transition::check,
     tree::write_tree,
@@ -60,8 +60,8 @@ pub fn commit(
     let run = Run::prepare(repository, &local, request, cancel)?;
     run.pre_commit()?;
     let tree = run.tree()?;
-    let text = run.message()?;
-    let message = run.encoded(&text)?;
+    let message = run.encoded(&run.message()?)?;
+    let log = format!("{}{}", run.log_prefix, message.subject());
     check(cancel)?;
     let draft = Draft {
         tree,
@@ -72,7 +72,6 @@ pub fn commit(
         extra_headers: run.extra_headers.clone(),
     };
     let commit = draft.store(&local, request.signing)?;
-    let log = format!("{}{}", run.log_prefix, subject(&text));
     let previous = run.head.commit().map(CommitId::object_id);
     let head = RefName::new("HEAD")?;
     edit(
@@ -220,7 +219,8 @@ fn write_message(local: &gix::Repository, message: &Encoded) -> ChangeResult<Pat
     Ok(path)
 }
 
-/// Let the `commit-msg` hook see the message and change it.
+/// Let the `commit-msg` hook see the message and change it. What the hook writes is
+/// cleaned. A message that it leaves alone is not, because a cherry-pick keeps every byte.
 pub(crate) fn pass_commit_msg(
     repository: &Repository,
     local: &gix::Repository,
@@ -231,12 +231,17 @@ pub(crate) fn pass_commit_msg(
     let path = write_message(local, &message)?;
     let call = hook_call(local, HookName::CommitMsg, Some(path.clone()), author);
     run_hook(repository, call, cancel)?.into_result()?;
-    let bytes = fs::read(&path).map_err(ChangeError::file(&path))?;
+    let written = fs::read(&path).map_err(ChangeError::file(&path))?;
+    let bytes = if message.bytes == written {
+        message.bytes
+    } else {
+        tidy(&written)
+    };
     if bytes.trim().is_empty() {
         return Err(ChangeError::EmptyMessage);
     }
     Ok(Encoded {
-        bytes: bytes.into(),
+        bytes,
         encoding: message.encoding,
     })
 }
