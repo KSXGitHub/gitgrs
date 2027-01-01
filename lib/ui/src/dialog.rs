@@ -71,9 +71,6 @@ pub(crate) fn show_top(dialogs: &mut Vec<Box<dyn Dialog>>, ui: &Ui, env: &mut En
         ui.set_min_width(360.0);
         ui.set_max_width((ui.ctx().content_rect().width() - 80.0).min(720.0));
         ui.spacing_mut().item_spacing = vec2(8.0, 10.0);
-        // The border that the rest of the window has is hard to see on a dialog.
-        let border = env.theme.ink.dim.gamma_multiply(0.5);
-        ui.visuals_mut().widgets.inactive.bg_stroke.color = border;
         ui.heading(dialog.title());
         dialog.show(ui, env)
     });
