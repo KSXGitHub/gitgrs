@@ -202,3 +202,14 @@ fn the_size_is_that_of_the_raw_content() {
         .expect("it was set");
     assert!(repository.raw_size(&gone).is_err());
 }
+
+#[test]
+fn a_file_that_cannot_be_read_is_named() {
+    let fixture = Fixture::new();
+    fixture.commit_file("file", "1", "Begin");
+    let change = in_work_dir("file", FileMode::Symlink);
+    let result = open(&fixture).content_reader().unwrap().read(&change);
+    let text = result.expect_err("it is no link").to_string();
+    let path = fixture.join("file").display().to_string();
+    assert_eq!(text, format!("{path}: Invalid argument (os error 22)"));
+}

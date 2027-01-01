@@ -1,4 +1,6 @@
-use crate::{FileChange, FileMode, FileVersion, GitError, GitResult, Repository, Source};
+use crate::{
+    FileChange, FileMode, FileVersion, GitError, GitResult, Repository, Source, error::system_error,
+};
 use bstr::ByteSlice;
 use gix::diff::blob::{
     Platform, ResourceKind,
@@ -133,7 +135,15 @@ impl ContentReader {
         let set = self
             .platform
             .set_resource(id, mode, path, kind, &self.local.objects);
-        set.map_err(gix::Error::from)?;
+        set.map_err(|error| {
+            let error = gix::Error::from(error);
+            let path = self.local.workdir().filter(|_| id.is_none());
+            let path = path.map(|root| root.join(version.path.as_path()));
+            match path.zip(system_error(&error)) {
+                Some((path, source)) => GitError::File { path, source },
+                None => error.into(),
+            }
+        })?;
         let threshold = self.platform.filter.options.large_file_threshold_bytes;
         let resource = self.platform.resource(kind);
         Ok(match resource.map(|resource| resource.data) {
