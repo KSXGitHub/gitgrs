@@ -162,6 +162,8 @@ fn what_a_commit_says_stays_beside_the_list_in_a_narrow_window() {
         assert!(shown.right() < list, "{text} at {shown:?} beside {list}");
         assert!(shown.width() > 20.0, "{text} at {shown:?}");
     }
+    let date = stage.find("2023-");
+    assert!(date.height() < 20.0, "{date:?}");
 }
 
 #[test]
