@@ -11,7 +11,11 @@ use crate::{
 };
 use incoming::Incoming;
 use outgoing::Outgoing;
-use std::time::{Duration, Instant};
+use std::{
+    cell::OnceCell,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 use target::TextTarget;
 use x11rb::{
     COPY_DEPTH_FROM_PARENT, COPY_FROM_PARENT, CURRENT_TIME, NONE,
@@ -31,8 +35,12 @@ mod incoming;
 mod outgoing;
 mod target;
 
-/// A transfer whose other side has not moved for so long is given up.
-const PATIENCE: Duration = Duration::from_secs(10);
+#[cfg(test)]
+mod tests;
+
+/// How many texts are on their way at once in each direction. Without a limit, a program
+/// that asks again and again and takes no answer uses up the memory.
+const MOST_TRANSFERS: usize = 32;
 
 /// The most bytes of a text that go into one property.
 const PART_BYTES: usize = 256 * 1024;
@@ -51,8 +59,20 @@ pub(crate) enum Selection {
 /// A text that another program may ask for.
 struct Offer {
     selection: Selection,
-    text: String,
+    text: Arc<str>,
+    latin1: OnceCell<Arc<[u8]>>,
     since: Timestamp,
+}
+
+impl Offer {
+    /// The text in the form of a target. All who ask for it share the bytes.
+    fn bytes(&self, target: TextTarget) -> Arc<[u8]> {
+        let encode = || target.encode(&self.text);
+        match target {
+            TextTarget::Latin1 => Arc::clone(self.latin1.get_or_init(encode)),
+            _ => encode(),
+        }
+    }
 }
 
 /// A text that has arrived.
@@ -66,6 +86,8 @@ pub(crate) struct Clipboard<'display> {
     display: &'display Display,
     /// Stands for the app towards other programs. It is never shown.
     window: Window,
+    /// A transfer whose other side has not moved for so long is given up.
+    patience: Duration,
     offers: Vec<Offer>,
     incoming: Vec<Incoming>,
     outgoing: Vec<Outgoing>,
@@ -75,10 +97,14 @@ pub(crate) struct Clipboard<'display> {
 }
 
 impl<'display> Clipboard<'display> {
-    pub(crate) fn new(display: &'display Display) -> Result<Self, PlatformError> {
+    pub(crate) fn new(
+        display: &'display Display,
+        patience: Duration,
+    ) -> Result<Self, PlatformError> {
         Ok(Self {
             display,
             window: hidden_window(display)?,
+            patience,
             offers: Vec::new(),
             incoming: Vec::new(),
             outgoing: Vec::new(),
@@ -97,7 +123,8 @@ impl<'display> Clipboard<'display> {
         if self.owns(selection, since)? || self.owns(selection, CURRENT_TIME)? {
             self.offers.push(Offer {
                 selection,
-                text,
+                text: text.into(),
+                latin1: OnceCell::new(),
                 since,
             });
         }
@@ -133,18 +160,31 @@ impl<'display> Clipboard<'display> {
             .iter()
             .find(|offer| offer.selection == selection);
         if let Some(offer) = own {
-            let text = offer.text.clone();
+            let text = offer.text.to_string();
             return Ok(Some(Pasted { paste, text }));
         }
-        self.give_up_stalled(Instant::now())?;
+        if self.incoming.len() >= MOST_TRANSFERS {
+            return Ok(None);
+        }
         let window = hidden_window(self.display)?;
         let incoming = Incoming::new(self.display, window, self.atom(selection), paste)?;
         self.incoming.push(incoming);
         Ok(None)
     }
 
-    fn give_up_stalled(&mut self, now: Instant) -> Result<(), ConnectionError> {
-        let is_stalled = |moved: Instant| now.saturating_duration_since(moved) >= PATIENCE;
+    /// When to give up the next transfer if its other side does not move before. `None`
+    /// without transfers.
+    pub(crate) fn deadline(&self) -> Option<Instant> {
+        let outgoing = self.outgoing.iter().map(Outgoing::moved);
+        let incoming = self.incoming.iter().map(Incoming::moved);
+        outgoing.chain(incoming).min()?.checked_add(self.patience)
+    }
+
+    /// Give up every transfer whose deadline has passed. A text that came later would be
+    /// pasted into whatever has the focus by then.
+    pub(crate) fn give_up_stalled(&mut self, now: Instant) -> Result<(), ConnectionError> {
+        let patience = self.patience;
+        let is_stalled = |moved: Instant| now.saturating_duration_since(moved) >= patience;
         self.outgoing
             .retain(|outgoing| !is_stalled(outgoing.moved()));
         let stalled = self
@@ -267,6 +307,9 @@ impl<'display> Clipboard<'display> {
     ) -> Result<bool, ConnectionError> {
         let atoms = &self.display.atoms;
         let connection = &self.display.connection;
+        // A program that reuses a property has given up on what it asked for before.
+        self.outgoing
+            .retain(|outgoing| !outgoing.goes_to(request.requestor, property));
         let Some(offer) = self
             .offers
             .iter()
@@ -304,13 +347,32 @@ impl<'display> Clipboard<'display> {
         let text = TextTarget::BEST_FIRST
             .into_iter()
             .find(|text| text.atom(atoms) == target)
-            .map(|text| text.encode(&offer.text));
-        let Some(bytes) = text else {
+            .map(|text| offer.bytes(text));
+        match text {
+            Some(bytes) => self.send(request.requestor, property, target, bytes),
+            None => Ok(false),
+        }
+    }
+
+    /// Write a short text at once, and begin to send a long one in parts. Returns whether
+    /// the program gets it.
+    fn send(
+        &mut self,
+        requestor: Window,
+        property: Atom,
+        target: Atom,
+        bytes: Arc<[u8]>,
+    ) -> Result<bool, ConnectionError> {
+        if bytes.len() <= part_bytes(self.display) {
+            let connection = &self.display.connection;
+            connection.change_property8(PropMode::REPLACE, requestor, property, target, &bytes)?;
+            return Ok(true);
+        }
+        if self.outgoing.len() >= MOST_TRANSFERS {
             return Ok(false);
-        };
-        let transfer = Outgoing::new(self.display, request.requestor, property, target, bytes)?;
-        self.outgoing
-            .extend(Some(transfer).filter(|transfer| !transfer.is_done()));
+        }
+        let transfer = Outgoing::new(self.display, requestor, property, target, bytes)?;
+        self.outgoing.push(transfer);
         Ok(true)
     }
 

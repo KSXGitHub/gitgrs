@@ -5,6 +5,7 @@ use super::{
 };
 use egui::Event;
 use gitgrs_fixture::XServer;
+use gitgrs_platform::WindowOptions;
 use pretty_assertions::assert_eq;
 use std::{thread::sleep, time::Duration};
 use x11rb::{
@@ -361,6 +362,27 @@ fn a_text_comes_from_a_program_that_knows_less() {
         break;
     }
     window.wait_for("the text", |report| report.text == "naïve");
+    window.close();
+}
+
+/// The text would go to whatever has the focus by then.
+#[test]
+fn a_text_that_comes_too_late_is_not_pasted() {
+    let Some(server) = XServer::start() else {
+        return;
+    };
+    let observer = Observer::new(&server);
+    let options = WindowOptions {
+        clipboard_patience: Duration::from_millis(200),
+        ..options(&server, "Target")
+    };
+    let window = TestWindow::open_with(&observer, options, Beginning::default());
+    window.without_field();
+    observer.own(observer.hidden_window(), "CLIPBOARD");
+    observer.press_with(KEY_CONTROL, KEY_V);
+    let request = observer.next_request();
+    observer.wait_for_end_of(&request);
+    assert_nothing_pasted(&observer, &window);
     window.close();
 }
 

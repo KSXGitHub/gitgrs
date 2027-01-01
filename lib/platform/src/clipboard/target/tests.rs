@@ -5,14 +5,14 @@ use pretty_assertions::assert_eq;
 fn a_text_survives_every_target_that_can_hold_it() {
     for target in TextTarget::BEST_FIRST {
         assert_eq!(
-            target.decode(&target.encode("naïve\n")),
+            target.decode(&target.encode(&"naïve\n".into())),
             "naïve\n",
             "{target:?}",
         );
     }
     for target in [TextTarget::Utf8String, TextTarget::PlainTextUtf8] {
         assert_eq!(
-            target.decode(&target.encode("tiếng 日本 🦀")),
+            target.decode(&target.encode(&"tiếng 日本 🦀".into())),
             "tiếng 日本 🦀",
         );
     }
@@ -20,7 +20,8 @@ fn a_text_survives_every_target_that_can_hold_it() {
 
 #[test]
 fn a_character_outside_latin_1_is_replaced() {
-    assert_eq!(TextTarget::Latin1.encode("é→ế"), [0xe9, b'?', b'?']);
+    let bytes = TextTarget::Latin1.encode(&"é→ế".into());
+    assert_eq!(*bytes, [0xe9, b'?', b'?']);
 }
 
 #[test]

@@ -135,6 +135,7 @@ impl<'display> EventLoop<'display> {
             scale,
         );
         let ime = Ime::new(display, window, options.environment.input_method.clone())?;
+        let clipboard = Clipboard::new(display, options.clipboard_patience)?;
         let settings = options
             .environment
             .session_bus
@@ -149,7 +150,7 @@ impl<'display> EventLoop<'display> {
             painter,
             input,
             ime,
-            clipboard: Clipboard::new(display)?,
+            clipboard,
             status: Status {
                 opened: Instant::now(),
                 is_focused: false,
@@ -165,6 +166,8 @@ impl<'display> EventLoop<'display> {
         self.draw(app)?;
         self.surface.map()?;
         while !self.status.is_closing {
+            // Before the events, one of which may bring a text that comes too late.
+            self.clipboard.give_up_stalled(Instant::now())?;
             self.take_events(app)?;
             self.take_news(app)?;
             let timeout = self.painter.pacer.next_start().map(time_until);
@@ -175,7 +178,9 @@ impl<'display> EventLoop<'display> {
             self.painter
                 .presenter
                 .present(self.painter.rasterizer.canvas())?;
-            let timeout = timeout.filter(|_| self.painter.presenter.is_ready());
+            let until_frame = timeout.filter(|_| self.painter.presenter.is_ready());
+            let until_deadline = self.clipboard.deadline().map(time_until);
+            let timeout = until_frame.into_iter().chain(until_deadline).min();
             self.wait(app, timeout)?;
         }
         self.close()
