@@ -6,9 +6,10 @@
     reason = "a test fails by panicking"
 )]
 
+use gitgrs_diff::Text;
 use gitgrs_fixture::Fixture;
 use gitgrs_git::Repository;
-use gitgrs_patch_file::{PatchFileError, write_patch};
+use gitgrs_patch_file::{PatchFileError, write_change, write_patch};
 use gitgrs_worker::Cancel;
 use pretty_assertions::assert_eq;
 use std::{fs, os::unix::fs::PermissionsExt};
@@ -182,4 +183,36 @@ fn a_cancelled_job_says_so() {
     cancel.cancel();
     let result = write_patch(&mut Vec::new(), &repository, &commit, 3, &cancel);
     assert!(matches!(result, Err(PatchFileError::Repository(_))));
+}
+
+/// The texts are not those of the repository, as with a part of a change.
+#[test]
+fn a_change_to_any_text_applies() {
+    let fixture = Fixture::new();
+    fixture.commit_file("file", "1\n2\n3\n", "Begin");
+    fixture.commit_file("file", "1\n2 and more\n3 and more\n", "Change");
+    let repository = Repository::open(fixture.path()).unwrap();
+    let commit = |name: &str| {
+        let id = repository.resolve(name.into()).unwrap();
+        repository.commit(id).unwrap()
+    };
+    let (old, new) = (commit("HEAD~").tree, commit("HEAD").tree);
+    let changes = repository.tree_changes(old, new, &Cancel::default());
+    let text = |text: &str| Text::try_from(text.as_bytes().to_owned()).unwrap();
+    let (old, new) = (text("1\n2\n3\n"), text("1\n2 and more\n3\n"));
+    let write = |texts| {
+        let mut patch = Vec::new();
+        write_change(&mut patch, &changes.as_ref().unwrap()[0], texts, 3).unwrap();
+        patch
+    };
+    fixture.git(["checkout", "-q", "--detach", "HEAD~"]);
+    fixture.write("patch", write((&old, &new)));
+    fixture.git(["apply", "patch"]);
+    assert_eq!(fs::read(fixture.join("file")).unwrap(), new.bytes());
+    let unchanged = String::from_utf8(write((&old, &old))).unwrap();
+    assert!(
+        unchanged.starts_with("diff --git a/file b/file\n"),
+        "{unchanged}",
+    );
+    assert!(!unchanged.contains("---"), "{unchanged}");
 }
