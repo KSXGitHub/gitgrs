@@ -1,4 +1,4 @@
-use super::{Ending, forget_repository, run};
+use super::{Ending, are_programs_running, forget_repository, run, wait_for_programs};
 use command_extra::CommandExtra;
 use gitgrs_worker::Cancel;
 use std::{
@@ -100,4 +100,24 @@ fn a_program_does_not_inherit_another_repository() {
     forget_repository(&mut command);
     let ending = run(&mut command, Vec::new(), &Cancel::default()).unwrap();
     assert!(matches!(ending, Ending::Exited { output, .. } if output == "[]\n"));
+}
+
+#[test]
+fn everybody_can_wait_for_the_programs_to_end() {
+    let directory = gitgrs_fixture::Fixture::empty_directory();
+    let [began, ended] = ["began", "ended"].map(|name| directory.join(name));
+    let script = format!(
+        "touch {}; sleep 0.3; echo warning >&2; touch {}",
+        began.display(),
+        ended.display(),
+    );
+    thread::scope(|scope| {
+        scope.spawn(|| output(&script, b""));
+        while !began.exists() {
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert!(are_programs_running());
+        wait_for_programs();
+        assert!(ended.exists());
+    });
 }

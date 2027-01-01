@@ -16,6 +16,7 @@ egui.workspace = true
 gitgrs-git.workspace = true
 gitgrs-picture.workspace = true
 gitgrs-platform.workspace = true
+gitgrs-process.workspace = true
 gitgrs-settings.workspace = true
 gitgrs-ui.workspace = true
 gitgrs-worker.workspace = true
@@ -26,7 +27,7 @@ command-extra.workspace = true
 gitgrs-fixture.workspace = true
 pretty_assertions.workspace = true
 tempfile.workspace = true
-x11rb.workspace = true
+x11rb = { workspace = true, features = ["xtest"] }
 
 [lints]
 workspace = true

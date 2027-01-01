@@ -10,7 +10,10 @@
     )
 )]
 
+pub use running::{are_programs_running, wait_for_programs};
+
 use gitgrs_worker::Cancel;
+use running::Running;
 use rustix::process::{Pid, Signal, kill_process_group};
 use std::{
     io::{self, PipeReader, Read, Write},
@@ -20,6 +23,8 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
+
+mod running;
 
 const POLL: Duration = Duration::from_millis(10);
 /// How long a program may take to end when it is asked to.
@@ -82,6 +87,7 @@ pub fn run(command: &mut Command, input: Vec<u8>, cancel: &Cancel) -> io::Result
     let mut group = Group {
         leader: child?,
         is_running: true,
+        _running: Running::begin(),
     };
     if let Some(mut stdin) = group.leader.stdin.take() {
         // A program that does not read its input is free to.
@@ -129,6 +135,8 @@ fn receive(chunks: &Receiver<Vec<u8>>, output: &mut Vec<u8>) -> bool {
 struct Group {
     leader: Child,
     is_running: bool,
+    /// Dropped last, when the program has ended.
+    _running: Running,
 }
 
 impl Group {

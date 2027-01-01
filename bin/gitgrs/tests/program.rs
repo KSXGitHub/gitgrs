@@ -12,6 +12,7 @@ use gitgrs_fixture::{Fixture, XServer};
 use pretty_assertions::assert_eq;
 use std::{
     fs::{self, File},
+    io::{BufRead, BufReader},
     path::Path,
     process::{Command, Output, Stdio},
     thread,
@@ -19,7 +20,13 @@ use std::{
 };
 use x11rb::{
     connection::Connection,
-    protocol::xproto::{AtomEnum, ClientMessageEvent, ConnectionExt, EventMask, Window},
+    protocol::{
+        xproto::{
+            AtomEnum, ClientMessageEvent, ConnectionExt, EventMask, InputFocus, KEY_PRESS_EVENT,
+            KEY_RELEASE_EVENT, Window,
+        },
+        xtest::ConnectionExt as _,
+    },
     rust_connection::RustConnection,
 };
 
@@ -160,6 +167,75 @@ fn close(connection: &RustConnection, window: Window) {
         .send_event(false, window, EventMask::NO_EVENT, message)
         .unwrap();
     connection.flush().unwrap();
+}
+
+/// Press and release a key that a window has the focus for.
+fn press(connection: &RustConnection, window: Window, symbol: u32) {
+    let setup = connection.setup();
+    let first = setup.min_keycode;
+    let count = setup.max_keycode - first + 1;
+    let keys = connection.get_keyboard_mapping(first, count).unwrap();
+    let keys = keys.reply().unwrap();
+    let per_key = usize::from(keys.keysyms_per_keycode);
+    let mut symbols = keys.keysyms.chunks(per_key);
+    let index = symbols.position(|symbols| symbols[0] == symbol).unwrap();
+    let key = first + u8::try_from(index).unwrap();
+    connection
+        .set_input_focus(InputFocus::PARENT, window, x11rb::CURRENT_TIME)
+        .unwrap();
+    for event in [KEY_PRESS_EVENT, KEY_RELEASE_EVENT] {
+        connection
+            .xtest_fake_input(event, key, 0, x11rb::NONE, 0, 0, 0)
+            .unwrap();
+    }
+    connection.flush().unwrap();
+}
+
+/// What a program prints goes to this one, and without a reader it would be ended.
+#[test]
+fn a_program_that_outlives_the_last_window_can_still_print() {
+    const F7: u32 = 0xffc4;
+    let Some(server) = XServer::start() else {
+        return;
+    };
+    let home = Fixture::empty_directory();
+    let fixture = Fixture::new();
+    fixture.commit_file("file", "", "Begin");
+    let script =
+        "touch began; until test -e go; do sleep 0.01; done; echo warning >&2; touch saved";
+    let name = "gitg.actions.global.edit";
+    for (key, value) in [
+        ("name", "Edit"),
+        ("available", "true"),
+        ("shortcut", "F7"),
+        ("command", &format!("sh -c '{script}'")),
+    ] {
+        fixture.git(["config", &format!("{name}.{key}"), value]);
+    }
+    let mut program = gitgrs(home.path())
+        .with_env("DISPLAY", server.display())
+        .with_env("PATH", env!("PATH"))
+        .with_arg(fixture.path())
+        .with_stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let (connection, _) = RustConnection::connect(Some(server.display())).unwrap();
+    let start = Instant::now();
+    let window = || windows(&connection).first().map(|(window, _)| *window);
+    while !fixture.join("began").exists() {
+        assert!(start.elapsed() < PATIENCE, "the action does not run");
+        if let Some(window) = window() {
+            press(&connection, window, F7);
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+    close(&connection, window().unwrap());
+    let mut complaints = BufReader::new(program.stderr.take().unwrap()).lines();
+    let reason = complaints.find(|line| line.as_ref().unwrap().contains("still running"));
+    assert!(reason.is_some(), "it ends with the last window");
+    fixture.write("go", "");
+    assert!(program.wait().unwrap().success());
+    assert!(fixture.join("saved").exists());
 }
 
 #[test]
