@@ -1,4 +1,7 @@
-use crate::{RemoteError, RemoteResult, Session, objects::Selection};
+use crate::{
+    RemoteError, RemoteResult, Session,
+    objects::{Selection, without_replacements},
+};
 use gix::{Repository, error::message, parallel::InOrderIter, progress::Discard};
 use gix_pack::data::{
     Version,
@@ -39,14 +42,12 @@ pub(crate) fn write_pack(
             entry_pack_location: PackLocation::NotLookedUp,
         })
         .collect();
-    let mut objects = repository
-        .clone()
+    let mut objects = without_replacements(repository)
         .objects
         .into_inner()
         .into_arc()
         .map_err(gix::Error::from_error)?;
     objects.prevent_pack_unload();
-    objects.ignore_replacements = true;
     let entries = iter_from_counts(counts, objects, Box::new(Discard), options(repository)?)?;
     let entries = InOrderIter::from(entries).map(|entries| {
         let entries = entries?;
