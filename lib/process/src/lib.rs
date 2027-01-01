@@ -10,10 +10,10 @@
     )
 )]
 
-pub use running::{are_programs_running, wait_for_programs};
+pub use running::{are_programs_printing, wait_for_programs};
 
 use gitgrs_worker::Cancel;
-use running::Running;
+use running::Printing;
 use rustix::process::{Pid, Signal, kill_process_group};
 use std::{
     io::{self, PipeReader, Read, Write},
@@ -87,7 +87,6 @@ pub fn run(command: &mut Command, input: Vec<u8>, cancel: &Cancel) -> io::Result
     let mut group = Group {
         leader: child?,
         is_running: true,
-        _running: Running::begin(),
     };
     if let Some(mut stdin) = group.leader.stdin.take() {
         // A program that does not read its input is free to.
@@ -103,9 +102,13 @@ fn in_background(work: impl FnOnce() + Send + 'static) -> io::Result<()> {
         .map(drop)
 }
 
+/// Read until nobody can write any more. What the program left running may print long after
+/// its end, and the next thing that it prints without a reader would end it.
 fn read_in_background(mut reader: PipeReader) -> io::Result<Receiver<Vec<u8>>> {
     let (sender, chunks) = mpsc::channel();
+    let printing = Printing::begin();
     in_background(move || {
+        let _printing = printing;
         let mut buffer = [0; CHUNK_BYTES];
         loop {
             let chunk = match reader.read(&mut buffer) {
@@ -114,9 +117,8 @@ fn read_in_background(mut reader: PipeReader) -> io::Result<Receiver<Vec<u8>>> {
                 Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
                 Err(_) => return,
             };
-            if sender.send(chunk).is_err() {
-                return;
-            }
+            // Nobody may want to know it any more.
+            let _ = sender.send(chunk);
         }
     })?;
     Ok(chunks)
@@ -135,8 +137,6 @@ fn receive(chunks: &Receiver<Vec<u8>>, output: &mut Vec<u8>) -> bool {
 struct Group {
     leader: Child,
     is_running: bool,
-    /// Dropped last, when the program has ended.
-    _running: Running,
 }
 
 impl Group {
