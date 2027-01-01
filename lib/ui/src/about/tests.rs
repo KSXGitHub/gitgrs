@@ -12,7 +12,7 @@ fn a_long_line_is_broken_between_words() {
 }
 
 #[test]
-fn every_font_and_every_syntax_is_acknowledged() {
+fn everything_that_is_built_in_is_acknowledged() {
     let text = licences().join("\n");
     for part in [
         "Hoàng Văn Khải",
@@ -20,6 +20,9 @@ fn every_font_and_every_syntax_is_acknowledged() {
         "UBUNTU FONT LICENCE",
         "Hack",
         "syntax",
+        "musl",
+        "egui 0.",
+        "Mozilla Public License",
     ] {
         assert!(text.contains(part), "{part}");
     }
