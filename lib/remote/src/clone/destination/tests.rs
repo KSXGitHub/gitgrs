@@ -1,6 +1,11 @@
 use super::Destination;
 use crate::RemoteError;
-use std::fs;
+use gitgrs_host::{FsCreateDir, FsRemoveFile};
+use std::{
+    fs,
+    io::{self, ErrorKind},
+    path::Path,
+};
 use tempfile::TempDir;
 
 #[test]
@@ -58,4 +63,70 @@ fn a_directory_with_something_in_it_is_refused_and_left_alone() {
     let error = Destination::claim(&file).err().expect("not a directory");
     assert!(matches!(error, RemoteError::File { .. }), "{error:?}");
     assert!(file.exists());
+}
+
+#[test]
+fn what_somebody_put_beside_it_stays() {
+    let parent = TempDir::new().expect("a temporary directory");
+    let outer = parent.path().join("outer");
+    let destination = Destination::claim(&outer.join("inner")).expect("nothing is there");
+    fs::write(outer.join("precious"), "x").expect("write a file");
+    drop(destination);
+    assert!(outer.join("precious").exists());
+    assert!(!outer.join("inner").exists());
+}
+
+#[test]
+fn a_directory_that_cannot_be_made_leaves_no_others_behind() {
+    let parent = TempDir::new().expect("a temporary directory");
+    // A name has at most 255 bytes.
+    let path = parent.path().join("outer/inner").join("x".repeat(1000));
+    let error = Destination::claim(&path)
+        .err()
+        .expect("the name is too long");
+    assert!(
+        matches!(&error, RemoteError::File { path: failed, .. } if *failed == path),
+        "{error:?}",
+    );
+    assert!(!parent.path().join("outer").exists());
+}
+
+#[test]
+fn a_directory_that_somebody_else_made_in_the_meantime_stays() {
+    struct Outrun;
+    impl FsCreateDir for Outrun {
+        fn create_dir(path: &Path) -> io::Result<()> {
+            fs::create_dir(path)?;
+            Err(ErrorKind::AlreadyExists.into())
+        }
+    }
+    let parent = TempDir::new().expect("a temporary directory");
+    let path = parent.path().join("outer/inner");
+    let destination = Destination::claim_on::<Outrun>(&path).expect("it is empty");
+    fs::write(path.join("file"), "x").expect("fill it");
+    drop(destination);
+    let mut entries = fs::read_dir(&path).expect("the directory stays");
+    assert!(entries.next().is_none());
+}
+
+#[test]
+fn a_file_that_cannot_be_removed_does_not_keep_the_rest() {
+    struct RemovesNoFile;
+    impl FsRemoveFile for RemovesNoFile {
+        fn remove_file(_: &Path) -> io::Result<()> {
+            Err(ErrorKind::PermissionDenied.into())
+        }
+    }
+    let directory = TempDir::new().expect("a temporary directory");
+    let destination = Destination::claim(directory.path()).expect("it is empty");
+    let path = |kind: &str, number: u8| directory.path().join(format!("{kind} {number}"));
+    for number in 0..5 {
+        fs::write(path("file", number), "x").expect("fill it");
+        fs::create_dir(path("directory", number)).expect("fill it");
+    }
+    destination.remove_on::<RemovesNoFile>();
+    for number in 0..5 {
+        assert!(path("file", number).exists());
+        assert!(!path("directory", number).exists());
+    }
 }
