@@ -6,10 +6,9 @@ use crate::{
     scroll::{Scroll, focus_on_touch},
     syntax::{Syntax, preferred_scheme},
     text::{Area, CodeStyle, Grid, TextArea, copy_menu, plain_area},
-    theme::TEXT_SIZE,
-    widget::{describe_choice, inside},
+    widget::{describe_choice, inside, paint_remark},
 };
-use egui::{Align2, Button, Event, FontId, Id, Rect, Ui, vec2};
+use egui::{Button, Event, Id, Rect, Ui, vec2};
 use gitgrs_diff::{Line, Text};
 use gitgrs_git::{FileVersion, GitError, Repository, looks_binary};
 use gitgrs_worker::{JobFailure, Task};
@@ -116,6 +115,11 @@ impl Viewer {
         });
     }
 
+    /// Whether there is no file to show.
+    pub(super) fn is_empty(&self) -> bool {
+        self.version.is_none()
+    }
+
     fn poll(&mut self) {
         if let Some(result) = self.job.as_mut().and_then(Task::poll) {
             self.job = None;
@@ -137,10 +141,7 @@ impl Viewer {
         match &mut self.content {
             Content::Nothing => {}
             Content::Notice(text) => {
-                let font = FontId::proportional(TEXT_SIZE);
-                let colour = env.theme.ink.dim;
-                let painter = ui.painter_at(rect);
-                painter.text(rect.center(), Align2::CENTER_CENTER, text, font, colour);
+                paint_remark(ui, rect, text, env.theme);
             }
             Content::Picture(exhibit) => exhibit.show(ui, rect, &mut self.scroll, env),
             Content::Text(code) => {

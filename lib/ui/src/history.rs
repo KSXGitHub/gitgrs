@@ -460,7 +460,13 @@ impl HistoryView {
         }
         let is_empty = self.loader.history().row_count() == 0 && !self.loader.is_loading();
         if is_empty && self.opened.snapshot.refs.is_empty() {
-            paint_remark(ui, rect, "There are no commits yet", env.theme);
+            let has_files = self.opened.repository.location().work_dir.is_some();
+            let remark = if has_files {
+                "There are no commits yet.\nPress Alt+2 to make the first one."
+            } else {
+                "There are no commits yet"
+            };
+            paint_remark(ui, rect, remark, env.theme);
         } else if is_empty && self.filter.is_active() {
             paint_remark(ui, rect, "No commit passes the filter", env.theme);
         } else if is_empty && let RowKey::Section(section) = self.refs.selected() {
