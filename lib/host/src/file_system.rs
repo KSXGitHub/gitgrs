@@ -1,7 +1,8 @@
 use crate::Host;
 use std::{
-    fs::{self, File},
+    fs::{self, File, OpenOptions},
     io,
+    os::unix,
     path::{Path, PathBuf},
 };
 
@@ -20,6 +21,10 @@ pub trait FsCreate {
     fn create(path: &Path) -> io::Result<Self::File>;
 }
 
+pub trait FsCreateDir {
+    fn create_dir(path: &Path) -> io::Result<()>;
+}
+
 pub trait FsCreateDirAll {
     fn create_dir_all(path: &Path) -> io::Result<()>;
 }
@@ -28,8 +33,16 @@ pub trait FsLock: FsCreate {
     fn lock(file: &Self::File) -> io::Result<()>;
 }
 
+pub trait FsOpen {
+    fn open(options: &OpenOptions, path: &Path) -> io::Result<File>;
+}
+
 pub trait FsReadToString {
     fn read_to_string(path: &Path) -> io::Result<String>;
+}
+
+pub trait FsRemoveDir {
+    fn remove_dir(path: &Path) -> io::Result<()>;
 }
 
 pub trait FsRemoveFile {
@@ -38,6 +51,10 @@ pub trait FsRemoveFile {
 
 pub trait FsRename {
     fn rename(from: &Path, to: &Path) -> io::Result<()>;
+}
+
+pub trait FsSymlink {
+    fn symlink(original: &Path, link: &Path) -> io::Result<()>;
 }
 
 pub trait FsSyncAll: FsCreate {
@@ -64,6 +81,12 @@ impl FsCreate for Host {
     }
 }
 
+impl FsCreateDir for Host {
+    fn create_dir(path: &Path) -> io::Result<()> {
+        fs::create_dir(path)
+    }
+}
+
 impl FsCreateDirAll for Host {
     fn create_dir_all(path: &Path) -> io::Result<()> {
         fs::create_dir_all(path)
@@ -76,9 +99,21 @@ impl FsLock for Host {
     }
 }
 
+impl FsOpen for Host {
+    fn open(options: &OpenOptions, path: &Path) -> io::Result<File> {
+        options.open(path)
+    }
+}
+
 impl FsReadToString for Host {
     fn read_to_string(path: &Path) -> io::Result<String> {
         fs::read_to_string(path)
+    }
+}
+
+impl FsRemoveDir for Host {
+    fn remove_dir(path: &Path) -> io::Result<()> {
+        fs::remove_dir(path)
     }
 }
 
@@ -91,6 +126,12 @@ impl FsRemoveFile for Host {
 impl FsRename for Host {
     fn rename(from: &Path, to: &Path) -> io::Result<()> {
         fs::rename(from, to)
+    }
+}
+
+impl FsSymlink for Host {
+    fn symlink(original: &Path, link: &Path) -> io::Result<()> {
+        unix::fs::symlink(original, link)
     }
 }
 

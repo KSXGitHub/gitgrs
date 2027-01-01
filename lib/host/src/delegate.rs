@@ -29,14 +29,30 @@ macro_rules! delegate_to_host {
             @method $type FsCopy copy(from: &std::path::Path, to: &std::path::Path) -> u64
         );
     };
+    (@FsCreateDir $type:ident) => {
+        $crate::delegate_to_host!(
+            @method $type FsCreateDir create_dir(path: &std::path::Path) -> ()
+        );
+    };
     (@FsCreateDirAll $type:ident) => {
         $crate::delegate_to_host!(
             @method $type FsCreateDirAll create_dir_all(path: &std::path::Path) -> ()
         );
     };
+    (@FsOpen $type:ident) => {
+        $crate::delegate_to_host!(
+            @method $type FsOpen
+            open(options: &std::fs::OpenOptions, path: &std::path::Path) -> std::fs::File
+        );
+    };
     (@FsReadToString $type:ident) => {
         $crate::delegate_to_host!(
             @method $type FsReadToString read_to_string(path: &std::path::Path) -> String
+        );
+    };
+    (@FsRemoveDir $type:ident) => {
+        $crate::delegate_to_host!(
+            @method $type FsRemoveDir remove_dir(path: &std::path::Path) -> ()
         );
     };
     (@FsRemoveFile $type:ident) => {
@@ -47,6 +63,18 @@ macro_rules! delegate_to_host {
     (@FsRename $type:ident) => {
         $crate::delegate_to_host!(
             @method $type FsRename rename(from: &std::path::Path, to: &std::path::Path) -> ()
+        );
+    };
+    (@FsSymlink $type:ident) => {
+        $crate::delegate_to_host!(
+            @method $type FsSymlink
+            symlink(original: &std::path::Path, link: &std::path::Path) -> ()
+        );
+    };
+    (@IoCopy $type:ident) => {
+        $crate::delegate_to_host!(
+            @method $type IoCopy
+            copy(from: &mut dyn std::io::Read, to: &mut dyn std::io::Write) -> u64
         );
     };
     (@FsCreate $type:ident) => {

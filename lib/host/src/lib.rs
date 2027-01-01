@@ -5,14 +5,16 @@
 //! a disk that is full or a home directory that is not known.
 
 pub use file_system::{
-    FsCanonicalize, FsCopy, FsCreate, FsCreateDirAll, FsLock, FsReadToString, FsRemoveFile,
-    FsRename, FsSyncAll,
+    FsCanonicalize, FsCopy, FsCreate, FsCreateDir, FsCreateDirAll, FsLock, FsOpen, FsReadToString,
+    FsRemoveDir, FsRemoveFile, FsRename, FsSymlink, FsSyncAll,
 };
 pub use process::{EnvVar, HomeDir};
+pub use stream::IoCopy;
 
 mod delegate;
 mod file_system;
 mod process;
+mod stream;
 
 /// This computer.
 #[derive(Clone, Copy, Debug)]
