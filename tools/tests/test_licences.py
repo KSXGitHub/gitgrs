@@ -91,7 +91,7 @@ class Texts(unittest.TestCase):
         directory = self.root / name
         directory.mkdir()
         for file, text in files.items():
-            (directory / file).parent.mkdir(exist_ok=True)
+            (directory / file).parent.mkdir(exist_ok=True, parents=True)
             (directory / file).write_text(text, encoding="utf-8")
         return Crate(name, "1.0.0", licence, authors, f"https://example.com/{name}", directory)
 
@@ -103,10 +103,12 @@ class Texts(unittest.TestCase):
             "LICENSE-BoringSSL": "a part",
             "LICENSE-THIRD-PARTY/one.md": "`somebody` else",
             "README.md": "about it",
+            "c_src/part/LICENSE-APACHE": "of a part",
+            "tests/fonts/LICENSE": "of a font",
         }
         crate = self.crate("several", "MIT OR Apache-2.0 OR Unlicense", files)
         markdown = (Paragraph((Span("somebody", is_code=True), Span(" else"))),)
-        expected = [plain("a part"), plain("the chosen one"), markdown]
+        expected = [plain("a part"), plain("the chosen one"), markdown, plain("of a part")]
         self.assertEqual(licences.legal_texts(crate), expected)
 
     def test_a_text_that_cannot_be_shown_is_an_error_that_names_the_crate(self) -> None:
@@ -130,9 +132,11 @@ class Texts(unittest.TestCase):
             self.crate("fonts", "MIT AND OFL-1.1", {}),
         ]
         parts = {part.name: part.texts for part in licences.crates_group(crates).parts}
-        self.assertEqual(parts["bare 1.0.0"], (plain(apache),))
-        self.assertEqual(parts["named 1.0.0"], (licences.mit("Ada, Ben"),))
-        self.assertEqual(parts["fonts 1.0.0"], (licences.mit("the authors of fonts"),))
+        remark, text = parts["bare 1.0.0"]
+        self.assertIn("no text of its licence", str(remark))
+        self.assertEqual(text, plain(apache))
+        self.assertEqual(parts["named 1.0.0"], (remark, licences.mit("Ada, Ben")))
+        self.assertEqual(parts["fonts 1.0.0"], (remark, licences.mit("the authors of fonts")))
         self.assertEqual(licences.mit("Ada")[0], Paragraph((Span("Copyright (c) Ada"),)))
         with self.assertRaises(LicenceError):
             licences.crates_group([self.crate("odd", "MPL-2.0", {})])
