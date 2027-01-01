@@ -324,7 +324,7 @@ fn show_person(ui: &mut Ui, env: &mut Env<'_>, role: &str, person: &Signature) {
     let date = RichText::new(date)
         .size(SMALL_TEXT_SIZE)
         .color(env.theme.ink.dim);
-    ui.add(Label::new(date).selectable(true));
+    ui.add(Label::new(date).selectable(true).truncate());
 }
 
 #[cfg(test)]
