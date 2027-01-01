@@ -89,17 +89,21 @@ impl Tiling {
         }
     }
 
-    /// The tiles that share a pixel with `area`, which has to have pixels, all of them on the
-    /// canvas.
-    #[cfg_attr(creusot, ensures(!is_blank(area) && is_within(area, self.canvas)
-        ==> forall<tile: PixelRect, row: Int, column: Int>
-            is_tile(tile, self.canvas, row, column) && is_in_grid(self.canvas, row, column)
-                ==> has_tile(result, row, column) == meet(tile, area)))]
-    #[cfg_attr(creusot, ensures(is_within(area, self.canvas)
-        ==> result.rows.end@ <= (self.canvas.height@ + 63) / 64
-            && result.columns.end@ <= (self.canvas.width@ + 63) / 64))]
+    /// The tiles that share a pixel with `area`.
+    #[cfg_attr(creusot, ensures(forall<tile: PixelRect, row: Int, column: Int>
+        is_tile(tile, self.canvas, row, column) && is_in_grid(self.canvas, row, column)
+            ==> has_tile(result, row, column) == meet(tile, area)))]
+    #[cfg_attr(creusot, ensures(result.rows.end@ <= (self.canvas.height@ + 63) / 64
+        && result.columns.end@ <= (self.canvas.width@ + 63) / 64))]
     #[must_use]
     pub fn under(self, area: PixelRect) -> TileRange {
+        let area = area.intersect(self.canvas.into());
+        if area.is_empty() {
+            return TileRange {
+                rows: 0..0,
+                columns: 0..0,
+            };
+        }
         TileRange {
             rows: tiles_under(area.rows()),
             columns: tiles_under(area.columns()),
@@ -130,7 +134,6 @@ fn pixels_of(index: usize, length: u16) -> Range<u16> {
     at_most(start, length)..at_most(end, length)
 }
 
-/// `value`, or `limit` if that is smaller.
 #[cfg_attr(creusot, ensures(result@ == least(value@, limit@)))]
 #[expect(clippy::cast_possible_truncation, reason = "it is less than `limit`")]
 fn at_most(value: usize, limit: u16) -> u16 {
