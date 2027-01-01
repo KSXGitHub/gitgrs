@@ -23,7 +23,9 @@ pub fn write_hunks(
                     writeln!(output, "{hunk}")?;
                 }
             }
-            Row::Unchanged { new: line, .. } => write_line(output, b' ', new, Some(line))?,
+            Row::Unchanged { new: line, .. } | Row::Fold { new: line, .. } => {
+                write_line(output, b' ', new, Some(line))?
+            }
             Row::Changed {
                 old: removed,
                 new: added,

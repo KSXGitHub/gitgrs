@@ -16,7 +16,7 @@
 
 pub use compare::{Block, LineStat, Whitespace, compare};
 pub use hunk::{Hunk, hunks};
-pub use layout::{Arrangement, Layout, Row};
+pub use layout::{Arrangement, Folding, Layout, Row};
 pub use line::{Line, LineRange};
 pub use selection::{Selection, Version};
 pub use text::{Ending, Text, TooLong};

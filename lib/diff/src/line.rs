@@ -58,6 +58,21 @@ impl LineRange {
         (offset < self.len()).then(|| self.start.plus(offset))
     }
 
+    /// The first `length` lines, and those after them.
+    #[must_use]
+    pub(crate) fn cut(self, length: u32) -> (Self, Self) {
+        let middle = self.start.plus(length.min(self.len()));
+        let head = Self {
+            end: middle,
+            ..self
+        };
+        let tail = Self {
+            start: middle,
+            ..self
+        };
+        (head, tail)
+    }
+
     #[must_use]
     pub fn contains(self, line: Line) -> bool {
         self.start <= line && line < self.end

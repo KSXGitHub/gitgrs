@@ -1,6 +1,7 @@
-use super::{Arrangement, Layout, Row};
+use super::{Arrangement, Folding, Layout, Row};
 use crate::{Block, Line, Text, Whitespace, compare, hunks};
 use pretty_assertions::assert_eq;
+use std::collections::BTreeSet;
 
 fn text(content: &str) -> Text {
     Text::try_from(content.as_bytes().to_vec()).expect("it is short")
@@ -106,5 +107,86 @@ fn a_huge_change_takes_no_memory() {
     assert_eq!(
         layout.row(count - 1),
         Some(changed(0, None, Some(u32::MAX - 1))),
+    );
+}
+
+/// The lines `0` to `11`, of which `4` is another one.
+fn folded(context: u32, open: &[usize]) -> Vec<Row> {
+    let lines = |changed: &str| {
+        let line = |line: u32| match line {
+            4 => format!("{changed}\n"),
+            _ => format!("{line}\n"),
+        };
+        text(&(0..12).map(line).collect::<String>())
+    };
+    let (old, new) = (lines("4"), lines("four"));
+    let blocks = compare(&old, &new, Whitespace::Compare);
+    let hunks = hunks(&old, &blocks, u32::MAX);
+    let open: BTreeSet<_> = open.iter().copied().collect();
+    let folding = Folding {
+        context,
+        open: &open,
+    };
+    rows(&Layout::folded(
+        &hunks,
+        &blocks,
+        Arrangement::Split,
+        folding,
+    ))
+}
+
+fn fold(block: usize, line: u32, lines: u32) -> Row {
+    Row::Fold {
+        block,
+        old: Line(line),
+        new: Line(line),
+        lines,
+    }
+}
+
+#[test]
+fn lines_far_from_a_change_are_hidden() {
+    let expected = [
+        fold(0, 0, 3),
+        unchanged(3, 3),
+        changed(0, Some(4), Some(4)),
+        unchanged(5, 5),
+        fold(1, 6, 6),
+    ];
+    assert_eq!(folded(1, &[]), expected);
+}
+
+#[test]
+fn a_fold_that_is_open_keeps_its_row() {
+    let rows = folded(1, &[0]);
+    let expected = [
+        fold(0, 0, 3),
+        unchanged(1, 1),
+        unchanged(2, 2),
+        unchanged(3, 3),
+    ];
+    assert_eq!(rows[..4], expected);
+    assert_eq!(rows.last(), Some(&fold(1, 6, 6)));
+}
+
+#[test]
+fn a_single_line_is_not_worth_a_fold() {
+    let rows = folded(3, &[]);
+    let expected = [
+        unchanged(0, 0),
+        unchanged(1, 1),
+        unchanged(2, 2),
+        unchanged(3, 3),
+    ];
+    assert_eq!(rows[..4], expected);
+    assert_eq!(rows.last(), Some(&fold(1, 8, 4)));
+}
+
+#[test]
+fn a_block_starts_at_its_removed_lines() {
+    let layout = layout(OLD, NEW, 3, Arrangement::Unified);
+    assert_eq!(
+        [0, 1, 2].map(|block| layout.row_of(block)),
+        [Some(2), Some(7), None],
     );
 }
