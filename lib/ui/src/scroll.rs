@@ -267,3 +267,6 @@ fn grabbed(
     let grip: f32 = ui.data(|data| data.get_temp(id))?;
     Some((pointer - grip).max(0.0))
 }
+
+#[cfg(test)]
+mod tests;

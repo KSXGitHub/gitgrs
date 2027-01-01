@@ -277,3 +277,6 @@ pub(crate) fn elide_middle(painter: &Painter, text: &str, font: &FontId, width: 
         .chain(text.chars().skip(skipped))
         .collect()
 }
+
+#[cfg(test)]
+mod tests;

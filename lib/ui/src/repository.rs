@@ -181,3 +181,6 @@ impl RepositorySettings {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
