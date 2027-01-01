@@ -185,7 +185,7 @@ impl Search {
             if field.changed() {
                 self.edited(selected);
             }
-            ui.add_enabled_ui(self.query.is_some(), |ui| {
+            ui.add_enabled_ui(!self.found.is_empty(), |ui| {
                 let previous = hint("Previous result", "Ctrl+Shift+G");
                 if icon_button(ui, Icon::Up, &previous, env.theme).clicked() {
                     action.step = Some(Step::Previous);
