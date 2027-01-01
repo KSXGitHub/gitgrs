@@ -111,3 +111,13 @@ fn a_failure_tells_the_status_and_both_streams() {
         },
     );
 }
+
+#[test]
+fn a_command_that_asks_on_the_terminal_says_so() {
+    let fixture = Fixture::new();
+    let outcome = run_in(fixture.path(), "sh -c 'kill -TTIN 0'", &Values::default());
+    assert!(
+        matches!(outcome, Err(ActionError::AskedOnTerminal)),
+        "{outcome:?}",
+    );
+}

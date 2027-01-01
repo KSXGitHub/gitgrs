@@ -9,6 +9,8 @@ pub enum ActionError {
     Cancelled,
     #[display("there is no command")]
     Empty,
+    #[display("it asks for something on a terminal, and has none here")]
+    AskedOnTerminal,
     #[display("{program} could not be started: {source}")]
     Unstartable { program: String, source: io::Error },
     /// A branch of somebody else can be called `--upload-pack=x`.

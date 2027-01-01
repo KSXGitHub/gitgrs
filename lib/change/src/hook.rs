@@ -147,6 +147,10 @@ pub fn run_hook(
     };
     match ending.map_err(ChangeError::file(&path))? {
         Ending::Cancelled => Err(ChangeError::Cancelled),
+        Ending::AskedOnTerminal => Ok(HookOutcome::Failed(HookFailure {
+            hook: call.name,
+            output: "The hook asks for something on a terminal, and has none here.".to_owned(),
+        })),
         Ending::Exited { status, output } if status.success() => Ok(HookOutcome::Passed { output }),
         Ending::Exited { output, .. } => Ok(HookOutcome::Failed(HookFailure {
             hook: call.name,
