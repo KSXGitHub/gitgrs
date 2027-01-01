@@ -7,6 +7,7 @@ fn the_home_directory_is_a_tilde() {
     let user = User {
         home: "/home/me".into(),
         config_file: None,
+        dictionaries: gitgrs_spelling::Places::default(),
     };
     for (path, text) in [
         ("/home/me", "~"),

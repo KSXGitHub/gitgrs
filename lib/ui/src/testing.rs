@@ -1,5 +1,6 @@
 //! A window without a window system, for tests.
 
+pub(crate) mod lines;
 pub(crate) mod pictures;
 
 use crate::{
@@ -7,14 +8,16 @@ use crate::{
     env::Env, user::User,
 };
 use egui::{
-    Context, Event, Key, Modifiers, MouseWheelUnit, OutputCommand, PointerButton, Pos2, RawInput,
-    Rect, Shape, TouchPhase, ViewportInfo, epaint::ClippedShape, pos2, vec2,
+    Color32, Context, Event, Key, Modifiers, MouseWheelUnit, OutputCommand, PointerButton, Pos2,
+    RawInput, Rect, Shape, TouchPhase, ViewportInfo, epaint::ClippedShape, pos2, vec2,
 };
 use gitgrs_avatar::Avatars;
 use gitgrs_fixture::Fixture;
 use gitgrs_raster::{Frame, PixelSize, Rasterizer};
 use gitgrs_settings::{Activity, Files};
+use gitgrs_spelling::Places;
 use gitgrs_worker::Task;
+use lines::{Line, lines};
 use std::{
     env, fs,
     path::{Path, PathBuf},
@@ -96,6 +99,7 @@ pub(crate) struct Stage {
 pub(crate) struct Screen {
     rasterizer: Rasterizer,
     pub(crate) window: WindowInfo,
+    lines: Vec<Line>,
 }
 
 impl Stage {
@@ -135,6 +139,15 @@ impl Stage {
         self.home.join("home")
     }
 
+    /// Install a dictionary with these words.
+    pub(crate) fn add_dictionary(&self, language: &str, words: &str) {
+        let rules = "SET UTF-8\nTRY esianrtolcdugmphbyfvkw\nSFX S Y 1\nSFX S 0 s .\n";
+        self.home
+            .write(format!("dictionaries/{language}.aff"), rules);
+        self.home
+            .write(format!("dictionaries/{language}.dic"), words);
+    }
+
     /// Put a repository in the list, as if it had been opened at that time.
     pub(crate) fn add_project(&self, path: &Path, opened: i64) {
         let path = path.to_owned();
@@ -158,6 +171,7 @@ impl Stage {
         app.act_for(User {
             home: home.join("home"),
             config_file: Some(home.join("home/.gitconfig")),
+            dictionaries: Places::new(vec![home.join("dictionaries")], None),
         });
         let size = PixelSize {
             width: WIDTH,
@@ -175,6 +189,7 @@ impl Stage {
                     prefers_dark: Some(true),
                     ..WindowInfo::default()
                 },
+                lines: Vec::new(),
             },
             clock: Clock::start(),
             events: Vec::new(),
@@ -254,15 +269,37 @@ impl Stage {
 
     /// Let no job begin that is asked for from now on, until the result is dropped.
     pub(crate) fn hold_jobs(&mut self) -> HeldJobs {
+        self.hold_jobs_and(|| {})
+    }
+
+    /// Hold the jobs, and do something on each thread once it has nothing else to do.
+    fn hold_jobs_and(&mut self, begin: impl Fn() + Clone + Send + 'static) -> HeldJobs {
         let mut held = HeldJobs(Vec::new());
         self.act(|env| {
             for _ in 0..job_threads().get() {
                 let (hold, released) = mpsc::channel();
-                let job = env.spawner.spawn(move |_, _| released.recv());
+                let begin = begin.clone();
+                let job = env.spawner.spawn(move |_, _| {
+                    begin();
+                    released.recv()
+                });
                 held.0.push((hold, job));
             }
         });
         held
+    }
+
+    /// Wait for every job that computes to be over, and draw what it found.
+    pub(crate) fn finish_jobs(&mut self) {
+        let (begin, begun) = mpsc::channel();
+        let threads = job_threads().get();
+        let held = self.hold_jobs_and(move || begin.send(()).expect("somebody waits for it"));
+        // Once all threads are at one of these, none is at another job.
+        for _ in 0..threads {
+            begun.recv().expect("the job begins");
+        }
+        drop(held);
+        self.frame();
     }
 
     /// Draw one frame.
@@ -292,6 +329,7 @@ impl Stage {
             }
         }
         self.shown = output.shapes.iter().flat_map(texts).collect();
+        self.screen.lines = output.shapes.iter().filter_map(lines).collect();
         let primitives = self
             .context
             .tessellate(output.shapes, output.pixels_per_point);
@@ -350,6 +388,16 @@ impl Stage {
         let found = whole.or_else(|| self.shown.iter().find(|shown| shown.text.contains(text)));
         let found = found.unwrap_or_else(|| panic!("no {text:?} among {:#?}", self.texts()));
         found.rect
+    }
+
+    /// Where there are lines of a colour.
+    pub(crate) fn lines_in(&self, colour: Color32) -> Vec<Rect> {
+        let lines = self
+            .screen
+            .lines
+            .iter()
+            .filter(|line| line.colour == colour);
+        lines.map(|line| line.rect).collect()
     }
 
     /// Where each copy of a text is.
@@ -422,7 +470,11 @@ impl Stage {
     }
 
     pub(crate) fn secondary_click(&mut self, text: &str) {
-        self.press(self.find(text).center(), PointerButton::Secondary);
+        self.secondary_click_at(self.find(text).center());
+    }
+
+    pub(crate) fn secondary_click_at(&mut self, position: Pos2) {
+        self.press(position, PointerButton::Secondary);
     }
 
     pub(crate) fn double_click(&mut self, text: &str) {

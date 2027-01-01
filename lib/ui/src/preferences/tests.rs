@@ -111,3 +111,33 @@ fn a_date_format_is_tried_before_it_is_kept() {
     stage.wait_for("It is now year 2");
     assert_eq!(preferences(&stage).commit.date_format, "year %Y");
 }
+
+#[test]
+fn a_dictionary_is_chosen_among_those_that_are_there() {
+    let mut stage = Stage::with_home();
+    for name in ["en_US", "vi_VN"] {
+        stage.add_dictionary(name, "1\na\n");
+    }
+    stage.key(Modifiers::COMMAND, Key::Comma);
+    stage.wait_for("Preferences");
+    stage.click("Commit");
+    stage.wait_for("The language of the desktop");
+    stage.click("The language of the desktop");
+    stage.wait_for("vi_VN");
+    stage.click("vi_VN");
+    let chosen = preferences(&stage).commit.spelling_language.clone();
+    assert_eq!(chosen.as_deref(), Some("vi_VN"));
+    stage.frame();
+    stage.settled_picture("preferences-spelling");
+    stage.click("Check the spelling");
+    assert!(!preferences(&stage).commit.check_spelling);
+}
+
+#[test]
+fn a_system_without_a_dictionary_is_told_where_one_belongs() {
+    let mut stage = shown("Commit");
+    stage.wait_for("No dictionary is installed");
+    stage.settled_picture("preferences-no-dictionary");
+    let directory = stage.home.join("dictionaries");
+    assert!(stage.shows(&directory.display().to_string()));
+}
