@@ -84,7 +84,7 @@ impl Openings {
                     JobFailure::Failed(_) => format!("{place} could not be opened"),
                     _ => "Something in gitgrs went wrong".to_owned(),
                 };
-                env.report(Notice::error(title, &failure));
+                env.report(Notice::warning(title, &failure));
                 None
             }
         }

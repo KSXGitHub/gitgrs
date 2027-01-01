@@ -149,7 +149,7 @@ impl Workspace {
             && row == RowKey::default()
         {
             let text = "All commits are shown instead.";
-            env.report(Notice::error(
+            env.report(Notice::warning(
                 format!("There is no ref called {name}"),
                 &text,
             ));
@@ -262,7 +262,7 @@ impl Workspace {
                 Some(Err(error)) => {
                     self.watching = Watching::Failed;
                     let title = "Changes made by other programs will not be noticed";
-                    env.report(Notice::error(title, &error));
+                    env.report(Notice::warning(title, &error));
                 }
                 None => {}
             },

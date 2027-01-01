@@ -137,7 +137,7 @@ pub(crate) fn react_to_keys(ui: &Ui, subject: &Subject, opened: &Opened, env: &m
             Ok(Outcome::then(move |env| run.ask(env)))
         } else {
             let title = format!("“{}” is not possible now", run.action.item.name);
-            Err(Notice::error(title, &"its check has failed"))
+            Err(Notice::warning(title, &"its check has failed"))
         }
     });
     env.emit(Effect::Await(job));

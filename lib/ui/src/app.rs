@@ -210,6 +210,11 @@ impl App {
         self.overlay.notices.push(Notice::error(title, reason));
     }
 
+    /// Show the user that the program goes on, though not quite as it was asked to.
+    pub fn warn(&mut self, title: impl Into<String>, reason: &(impl Display + 'static)) {
+        self.overlay.notices.push(Notice::warning(title, reason));
+    }
+
     /// The directory of the repository that is open.
     #[must_use]
     pub fn repository(&self) -> Option<PathBuf> {
