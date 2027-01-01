@@ -401,3 +401,17 @@ fn a_tooltip_names_the_keys_that_do_the_same() {
         stage.wait_for(hint);
     }
 }
+
+#[test]
+fn a_dialog_covers_the_tooltip_that_was_there() {
+    let fixture = Fixture::new();
+    let mut stage = opened(&fixture);
+    stage.send(Event::PointerMoved(pos2(1073.0, 28.0)));
+    stage.wait_for("Find (Ctrl+F)");
+    stage.key(Modifiers::COMMAND, Key::Comma);
+    stage.wait_for("Preferences");
+    for _ in 0..30 {
+        stage.frame();
+    }
+    assert!(!stage.shows("Find (Ctrl+F)"));
+}
