@@ -11,6 +11,8 @@ use egui::{
 use gitgrs_worker::{Cancel, JobFailure, Progress, Task};
 
 const WIDTH: f32 = 460.0;
+/// How far above the edge of the window it stays, because some views have a row of buttons there.
+const ELEVATION: f32 = 64.0;
 /// For how many seconds a success stays.
 const LINGERING: f64 = 3.0;
 
@@ -254,7 +256,7 @@ pub(crate) fn show_all(operations: &mut Vec<Operation>, ui: &Ui, env: &mut Env<'
     }
     let area = Area::new(Id::unique("operations"))
         .order(Order::Foreground)
-        .anchor(Align2::CENTER_BOTTOM, vec2(0.0, -16.0));
+        .anchor(Align2::CENTER_BOTTOM, vec2(0.0, -ELEVATION));
     area.show(ui.ctx(), |ui| {
         ui.set_width(WIDTH);
         operations.retain_mut(|operation| {
