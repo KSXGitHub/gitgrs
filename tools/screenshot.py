@@ -2,7 +2,7 @@
 """Run gitgrs on a screen that nobody sees, and write what it shows to a PNG.
 
 It needs Xvfb. The program gets a home directory of its own, so that the picture does not
-depend on the preferences of whoever runs this.
+depend on the preferences of whoever runs this, and none of their environment.
 """
 
 from __future__ import annotations
@@ -47,9 +47,7 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="gitgrs-screenshot-") as name:
         home = Path(name)
         with screen(home, options.size) as display:
-            environment = {**os.environ, "DISPLAY": display, "HOME": str(home)}
-            for variable in ("CONFIG", "DATA", "STATE", "CACHE"):
-                environment.pop(f"XDG_{variable}_HOME", None)
+            environment = {"DISPLAY": display, "HOME": str(home), "LC_ALL": "C.UTF-8", "PATH": os.defpath}
             command = [options.binary.resolve(), *options.arguments]
             with subprocess.Popen(command, env=environment) as program:
                 time.sleep(options.patience)
