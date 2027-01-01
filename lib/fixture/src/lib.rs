@@ -149,7 +149,9 @@ impl Fixture {
 
     /// Install an executable hook, whose script runs in `sh`.
     pub fn hook(&self, name: &str, script: &str) {
-        let path = self.join(".git/hooks").join(name);
+        let git_dir = Some(self.join(".git")).filter(|path| path.exists());
+        let git_dir = git_dir.unwrap_or_else(|| self.path().to_owned());
+        let path = git_dir.join("hooks").join(name);
         self.write(&path, format!("#!/bin/sh\n{script}\n"));
         fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).expect("make it executable");
     }

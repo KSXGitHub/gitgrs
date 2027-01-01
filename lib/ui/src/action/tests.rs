@@ -269,6 +269,21 @@ fn a_hook_can_stop_a_push() {
 }
 
 #[test]
+fn what_a_server_says_about_a_refused_push_can_be_read() {
+    let (fixture, remote) = with_remote();
+    remote.hook("pre-receive", "echo 'not on a Friday'; exit 1");
+    let mut stage = opened(&fixture);
+    choose(&mut stage, "feature", "Push “feature”…");
+    stage.wait_for("Push Reference");
+    stage.click("Smart");
+    stage.click("Push");
+    stage.wait_for("Failed to push to origin");
+    stage.picture("push-refused-by-the-server");
+    assert!(stage.shows("pre-receive hook declined"));
+    assert!(stage.shows("not on a Friday"));
+}
+
+#[test]
 fn a_commit_is_picked_onto_a_branch_that_is_not_checked_out() {
     let fixture = fixture();
     let mut stage = opened(&fixture);
