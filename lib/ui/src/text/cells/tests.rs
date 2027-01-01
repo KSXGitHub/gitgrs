@@ -1,6 +1,7 @@
-use super::{Cell, breaks, byte_at, cells_in, column_of, columns, end_column};
+use super::{Cell, Column, breaks, byte_at, cells_in, column_of, columns, end_column};
 use gitgrs_settings::TabWidth;
 use pretty_assertions::assert_eq;
+use std::ops::Range;
 
 const TAB: TabWidth = TabWidth::new(4);
 /// A wide letter, a letter with an accent of its own, and a tab.
@@ -8,7 +9,7 @@ const MIXED: &str = "ab漢e\u{301}\tz";
 
 #[test]
 fn every_letter_has_its_columns() {
-    let cells: Vec<_> = cells_in(MIXED, TAB, 0..100).collect();
+    let cells: Vec<_> = cells_in(MIXED, TAB, Column(0)..Column(100)).collect();
     let expected = [
         (0, 1, 0, 1),
         (1, 2, 1, 1),
@@ -20,7 +21,7 @@ fn every_letter_has_its_columns() {
     let expected = expected.map(|(start, end, column, width)| Cell {
         start,
         end,
-        column,
+        column: Column(column),
         width,
     });
     assert_eq!(cells, expected);
@@ -32,17 +33,17 @@ fn every_letter_has_its_columns() {
 
 #[test]
 fn only_what_reaches_into_the_columns_is_returned() {
-    let starts = |columns| {
-        let cells = cells_in(MIXED, TAB, columns);
+    let starts = |columns: Range<usize>| {
+        let cells = cells_in(MIXED, TAB, Column(columns.start)..Column(columns.end));
         cells.map(|cell| cell.start).collect::<Vec<_>>()
     };
     assert_eq!(starts(3..5), [2, 5]);
     assert_eq!(starts(7..8), [8]);
     assert_eq!(starts(9..20), [0; 0]);
     let long = "x".repeat(100);
-    let cells: Vec<_> = cells_in(&long, TAB, 50..52).collect();
+    let cells: Vec<_> = cells_in(&long, TAB, Column(50)..Column(52)).collect();
     assert_eq!(
-        cells.iter().map(|cell| cell.column).collect::<Vec<_>>(),
+        cells.iter().map(|cell| cell.column.0).collect::<Vec<_>>(),
         [50, 51],
     );
 }
@@ -65,27 +66,27 @@ fn a_place_on_screen_is_the_nearest_boundary() {
 
 #[test]
 fn a_byte_is_in_the_column_that_its_letter_starts_in() {
-    for cell in cells_in(MIXED, TAB, 0..100) {
-        let column = column_of(MIXED, TAB, cell.start, 100);
+    for cell in cells_in(MIXED, TAB, Column(0)..Column(100)) {
+        let column = column_of(MIXED, TAB, cell.start, Column(100));
         assert_eq!(column, cell.column, "{cell:?}");
     }
-    assert_eq!(column_of(MIXED, TAB, MIXED.len(), 100), 9);
+    assert_eq!(column_of(MIXED, TAB, MIXED.len(), Column(100)), Column(9));
 }
 
 #[test]
 fn a_byte_beyond_the_limit_is_at_the_limit() {
-    assert_eq!(column_of(MIXED, TAB, MIXED.len(), 6), 6);
-    assert_eq!(column_of("plain", TAB, 4, 4), 4);
-    assert_eq!(column_of("plain", TAB, 4, 2), 2);
+    assert_eq!(column_of(MIXED, TAB, MIXED.len(), Column(6)), Column(6));
+    assert_eq!(column_of("plain", TAB, 4, Column(4)), Column(4));
+    assert_eq!(column_of("plain", TAB, 4, Column(2)), Column(2));
 }
 
 #[test]
 fn a_line_that_ends_beyond_the_limit_has_no_end_column() {
-    assert_eq!(end_column(MIXED, TAB, 9), Some(9));
-    assert_eq!(end_column(MIXED, TAB, 8), None);
-    assert_eq!(end_column("漢", TAB, 1), None);
-    assert_eq!(end_column("", TAB, 0), Some(0));
-    assert_eq!(end_column("a", TAB, 0), None);
+    assert_eq!(end_column(MIXED, TAB, Column(9)), Some(Column(9)));
+    assert_eq!(end_column(MIXED, TAB, Column(8)), None);
+    assert_eq!(end_column("漢", TAB, Column(1)), None);
+    assert_eq!(end_column("", TAB, Column(0)), Some(Column(0)));
+    assert_eq!(end_column("a", TAB, Column(0)), None);
 }
 
 #[test]

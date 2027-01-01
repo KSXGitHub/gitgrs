@@ -1,5 +1,5 @@
 use super::{
-    cells::{Cell, cells_in},
+    cells::{Cell, Column, cells_in},
     legible::legible,
 };
 use egui::{
@@ -36,7 +36,7 @@ pub(crate) struct Colouring<'line> {
 /// Cells that are drawn together.
 struct Run {
     bytes: Range<usize>,
-    column: usize,
+    column: Column,
     kind: Kind,
 }
 
@@ -68,7 +68,7 @@ impl Kind {
 }
 
 /// The cells of some columns, in as few runs as possible.
-fn runs(text: &str, tab: TabWidth, columns: Range<usize>) -> Vec<Run> {
+fn runs(text: &str, tab: TabWidth, columns: Range<Column>) -> Vec<Run> {
     let mut runs: Vec<Run> = Vec::new();
     for cell in cells_in(text, tab, columns) {
         let kind = Kind::of(text, cell);
@@ -132,17 +132,22 @@ impl Grid {
         self.cell.x * columns as f32
     }
 
+    /// How far a column is from the first one.
+    pub(super) fn left_of(&self, column: Column) -> f32 {
+        self.width(column.0)
+    }
+
     /// Draw some columns of a line, whose first column is at `origin`.
     pub(crate) fn paint(
         &self,
         painter: &Painter,
         origin: Pos2,
         text: &str,
-        columns: Range<usize>,
+        columns: Range<Column>,
         colouring: Colouring<'_>,
     ) {
         for run in runs(text, self.tab, columns) {
-            let position = origin + vec2(self.width(run.column), 0.0);
+            let position = origin + vec2(self.left_of(run.column), 0.0);
             let part = text.get(run.bytes.clone()).unwrap_or_default();
             let job = match run.kind {
                 Kind::Control => {
