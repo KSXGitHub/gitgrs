@@ -435,7 +435,6 @@ impl FileBlock {
             return Vec::new();
         }
         let count = body.columns.len();
-        #[expect(clippy::cast_precision_loss, reason = "there are two columns at most")]
         let width = (whole.right - whole.left) / count.max(1) as f32;
         let mut left = whole.left;
         let mut responses = Vec::new();

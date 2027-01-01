@@ -58,10 +58,6 @@ pub(crate) fn decode(bytes: &[u8], format: Format) -> Result<Bitmap, String> {
 }
 
 /// How much room a picture takes in points, where each of its pixels is one of the screen.
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "a picture that wide is refused when it is decoded"
-)]
 pub(crate) fn natural_size(width: u32, height: u32, pixels_per_point: f32) -> Vec2 {
     vec2(width as f32, height as f32) / pixels_per_point
 }

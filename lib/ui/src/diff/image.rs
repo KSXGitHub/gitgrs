@@ -325,7 +325,6 @@ impl ImageDiff {
     fn show_modes(&mut self, ui: &mut Ui, rect: Rect) {
         let can_compare = self.extents().can_compare();
         let current = self.mode();
-        #[expect(clippy::cast_precision_loss, reason = "there are only a few modes")]
         let count = MODES.len() as f32;
         let width = BUTTON_WIDTH.min(rect.width() / count);
         let mut left = rect.center().x - width * count / 2.0;
