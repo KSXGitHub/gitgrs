@@ -137,6 +137,7 @@ fn an_input_is_asked_for_and_remembered() {
     let enter = |stage: &mut Stage, text: &str| {
         choose(stage, "topic", "Note");
         stage.wait_for("Your note");
+        assert!(!stage.shows("first; note"), "nothing is typed yet");
         stage.write(text);
     };
     enter(&mut stage, "first; note");
@@ -204,6 +205,7 @@ fn a_question_comes_before_the_command() {
     let mut stage = opened(&fixture);
     choose(&mut stage, "topic", "Risky");
     stage.wait_for("Touch the file?");
+    assert!(stage.shows("Careful"));
     stage.settled_picture("custom-question");
     stage.key(Modifiers::NONE, Key::Enter);
     stage.click("Leave it");
