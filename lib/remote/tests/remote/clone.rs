@@ -188,6 +188,22 @@ fn a_failed_clone_leaves_what_was_there_before() {
     assert_eq!(entries.count(), 0);
 }
 
+/// The new repository is not what the URL means.
+#[test]
+fn a_repository_that_is_not_there_is_not_cloned_from_its_own_clone() {
+    let directory = Fixture::empty_directory();
+    let missing = directory.join("missing");
+    let source = missing.to_str().expect("a temporary path");
+    let error = fail(source, &missing, &session());
+    assert!(matches!(error, RemoteError::RepositoryNotFound { .. }));
+    assert!(!missing.exists());
+    fs::create_dir(&missing).expect("make a directory");
+    let error = fail(source, &missing, &session());
+    assert!(matches!(error, RemoteError::RepositoryNotFound { .. }));
+    let entries = fs::read_dir(&missing).expect("it is still there");
+    assert_eq!(entries.count(), 0);
+}
+
 #[test]
 fn a_destination_with_files_in_it_is_not_touched() {
     let source = Fixture::new();
