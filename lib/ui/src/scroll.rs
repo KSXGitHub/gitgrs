@@ -99,6 +99,10 @@ impl Scroll {
         self.reveal(top..top.saturating_add(rows.height.into()));
     }
 
+    pub(crate) fn top(&self) -> u64 {
+        self.top
+    }
+
     /// Scroll so that a point is at the top.
     pub(crate) fn jump(&mut self, top: u64) {
         *self = Self {

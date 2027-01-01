@@ -1,5 +1,7 @@
 //! The files that differ between two states of a repository.
 
+pub(crate) use options::show_options;
+
 use crate::{
     env::{Effect, Env, WindowCommand},
     repository::links::MessageLinks,
@@ -18,11 +20,15 @@ use gitgrs_settings::{DiffText, TextDiffMode};
 use gitgrs_viewport::block_at;
 use gitgrs_worker::Stream;
 use std::sync::Arc;
+use step::{Cursor, Goal, Step};
 
 mod content;
 mod file;
 mod header;
+mod menu;
+mod options;
 mod rows;
+mod step;
 
 /// What is left free under the message, in points.
 const MESSAGE_MARGIN: u64 = 10;
@@ -49,6 +55,10 @@ pub(crate) struct DiffView {
     options: DiffOptions,
     /// The text that has the focus.
     active: Option<Key>,
+    /// The change that the keyboard is at.
+    cursor: Option<Cursor>,
+    goal: Option<Goal>,
+    step: Option<Step>,
 }
 
 struct Message {
@@ -80,6 +90,7 @@ impl DiffSettings<'_> {
         FileStyle {
             options: self.options(),
             mode: self.mode,
+            folds: self.shows_whole_file.then(|| self.text.context_lines.get()),
             wraps: self.text.wrap,
             marks_parts: self.marks_parts,
             scheme: preferred_scheme(env),
@@ -104,6 +115,9 @@ impl DiffView {
             counting: None,
             options: DiffOptions::default(),
             active: None,
+            cursor: None,
+            goal: None,
+            step: None,
         }
     }
 
@@ -118,6 +132,7 @@ impl DiffView {
     pub(crate) fn set_files(&mut self, files: Vec<FileChange>, are_open: bool, env: &Env<'_>) {
         let files = files.into_iter().map(|file| FileBlock::new(file, are_open));
         self.files = files.collect();
+        (self.cursor, self.goal) = (None, None);
         self.count_lines(env);
     }
 
@@ -205,6 +220,7 @@ impl DiffView {
         self.poll(env, style.options);
         let grid = Grid::preferred(ui.painter(), env.preferences, settings.text);
         let ends = self.ends(&grid);
+        self.move_cursor(&ends, &grid, rect.height());
         let content = ends.last().copied().unwrap_or_default();
         let content = content.saturating_add(MESSAGE_MARGIN);
         let view = self.scroll.view(ui, rect, content);
@@ -255,7 +271,7 @@ impl DiffView {
             links,
             theme: env.theme,
         };
-        let AreaResponse { response, link } = message.area.show(ui, env, &area, &style);
+        let AreaResponse { response, link, .. } = message.area.show(ui, env, &area, &style);
         if let Some(link) = link.filter(|_| response.clicked()) {
             env.command(WindowCommand::OpenUri(link));
         }
@@ -291,7 +307,7 @@ impl DiffView {
                 wraps: style.wraps,
                 selects_text: true,
             };
-            responses = file.show_text(ui, env, id, &area, style.marks_parts);
+            responses = file.show_text(ui, env, id, &area, style);
             if let Some(notice) = file.notice() {
                 let position = pos2(view.rect.left() + 116.0, view.y(body_top) + grid.cell.y);
                 paint_notice(ui, position, notice, env.theme);
@@ -304,6 +320,13 @@ impl DiffView {
         let size = vec2(view.rect.width(), header::HEIGHT as f32);
         let rect = Rect::from_min_size(pos2(view.rect.left(), view.y(top)), size);
         let response = header::show(ui, rect, id.with("header"), file, style.mode, env.theme);
+        menu::show(
+            &response,
+            file,
+            &self.repository,
+            style.folds.is_some(),
+            env,
+        );
         if response.clicked() {
             file.is_open = !file.is_open;
             if top > span.start {
@@ -368,3 +391,6 @@ impl DiffView {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

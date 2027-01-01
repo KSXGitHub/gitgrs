@@ -1,6 +1,6 @@
 use crate::{
     avatar,
-    diff::{DiffSettings, DiffView},
+    diff::{DiffSettings, DiffView, show_options},
     env::{Env, WindowCommand},
     icon::Icon,
     notice::Notice,
@@ -131,6 +131,12 @@ impl Details {
         }
     }
 
+    pub(crate) fn react_to_keys(&mut self, ui: &Ui) {
+        if let Some(shown) = &mut self.shown {
+            shown.diff.react_to_keys(ui);
+        }
+    }
+
     pub(crate) fn show(&mut self, ui: &mut Ui, rect: Rect, opened: &Opened, env: &mut Env<'_>) {
         self.poll(opened, env);
         let Some(shown) = &mut self.shown else {
@@ -200,6 +206,7 @@ impl Shown {
         ui.horizontal(|ui| {
             self.show_expander(ui, env);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                show_options(ui, env);
                 let id = RichText::new(self.commit.id.to_string()).color(env.theme.ink.dim);
                 ui.add(Label::new(id).selectable(true).truncate());
             });

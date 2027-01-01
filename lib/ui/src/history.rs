@@ -285,6 +285,8 @@ impl HistoryView {
     }
 
     fn react_to_keys(&mut self, ui: &Ui, env: &mut Env<'_>) {
+        // It comes first, because the keys that go from change to change lead out of it.
+        self.inspector.react_to_keys(ui);
         let pressed = |modifiers, key| {
             let shortcut = KeyboardShortcut::new(modifiers, key);
             ui.input_mut(|input| input.consume_shortcut(&shortcut))
@@ -306,7 +308,6 @@ impl HistoryView {
         if pressed(Modifiers::ALT, Key::ArrowLeft) {
             focus("sidebar");
         }
-        self.inspector.react_to_keys(ui);
     }
 
     fn step(&mut self, step: Option<Step>, env: &mut Env<'_>) {

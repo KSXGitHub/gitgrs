@@ -39,7 +39,7 @@ pub(crate) struct RowStyle<'row> {
     /// Some bytes that stand out, and the colour behind them.
     pub(crate) part: Option<(Range<usize>, Color32)>,
     /// A remark after the text.
-    pub(crate) remark: Option<&'static str>,
+    pub(crate) remark: Option<Cow<'static, str>>,
 }
 
 impl RowStyle<'_> {
@@ -60,6 +60,8 @@ pub(crate) struct AreaResponse {
     pub(crate) response: Response,
     /// The link that the pointer is over.
     pub(crate) link: Option<String>,
+    /// The row whose button in the gutter is under the pointer.
+    pub(crate) button: Option<usize>,
 }
 
 /// How an area draws what is not its text.
@@ -72,6 +74,11 @@ pub(crate) trait AreaStyle {
     }
 
     fn paint_gutter(&self, _painter: &Painter, _rect: Rect, _row: usize, _grid: &Grid) {}
+
+    /// Whether the gutter of a row can be clicked.
+    fn is_button(&self, _row: usize) -> bool {
+        false
+    }
 
     /// Where a byte of a row leads to, if it belongs to a link.
     fn link_at(&self, _row: usize, _byte: usize) -> Option<String> {
@@ -176,6 +183,22 @@ impl TextArea {
         self.line_count().saturating_mul(grid.row_height().into())
     }
 
+    /// Where a row starts, in points from the top.
+    pub(crate) fn top_of(&self, row: usize, grid: &Grid) -> u64 {
+        let ends = self
+            .measured
+            .as_ref()
+            .and_then(|(_, measures)| measures.ends.as_ref());
+        let line = match ends {
+            Some(ends) => {
+                let before = row.checked_sub(1).and_then(|before| ends.get(before));
+                before.copied().unwrap_or_default()
+            }
+            None => row as u64,
+        };
+        line.saturating_mul(grid.row_height().into())
+    }
+
     /// Forget what is selected.
     pub(crate) fn clear_selection(&mut self) {
         self.selection = None;
@@ -221,18 +244,11 @@ impl TextArea {
         if let Some((thumb, colour)) = bar {
             painter.rect_filled(thumb, BAR / 2.0, colour);
         }
-        let over = response.hover_pos();
-        let over = over.map(|position| self.place_at(area, sheet.left, position).0);
-        let link = over.and_then(|place| style.link_at(place.row, place.byte));
-        let cursor = if link.is_some() {
-            CursorIcon::PointingHand
-        } else {
-            CursorIcon::Text
-        };
-        AreaResponse {
-            response: response.on_hover_cursor(cursor),
-            link,
-        }
+        let place = response.hover_pos().map(|position| {
+            let (place, _) = self.place_at(area, sheet.left, position);
+            (place, position.x < gutter)
+        });
+        react_to_pointer(response, place, style)
     }
 
     /// Draw one line, and what is in front of it. `painter` may draw everywhere.
@@ -397,6 +413,30 @@ impl TextArea {
         let opacity = if is_active { 0.6 } else { 0.25 };
         let colour = ui.visuals().text_color().gamma_multiply(opacity);
         Some((thumb, colour))
+    }
+}
+
+/// Find out what the pointer is over. `place` says where it is, and whether that is in the
+/// gutter.
+fn react_to_pointer(
+    response: Response,
+    place: Option<(Place, bool)>,
+    style: &impl AreaStyle,
+) -> AreaResponse {
+    let (link, button) = match place {
+        Some((place, false)) => (style.link_at(place.row, place.byte), None),
+        Some((place, true)) => (None, style.is_button(place.row).then_some(place.row)),
+        None => (None, None),
+    };
+    let cursor = if link.is_some() || button.is_some() {
+        CursorIcon::PointingHand
+    } else {
+        CursorIcon::Text
+    };
+    AreaResponse {
+        response: response.on_hover_cursor(cursor),
+        link,
+        button,
     }
 }
 

@@ -61,7 +61,7 @@ impl Sheet<'_> {
         let shown = self.shown_columns();
         self.grid
             .paint(&self.painter, origin, line.text, shown, &spans, style.ink);
-        if let Some(remark) = style.remark {
+        if let Some(remark) = &style.remark {
             self.remark(top, line, remark);
         }
     }

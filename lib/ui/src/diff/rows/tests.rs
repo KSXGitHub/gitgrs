@@ -54,7 +54,7 @@ fn texts(rows: &DiffRows) -> Vec<String> {
 
 #[test]
 fn one_column_shows_what_was_removed_above_what_was_added() {
-    let rows = DiffRows::new(diff(), Side::Both);
+    let rows = DiffRows::new(diff(), Side::Both, None);
     let expected = [
         "@@ -1,4 +1,4 @@",
         "first",
@@ -71,8 +71,8 @@ fn one_column_shows_what_was_removed_above_what_was_added() {
 #[test]
 fn two_columns_have_the_same_lines_beside_each_other() {
     let diff = diff();
-    let old = DiffRows::new(Arc::clone(&diff), Side::Only(Version::Old));
-    let new = DiffRows::new(diff, Side::Only(Version::New));
+    let old = DiffRows::new(Arc::clone(&diff), Side::Only(Version::Old), None);
+    let new = DiffRows::new(diff, Side::Only(Version::New), None);
     let (old_texts, new_texts) = (texts(&old), texts(&new));
     let pairs: Vec<_> = old_texts.iter().zip(&new_texts).skip(1).collect();
     let pairs: Vec<_> = pairs
@@ -97,7 +97,7 @@ fn the_part_that_differs_is_found_where_lines_match_one_by_one() {
         "let sum = 1;\nlet one = 2;\n",
         "let sum = 20;\nlet two = 2;\n",
     );
-    let rows = DiffRows::new(compare(old, new), Side::Both);
+    let rows = DiffRows::new(compare(old, new), Side::Both, None);
     let part = |row: usize| Some(rows.text(row).get(rows.part(row)?)?.to_owned());
     let parts: Vec<_> = (0..rows.count()).map(part).collect();
     let expected = [None, Some("1"), Some("one"), Some("20"), Some("two")];
@@ -106,6 +106,6 @@ fn the_part_that_differs_is_found_where_lines_match_one_by_one() {
 
 #[test]
 fn no_part_is_marked_where_two_lines_gave_way_to_one() {
-    let rows = DiffRows::new(diff(), Side::Both);
+    let rows = DiffRows::new(diff(), Side::Both, None);
     assert!((0..rows.count()).all(|row| rows.part(row).is_none()));
 }

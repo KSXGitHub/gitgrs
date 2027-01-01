@@ -1,11 +1,12 @@
 use super::content::TextDiff;
 use crate::{
+    icon::Icon,
     syntax::Syntax,
     text::{AreaStyle, Grid, RowStyle, TextRows},
     theme::Theme,
 };
-use egui::{Align2, Color32, Painter, Rect, Stroke, pos2};
-use gitgrs_diff::{Arrangement, Ending, Layout, Line, Row, Version, changed_part};
+use egui::{Align2, Color32, Painter, Rect, Stroke, Vec2, pos2};
+use gitgrs_diff::{Arrangement, Ending, Folding, Layout, Line, Row, Version, changed_part};
 use gitgrs_highlight::Span;
 use std::{borrow::Cow, sync::Arc};
 
@@ -23,6 +24,26 @@ pub(crate) enum Side {
     Both,
     /// One of two columns.
     Only(Version),
+}
+
+/// The first row of some unchanged lines that can be hidden.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct Fold {
+    /// The index of the block after them.
+    pub(crate) block: usize,
+    /// How many lines follow the first.
+    rest: u32,
+    is_open: bool,
+}
+
+impl Fold {
+    fn icon(self) -> Icon {
+        if self.is_open {
+            Icon::Open
+        } else {
+            Icon::Closed
+        }
+    }
 }
 
 /// The colours of the syntax of both versions.
@@ -43,13 +64,13 @@ impl Colours {
 }
 
 impl DiffRows {
-    pub(crate) fn new(diff: Arc<TextDiff>, side: Side) -> Self {
+    pub(crate) fn new(diff: Arc<TextDiff>, side: Side, folding: Option<Folding<'_>>) -> Self {
         let arrangement = match side {
             Side::Both => Arrangement::Unified,
             Side::Only(_) => Arrangement::Split,
         };
         Self {
-            layout: diff.layout(arrangement),
+            layout: diff.layout(arrangement, folding),
             diff,
             side,
         }
@@ -57,6 +78,28 @@ impl DiffRows {
 
     pub(crate) fn row(&self, row: usize) -> Option<Row> {
         self.layout.row(row)
+    }
+
+    /// The first row of a block.
+    pub(crate) fn row_of(&self, block: usize) -> Option<usize> {
+        self.layout.row_of(block)
+    }
+
+    pub(crate) fn fold(&self, row: usize) -> Option<Fold> {
+        let Row::Fold {
+            block, old, lines, ..
+        } = self.layout.row(row)?
+        else {
+            return None;
+        };
+        let next = self.layout.row(row.saturating_add(1));
+        let second = old.plus(1);
+        let is_open = matches!(next, Some(Row::Unchanged { old, .. }) if old == second);
+        Some(Fold {
+            block,
+            rest: lines.saturating_sub(1),
+            is_open,
+        })
     }
 
     /// The line that a row of some column shows.
@@ -146,6 +189,8 @@ pub(crate) struct DiffStyle<'frame> {
     pub(crate) colours: &'frame Colours,
     pub(crate) theme: &'frame Theme,
     pub(crate) marks_parts: bool,
+    /// The block that the keyboard is at.
+    pub(crate) current: Option<usize>,
     /// The rows that the user has selected, if they can select any.
     pub(crate) is_selected: &'frame dyn Fn(Version, Line) -> bool,
 }
@@ -192,13 +237,19 @@ impl DiffStyle<'_> {
     }
 
     /// Something to know about the end of a changed line.
-    fn remark(&self, row: usize) -> Option<&'static str> {
+    fn remark(&self, row: usize) -> Option<Cow<'static, str>> {
+        if let Some(fold) = self.rows.fold(row).filter(|fold| !fold.is_open) {
+            return Some(match fold.rest {
+                1 => "… and another line".into(),
+                rest => format!("… and {rest} more lines").into(),
+            });
+        }
         let (version, line) = self.rows.line_in(row, self.rows.side)?;
         let (_, ending) = self.rows.diff.text(version).line(line);
         let is_changed = matches!(self.fate(row), Fate::Added | Fate::Removed);
         match ending {
-            Ending::Missing => Some("no newline at the end"),
-            Ending::CrLf if is_changed => Some("CRLF"),
+            Ending::Missing => Some("no newline at the end".into()),
+            Ending::CrLf if is_changed => Some("CRLF".into()),
             Ending::CrLf | Ending::Lf => None,
         }
     }
@@ -226,6 +277,10 @@ impl AreaStyle for DiffStyle<'_> {
         }
     }
 
+    fn is_button(&self, row: usize) -> bool {
+        self.rows.fold(row).is_some()
+    }
+
     fn gutter(&self, grid: &Grid) -> f32 {
         let numbers = match self.rows.side {
             Side::Both => 2,
@@ -236,8 +291,23 @@ impl AreaStyle for DiffStyle<'_> {
     }
 
     fn paint_gutter(&self, painter: &Painter, rect: Rect, row: usize, grid: &Grid) {
-        let colours = &self.theme.diff;
-        painter.rect_filled(rect, 0.0, colours.gutter);
+        painter.rect_filled(rect, 0.0, self.theme.diff.gutter);
+        self.paint_numbers(painter, rect, row, grid);
+        self.paint_sign(painter, rect, row, grid);
+        if let Some(Row::Changed { block, .. }) = self.rows.row(row)
+            && self.current == Some(block)
+        {
+            let mark = rect.with_max_x(rect.left() + 3.0);
+            painter.rect_filled(mark, 0.0, self.theme.ink.link);
+        }
+        let stroke = Stroke::new(1.0, self.theme.surface.border);
+        painter.vline(rect.right() - 0.5, rect.y_range(), stroke);
+    }
+}
+
+/// The parts of the gutter.
+impl DiffStyle<'_> {
+    fn paint_numbers(&self, painter: &Painter, rect: Rect, row: usize, grid: &Grid) {
         let fate = self.fate(row);
         let (old, new) = match self.rows.row(row) {
             Some(Row::Unchanged { old, new } | Row::Fold { old, new, .. }) => {
@@ -260,31 +330,31 @@ impl AreaStyle for DiffStyle<'_> {
                 (_, None) => String::new(),
             };
             let position = pos2(right - grid.cell.x / 2.0, rect.center().y);
-            let colour = colours.gutter_text;
-            painter.text(
-                position,
-                Align2::RIGHT_CENTER,
-                text,
-                grid.font.clone(),
-                colour,
-            );
+            let (font, colour) = (grid.font.clone(), self.theme.diff.gutter_text);
+            painter.text(position, Align2::RIGHT_CENTER, text, font, colour);
             right += width;
         }
-        let (sign, colour) = match fate {
+    }
+
+    /// Draw what happened to the line, or the button that shows what is hidden after it.
+    fn paint_sign(&self, painter: &Painter, rect: Rect, row: usize, grid: &Grid) {
+        let colours = &self.theme.diff;
+        let middle = pos2(rect.right() - grid.cell.x, rect.center().y);
+        let (sign, colour) = match self.fate(row) {
             Fate::Added => ("+", colours.added_count),
             Fate::Removed => ("-", colours.removed_count),
-            Fate::Header | Fate::Kept | Fate::Absent => ("", colours.gutter_text),
+            Fate::Header | Fate::Absent => return,
+            Fate::Kept => {
+                if let Some(fold) = self.rows.fold(row) {
+                    let size = Vec2::splat(grid.cell.x * 1.5);
+                    let square = Rect::from_center_size(middle, size);
+                    fold.icon().paint(painter, square, colours.gutter_text);
+                }
+                return;
+            }
         };
-        let position = pos2(rect.right() - grid.cell.x, rect.center().y);
-        painter.text(
-            position,
-            Align2::CENTER_CENTER,
-            sign,
-            grid.font.clone(),
-            colour,
-        );
-        let stroke = Stroke::new(1.0, self.theme.surface.border);
-        painter.vline(rect.right() - 0.5, rect.y_range(), stroke);
+        let font = grid.font.clone();
+        painter.text(middle, Align2::CENTER_CENTER, sign, font, colour);
     }
 }
 

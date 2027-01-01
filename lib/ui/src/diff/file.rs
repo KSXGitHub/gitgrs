@@ -4,15 +4,15 @@ use super::{
 };
 use crate::{
     env::Env,
-    text::{Area, Grid, TextArea},
+    text::{Area, AreaResponse, Grid, TextArea},
 };
 use egui::{Id, Response, Ui};
-use gitgrs_diff::Version;
+use gitgrs_diff::{Folding, Version};
 use gitgrs_git::{FileChange, GitError, Repository};
 use gitgrs_highlight::Scheme;
 use gitgrs_settings::TextDiffMode;
 use gitgrs_worker::Task;
-use std::sync::Arc;
+use std::{collections::BTreeSet, sync::Arc};
 
 /// A file of a diff.
 pub(crate) struct FileBlock {
@@ -21,6 +21,8 @@ pub(crate) struct FileBlock {
     pub(crate) is_open: bool,
     /// How the user wants to see this one, if not like the others.
     pub(crate) mode: Option<TextDiffMode>,
+    /// The block that the keyboard is at.
+    pub(crate) current: Option<usize>,
     body: Body,
 }
 
@@ -35,9 +37,18 @@ enum Body {
 /// A text diff on screen.
 struct TextBody {
     diff: Arc<TextDiff>,
-    mode: TextDiffMode,
+    look: Look,
+    /// The folds that are open, by the index of the block after them.
+    open: BTreeSet<usize>,
     columns: Vec<Column>,
     colours: Colours,
+}
+
+/// What the rows of a file depend on, apart from its lines.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct Look {
+    mode: TextDiffMode,
+    folds: Option<u32>,
 }
 
 struct Column {
@@ -50,14 +61,16 @@ struct Column {
 pub(crate) struct FileStyle {
     pub(crate) options: DiffOptions,
     pub(crate) mode: TextDiffMode,
+    /// For a whole file, how many unchanged lines around a change are never hidden.
+    pub(crate) folds: Option<u32>,
     pub(crate) wraps: bool,
     pub(crate) marks_parts: bool,
     pub(crate) scheme: Option<Scheme>,
 }
 
 impl Column {
-    fn new(diff: &Arc<TextDiff>, side: Side) -> Self {
-        let rows = Arc::new(DiffRows::new(Arc::clone(diff), side));
+    fn new(diff: &Arc<TextDiff>, side: Side, folding: Option<Folding<'_>>) -> Self {
+        let rows = Arc::new(DiffRows::new(Arc::clone(diff), side, folding));
         Self {
             area: TextArea::new(Arc::clone(&rows) as Arc<_>),
             rows,
@@ -66,22 +79,63 @@ impl Column {
 }
 
 impl TextBody {
-    fn new(diff: TextDiff, mode: TextDiffMode) -> Self {
-        let diff = Arc::new(diff);
-        Self {
-            columns: Self::columns(&diff, mode),
-            diff,
-            mode,
-            colours: Colours::default(),
-        }
+    /// Draw a column. Returns its response, and the fold whose button was clicked.
+    fn show_column(
+        &mut self,
+        ui: &Ui,
+        env: &Env<'_>,
+        index: usize,
+        area: &Area<'_>,
+        (marks_parts, current): (bool, Option<usize>),
+    ) -> Option<(Response, Option<usize>)> {
+        let column = self.columns.get_mut(index)?;
+        let style = DiffStyle {
+            rows: &column.rows,
+            colours: &self.colours,
+            theme: env.theme,
+            marks_parts,
+            current,
+            is_selected: &|_, _| false,
+        };
+        let AreaResponse {
+            response, button, ..
+        } = column.area.show(ui, env, area, &style);
+        let button = button.filter(|_| response.clicked());
+        let fold = button.and_then(|row| column.rows.fold(row));
+        Some((response, fold.map(|fold| fold.block)))
     }
 
-    fn columns(diff: &Arc<TextDiff>, mode: TextDiffMode) -> Vec<Column> {
-        let sides: &[Side] = match mode {
+    fn new(diff: TextDiff, look: Look) -> Self {
+        let mut body = Self {
+            columns: Vec::new(),
+            diff: Arc::new(diff),
+            look,
+            open: BTreeSet::new(),
+            colours: Colours::default(),
+        };
+        body.arrange();
+        body
+    }
+
+    /// Make the rows again.
+    fn arrange(&mut self) {
+        let sides: &[Side] = match self.look.mode {
             TextDiffMode::Unified => &[Side::Both],
             TextDiffMode::Split => &[Side::Only(Version::Old), Side::Only(Version::New)],
         };
-        sides.iter().map(|side| Column::new(diff, *side)).collect()
+        let open = &self.open;
+        let folding = self.look.folds.map(|context| Folding { context, open });
+        let columns = sides.iter();
+        self.columns = columns
+            .map(|side| Column::new(&self.diff, *side, folding))
+            .collect();
+    }
+
+    fn toggle_fold(&mut self, block: usize) {
+        if !self.open.remove(&block) {
+            self.open.insert(block);
+        }
+        self.arrange();
     }
 
     /// Have the syntax of both versions coloured.
@@ -109,6 +163,7 @@ impl FileBlock {
             extent: None,
             is_open,
             mode: None,
+            current: None,
             body: Body::Unread,
         }
     }
@@ -121,6 +176,33 @@ impl FileBlock {
     /// Whether there is text that can be shown in two ways.
     pub(crate) fn has_text(&self) -> bool {
         matches!(self.body, Body::Text(_))
+    }
+
+    /// How many blocks of changed lines there are, once that is known.
+    pub(crate) fn block_count(&self) -> Option<usize> {
+        match &self.body {
+            Body::Text(body) => Some(body.diff.blocks.len()),
+            Body::Notice(_) => Some(0),
+            Body::Unread | Body::Reading(_) => None,
+        }
+    }
+
+    /// Where a block starts, in points under the header.
+    pub(crate) fn top_of(&self, block: usize, grid: &Grid) -> Option<u64> {
+        let Body::Text(body) = &self.body else {
+            return None;
+        };
+        let Column { rows, area } = body.columns.first()?;
+        Some(area.top_of(rows.row_of(block)?, grid))
+    }
+
+    /// Show or hide the unchanged lines of a whole file.
+    pub(crate) fn open_folds(&mut self, is_open: bool) {
+        if let Body::Text(body) = &mut self.body {
+            let blocks = 0..=body.diff.blocks.len();
+            body.open = blocks.filter(|_| is_open).collect();
+            body.arrange();
+        }
     }
 
     /// The height of what is under the header. It is a guess until the file has been read.
@@ -150,13 +232,16 @@ impl FileBlock {
                 .spawn(move |_, _| read(&mut repository.content_reader()?, &change, options));
             self.body = Body::Reading(task);
         }
-        let mode = self.mode.unwrap_or(style.mode);
+        let look = Look {
+            mode: self.mode.unwrap_or(style.mode),
+            folds: style.folds,
+        };
         let result = match &mut self.body {
             Body::Reading(task) => task.poll(),
             Body::Text(body) => {
-                if body.mode != mode {
-                    body.mode = mode;
-                    body.columns = TextBody::columns(&body.diff, mode);
+                if body.look != look {
+                    body.look = look;
+                    body.arrange();
                 }
                 body.colour(env, &self.change, style.scheme);
                 None
@@ -165,7 +250,7 @@ impl FileBlock {
         };
         match result {
             Some(Ok(Comparison::Text(diff))) => {
-                self.body = Body::Text(Box::new(TextBody::new(diff, mode)));
+                self.body = Body::Text(Box::new(TextBody::new(diff, look)));
             }
             Some(Ok(Comparison::Notice(text))) => self.body = Body::Notice(text),
             Some(Err(error)) => self.body = Body::Notice(error.to_string()),
@@ -189,19 +274,18 @@ impl FileBlock {
         env: &Env<'_>,
         id: Id,
         whole: &Area<'_>,
-        marks_parts: bool,
+        style: &FileStyle,
     ) -> Vec<Response> {
         let Body::Text(body) = &mut self.body else {
             return Vec::new();
         };
-        let TextBody {
-            columns, colours, ..
-        } = &mut **body;
+        let count = body.columns.len();
         #[expect(clippy::cast_precision_loss, reason = "there are two columns at most")]
-        let width = (whole.right - whole.left) / columns.len().max(1) as f32;
+        let width = (whole.right - whole.left) / count.max(1) as f32;
         let mut left = whole.left;
         let mut responses = Vec::new();
-        for (index, column) in columns.iter_mut().enumerate() {
+        let mut toggled = None;
+        for index in 0..count {
             let area = Area {
                 id: id.with(index),
                 left,
@@ -209,14 +293,14 @@ impl FileBlock {
                 ..*whole
             };
             left += width;
-            let style = DiffStyle {
-                rows: &column.rows,
-                colours,
-                theme: env.theme,
-                marks_parts,
-                is_selected: &|_, _| false,
-            };
-            responses.push(column.area.show(ui, env, &area, &style).response);
+            let marks = (style.marks_parts, self.current);
+            if let Some((response, fold)) = body.show_column(ui, env, index, &area, marks) {
+                toggled = toggled.or(fold);
+                responses.push(response);
+            }
+        }
+        if let Some(block) = toggled {
+            body.toggle_fold(block);
         }
         responses
     }

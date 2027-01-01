@@ -1,0 +1,111 @@
+use crate::{env::WindowCommand, testing::Stage};
+use egui::{Key, Modifiers, vec2};
+use gitgrs_fixture::Fixture;
+use pretty_assertions::assert_eq;
+
+/// Files of 40 lines whose lines `changed` are different after the last commit. Returns the
+/// id of that commit.
+fn change_lines(fixture: &Fixture, names: &[&str], changed: &[usize]) -> String {
+    let content = |name: &str, word: &str| {
+        let word = |line: &usize| if changed.contains(line) { word } else { "line" };
+        let line = |line| format!("{name} {} {line:02}\n", word(&line));
+        (1..=40).map(line).collect::<String>()
+    };
+    let [_, last] = ["before", "after"].map(|word| {
+        for name in names {
+            fixture.write(name, content(name, word));
+        }
+        fixture.commit(word)
+    });
+    last
+}
+
+/// A commit that changed the line 20 of a file, and its id.
+fn with_one_change() -> (Fixture, Stage, String) {
+    let fixture = Fixture::new();
+    let id = change_lines(&fixture, &["file"], &[20]);
+    let mut stage = Stage::open(&fixture);
+    stage.wait_for("file after 20");
+    (fixture, stage, id)
+}
+
+/// Choose one of the options that are behind the button beside the id of the commit.
+fn choose(stage: &mut Stage, id: &str, option: &str) {
+    let end = stage.find(id).right_center();
+    stage.click_at(end + vec2(18.0, 0.0));
+    stage.wait_for(option);
+    stage.click(option);
+    stage.key(Modifiers::NONE, Key::Escape);
+}
+
+#[test]
+fn the_rest_of_a_file_is_folded_until_it_is_asked_for() {
+    let (_fixture, mut stage, id) = with_one_change();
+    assert!(!stage.shows("file line 01"));
+    choose(&mut stage, &id, "Show the whole file");
+    stage.wait_for("… and 15 more lines");
+    assert!(stage.shows("file line 01"));
+    assert!(!stage.shows("file line 02"));
+    stage.picture("folds");
+    let first = stage.find("file line 01").left_center();
+    stage.click_at(first - vec2(12.0, 0.0));
+    stage.wait_for("file line 02");
+    assert!(stage.shows("… and 16 more lines"));
+    stage.key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Minus);
+    stage.wait_until("the fold to close", |stage| !stage.shows("file line 02"));
+    stage.key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Plus);
+    stage.wait_for("file line 02");
+    assert!(!stage.shows("… and 16 more lines"));
+}
+
+#[test]
+fn an_option_is_kept_in_the_preferences() {
+    let (_fixture, mut stage, id) = with_one_change();
+    choose(&mut stage, &id, "Two columns");
+    stage.wait_until("both sides", |stage| {
+        let middle = stage.find("file before 20").center().x;
+        middle + 100.0 < stage.find("file after 20").center().x
+    });
+    choose(&mut stage, &id, "Wrap long lines");
+    let preferences = stage.files.preferences.get();
+    assert!(preferences.diff.text.wrap);
+    assert!(!preferences.diff.show_whole_file);
+}
+
+#[test]
+fn the_keyboard_goes_from_change_to_change() {
+    let fixture = Fixture::new();
+    change_lines(&fixture, &["one", "two"], &[5, 30]);
+    let mut stage = Stage::open(&fixture);
+    stage.wait_for("Expand all");
+    stage.key(Modifiers::ALT, Key::ArrowDown);
+    stage.wait_for("one after 05");
+    assert!(!stage.shows("two after 05"));
+    for _ in 0..2 {
+        stage.key(Modifiers::ALT, Key::ArrowDown);
+    }
+    stage.wait_for("two after 05");
+    stage.picture("steps");
+}
+
+#[test]
+fn a_file_is_found_in_the_working_directory() {
+    let fixture = Fixture::new();
+    fixture.commit_file("directory/name", "text\n", "Begin");
+    let mut stage = Stage::open(&fixture);
+    stage.wait_for("directory/name");
+    let path = fixture.path().join("directory/name");
+    stage.secondary_click("directory/name");
+    stage.click("Copy file path");
+    stage.wait_until("the path to be copied", |stage| stage.copied.is_some());
+    assert_eq!(stage.copied.as_deref(), path.to_str());
+    for (label, path) in [
+        ("Open file", path.clone()),
+        ("Open containing folder", fixture.path().join("directory")),
+    ] {
+        stage.secondary_click("directory/name");
+        stage.click(label);
+        let expected = WindowCommand::OpenFile(path);
+        stage.wait_until(label, |stage| stage.commands.contains(&expected));
+    }
+}

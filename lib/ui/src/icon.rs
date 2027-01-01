@@ -26,6 +26,8 @@ pub(crate) enum Icon {
     Down,
     Error,
     Info,
+    /// Things that can be adjusted.
+    Sliders,
 }
 
 /// Draws on the square that an icon has been given.
@@ -127,6 +129,7 @@ impl Icon {
         match self {
             Self::List => draw_list(pen),
             Self::Save => draw_save(pen),
+            Self::Sliders => draw_sliders(pen),
             Self::Dots => {
                 for y in [3.5, 8.0, 12.5] {
                     pen.dot(8.0, y, 1.5);
@@ -156,6 +159,13 @@ fn draw_list(pen: &Pen<'_>) {
 }
 
 /// An arrow into a tray.
+fn draw_sliders(pen: &Pen<'_>) {
+    for (height, knob) in [(4.0, 10.5), (8.0, 5.5), (12.0, 9.0)] {
+        pen.line(&[(2.0, height), (14.0, height)]);
+        pen.dot(knob, height, 2.0);
+    }
+}
+
 fn draw_save(pen: &Pen<'_>) {
     pen.fill(pen.rect(6.5, 2.0, 9.5, 6.5), 0.0);
     pen.polygon(&[(4.0, 6.0), (12.0, 6.0), (8.0, 10.5)]);

@@ -33,6 +33,9 @@ impl Inspector {
                 self.panel = panel;
             }
         }
+        if self.panel == Panel::Diff {
+            self.details.react_to_keys(ui);
+        }
     }
 
     /// Draw the buttons that choose the panel in the middle of `rect`.

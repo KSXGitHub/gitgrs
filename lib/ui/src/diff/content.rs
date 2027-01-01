@@ -1,5 +1,5 @@
 use gitgrs_diff::{
-    Arrangement, Block, Hunk, Layout, LineStat, Text, Version, Whitespace, compare, hunks,
+    Arrangement, Block, Folding, Hunk, Layout, LineStat, Text, Version, Whitespace, compare, hunks,
 };
 use gitgrs_git::{ChangeKind, Content, ContentReader, FileChange, GitResult};
 use pipe_trait::Pipe;
@@ -47,8 +47,13 @@ impl TextDiff {
         }
     }
 
-    pub(crate) fn layout(&self, arrangement: Arrangement) -> Layout {
-        Layout::new(&self.hunks, &self.blocks, arrangement)
+    /// The rows that show it. With `folding`, they are those of the whole file.
+    pub(crate) fn layout(&self, arrangement: Arrangement, folding: Option<Folding<'_>>) -> Layout {
+        let (hunks, blocks) = (&self.hunks, &self.blocks);
+        match folding {
+            Some(folding) => Layout::folded(hunks, blocks, arrangement, folding),
+            None => Layout::new(hunks, blocks, arrangement),
+        }
     }
 
     fn new(old: Text, new: Text, options: DiffOptions) -> Self {
