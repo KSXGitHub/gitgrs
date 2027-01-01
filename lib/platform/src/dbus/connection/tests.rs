@@ -1,0 +1,157 @@
+use super::{Connection, Wait};
+use crate::dbus::{Body, Call, Kind, Value};
+use command_extra::CommandExtra;
+use pretty_assertions::assert_eq;
+use std::{
+    io::{BufRead, BufReader, ErrorKind, Write, pipe, stderr},
+    process::{Child, Command, Stdio},
+    time::{Duration, Instant},
+};
+
+/// A message bus that this test has to itself.
+struct Bus {
+    daemon: Child,
+    address: String,
+}
+
+impl Bus {
+    /// `None` on a machine without the program.
+    fn start() -> Option<Self> {
+        let daemon = Command::new("dbus-daemon")
+            .with_args(["--session", "--nofork", "--print-address"])
+            .with_stdout(Stdio::piped())
+            .with_stderr(Stdio::null())
+            .spawn();
+        match daemon {
+            Ok(daemon) => Some(Self::new(daemon)),
+            Err(error) => {
+                writeln!(
+                    stderr().lock(),
+                    "skipped, because dbus-daemon does not run: {error}",
+                )
+                .unwrap();
+                None
+            }
+        }
+    }
+
+    fn new(mut daemon: Child) -> Self {
+        let mut address = String::new();
+        let output = daemon.stdout.take().unwrap();
+        BufReader::new(output).read_line(&mut address).unwrap();
+        Self {
+            daemon,
+            address: address.trim().to_owned(),
+        }
+    }
+
+    fn connect(&self) -> Connection {
+        Connection::open(&self.address, patience()).unwrap()
+    }
+}
+
+impl Drop for Bus {
+    fn drop(&mut self) {
+        self.daemon.kill().unwrap();
+        self.daemon.wait().unwrap();
+    }
+}
+
+fn patience() -> Wait<'static> {
+    within(Duration::from_secs(10))
+}
+
+fn within(duration: Duration) -> Wait<'static> {
+    Wait {
+        deadline: Instant::now().checked_add(duration),
+        stop: None,
+    }
+}
+
+const NEW_NAMES: &str = "type='signal',member='NameOwnerChanged'";
+
+const GET_ID: Call = Call {
+    member: "GetId",
+    ..super::BUS
+};
+
+#[test]
+fn a_real_bus_answers() {
+    let Some(bus) = Bus::start() else { return };
+    let mut connection = bus.connect();
+    assert!(
+        connection.name().starts_with(":1."),
+        "{}",
+        connection.name(),
+    );
+    let has_owner = Call {
+        member: "NameHasOwner",
+        ..super::BUS
+    };
+    let body = Body::new().text("org.freedesktop.DBus");
+    let reply = connection.call(has_owner, &body, &[], patience()).unwrap();
+    assert_eq!(reply.kind, Kind::Return);
+    assert_eq!(reply.values, [Value::Boolean(true)]);
+}
+
+#[test]
+fn a_call_that_fails_is_answered_with_an_error() {
+    let Some(bus) = Bus::start() else { return };
+    let call = Call {
+        destination: "org.example.Absent",
+        ..GET_ID
+    };
+    let reply = bus
+        .connect()
+        .call(call, &Body::new(), &[], patience())
+        .unwrap();
+    assert_eq!(reply.kind, Kind::Error);
+    assert_eq!(
+        reply.error_name,
+        "org.freedesktop.DBus.Error.ServiceUnknown",
+    );
+}
+
+#[test]
+fn a_signal_that_comes_before_an_answer_is_kept() {
+    let Some(bus) = Bus::start() else { return };
+    let mut connection = bus.connect();
+    connection.subscribe(NEW_NAMES, patience()).unwrap();
+    let newcomer = bus.connect();
+    let reply = connection
+        .call(GET_ID, &Body::new(), &[], patience())
+        .unwrap();
+    assert_eq!(reply.kind, Kind::Return);
+    loop {
+        // The bus tells each client about its own name first.
+        let signal = connection.next_signal(patience()).unwrap();
+        if signal.values.first().unwrap().as_text() == Some(newcomer.name()) {
+            return;
+        }
+    }
+}
+
+#[test]
+fn nothing_waits_forever() {
+    let Some(bus) = Bus::start() else { return };
+    let mut connection = bus.connect();
+    while connection
+        .next_signal(within(Duration::from_millis(200)))
+        .is_ok()
+    {}
+    let error = connection.next_signal(within(Duration::ZERO)).unwrap_err();
+    assert_eq!(error.kind(), ErrorKind::TimedOut);
+
+    let (stopped, stop) = pipe().unwrap();
+    drop(stop);
+    let wait = Wait {
+        stop: Some(&stopped),
+        ..patience()
+    };
+    let error = connection.next_signal(wait).unwrap_err();
+    assert_eq!(error.kind(), ErrorKind::Interrupted);
+
+    drop(bus);
+    let error = connection.next_signal(patience()).unwrap_err();
+    assert_eq!(error.kind(), ErrorKind::UnexpectedEof);
+}

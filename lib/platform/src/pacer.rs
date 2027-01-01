@@ -1,0 +1,84 @@
+use std::time::{Duration, Instant};
+
+#[cfg(test)]
+mod tests;
+
+/// A window that nobody sees still runs its timers, but seldom.
+const INTERVAL_WHILE_HIDDEN: Duration = Duration::from_secs(1);
+
+/// How often the monitor shows a new picture.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct RefreshRate(f64);
+
+impl RefreshRate {
+    pub(crate) const DEFAULT: Self = Self(60.0);
+
+    /// Work out the rate from the timings of a video mode. `None` for a mode that
+    /// does not tell, as those of a virtual screen do not.
+    pub(crate) fn from_timings(dot_clock: u32, width: u16, height: u16) -> Option<Self> {
+        let rate = f64::from(dot_clock) / (f64::from(width) * f64::from(height));
+        (rate.is_finite() && rate >= 1.0).then(|| Self(rate.clamp(24.0, 240.0)))
+    }
+
+    pub(crate) fn max(self, other: Self) -> Self {
+        Self(self.0.max(other.0))
+    }
+
+    fn interval(self) -> Duration {
+        Duration::from_secs_f64(self.0.recip())
+    }
+}
+
+/// Decides when the next frame starts: at once after a rest, and otherwise no
+/// sooner than the monitor can show it.
+#[derive(Debug)]
+pub(crate) struct Pacer {
+    refresh_rate: RefreshRate,
+    is_hidden: bool,
+    last_start: Option<Instant>,
+    /// When the next frame is wanted.
+    wanted: Option<Instant>,
+}
+
+impl Pacer {
+    pub(crate) fn new() -> Self {
+        Self {
+            refresh_rate: RefreshRate::DEFAULT,
+            is_hidden: false,
+            last_start: None,
+            wanted: None,
+        }
+    }
+
+    pub(crate) fn set_refresh_rate(&mut self, refresh_rate: RefreshRate) {
+        self.refresh_rate = refresh_rate;
+    }
+
+    pub(crate) fn set_hidden(&mut self, is_hidden: bool) {
+        self.is_hidden = is_hidden;
+    }
+
+    /// Ask for a frame. Of several wishes, the earliest counts.
+    pub(crate) fn want_frame_at(&mut self, time: Instant) {
+        self.wanted = Some(self.wanted.map_or(time, |earlier| earlier.min(time)));
+    }
+
+    /// Note that a frame starts, which fulfils every wish so far.
+    pub(crate) fn frame_starts(&mut self, now: Instant) {
+        self.last_start = Some(now);
+        self.wanted = None;
+    }
+
+    /// When the next frame is to start. `None` if nobody wants one.
+    pub(crate) fn next_start(&self) -> Option<Instant> {
+        let wanted = self.wanted?;
+        let interval = match self.is_hidden {
+            true => INTERVAL_WHILE_HIDDEN,
+            false => self.refresh_rate.interval(),
+        };
+        let earliest = self
+            .last_start
+            .and_then(|last_start| last_start.checked_add(interval));
+        earliest.max(Some(wanted))
+    }
+}
