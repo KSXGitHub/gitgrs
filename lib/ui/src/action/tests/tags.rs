@@ -32,6 +32,18 @@ fn a_tag_is_deleted_once_the_user_agrees() {
 }
 
 #[test]
+fn a_tag_can_be_deleted_while_no_branch_is_checked_out() {
+    let (fixture, mut stage) = with_tag();
+    fixture.git(["switch", "--quiet", "--detach"]);
+    stage.key(Modifiers::NONE, Key::F5);
+    stage.wait_until("the branch to be left", |stage| {
+        !stage.shows("HEAD -> main")
+    });
+    choose(&mut stage, "v1", "Delete…");
+    stage.wait_for("The tag “v1” will be deleted here.");
+}
+
+#[test]
 fn a_tag_is_renamed() {
     let (fixture, mut stage) = with_tag();
     fixture.git(["tag", "taken"]);

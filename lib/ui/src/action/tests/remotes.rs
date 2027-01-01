@@ -3,10 +3,10 @@ use super::{
     wait_to_close, with_origin,
 };
 use crate::testing::Stage;
-use egui::{Event, Key, Modifiers, Pos2};
+use egui::{Event, Key, Modifiers, Pos2, vec2};
 use gitgrs_fixture::Fixture;
 use pretty_assertions::assert_eq;
-use std::ffi::OsStr;
+use std::{ffi::OsStr, net::TcpListener};
 
 /// A window on a repository with the remote `origin`, whose branches the sidebar shows.
 fn with_branches() -> (Fixture, Fixture, Stage) {
@@ -51,10 +51,46 @@ fn what_is_new_on_a_remote_is_fetched() {
     commit_elsewhere(&remote, "Work elsewhere");
     choose(&mut stage, "origin", "Fetch from origin");
     stage.wait_for("origin/main (updated)");
-    assert!(stage.shows("release (new)"));
+    assert!(stage.shows("release (new)") && !stage.shows("more"));
     let fetched = fixture.git(["log", "-1", "--format=%s", "origin/main"]);
     assert_eq!(fetched, "Work elsewhere");
     assert_eq!(fixture.git(["tag", "--list"]), "release");
+}
+
+#[test]
+fn a_fetch_from_a_silent_server_can_be_cancelled() {
+    let (fixture, _remote, mut stage) = with_branches();
+    let server = TcpListener::bind("127.0.0.1:0").expect("listen");
+    let address = server.local_addr().expect("have an address");
+    let url = format!("http://{address}/project.git");
+    fixture.git(["config", "remote.origin.url", &url]);
+    stage.key(Modifiers::NONE, Key::F5);
+    stage.finish_jobs();
+    choose(&mut stage, "origin", "Fetch from origin");
+    stage.wait_for("Fetching from origin");
+    stage.click("Cancel");
+    stage.wait_until("the end", |stage| !stage.shows("Fetching from origin"));
+    assert!(!stage.shows("Failed to fetch"));
+}
+
+#[test]
+fn the_menu_of_a_remote_branch_is_about_its_remote() {
+    let (_fixture, _remote, mut stage) = with_branches();
+    let place = remote_feature(&mut stage);
+    stage.secondary_click_at(place);
+    stage.wait_for("Fetch from origin");
+    assert!(!stage.shows("Visible columns"), "those are for the list");
+}
+
+#[test]
+fn many_new_branches_are_counted_rather_than_named() {
+    let (_fixture, remote, mut stage) = with_branches();
+    for number in 10..24 {
+        remote.git(["branch", &format!("new-{number}"), "main"]);
+    }
+    choose(&mut stage, "origin", "Fetch from origin");
+    stage.wait_for("origin/new-21 (new)");
+    assert!(stage.shows("and 2 more") && !stage.shows("new-22 (new)"));
 }
 
 #[test]
@@ -181,7 +217,11 @@ fn a_branch_of_a_remote_is_checked_out_with_a_local_one() {
         stage.wait_until("the branch", |stage| stage.shows("origin/topic"));
         stage.double_click("origin");
         stage.wait_for("topic");
-        choose_in_sidebar(&mut stage, "topic", "Check out…");
+        if tracks {
+            choose_in_sidebar(&mut stage, "topic", "Check out…");
+        } else {
+            stage.double_click("topic");
+        }
         stage.wait_for("Check out remote branch");
         stage.picture("checkout-remote");
         if !tracks {
@@ -194,6 +234,40 @@ fn a_branch_of_a_remote_is_checked_out_with_a_local_one() {
         let upstream = ask_git(&fixture, &["rev-parse", "--abbrev-ref", "topic@{upstream}"]);
         assert_eq!(upstream.as_deref(), tracks.then_some("origin/topic"));
     }
+}
+
+#[test]
+fn the_local_name_follows_the_chosen_branch_until_it_is_changed() {
+    let (fixture, _remote, mut stage) = with_branches();
+    for name in ["one", "two", "three"] {
+        let name = format!("refs/remotes/origin/{name}");
+        fixture.git(["update-ref", &name, "feature"]);
+    }
+    stage.key(Modifiers::NONE, Key::F5);
+    stage.wait_for("origin/one");
+    let place = remote_feature(&mut stage);
+    stage.secondary_click_at(place);
+    stage.wait_for("Check out…");
+    stage.click("Check out…");
+    stage.wait_for("Check out remote branch");
+    let field = |stage: &Stage| stage.find("Local branch name").left_bottom() + vec2(20.0, 22.0);
+    let is_named = |stage: &Stage, name: &str| {
+        let mut places = stage.find_all(name).into_iter();
+        places.any(|place| (place.center().y - field(stage).y).abs() < 10.0)
+    };
+    let choose = |stage: &mut Stage, from: &str, to: &str| {
+        stage.click_last(from);
+        stage.wait_for(to);
+        stage.click_last(to);
+        stage.frame();
+    };
+    choose(&mut stage, "origin/feature", "origin/one");
+    assert!(is_named(&stage, "one"));
+    stage.click_at(field(&stage));
+    stage.key(Modifiers::COMMAND, Key::A);
+    stage.write("mine");
+    choose(&mut stage, "origin/one", "origin/two");
+    assert!(is_named(&stage, "mine"));
 }
 
 #[test]

@@ -163,6 +163,7 @@ fn a_tag_with_a_message_is_annotated() {
     let mut stage = opened(&fixture);
     choose(&mut stage, "Add the third file", "Create tag…");
     stage.wait_for("Tag name");
+    assert!(stage.shows("Create tag"));
     stage.write("v1");
     stage.click("With a message the tag is an annotated one");
     stage.write("The first version");
@@ -213,6 +214,31 @@ fn conflicts_are_written_when_the_user_says_so() {
     stage.wait_for("The conflicts are in the working directory.");
     let content = fixture.read("one.txt");
     assert!(content.starts_with(b"<<<<<<<"), "{content:?}");
+}
+
+#[test]
+fn many_conflicts_are_counted_rather_than_named() {
+    for (count, rest) in [(8, None), (10, Some("and 2 more"))] {
+        let fixture = fixture();
+        let change = |text: &str| {
+            for number in 0..count {
+                fixture.write(format!("file-{number}"), text);
+            }
+            fixture.commit(text);
+        };
+        fixture.git(["switch", "--quiet", "feature"]);
+        change("theirs");
+        fixture.git(["switch", "--quiet", "main"]);
+        change("ours");
+        let mut stage = opened(&fixture);
+        stage.secondary_click("HEAD -> main");
+        stage.wait_for("Merge into “main”");
+        stage.click("Merge into “main”");
+        stage.frame();
+        stage.click_last("feature");
+        stage.wait_for("Merge has conflicts");
+        assert_eq!(stage.shows(rest.unwrap_or("more")), rest.is_some());
+    }
 }
 
 #[test]
@@ -279,6 +305,7 @@ fn a_branch_is_renamed() {
     choose(&mut stage, "feature", "Rename…");
     stage.wait_for("New name");
     // It takes the place of the name that was there.
+    assert!(stage.find_all("Rename").len() == 1, "the button");
     stage.write("better");
     stage.key(Modifiers::NONE, Key::Enter);
     wait_to_close(&mut stage, "New name");
@@ -338,7 +365,11 @@ fn a_branch_is_pushed_and_follows_what_it_was_pushed_to() {
 #[test]
 fn a_hook_can_stop_a_push() {
     let (fixture, remote) = with_remote();
-    fixture.hook("pre-push", "echo 'not on a Friday'; exit 1");
+    // It gets the refs on its input.
+    fixture.hook(
+        "pre-push",
+        "grep refs/heads/feature && echo 'not on a Friday'; exit 1",
+    );
     let mut stage = opened(&fixture);
     choose(&mut stage, "feature", "Push “feature”…");
     stage.wait_for("Push reference");
