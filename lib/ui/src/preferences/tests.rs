@@ -82,6 +82,7 @@ fn the_chosen_page_is_marked() {
     let accent = [accent.r(), accent.g(), accent.b()];
     for (marked, other) in [("General", "Diff"), ("Diff", "General")] {
         stage.click(marked);
+        stage.wait_for_rest();
         assert_eq!(colour(&stage, marked), accent);
         assert_ne!(colour(&stage, other), accent);
     }

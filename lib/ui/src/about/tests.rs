@@ -44,12 +44,12 @@ impl About {
     /// Click the first part whose name begins with `name`.
     fn choose(&mut self, name: &str) {
         let is_it = |text: &&str| text.starts_with(name);
-        for _ in 0..200 {
+        for _ in 0..100 {
             if self.stage.texts().iter().any(is_it) {
                 break;
             }
-            self.scroll_list(200.0);
-            self.stage.frame();
+            self.scroll_list(400.0);
+            self.stage.wait_for_rest();
         }
         let text = self.stage.texts().into_iter().find(is_it);
         let text = text.unwrap().to_owned();
