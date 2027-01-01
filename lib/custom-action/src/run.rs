@@ -44,6 +44,7 @@ impl Template {
         })?;
         match ending {
             Ending::Cancelled => Err(ActionError::Cancelled),
+            Ending::AskedOnTerminal => Err(ActionError::AskedOnTerminal),
             Ending::Exited { status, output } => Ok(Finished {
                 is_success: status.success(),
                 status: status.to_string(),

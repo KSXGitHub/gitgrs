@@ -19,7 +19,7 @@ fn shell(script: &str) -> Command {
 fn output(script: &str, input: &[u8]) -> (bool, String) {
     match run(&mut shell(script), input.to_owned(), &Cancel::default()).unwrap() {
         Ending::Exited { status, output } => (status.success(), output),
-        Ending::Cancelled => panic!("nobody cancelled"),
+        ending => panic!("{ending:?}"),
     }
 }
 
@@ -116,6 +116,21 @@ fn cancelling_ends_the_program_and_what_it_started() {
     assert!(matches!(ending, Ok(Ending::Cancelled)));
     assert!(started.elapsed() < Duration::from_secs(10));
     assert_eq!(directory.read("ended"), b"ended\n");
+}
+
+/// The kernel sends such a signal to every process of the group, and so does this.
+#[test]
+fn a_program_that_asks_on_the_terminal_is_ended() {
+    for signal in ["TTIN", "TTOU"] {
+        let directory = gitgrs_fixture::Fixture::empty_directory();
+        let script = format!(
+            "trap 'echo ended > {}/ended; exit' TERM; kill -{signal} 0; echo resumed",
+            directory.path().display(),
+        );
+        let ending = run(&mut shell(&script), Vec::new(), &Cancel::default());
+        assert!(matches!(ending, Ok(Ending::AskedOnTerminal)), "{ending:?}");
+        assert_eq!(directory.read("ended"), b"ended\n");
+    }
 }
 
 #[test]

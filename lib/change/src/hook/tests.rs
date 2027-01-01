@@ -72,6 +72,16 @@ fn a_failure_carries_the_output_of_the_hook() {
 }
 
 #[test]
+fn a_hook_that_asks_on_the_terminal_fails() {
+    let fixture = new_fixture();
+    fixture.hook("pre-commit", "kill -TTIN 0");
+    let HookOutcome::Failed(failure) = run(&open(&fixture), pre_commit()) else {
+        panic!("nobody answers");
+    };
+    assert!(failure.output.contains("terminal"), "{failure:?}");
+}
+
+#[test]
 fn a_silent_failure_has_a_message_of_its_own() {
     let failure = HookFailure {
         hook: HookName::CommitMsg,

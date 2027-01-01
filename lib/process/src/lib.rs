@@ -14,7 +14,7 @@ pub use running::{are_programs_printing, wait_for_programs};
 
 use gitgrs_worker::Cancel;
 use running::Printing;
-use rustix::process::{Pid, Signal, kill_process_group};
+use rustix::process::{Pid, Signal, WaitId, WaitIdOptions, kill_process_group, waitid};
 use std::{
     io::{self, PipeReader, Read, Write},
     os::unix::process::CommandExt,
@@ -60,6 +60,10 @@ pub fn forget_repository(command: &mut Command) {
 #[derive(Debug)]
 pub enum Ending {
     Cancelled,
+    /// It was ended, because it asked for something on the terminal that this program was
+    /// started from. Only a program in the foreground can do that, and every other one is
+    /// stopped until somebody brings it there.
+    AskedOnTerminal,
     Exited {
         status: ExitStatus,
         /// Both streams, in the order in which the program wrote to them.
@@ -148,6 +152,9 @@ impl Group {
             if cancel.is_cancelled() {
                 return Ok(Ending::Cancelled);
             }
+            if ended.is_none() && self.waits_for_terminal() {
+                return Ok(Ending::AskedOnTerminal);
+            }
             if is_pipe_open {
                 is_pipe_open = receive(chunks, &mut output);
             } else {
@@ -171,6 +178,17 @@ impl Group {
         }
     }
 
+    fn waits_for_terminal(&self) -> bool {
+        let leader = WaitId::Pid(Pid::from_child(&self.leader));
+        let options = WaitIdOptions::STOPPED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT;
+        let Ok(Some(status)) = waitid(leader, options) else {
+            return false;
+        };
+        let signals = [Signal::TTIN, Signal::TTOU].map(Signal::as_raw);
+        let signal = status.stopping_signal();
+        signal.is_some_and(|signal| signals.contains(&signal))
+    }
+
     fn signal(&self, signal: Signal) {
         // It fails when the group has just ended.
         let _ = kill_process_group(Pid::from_child(&self.leader), signal);
@@ -183,6 +201,8 @@ impl Drop for Group {
             return;
         }
         self.signal(Signal::TERM);
+        // One that is stopped does not hear the first.
+        self.signal(Signal::CONT);
         let asked = Instant::now();
         while asked.elapsed() < PATIENCE {
             if !matches!(self.leader.try_wait(), Ok(None)) {
