@@ -56,7 +56,6 @@ mod message;
 mod partial;
 mod pick;
 mod place;
-mod process;
 mod reflog;
 mod refs;
 mod remote;

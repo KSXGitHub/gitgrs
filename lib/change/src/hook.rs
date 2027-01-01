@@ -1,12 +1,10 @@
 //! Running the hooks of a repository as `githooks(5)` describes.
 
-use crate::{
-    ChangeError, ChangeResult,
-    process::{self, Ending},
-};
+use crate::{ChangeError, ChangeResult};
 use command_extra::CommandExtra;
 use derive_more::{Display, Error, FromStr};
 use gitgrs_git::Repository;
+use gitgrs_process::{Ending, forget_repository, run};
 use gitgrs_worker::Cancel;
 use gix::sec::Trust;
 use std::{
@@ -121,19 +119,6 @@ impl HookOutcome {
     }
 }
 
-/// The variables that name a repository. This program may have inherited some that
-/// name another one.
-const REPOSITORY_VARIABLES: [&str; 8] = [
-    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-    "GIT_COMMON_DIR",
-    "GIT_DIR",
-    "GIT_INDEX_FILE",
-    "GIT_NAMESPACE",
-    "GIT_OBJECT_DIRECTORY",
-    "GIT_PREFIX",
-    "GIT_WORK_TREE",
-];
-
 /// Run a hook and wait for it to end.
 ///
 /// A repository that belongs to another user runs none, because that user would
@@ -151,25 +136,19 @@ pub fn run_hook(
     };
     let mut command = Command::new(&path);
     describe(&mut command, &local, &directory, &call);
-    let ending = match process::run(&mut command, call.input.clone(), cancel) {
+    let ending = match run(&mut command, call.input.clone(), cancel) {
         // A script without an interpreter line is one for the shell.
         Err(error) if error.raw_os_error() == Some(rustix::io::Errno::NOEXEC.raw_os_error()) => {
             let mut shell = Command::new("sh").with_arg(&path);
             describe(&mut shell, &local, &directory, &call);
-            process::run(&mut shell, call.input, cancel)
+            run(&mut shell, call.input, cancel)
         }
         ending => ending,
     };
     match ending.map_err(ChangeError::file(&path))? {
         Ending::Cancelled => Err(ChangeError::Cancelled),
-        Ending::Exited {
-            is_success: true,
-            output,
-        } => Ok(HookOutcome::Passed { output }),
-        Ending::Exited {
-            is_success: false,
-            output,
-        } => Ok(HookOutcome::Failed(HookFailure {
+        Ending::Exited { status, output } if status.success() => Ok(HookOutcome::Passed { output }),
+        Ending::Exited { output, .. } => Ok(HookOutcome::Failed(HookFailure {
             hook: call.name,
             output,
         })),
@@ -217,9 +196,7 @@ fn find(
 }
 
 fn describe(command: &mut Command, local: &gix::Repository, directory: &Path, call: &HookCall) {
-    for variable in REPOSITORY_VARIABLES {
-        command.env_remove(variable);
-    }
+    forget_repository(command);
     // Without the variable, a hook that changes to another repository finds that
     // one, so it is set only where the working directory does not say enough.
     let git_dir = absolute(local, local.git_dir());
