@@ -162,29 +162,41 @@ impl Incoming {
         let (Stage::Parts(target, so_far), Some(part)) = (&mut self.stage, part) else {
             return Ok(None);
         };
-        so_far.extend(&part.value);
-        if part.value.is_empty() {
-            let text = target.decode(so_far);
-            self.stage = Stage::Done;
-            return Ok(Some(text));
+        if !part.value.is_empty() {
+            so_far.extend(&part.value);
+            return Ok(None);
         }
-        if so_far.len() > MOST_BYTES {
-            self.stage = Stage::Done;
-        }
-        Ok(None)
+        let text = target.decode(so_far);
+        self.stage = Stage::Done;
+        Ok(Some(text))
     }
 
-    /// Read what the owner wrote, and delete it, which tells the owner to go on.
+    /// Read what the owner wrote, and delete it, which tells the owner to go on. If it is
+    /// too long, the transfer is over.
     fn take_property(
-        &self,
+        &mut self,
         display: &Display,
     ) -> Result<Option<GetPropertyReply>, ConnectionError> {
+        let so_far = match &self.stage {
+            Stage::Parts(_, so_far) => so_far.len(),
+            _ => 0,
+        };
+        // X counts the length to read in units of four bytes.
+        let room = MOST_BYTES.saturating_sub(so_far).div_ceil(4);
+        let room = u32::try_from(room).unwrap_or(u32::MAX);
         let property = display.atoms._GITGRS_TRANSFER;
         let reply = display
             .connection
-            .get_property(true, self.window, property, AtomEnum::ANY, 0, u32::MAX)?
+            .get_property(true, self.window, property, AtomEnum::ANY, 0, room)?
             .reply();
-        Ok(unless_lost(reply)?.filter(|reply| reply.type_ != NONE))
+        let Some(reply) = unless_lost(reply)?.filter(|reply| reply.type_ != NONE) else {
+            return Ok(None);
+        };
+        if reply.bytes_after > 0 {
+            self.stage = Stage::Done;
+            return Ok(None);
+        }
+        Ok(Some(reply))
     }
 }
 
