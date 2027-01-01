@@ -1,6 +1,6 @@
 [package]
 name = "gitgrs-hunk"
-description = "The blocks of changed lines and the hunks they are shown in, proved to miss no block"
+description = "The hunks of a diff and the rows that show them, proved to lose no line"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -9,6 +9,7 @@ repository.workspace = true
 
 [dependencies]
 derive_more.workspace = true
+gitgrs-viewport.workspace = true
 
 [target.'cfg(creusot)'.dependencies]
 creusot-std.workspace = true

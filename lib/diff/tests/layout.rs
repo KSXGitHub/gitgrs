@@ -1,5 +1,15 @@
-use super::{Arrangement, Folding, Layout, Row};
-use crate::{Block, Line, Text, Whitespace, compare, hunks};
+//! The rows that show the difference of two texts.
+
+#![allow(
+    clippy::arithmetic_side_effects,
+    clippy::expect_used,
+    clippy::indexing_slicing,
+    reason = "a test fails by panicking"
+)]
+
+use gitgrs_diff::{
+    Arrangement, Block, Folding, Hunk, Layout, Line, Row, Text, Whitespace, compare, hunks,
+};
 use pretty_assertions::assert_eq;
 use std::collections::BTreeSet;
 
@@ -95,7 +105,7 @@ fn a_huge_change_takes_no_memory() {
         old: (0..u32::MAX).into(),
         new: (0..u32::MAX).into(),
     };
-    let hunk = crate::Hunk {
+    let hunk = Hunk {
         old: block.old,
         new: block.new,
         blocks: 0..1,
