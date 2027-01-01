@@ -121,15 +121,18 @@ impl<Handle> AppWindow<Handle> {
             }
             WindowCommand::Open(repository) => self.seat.open(repository),
             WindowCommand::OpenUri(uri) => ui.open_url(OpenUrl::new_tab(uri)),
-            WindowCommand::OpenFile(path) => {
-                let portal = self.portal.clone();
-                let job = move || open(&portal, &path);
-                self.opening
-                    .push(self.spawner.spawn_waiting(move |_, _| job()));
-            }
+            WindowCommand::OpenFile(path) => self.ask(move |portal| portal.open_file(&path)),
+            WindowCommand::ShowFile(path) => self.ask(move |portal| show_file(portal, &path)),
             WindowCommand::SetPrimarySelection(text) => window.set_primary_selection(text),
             WindowCommand::UseTextFont(family) => self.fonts.prefer(family),
         }
+    }
+
+    /// Ask the desktop for something, and wait for the answer on another thread.
+    fn ask(&mut self, request: impl FnOnce(&Portal) -> Result<(), PortalError> + Send + 'static) {
+        let portal = self.portal.clone();
+        let job = self.spawner.spawn_waiting(move |_, _| request(&portal));
+        self.opening.push(job);
     }
 
     /// Tell the user what could not be opened.
@@ -155,11 +158,11 @@ impl<Handle> AppWindow<Handle> {
     }
 }
 
-fn open(portal: &Portal, path: &Path) -> Result<(), PortalError> {
-    if path.is_dir() {
-        portal.open_directory(path)
-    } else {
-        portal.open_file(path)
+/// Show a file in the file manager, or the directory that it was in.
+fn show_file(portal: &Portal, file: &Path) -> Result<(), PortalError> {
+    match file.parent() {
+        Some(directory) if !file.exists() => portal.open_file(directory),
+        _ => portal.open_directory(file),
     }
 }
 

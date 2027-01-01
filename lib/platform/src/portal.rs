@@ -84,12 +84,12 @@ impl Portal {
         self.open("OpenURI", Body::new().text(&self.parent).text(uri), &[])
     }
 
-    /// Open a file with the program for its type.
+    /// Open a file with the program for its type, or a directory with the file manager.
     pub fn open_file(&self, path: &Path) -> Result<(), PortalError> {
         self.open_path("OpenFile", path)
     }
 
-    /// Show a file or a directory in the file manager.
+    /// Show a file or a directory among the others of the directory that holds it.
     pub fn open_directory(&self, path: &Path) -> Result<(), PortalError> {
         self.open_path("OpenDirectory", path)
     }

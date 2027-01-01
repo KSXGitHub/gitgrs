@@ -114,7 +114,7 @@ impl Repository {
 
     /// The working directory, or [`GitError::Bare`].
     pub fn work_dir(&self) -> GitResult<PathBuf> {
-        self.location().work_dir.ok_or(GitError::Bare)
+        self.0.work_dir().map(Path::to_owned).ok_or(GitError::Bare)
     }
 
     /// The value of a configuration key such as `gitg.mainline`, as bytes.
