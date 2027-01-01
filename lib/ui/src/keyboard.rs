@@ -1,7 +1,7 @@
 //! Where the keys go, and how the user sees that.
 
 use crate::theme::Theme;
-use egui::{Event, Id, Key, Modifiers, Popup, Rect, Stroke, StrokeKind, Ui};
+use egui::{Event, FocusDirection, Id, Key, Modifiers, Popup, Rect, Stroke, StrokeKind, Ui};
 use std::sync::LazyLock;
 
 /// Where it is kept whether the user goes around the window with the keyboard rather than the
@@ -69,7 +69,11 @@ pub(crate) fn claim_keys(ui: &Ui, list: Id) {
         is_navigation(*key) && !is_sideways
     };
     if ui.input(|input| input.events.iter().any(is_wanted)) {
-        ui.memory_mut(|memory| memory.request_focus(list));
+        ui.memory_mut(|memory| {
+            memory.request_focus(list);
+            // egui has seen the key already, and would go on from the list to what is above it.
+            memory.move_focus(FocusDirection::None);
+        });
     }
 }
 
