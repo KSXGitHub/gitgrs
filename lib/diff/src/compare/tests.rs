@@ -1,7 +1,10 @@
 use super::{Block, LineStat, Whitespace, compare};
 use crate::Text;
 use pretty_assertions::assert_eq;
-use std::ops::Range;
+use std::{
+    ops::Range,
+    time::{Duration, Instant},
+};
 
 fn text(content: &str) -> Text {
     Text::try_from(content.as_bytes().to_vec()).expect("it is short")
@@ -70,4 +73,23 @@ fn a_block_follows_the_indentation() {
     let old = "fn a() {\n    x\n}\n\nfn c() {\n    x\n}\n";
     let new = "fn a() {\n    x\n}\n\nfn b() {\n    x\n}\n\nfn c() {\n    x\n}\n";
     assert_eq!(blocks(old, new, Whitespace::Compare), [block(4..4, 4..8)]);
+}
+
+#[test]
+fn a_text_with_many_changes_does_not_take_long() {
+    const LINES: u32 = 60_000;
+    let line = |index, is_new| match index % 3 {
+        0 if is_new => format!("new {index}\n"),
+        _ => format!("line {index}\n"),
+    };
+    let all = |is_new| -> String { (0..LINES).map(|index| line(index, is_new)).collect() };
+    let (old, new) = (all(false), all(true));
+    let start = Instant::now();
+    let found = blocks(&old, &new, Whitespace::Compare);
+    assert_eq!(found.len(), 20_000);
+    assert!(
+        start.elapsed() < Duration::from_secs(5),
+        "{:?}",
+        start.elapsed(),
+    );
 }
