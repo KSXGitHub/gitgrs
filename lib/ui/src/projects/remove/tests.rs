@@ -108,16 +108,16 @@ fn sources_are_deleted_after_a_question() {
     let fixture = sources();
     let mut stage = listed(&fixture);
     stage.secondary_click("one");
-    stage.wait_for("Delete Sources…");
+    stage.wait_for("Delete sources…");
     stage.settled_picture("project-menu");
-    stage.click("Delete Sources…");
+    stage.click("Delete sources…");
     stage.wait_for("Delete the sources of this project?");
     stage.settled_picture("delete-sources");
     stage.click("Cancel");
     assert!(fixture.join("one/.git").exists());
     stage.secondary_click("one");
-    stage.wait_for("Delete Sources…");
-    stage.click("Delete Sources…");
+    stage.wait_for("Delete sources…");
+    stage.click("Delete sources…");
     stage.wait_for("Delete permanently");
     stage.click("Delete permanently");
     stage.wait_until("the row to go", |stage| {
@@ -132,8 +132,8 @@ fn what_cannot_be_deleted_stays_in_the_list() {
     fs::remove_dir_all(fixture.join("one/.git")).expect("delete the git directory");
     let mut stage = listed(&fixture);
     stage.secondary_click("one");
-    stage.wait_for("Delete Sources…");
-    stage.click("Delete Sources…");
+    stage.wait_for("Delete sources…");
+    stage.click("Delete sources…");
     stage.wait_for("Delete permanently");
     stage.click("Delete permanently");
     stage.wait_for("Some sources are still there");
@@ -162,8 +162,8 @@ fn sources_go_to_the_trash_unless_the_user_says_otherwise() {
     let fixture = sources();
     let mut stage = listed(&fixture);
     stage.secondary_click("one");
-    stage.wait_for("Delete Sources…");
-    stage.click("Delete Sources…");
+    stage.wait_for("Delete sources…");
+    stage.click("Delete sources…");
     stage.wait_for("Move to trash");
     stage.key(Modifiers::NONE, Key::Enter);
     stage.wait_until("the row to go", |stage| {

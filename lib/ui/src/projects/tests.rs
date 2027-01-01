@@ -163,8 +163,8 @@ fn a_project_opens_in_a_window_of_its_own() {
     let mut stage = listed(&fixture, &["."]);
     stage.wait_for("main");
     stage.secondary_click("main");
-    stage.wait_for("Open in New Window");
-    stage.click("Open in New Window");
+    stage.wait_for("Open in new window");
+    stage.click("Open in new window");
     let expected = WindowCommand::Open(Start::on(fixture.join(".")));
     assert!(stage.commands.contains(&expected), "{:?}", stage.commands);
 }
@@ -213,7 +213,7 @@ fn a_directory_is_added_or_becomes_a_repository() {
     fs::create_dir(stage.user_home().join("new")).expect("make a directory");
     let add = |stage: &mut Stage, text: &str| {
         stage.click("Add");
-        stage.wait_for("Add Repository");
+        stage.wait_for("Add repository");
         stage.key(Modifiers::COMMAND, Key::A);
         stage.write(text);
         stage.wait_until("the directory to be read", |stage| !stage.shows("Reading…"));
@@ -274,7 +274,7 @@ fn another_repository_opens_in_the_same_window() {
     stage.wait_for("Add the first file");
     let open = |stage: &mut Stage, text: &str| {
         stage.key(Modifiers::COMMAND, Key::O);
-        stage.wait_for("Open Repository");
+        stage.wait_for("Open repository");
         stage.key(Modifiers::COMMAND, Key::A);
         stage.write(text);
         stage.wait_until("the directory to be read", |stage| !stage.shows("Reading…"));

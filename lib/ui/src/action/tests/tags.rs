@@ -83,7 +83,7 @@ fn a_tag_without_a_message_is_a_plain_one() {
     stage.wait_for("Tag name");
     stage.write("v2");
     stage.key(Modifiers::NONE, Key::Enter);
-    wait_to_close(&mut stage, "Create Tag");
+    wait_to_close(&mut stage, "Create tag");
     assert_eq!(fixture.git(["cat-file", "-t", "v2"]), "commit");
     stage.secondary_click("v1");
     stage.wait_for("Copy name");

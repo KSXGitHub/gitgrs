@@ -118,7 +118,7 @@ fn a_new_branch_can_be_left_alone() {
     stage.click("Checkout the created branch");
     stage.key(Modifiers::NONE, Key::Tab);
     stage.click("Create");
-    wait_to_close(&mut stage, "Create Branch");
+    wait_to_close(&mut stage, "Create branch");
     stage.wait_for("topic");
     assert_eq!(fixture.git(["branch", "--show-current"]), "main");
     assert!(
@@ -140,7 +140,7 @@ fn a_name_that_git_refuses_is_refused_while_typing() {
     stage.write("no..dots");
     stage.picture("invalid-name");
     stage.key(Modifiers::NONE, Key::Enter);
-    assert!(stage.shows("Create Branch"));
+    assert!(stage.shows("Create branch"));
     assert!(!is_branch(&fixture, "no..dots"));
 }
 
@@ -167,7 +167,7 @@ fn a_tag_with_a_message_is_annotated() {
     stage.click("With a message the tag is an annotated one");
     stage.write("The first version");
     stage.click("Create");
-    wait_to_close(&mut stage, "Create Tag");
+    wait_to_close(&mut stage, "Create tag");
     assert_eq!(fixture.git(["cat-file", "-t", "v1"]), "tag");
     stage.wait_for("v1");
     choose(&mut stage, "v1", "Show tag info");
@@ -323,9 +323,9 @@ fn a_branch_is_pushed_and_follows_what_it_was_pushed_to() {
     let (fixture, remote) = with_remote();
     let mut stage = opened(&fixture);
     choose(&mut stage, "feature", "Push “feature”…");
-    stage.wait_for("Push Reference");
+    stage.wait_for("Push reference");
     stage.click("Smart");
-    stage.click("Set Upstream");
+    stage.click("Set upstream");
     stage.picture("push");
     stage.click("Push");
     stage.wait_for("Pushed to");
@@ -341,7 +341,7 @@ fn a_hook_can_stop_a_push() {
     fixture.hook("pre-push", "echo 'not on a Friday'; exit 1");
     let mut stage = opened(&fixture);
     choose(&mut stage, "feature", "Push “feature”…");
-    stage.wait_for("Push Reference");
+    stage.wait_for("Push reference");
     stage.click("Smart");
     stage.click("Push");
     stage.wait_for("not on a Friday");
@@ -355,7 +355,7 @@ fn what_a_server_says_about_a_refused_push_can_be_read() {
     remote.hook("pre-receive", "echo 'not on a Friday'; exit 1");
     let mut stage = opened(&fixture);
     choose(&mut stage, "feature", "Push “feature”…");
-    stage.wait_for("Push Reference");
+    stage.wait_for("Push reference");
     stage.click("Smart");
     stage.click("Push");
     stage.wait_for("Failed to push to origin");

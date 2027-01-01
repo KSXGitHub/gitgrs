@@ -323,14 +323,14 @@ fn global_actions_are_in_a_dialog_of_their_own() {
     );
     let mut stage = opened(&fixture);
     stage.key(Modifiers::COMMAND | Modifiers::SHIFT, Key::A);
-    stage.wait_for("Global Actions");
+    stage.wait_for("Global actions");
     stage.wait_for("Show");
     stage.settled_picture("global-actions");
     assert!(!stage.shows("Hidden"));
     stage.click("Show");
     stage.wait_for("Done.");
     stage.key(Modifiers::NONE, Key::F10);
-    stage.wait_for("Global Actions");
+    stage.wait_for("Global actions");
 }
 
 #[test]
@@ -339,7 +339,7 @@ fn a_repository_without_actions_has_no_menu_for_them() {
     let mut stage = opened(&fixture);
     stage.key(Modifiers::NONE, Key::F10);
     stage.wait_for("Reload");
-    assert!(!stage.shows("Global Actions"));
+    assert!(!stage.shows("Global actions"));
 }
 
 #[test]

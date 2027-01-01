@@ -395,12 +395,12 @@ fn frame_list(ui: &Ui, rect: Rect, theme: &Theme) {
 const MENU: [&[(&str, RowAction)]; 3] = [
     &[
         ("Open", RowAction::Activate),
-        ("Open in New Window", RowAction::OpenInWindow),
+        ("Open in new window", RowAction::OpenInWindow),
     ],
     &[("Select", RowAction::Check)],
     &[
-        ("Remove from the List", RowAction::Remove),
-        ("Delete Sources…", RowAction::DeleteSources),
+        ("Remove from the list", RowAction::Remove),
+        ("Delete sources…", RowAction::DeleteSources),
     ],
 ];
 

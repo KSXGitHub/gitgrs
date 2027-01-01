@@ -106,12 +106,12 @@ fn nothing_is_searched_behind_a_dialog() {
     let fixture = fixture();
     let mut stage = opened(&fixture);
     stage.key(Modifiers::COMMAND, Key::Questionmark);
-    stage.wait_for("Keyboard Shortcuts");
+    stage.wait_for("Keyboard shortcuts");
     stage.write("s");
     stage.key(Modifiers::COMMAND, Key::F);
     stage.key(Modifiers::NONE, Key::Escape);
     stage.wait_until("the dialog to close", |stage| {
-        !stage.shows("Keyboard Shortcuts")
+        !stage.shows("Keyboard shortcuts")
     });
     assert!(!stage.shows("Filter…"));
 }
@@ -131,7 +131,7 @@ fn the_keyboard_opens_the_menu_of_a_row_and_chooses_from_it() {
     stage.key(Modifiers::NONE, Key::Menu);
     stage.key(Modifiers::NONE, Key::ArrowDown);
     stage.key(Modifiers::NONE, Key::Enter);
-    stage.wait_for("Create Tag");
+    stage.wait_for("Create tag");
 }
 
 #[test]
@@ -194,7 +194,7 @@ fn a_double_click_on_a_remote_branch_asks_for_the_name_of_the_local_one() {
     });
     stage.wait_for("side");
     stage.double_click("side");
-    stage.wait_for("Checkout Remote Branch");
+    stage.wait_for("Checkout remote branch");
 }
 
 /// The tags are under a header that is closed at first.

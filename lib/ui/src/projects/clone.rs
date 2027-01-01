@@ -73,7 +73,7 @@ fn check_target(target: &Path) -> Result<(), Notice> {
 
 impl Form for CloneForm {
     fn title(&self) -> String {
-        "Clone Repository".to_owned()
+        "Clone repository".to_owned()
     }
 
     fn confirm(&self) -> &'static str {
@@ -153,7 +153,7 @@ impl CloneForm {
     fn browse(&self, env: &mut Env<'_>) {
         let chosen = self.chosen.0.clone();
         let start = env.user.expand(self.folder.trim());
-        DirectoryDialog::new("Local Folder", "Choose", start)
+        DirectoryDialog::new("Local folder", "Choose", start)
             .may_be_new()
             // The form can be gone by then.
             .then(move |choice, _| drop(chosen.send(choice.path)), env);

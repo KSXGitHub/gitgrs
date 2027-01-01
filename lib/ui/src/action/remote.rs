@@ -143,7 +143,7 @@ impl Form for RemoteForm {
     fn title(&self) -> String {
         match &self.remote {
             Some(remote) => format!("Edit “{remote}”"),
-            None => "Create Remote".to_owned(),
+            None => "Create remote".to_owned(),
         }
     }
 

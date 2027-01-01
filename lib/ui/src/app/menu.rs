@@ -41,13 +41,13 @@ impl Item {
     /// What the menu says, and the keys that do the same.
     fn label(&self) -> (&'static str, &'static str) {
         match self {
-            Self::NewWindow => ("New Window", "Ctrl+N"),
-            Self::OpenExternally => ("Open Externally", ""),
+            Self::NewWindow => ("New window", "Ctrl+N"),
+            Self::OpenExternally => ("Open externally", ""),
             Self::Reload => ("Reload", "Ctrl+R"),
-            Self::GlobalActions => ("Global Actions", "Ctrl+Shift+A"),
+            Self::GlobalActions => ("Global actions", "Ctrl+Shift+A"),
             Self::Preferences => ("Preferences", "Ctrl+,"),
-            Self::AuthorDetails => ("Author Details", ""),
-            Self::Shortcuts => ("Keyboard Shortcuts", "Ctrl+?"),
+            Self::AuthorDetails => ("Author details", ""),
+            Self::Shortcuts => ("Keyboard shortcuts", "Ctrl+?"),
             Self::About => ("About gitgrs", ""),
         }
     }

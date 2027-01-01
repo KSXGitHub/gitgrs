@@ -304,7 +304,7 @@ fn a_commit_needs_an_identity() {
     stage.wait_for("Missing author details");
     stage.picture("identity");
     assert!(!stage.shows("Add signature"));
-    stage.click("Author Details…");
+    stage.click("Author details…");
     stage.wait_for("Override global details");
 }
 

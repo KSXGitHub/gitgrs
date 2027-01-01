@@ -117,7 +117,7 @@ impl Notice {
 
     /// Draw the button that leads to what the user can do, if there is something.
     pub(crate) fn show_remedy(&self, ui: &mut Ui, env: &mut Env<'_>) {
-        if self.remedy == Some(Remedy::AuthorDetails) && ui.button("Author Details…").clicked() {
+        if self.remedy == Some(Remedy::AuthorDetails) && ui.button("Author details…").clicked() {
             env.emit(Effect::ShowAuthorDetails);
         }
     }

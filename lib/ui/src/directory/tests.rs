@@ -99,14 +99,14 @@ fn a_directory_that_is_not_there_cannot_be_opened() {
     stage.write("nowhere");
     stage.wait_for("There is no such directory.");
     stage.key(Modifiers::NONE, Key::Enter);
-    assert!(stage.shows("Open Repository"));
+    assert!(stage.shows("Open repository"));
     stage.write("/else/");
     stage.wait_until("the answer", |stage| !stage.shows("Reading…"));
     assert!(stage.shows("There is no such directory."));
     assert!(!stage.shows("os error"), "one sentence is enough");
     stage.settled_picture("no-directory");
     stage.key(Modifiers::NONE, Key::Escape);
-    assert!(!stage.shows("Open Repository"));
+    assert!(!stage.shows("Open repository"));
 }
 
 #[test]

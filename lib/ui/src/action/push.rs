@@ -75,7 +75,7 @@ impl Plan {
             self.remote,
         );
         Question::new("Confirm forced push", text)
-            .then("Push force", move |env| self.start(env))
+            .then("Force push", move |env| self.start(env))
             .destructive()
             .ask(env);
     }
@@ -128,7 +128,7 @@ impl Plan {
             return said.map(Outcome::then).ok_or(notice);
         }
         followed?;
-        let said = server_output("Push Output".to_owned(), String::new(), &messages);
+        let said = server_output("Push output".to_owned(), String::new(), &messages);
         Ok(Outcome {
             message: format!("Pushed to {}.", urls_of(&attempts)),
             sequel: said.map(|show| -> operation::Sequel { Box::new(show) }),

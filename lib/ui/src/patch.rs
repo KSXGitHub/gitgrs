@@ -61,7 +61,7 @@ enum Patch {
 
 fn ask(repository: Repository, patch: Patch, name: String, env: &mut Env<'_>) {
     let start = repository.location().root().to_owned();
-    DirectoryDialog::new("Create Patch", "Save", start)
+    DirectoryDialog::new("Create patch", "Save", start)
         .for_file(name)
         .then(move |chosen, env| save(repository, patch, chosen, env), env);
 }

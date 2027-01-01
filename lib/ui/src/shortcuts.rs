@@ -118,7 +118,7 @@ pub(crate) fn show(env: &mut Env<'_>) {
 
 impl Dialog for ShortcutsDialog {
     fn title(&self) -> String {
-        "Keyboard Shortcuts".to_owned()
+        "Keyboard shortcuts".to_owned()
     }
 
     fn show(&mut self, ui: &mut Ui, env: &mut Env<'_>) -> Step {

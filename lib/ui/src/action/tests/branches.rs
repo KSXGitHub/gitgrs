@@ -34,16 +34,16 @@ fn a_branch_gets_an_upstream_and_loses_it_again() {
         ("None", "origin/feature", Some("origin/feature")),
         ("origin/feature", "None", None),
     ] {
-        choose(&mut stage, "feature", "Set Upstream branch…");
-        stage.wait_for("Set Upstream of “feature”");
+        choose(&mut stage, "feature", "Set upstream branch…");
+        stage.wait_for("Set upstream of “feature”");
         // There is nothing to do yet.
-        stage.click_last("Set Upstream");
-        assert!(stage.shows("Set Upstream of “feature”"));
+        stage.click_last("Set upstream");
+        assert!(stage.shows("Set upstream of “feature”"));
         stage.click_last(from);
         stage.wait_for(to);
         stage.click_last(to);
-        stage.click_last("Set Upstream");
-        wait_to_close(&mut stage, "Set Upstream of “feature”");
+        stage.click_last("Set upstream");
+        wait_to_close(&mut stage, "Set upstream of “feature”");
         assert_eq!(upstream().as_deref(), expected);
         stage.finish_jobs();
     }
