@@ -6,7 +6,7 @@ use crate::{
 };
 use egui::{
     ClippedPrimitive, Color32, Rect, TextureOptions, TexturesDelta,
-    epaint::{ColorImage, ImageDelta, Mesh, Primitive},
+    epaint::{ColorImage, ImageDelta, Mesh, Primitive, Vertex},
     pos2, vec2,
 };
 use pretty_assertions::assert_eq;
@@ -80,6 +80,44 @@ fn a_glyph_that_is_stretched_or_off_the_grid_is_filtered() {
             .iter()
             .all(|command| matches!(command.shape, Shape::Triangle { .. }));
         assert_eq!((shapes.len(), are_triangles), (2, true));
+    }
+}
+
+#[test]
+fn a_glyph_between_texels_or_outside_of_the_atlas_is_filtered() {
+    for left in [0.25 + 0.5 / 32.0, 1.0, -0.25] {
+        let mut mesh = glyph(pos2(10.0, 3.0), vec2(4.0, 8.0));
+        for vertex in &mut mesh.vertices {
+            vertex.uv.x += left - 0.25;
+        }
+        let shapes = commands(mesh);
+        let is_triangle = |command: &Command| matches!(command.shape, Shape::Triangle { .. });
+        assert!(shapes.iter().all(is_triangle), "{left}: {shapes:?}");
+    }
+}
+
+/// It needs no texture then, which is faster.
+#[test]
+fn a_triangle_that_shows_one_texel_has_one_colour() {
+    let (one, other) = (pos2(0.25, 0.25), pos2(0.5, 0.5));
+    for (texels, has_texture) in [
+        ([one, one, one], false),
+        ([other, one, one], true),
+        ([one, other, one], true),
+        ([one, one, other], true),
+    ] {
+        let mut mesh = Mesh::default();
+        let corners = [pos2(1.0, 1.0), pos2(9.0, 1.0), pos2(1.0, 9.0)];
+        for (pos, uv) in corners.into_iter().zip(texels) {
+            let color = Color32::RED;
+            mesh.vertices.push(Vertex { pos, uv, color });
+        }
+        mesh.add_triangle(0, 1, 2);
+        let shapes = commands(mesh);
+        let Shape::Triangle { texture, .. } = &shapes[0].shape else {
+            panic!("{shapes:?}");
+        };
+        assert_eq!(texture.is_some(), has_texture, "{texels:?}");
     }
 }
 
