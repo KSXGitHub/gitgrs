@@ -3,7 +3,7 @@
 use super::{assert_like_git, collisions, switch, two_branches};
 use crate::{
     ChangeError, LocalChange,
-    testing::{nest, state},
+    testing::{nest, revision, state},
 };
 use gitgrs_fixture::Fixture;
 use pretty_assertions::assert_eq;
@@ -132,6 +132,58 @@ fn a_switch_does_not_read_a_file_whose_stat_data_is_the_same() {
     switch(&fixture, "other").unwrap();
     assert_eq!(fixture.read("file"), b"new");
     assert!(!witness.exists());
+}
+
+#[test]
+fn a_switch_deletes_no_file_that_only_the_index_lost() {
+    let fixture = two_branches(
+        |fixture| fixture.write("file", "old"),
+        |fixture| fixture.write("other", "new"),
+    );
+    fixture.git(["rm", "--quiet", "--cached", "file"]);
+    fixture.write("file", "by the user");
+    let before = state(&fixture, fixture.path());
+    assert_eq!(
+        collisions(switch(&fixture, "other")),
+        [("file".to_owned(), LocalChange::Untracked)],
+    );
+    assert_eq!(state(&fixture, fixture.path()), before);
+}
+
+#[test]
+fn a_submodule_takes_over_a_directory_with_files_of_the_user() {
+    let fixture = two_branches(|fixture| fixture.write("file", ""), |_| {});
+    let commit = revision(&fixture, "HEAD");
+    fixture.git(["switch", "--quiet", "other"]);
+    let entry = format!("160000,{commit},module");
+    fixture.git(["update-index", "--add", "--cacheinfo", &entry]);
+    fixture.git(["commit", "--quiet", "--message", "add a submodule"]);
+    fixture.git(["switch", "--quiet", "main"]);
+    fixture.write("module/mine", "by the user");
+    assert_like_git(&fixture);
+    assert_eq!(fixture.read("module/mine"), b"by the user");
+}
+
+/// Names that differ in their capitals alone are those of one file only if that file goes.
+#[test]
+fn a_file_of_the_user_is_kept_whatever_its_capitals() {
+    let fixture = two_branches(
+        |fixture| {
+            fixture.write("File", "same");
+            fixture.write("gone", "old");
+        },
+        |fixture| {
+            fixture.write("File", "same");
+            fixture.write("file", "new");
+        },
+    );
+    fixture.git(["config", "core.ignoreCase", "true"]);
+    fixture.write("file", "by the user");
+    assert_eq!(
+        collisions(switch(&fixture, "other")),
+        [("file".to_owned(), LocalChange::Untracked)],
+    );
+    assert_eq!(fixture.read("file"), b"by the user");
 }
 
 #[test]
@@ -277,4 +329,15 @@ fn the_files_come_back_if_the_index_cannot_be_written() {
     let before = state(&fixture, fixture.path());
     switch(&fixture, "other").unwrap_err();
     assert_eq!(state(&fixture, fixture.path()), before);
+}
+
+#[test]
+fn a_file_that_the_user_deletes_during_a_switch_stops_it() {
+    let fixture = meddled(|fixture| format!("rm -f '{}'", fixture.join("b").display()));
+    let outcome = switch(&fixture, "other");
+    assert!(
+        matches!(&outcome, Err(ChangeError::ContentMoved(path)) if *path == "b".into()),
+        "{outcome:?}",
+    );
+    assert_eq!(fixture.git(["status", "--porcelain"]), " D b");
 }
