@@ -398,6 +398,30 @@ fn subjects_are_seen_beside_long_names_in_a_small_window() {
     stage.wait_for(&format!("a/{long}"));
 }
 
+/// A commit can have thousands, and the list has to fit in the window.
+#[test]
+fn the_list_of_further_labels_has_an_end() {
+    let fixture = Fixture::new();
+    fixture.commit_file("file", "1", "Measure the wind");
+    let long = "the-synchronisation-of-the-measurement-stations";
+    for number in 10..45 {
+        fixture.git(["tag", &format!("{long}-{number}")]);
+    }
+    let mut stage = Stage::open(&fixture);
+    let count = |stage: &Stage| {
+        let texts = stage.texts().iter();
+        texts
+            .filter_map(|text| text.strip_prefix('+'))
+            .next()?
+            .parse()
+            .ok()
+    };
+    stage.wait_until("the count", |stage| count(stage).is_some());
+    let hidden: usize = count(&stage).unwrap();
+    stage.hover(&format!("+{hidden}"));
+    stage.wait_for(&format!("and {} more", hidden - 20));
+}
+
 #[test]
 fn a_repository_without_commits_says_so() {
     let fixture = Fixture::new();
