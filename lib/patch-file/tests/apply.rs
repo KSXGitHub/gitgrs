@@ -116,6 +116,59 @@ fn a_first_commit_adds_every_file() {
     assert!(text.contains("\nSubject: [PATCH] Begin\n"), "{text}");
     assert!(text.contains("\nnew file mode 100644\n"), "{text}");
     assert!(text.contains("\n@@ -0,0 +1 @@\n+1\n-- \n"), "{text}");
+    assert!(text.contains("\n--- /dev/null\n+++ b/file\n"), "{text}");
+    // A mode after the ids would be that of both files.
+    let (nothing, file) = ("0".repeat(40), fixture.git(["rev-parse", ":file"]));
+    let index = format!("\nindex {nothing}..{file}\n");
+    assert!(text.contains(&index), "{text}");
+}
+
+#[test]
+fn the_summary_names_every_file_and_counts_its_lines() {
+    let fixture = Fixture::new();
+    fixture.write("edited", "1\n2\n");
+    fixture.write("old", "the same\n");
+    fixture.commit("Begin");
+    fixture.write("edited", "1\n3\n4\n");
+    fixture.git(["mv", "old", "new"]);
+    fixture.commit("Change");
+    let text = String::from_utf8(patch(&fixture, 3)).unwrap();
+    let (_, summary) = text.split_once("\n---\n").unwrap();
+    let (summary, _) = summary.split_once("\n\n").unwrap();
+    assert_eq!(
+        summary,
+        " edited     | 3 ++-\n old => new | 0 \n 2 files changed, 2 insertions(+), 1 deletion(-)",
+    );
+}
+
+#[test]
+fn the_ids_are_followed_by_the_mode_if_it_is_still_the_same() {
+    let fixture = Fixture::new();
+    fixture.write("edited", "1\n");
+    fixture.write("script", "1\n");
+    fixture.commit("Begin");
+    fixture.write("edited", "2\n");
+    fixture.write("script", "3\n");
+    fs::set_permissions(fixture.join("script"), PermissionsExt::from_mode(0o755)).unwrap();
+    fixture.commit("Change");
+    let text = String::from_utf8(patch(&fixture, 3)).unwrap();
+    for (name, mode) in [("edited", " 100644"), ("script", "")] {
+        let id = |commit| fixture.git(["rev-parse", &format!("{commit}:{name}")]);
+        let index = format!("\nindex {}..{}{mode}\n", id("HEAD~"), id("HEAD"));
+        assert!(text.contains(&index), "{index}{text}");
+    }
+}
+
+#[test]
+fn a_file_that_is_text_on_one_side_only_is_written_as_binary() {
+    for (old, new) in [("text\n", "\0"), ("\0", "text\n")] {
+        let fixture = Fixture::new();
+        fixture.commit_file("file", old, "Begin");
+        fixture.commit_file("file", new, "Change");
+        let text = String::from_utf8(patch(&fixture, 3)).unwrap();
+        assert!(text.contains("\nGIT binary patch\n"), "{text}");
+        check_round_trip(&fixture);
+    }
 }
 
 #[test]

@@ -21,6 +21,13 @@ fn a_name_is_quoted_or_encoded_when_it_has_to_be() {
 fn what_looks_encoded_is_encoded() {
     assert_eq!(header("plain"), "plain");
     assert_eq!(header("=?x"), "=?UTF-8?q?=3D=3Fx?=");
+    assert_eq!(header("é b"), "=?UTF-8?q?=C3=A9_b?=");
+}
+
+#[test]
+fn a_word_is_filled_before_the_next_one_begins() {
+    assert_eq!(header(&"é".repeat(10)).lines().count(), 1);
+    assert_eq!(header(&"é".repeat(11)).lines().count(), 2);
 }
 
 #[test]

@@ -1,0 +1,2 @@
+# Only Creusot compiles these, so no test can notice a change in them.
+exclude_globs = ["lib/*/src/**/logic.rs", "lib/*/src/**/theorems.rs"]
