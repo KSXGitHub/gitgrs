@@ -57,6 +57,19 @@ impl RemoteUrl {
         Ok(Self(url))
     }
 
+    /// The URL with a path that starts where git starts one in the configuration: at the working
+    /// directory of the repository, or at the repository itself if it is bare.
+    pub(crate) fn seen_from(&self, repository: &gix::Repository) -> RemoteResult<Self> {
+        let path = gix::path::from_bstr(&self.0.path)?;
+        if *self.scheme() != Scheme::File || path.is_absolute() {
+            return Ok(self.clone());
+        }
+        let start = repository.workdir().unwrap_or(repository.git_dir());
+        let mut url = self.0.clone();
+        url.path = gix::path::into_bstr(start.join(path))?.into_owned();
+        Ok(Self(url))
+    }
+
     /// The URL with neither a user name nor a password.
     pub(crate) fn anonymous(&self) -> Self {
         let mut url = self.0.clone();
