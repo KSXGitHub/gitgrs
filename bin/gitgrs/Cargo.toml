@@ -10,6 +10,7 @@ repository.workspace = true
 [dependencies]
 bstr.workspace = true
 clap.workspace = true
+command-extra.workspace = true
 crossbeam-channel.workspace = true
 derive_more.workspace = true
 egui.workspace = true
@@ -23,7 +24,6 @@ gitgrs-worker.workspace = true
 mimalloc.workspace = true
 
 [dev-dependencies]
-command-extra.workspace = true
 gitgrs-fixture.workspace = true
 pretty_assertions.workspace = true
 tempfile.workspace = true
