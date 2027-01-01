@@ -30,8 +30,8 @@ impl Job {
         let again = self.clone();
         operation::start(self.title, env, move |cancel, _| {
             match (self.run)(&self.repository, cancel) {
-                Err(ChangeError::Collisions(collisions)) if can_be_stashed(&collisions) => {
-                    let text = collisions.to_string();
+                Err(error) if can_be_stashed(&error) => {
+                    let text = error.to_string();
                     Ok(Outcome::then(move |env| again.offer_stash(&text, env)))
                 }
                 Err(ChangeError::Cancelled) => Ok(Outcome::default()),
@@ -40,11 +40,11 @@ impl Job {
         });
     }
 
-    fn offer_stash(self, collisions: &str, env: &mut Env<'_>) {
+    fn offer_stash(self, obstacle: &str, env: &mut Env<'_>) {
         let text = format!(
             "{}\n\nThe changes can be set aside in a stash first. \
              They stay there until you pop it.",
-            sentence(collisions),
+            sentence(obstacle),
         );
         Question::new("Local changes are in the way", text)
             .then("Stash changes", move |env| {
@@ -76,10 +76,17 @@ impl Job {
     }
 }
 
-/// A stash leaves files that git does not track where they are.
-fn can_be_stashed(collisions: &Collisions) -> bool {
-    let mut changes = collisions.collisions.iter();
-    changes.all(|collision| collision.change != LocalChange::Untracked)
+/// Whether a stash would take what is in the way.
+fn can_be_stashed(error: &ChangeError) -> bool {
+    match error {
+        ChangeError::StagedChanges(_) => true,
+        ChangeError::Collisions(Collisions { collisions, .. }) => {
+            let mut changes = collisions.iter();
+            // A stash leaves files that git does not track where they are.
+            changes.all(|collision| collision.change != LocalChange::Untracked)
+        }
+        _ => false,
+    }
 }
 
 /// Run a change that a form waits for.

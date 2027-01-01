@@ -178,6 +178,31 @@ fn local_changes_in_the_way_can_be_stashed() {
 }
 
 #[test]
+fn staged_changes_in_the_way_of_a_conflict_can_be_stashed() {
+    let fixture = fixture();
+    fixture.commit_file("two.txt", "ours\n", "Add another second file");
+    fixture.write("three.txt", "staged\n");
+    fixture.git(["add", "three.txt"]);
+    let mut stage = opened(&fixture);
+    stage.secondary_click("HEAD -> main");
+    stage.wait_for("Merge into “main”");
+    stage.click("Merge into “main”");
+    stage.frame();
+    stage.click_last("feature");
+    stage.wait_for("Merge has conflicts");
+    stage.click("Checkout");
+    stage.wait_for("Local changes are in the way");
+    stage.frame();
+    stage.click("Stash changes");
+    stage.wait_for("Your changes are in the newest stash.");
+    assert_eq!(
+        fixture.git(["diff", "--name-only", "--diff-filter=U"]),
+        "two.txt",
+    );
+    assert_eq!(fixture.git(["stash", "show", "--name-only"]), "three.txt");
+}
+
+#[test]
 fn deleting_an_unmerged_branch_warns_and_waits_for_the_mouse() {
     let fixture = fixture();
     let mut stage = opened(&fixture);
