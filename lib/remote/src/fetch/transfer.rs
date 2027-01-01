@@ -2,15 +2,18 @@ use super::{RefUpdate, RefUpdateKind, prune};
 use crate::{
     RemoteError, RemoteResult, RemoteUrl, Session,
     keep_file::{KeepFile, KeepFiles},
+    push::is_ancestor,
     transfer_progress::TransferProgress,
     transport::{Link, Purpose, connect},
 };
 use gitgrs_git::RefName;
 use gix::{
     ObjectId, Remote,
-    bstr::BString,
+    bstr::{BString, ByteSlice},
     hash::Kind,
+    object::Kind as ObjectKind,
     protocol::handshake::Ref,
+    refs::{Target, transaction::PreviousValue},
     refspec::RefSpec,
     remote::{
         fetch::{
@@ -127,25 +130,61 @@ impl Transfer<'_> {
         for (update, mapping) in outcome.updates.iter().zip(&ref_map.mappings) {
             let is_tag_on_the_side = matches!(mapping.spec_index, SpecIndex::Implicit(_))
                 && self.remote.fetch_tags() != Tags::All;
+            let Some(name) = &mapping.local else {
+                continue;
+            };
+            let old = before.get(name).copied();
+            let new = mapping.remote.as_id().map(ToOwned::to_owned);
             let kind = match update.mode {
                 Mode::NoChangeNeeded | Mode::ImplicitTagNotSentByRemote => continue,
                 Mode::RejectedTagUpdate if is_tag_on_the_side => continue,
                 Mode::New => RefUpdateKind::New,
                 Mode::FastForward => RefUpdateKind::FastForward,
+                Mode::Forced if self.loses_nothing(old, new)? => RefUpdateKind::FastForward,
                 Mode::Forced => RefUpdateKind::Forced,
+                Mode::RejectedNonFastForward if self.loses_nothing(old, new)? => {
+                    self.move_ref(name, old, new)?;
+                    RefUpdateKind::FastForward
+                }
                 _ => RefUpdateKind::Rejected,
-            };
-            let Some(name) = &mapping.local else {
-                continue;
             };
             updates.push(RefUpdate {
                 name: ref_name(name)?,
-                old: before.get(name).copied(),
-                new: mapping.remote.as_id().map(ToOwned::to_owned),
+                old,
+                new,
                 kind,
             });
         }
         Ok(updates)
+    }
+
+    /// Whether the old commit is still reachable from the new one. The library misses that if
+    /// a commit claims to be older than its parents.
+    fn loses_nothing(&self, old: Option<ObjectId>, new: Option<ObjectId>) -> RemoteResult<bool> {
+        let (Some(old), Some(new)) = (old, new) else {
+            return Ok(false);
+        };
+        let repository = self.remote.repo();
+        for id in [old, new] {
+            if repository.find_header(id)?.kind() != ObjectKind::Commit {
+                return Ok(false);
+            }
+        }
+        is_ancestor(repository, old, new)
+    }
+
+    fn move_ref(
+        &self,
+        name: &BString,
+        old: Option<ObjectId>,
+        new: Option<ObjectId>,
+    ) -> RemoteResult<()> {
+        if let (Some(old), Some(new)) = (old, new) {
+            let expected = PreviousValue::MustExistAndMatch(Target::Object(old));
+            let repository = self.remote.repo();
+            repository.reference(name.as_bstr(), new, expected, self.reflog.as_str())?;
+        }
+        Ok(())
     }
 }
 
