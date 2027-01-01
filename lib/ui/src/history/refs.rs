@@ -3,7 +3,7 @@ use super::{
     sidebar_view::{HEIGHT, Sidebar, SidebarAction},
 };
 use crate::{env::Env, repository::Opened, scroll::Scroll};
-use egui::{Rect, Response, Ui};
+use egui::{Rect, Response, Stroke, Ui};
 use gitgrs_git::{Divergence, GitError, Ref, RefKind, RefName, RefSnapshot, Repository};
 use gitgrs_settings::HistoryPreferences;
 use gitgrs_viewport::Rows;
@@ -119,6 +119,12 @@ impl RefList {
             theme: env.theme,
         };
         let action = sidebar.show(ui, rect, &mut self.scroll, menu);
+        if self.rows.len() as f32 * HEIGHT as f32 > rect.height() {
+            // Without a line, a row that is cut off looks like a mistake.
+            let stroke = Stroke::new(1.0, env.theme.surface.border);
+            let painter = ui.painter();
+            painter.hline(rect.x_range(), rect.bottom() - 0.5, stroke);
+        }
         if let Some(key) = &action.toggled {
             if !self.open.remove(key) {
                 self.open.insert(key.clone());
