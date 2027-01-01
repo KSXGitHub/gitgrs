@@ -21,7 +21,7 @@ pub use messages::{MessageLimits, Messages};
 pub use preferences::{
     Activity, Column, CommitPreferences, DefaultSelection, DiffPreferences, DiffText,
     GeneralPreferences, HistoryPreferences, InterfacePreferences, Margin, Orientation, Preferences,
-    RefOrder, StagingPreferences, TextDiffMode, ThemeChoice,
+    RefOrder, StagingPreferences, TabWidth, TextDiffMode, ThemeChoice,
 };
 pub use projects::{Project, Projects};
 pub use state::{CommitState, WindowState};

@@ -14,6 +14,7 @@ use egui::{
 };
 use gitgrs_diff::Text;
 use gitgrs_highlight::{Colour, Span};
+use gitgrs_settings::TabWidth;
 use gitgrs_text::{Link, find_links};
 use std::{
     collections::{BTreeSet, HashSet},
@@ -29,6 +30,8 @@ const HEIGHT: f32 = 340.0;
 const WIDTH: f32 = 720.0;
 /// In typographic points.
 const FONT_SIZE: f32 = 11.0;
+/// That of a terminal.
+const TAB: TabWidth = TabWidth::new(8);
 
 /// A text that a program has printed, with its colours and its links.
 pub(crate) struct OutputDialog {
@@ -77,7 +80,7 @@ impl OutputDialog {
     }
 
     fn show_rows(&mut self, ui: &mut Ui, rect: Rect, env: &mut Env<'_>) {
-        let grid = Grid::new(ui.painter(), FONT_SIZE * 4.0 / 3.0, 8);
+        let grid = Grid::new(ui.painter(), FONT_SIZE * 4.0 / 3.0, TAB);
         let height = self.area.height(&grid);
         let view = self.scroll.view(ui, rect, height);
         let ui = &inside(ui, rect);

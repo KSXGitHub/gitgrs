@@ -1,4 +1,5 @@
 use super::cells::{byte_at, cells_in};
+use gitgrs_settings::TabWidth;
 use std::{cmp::Ordering, ops::Range};
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -29,7 +30,7 @@ pub(crate) enum Unit {
 
 impl Unit {
     /// What is selected at a column of a row.
-    pub(crate) fn at(self, text: &str, row: usize, tab: usize, column: f32) -> (Place, Place) {
+    pub(crate) fn at(self, text: &str, row: usize, tab: TabWidth, column: f32) -> (Place, Place) {
         let place = |byte| Place { row, byte };
         let range = match self {
             Self::Letter => {
@@ -44,7 +45,7 @@ impl Unit {
 }
 
 /// The word in a column, or what is between two words.
-fn word_at(text: &str, tab: usize, column: f32) -> Range<usize> {
+fn word_at(text: &str, tab: TabWidth, column: f32) -> Range<usize> {
     #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,

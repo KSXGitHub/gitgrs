@@ -2,6 +2,7 @@ use super::{
     area::TextRows,
     cells::{breaks, columns},
 };
+use gitgrs_settings::TabWidth;
 use gitgrs_viewport::block_at;
 use gitgrs_worker::Cancel;
 use std::ops::Range;
@@ -12,7 +13,7 @@ const MEASURED_AT_ONCE: usize = 1024;
 /// What the measures of a text depend on.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct Limits {
-    pub(super) tab: usize,
+    pub(super) tab: TabWidth,
     /// How many columns a line may have.
     pub(super) columns: Option<usize>,
 }
@@ -64,7 +65,7 @@ impl Part {
 }
 
 impl Wrapped {
-    fn new(rows: &dyn TextRows, tab: usize, limit: usize, cancel: &Cancel) -> Self {
+    fn new(rows: &dyn TextRows, tab: TabWidth, limit: usize, cancel: &Cancel) -> Self {
         let mut wrapped = Self::default();
         for row in 0..rows.count() {
             if row.is_multiple_of(MEASURED_AT_ONCE) && cancel.is_cancelled() {
