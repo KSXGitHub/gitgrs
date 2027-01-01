@@ -50,6 +50,20 @@ class Outcome(unittest.TestCase):
         self.assertFalse(creusot_verify.warned("warning: `a` (manifest) generated 1 warning"))
         self.assertFalse(creusot_verify.warned("warning: unused"))
 
+    def test_tells_a_prover_that_was_not_timed_from_a_proof_that_failed(self) -> None:
+        text = "Error: can not calibrate prover cvc5@ (N=47, Timeout (5.0s))\nError: 'why3find prove' failed\n"
+        self.assertTrue(creusot_verify.remembers_a_busy_machine(text))
+        self.assertFalse(creusot_verify.remembers_a_busy_machine("Error: 'why3find prove' failed\n"))
+
+    def test_forgetting_the_provers_leaves_the_rest(self) -> None:
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            (root / ".why3find" / "z3@").mkdir(parents=True)
+            (root / "verif").mkdir()
+            creusot_verify.forget_provers(root)
+            creusot_verify.forget_provers(root)
+            self.assertEqual([path.name for path in root.iterdir()], ["verif"])
+
     def test_a_run_has_to_prove_every_file_it_generated(self) -> None:
         self.assertEqual(creusot_verify.problems("a", generated=3, proved=3, had_warnings=False), [])
         for generated, proved, had_warnings in ((3, 2, False), (0, 0, False), (3, 3, True)):
