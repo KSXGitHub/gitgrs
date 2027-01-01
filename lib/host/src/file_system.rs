@@ -14,23 +14,12 @@ pub trait FsCopy {
     fn copy(from: &Path, to: &Path) -> io::Result<u64>;
 }
 
-pub trait FsCreate {
-    /// A file that is open for writing.
-    type File: io::Write;
-
-    fn create(path: &Path) -> io::Result<Self::File>;
-}
-
 pub trait FsCreateDir {
     fn create_dir(path: &Path) -> io::Result<()>;
 }
 
-pub trait FsCreateDirAll {
-    fn create_dir_all(path: &Path) -> io::Result<()>;
-}
-
-pub trait FsLock: FsCreate {
-    fn lock(file: &Self::File) -> io::Result<()>;
+pub trait FsLock {
+    fn lock(file: &File) -> io::Result<()>;
 }
 
 pub trait FsOpen {
@@ -57,8 +46,8 @@ pub trait FsSymlink {
     fn symlink(original: &Path, link: &Path) -> io::Result<()>;
 }
 
-pub trait FsSyncAll: FsCreate {
-    fn sync_all(file: &Self::File) -> io::Result<()>;
+pub trait FsSyncAll {
+    fn sync_all(file: &File) -> io::Result<()>;
 }
 
 impl FsCanonicalize for Host {
@@ -73,23 +62,9 @@ impl FsCopy for Host {
     }
 }
 
-impl FsCreate for Host {
-    type File = File;
-
-    fn create(path: &Path) -> io::Result<File> {
-        File::create(path)
-    }
-}
-
 impl FsCreateDir for Host {
     fn create_dir(path: &Path) -> io::Result<()> {
         fs::create_dir(path)
-    }
-}
-
-impl FsCreateDirAll for Host {
-    fn create_dir_all(path: &Path) -> io::Result<()> {
-        fs::create_dir_all(path)
     }
 }
 

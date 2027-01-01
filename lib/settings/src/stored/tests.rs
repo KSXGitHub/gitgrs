@@ -4,7 +4,10 @@ use serde::{Deserialize, Serialize};
 use std::{
     ffi::OsStr,
     fs,
-    os::unix::{ffi::OsStrExt, fs::symlink},
+    os::unix::{
+        ffi::OsStrExt,
+        fs::{PermissionsExt, symlink},
+    },
     path::{Path, PathBuf},
     sync::Arc,
     thread,
@@ -132,6 +135,38 @@ fn every_broken_file_is_kept() {
         fs::read_to_string(copy).expect("read the copy")
     });
     assert_eq!(copies, ["words = 1", "words = 2", "words = 3"]);
+}
+
+fn mode(path: &Path) -> u32 {
+    let permissions = path.metadata().expect("look at the file").permissions();
+    permissions.mode() & 0o777
+}
+
+#[test]
+fn a_file_keeps_its_mode() {
+    let directory = directory();
+    let file = directory.path().join("words.toml");
+    fs::write(&file, "words = []").expect("write the file");
+    for expected in [0o600, 0o664] {
+        let permissions = fs::Permissions::from_mode(expected);
+        fs::set_permissions(&file, permissions).expect("set the mode");
+        let stored = load(&file);
+        stored.update(add("a"));
+        stored.save().expect("save the file");
+        assert_eq!(mode(&file), expected);
+    }
+}
+
+#[test]
+fn what_is_new_is_for_the_user_alone() {
+    let directory = directory();
+    let parent = directory.path().join("state");
+    let file = parent.join("gitgrs/words.toml");
+    let stored = load(&file);
+    stored.update(add("a"));
+    stored.save().expect("save the file");
+    let modes = [&parent, &parent.join("gitgrs"), &file].map(|path| mode(path));
+    assert_eq!(modes, [0o700, 0o700, 0o600]);
 }
 
 #[test]

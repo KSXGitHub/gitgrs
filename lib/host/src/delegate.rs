@@ -2,11 +2,11 @@
 /// to write only the one that is different.
 ///
 /// ```
-/// use gitgrs_host::{FsCreateDirAll, FsRename, delegate_to_host};
+/// use gitgrs_host::{FsRemoveFile, FsRename, delegate_to_host};
 /// use std::{io, path::Path};
 ///
 /// struct RenamesNothing;
-/// delegate_to_host!(RenamesNothing: FsCreateDirAll);
+/// delegate_to_host!(RenamesNothing: FsRemoveFile);
 /// impl FsRename for RenamesNothing {
 ///     fn rename(_: &Path, _: &Path) -> io::Result<()> {
 ///         Err(io::ErrorKind::StorageFull.into())
@@ -34,9 +34,9 @@ macro_rules! delegate_to_host {
             @method $type FsCreateDir create_dir(path: &std::path::Path) -> ()
         );
     };
-    (@FsCreateDirAll $type:ident) => {
+    (@FsLock $type:ident) => {
         $crate::delegate_to_host!(
-            @method $type FsCreateDirAll create_dir_all(path: &std::path::Path) -> ()
+            @method $type FsLock lock(file: &std::fs::File) -> ()
         );
     };
     (@FsOpen $type:ident) => {
@@ -71,34 +71,16 @@ macro_rules! delegate_to_host {
             symlink(original: &std::path::Path, link: &std::path::Path) -> ()
         );
     };
+    (@FsSyncAll $type:ident) => {
+        $crate::delegate_to_host!(
+            @method $type FsSyncAll sync_all(file: &std::fs::File) -> ()
+        );
+    };
     (@IoCopy $type:ident) => {
         $crate::delegate_to_host!(
             @method $type IoCopy
             copy(from: &mut dyn std::io::Read, to: &mut dyn std::io::Write) -> u64
         );
-    };
-    (@FsCreate $type:ident) => {
-        impl $crate::FsCreate for $type {
-            type File = <$crate::Host as $crate::FsCreate>::File;
-
-            fn create(path: &std::path::Path) -> std::io::Result<Self::File> {
-                <$crate::Host as $crate::FsCreate>::create(path)
-            }
-        }
-    };
-    (@FsLock $type:ident) => {
-        impl $crate::FsLock for $type {
-            fn lock(file: &Self::File) -> std::io::Result<()> {
-                <$crate::Host as $crate::FsLock>::lock(file)
-            }
-        }
-    };
-    (@FsSyncAll $type:ident) => {
-        impl $crate::FsSyncAll for $type {
-            fn sync_all(file: &Self::File) -> std::io::Result<()> {
-                <$crate::Host as $crate::FsSyncAll>::sync_all(file)
-            }
-        }
     };
     (
         @method $type:ident $capability:ident
