@@ -12,9 +12,10 @@ use crate::{
         FileTarget, LocalChanges, Step, Transition, TreeChange, refuse_collisions, tree_changes,
     },
     tree::write_tree,
-    worktree::{Occupant, Worktree},
+    worktree::{FsEdit, Occupant, Worktree},
 };
 use gitgrs_git::{Conflict, RepoPath, Repository, Stash, TreeId};
+use gitgrs_host::Host;
 use gitgrs_worker::Cancel;
 use std::collections::BTreeMap;
 
@@ -40,6 +41,14 @@ pub fn apply_stash(
     stash: &Stash,
     cancel: &Cancel,
 ) -> ChangeResult<StashOutcome> {
+    apply_stash_on::<Host>(repository, stash, cancel)
+}
+
+pub(crate) fn apply_stash_on<Sys: FsEdit>(
+    repository: &Repository,
+    stash: &Stash,
+    cancel: &Cancel,
+) -> ChangeResult<StashOutcome> {
     let local = repository.local();
     list::check(&local, stash)?;
     let stashed = StashTrees::read(repository, &local, stash)?;
@@ -52,9 +61,9 @@ pub fn apply_stash(
     };
     let merged = restoration.merge(restoration.stashed.files)?;
     if merged.is_clean {
-        restoration.make_changes(merged.tree, index, cancel)
+        restoration.make_changes::<Sys>(merged.tree, index, cancel)
     } else {
-        restoration.write_conflicts(&merged, index, cancel)
+        restoration.write_conflicts::<Sys>(&merged, index, cancel)
     }
 }
 
@@ -74,7 +83,7 @@ impl Restoration<'_> {
         merge_trees(self.local, self.stashed.base, self.ours, theirs, labels)
     }
 
-    fn write_conflicts(
+    fn write_conflicts<Sys: FsEdit>(
         self,
         merged: &Merged,
         index: LockedIndex,
@@ -83,12 +92,12 @@ impl Restoration<'_> {
         let mut transition = Transition::to_merged(self.local, self.ours, merged, &index)?;
         transition.extend(self.untracked);
         transition
-            .apply(self.local, index, LocalChanges::Protect, cancel)?
-            .commit()?;
+            .apply::<Sys>(self.local, index, LocalChanges::Protect, cancel)?
+            .commit::<Sys>()?;
         Ok(StashOutcome::Conflicts(describe(merged)))
     }
 
-    fn make_changes(
+    fn make_changes<Sys: FsEdit>(
         self,
         tree: TreeId,
         index: LockedIndex,
@@ -108,12 +117,16 @@ impl Restoration<'_> {
         displace(index.state(), &mut staged);
         let mut steps = join(files, &staged);
         steps.extend(self.untracked);
-        let mut applied =
-            Transition::from(steps).apply(self.local, index, LocalChanges::Protect, cancel)?;
+        let mut applied = Transition::from(steps).apply::<Sys>(
+            self.local,
+            index,
+            LocalChanges::Protect,
+            cancel,
+        )?;
         if let Err(cause) = applied.index_mut().refresh(self.local, staged.keys()) {
-            return Err(applied.roll_back(cause));
+            return Err(applied.roll_back::<Sys>(cause));
         }
-        applied.commit()?;
+        applied.commit::<Sys>()?;
         Ok(StashOutcome::Restored {
             is_index_restored: then_staged.is_clean,
         })

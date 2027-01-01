@@ -13,6 +13,7 @@ use crate::{
     unfinished::{self, ORIG_HEAD},
 };
 use gitgrs_git::{BranchName, CommitId, RefName, Repository, Role, Signature, TreeId};
+use gitgrs_host::Host;
 use gitgrs_worker::Cancel;
 use gix::actor;
 
@@ -107,12 +108,13 @@ impl Place {
         let moved = prepare(local, [move_tip])?;
         let (old, new) = (tree_of(local, self.tip)?, tree_of(local, to)?);
         Transition::between_trees(local, old, new, &index)?
-            .apply(local, index, LocalChanges::Protect, cancel)?
-            .commit()?;
-        if is_merge {
-            unfinished::write_id(local, ORIG_HEAD, self.tip)?;
-        }
-        moved.commit(author)
+            .apply::<Host>(local, index, LocalChanges::Protect, cancel)?
+            .commit_after::<Host>(|| {
+                if is_merge {
+                    unfinished::write_id(local, ORIG_HEAD, self.tip)?;
+                }
+                moved.commit(author)
+            })
     }
 }
 

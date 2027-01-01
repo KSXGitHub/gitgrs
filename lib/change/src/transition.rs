@@ -17,6 +17,7 @@ use crate::{
     index::{LockedIndex, staged_entry},
     three_way::Merged,
     tree::TreeReader,
+    worktree::FsEdit,
 };
 use gitgrs_git::{RepoPath, TreeId};
 use gitgrs_worker::Cancel;
@@ -53,10 +54,13 @@ pub(crate) struct Step {
     pub(crate) staged: Option<Staged>,
 }
 
-/// Whether a file that differs from the index stands in the way.
+/// What becomes of a file that differs from the index.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum LocalChanges {
     Protect,
+    /// As [`Self::Protect`], for an index that holds the local changes in memory alone. The
+    /// files themselves are kept until the transition is done.
+    SetAside,
     /// The user asked for the tracked files to be replaced. Untracked ones are
     /// protected all the same, and so are those that the user marked with
     /// `git update-index`, unless the index has the version to write.
@@ -209,7 +213,7 @@ impl Transition {
     /// Change the files and `index`, or nothing at all but for directories that held
     /// no file, which can be gone. The index file itself is only replaced when the
     /// caller commits [`Applied`].
-    pub(crate) fn apply<'repo>(
+    pub(crate) fn apply<'repo, Sys: FsEdit>(
         self,
         repository: &'repo gix::Repository,
         index: LockedIndex,
@@ -217,7 +221,7 @@ impl Transition {
         cancel: &Cancel,
     ) -> ChangeResult<Applied<'repo>> {
         let plan = plan::make(repository, self, index.state(), local_changes, cancel)?;
-        apply::execute(repository, plan, index, cancel)
+        apply::execute::<Sys>(repository, plan, index, cancel)
     }
 }
 

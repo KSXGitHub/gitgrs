@@ -9,9 +9,10 @@ use crate::{
     staging::replace_staged,
     transition::{FileTarget, LocalChanges, Step, Transition, check},
     unfinished::{self, ORIG_HEAD},
-    worktree::Worktree,
+    worktree::{FsEdit, Worktree},
 };
 use gitgrs_git::{CommitId, RefName, RepoPath, Repository, TreeId};
+use gitgrs_host::Host;
 use gitgrs_worker::Cancel;
 use std::collections::BTreeMap;
 
@@ -41,6 +42,15 @@ pub fn reset(
     mode: ResetMode,
     cancel: &Cancel,
 ) -> ChangeResult<()> {
+    reset_on::<Host>(repository, to, mode, cancel)
+}
+
+pub(crate) fn reset_on<Sys: FsEdit>(
+    repository: &Repository,
+    to: CommitId,
+    mode: ResetMode,
+    cancel: &Cancel,
+) -> ChangeResult<()> {
     let local = repository.local();
     let tree = tree_of(&local, to)?;
     let mut index = LockedIndex::acquire(&local)?;
@@ -49,10 +59,18 @@ pub fn reset(
     let log = format!("reset: moving to {to}");
     let edit = update(RefName::new("HEAD")?, from, to.object_id(), log);
     let moved = prepare(&local, [edit])?;
+    let author = reflog::author(repository)?;
+    let move_tip = || {
+        if let Some(tip) = tip {
+            unfinished::write_id(&local, ORIG_HEAD, tip)?;
+        }
+        moved.commit(&author)
+    };
     match mode {
         ResetMode::Soft => {
             unfinished::refuse(&local)?;
             refuse_unresolved(index.state())?;
+            move_tip()?;
         }
         ResetMode::Mixed => {
             let changes = differences(&local, tree, index.state())?;
@@ -61,19 +79,15 @@ pub fn reset(
                 .map(|(path, content)| (path, Staged::of(content)));
             replace_staged(&local, &mut index, staged.collect())?;
             check(cancel)?;
-            index.commit(&local)?;
+            index.commit_after::<Sys>(&local, move_tip)?;
         }
         ResetMode::Hard => {
             let steps = overwrite(&local, tree, &index, cancel)?;
             Transition::from(steps)
-                .apply(&local, index, LocalChanges::Overwrite, cancel)?
-                .commit()?;
+                .apply::<Sys>(&local, index, LocalChanges::Overwrite, cancel)?
+                .commit_after::<Sys>(move_tip)?;
         }
     }
-    if let Some(tip) = tip {
-        unfinished::write_id(&local, ORIG_HEAD, tip)?;
-    }
-    moved.commit(&reflog::author(repository)?)?;
     match mode {
         ResetMode::Soft => Ok(()),
         ResetMode::Mixed | ResetMode::Hard => unfinished::clean_up(&local),

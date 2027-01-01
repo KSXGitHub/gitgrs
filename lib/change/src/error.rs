@@ -1,5 +1,4 @@
 use crate::HookFailure;
-use bstr::ByteSlice;
 use derive_more::{Display, Error, From};
 use gitgrs_git::{
     BranchName, CommitId, GitError, InvalidName, MissingIdentity, RefName, RemoteName, RepoPath,
@@ -136,12 +135,11 @@ pub enum ChangeError {
     #[display("the commit could not be signed: {_0}")]
     #[error(ignore)]
     Signing(String),
-    #[display("{cause}; {} could not be restored: {source}", path.display())]
+    #[display("{cause}; {}", UnrestoredListing(unrestored))]
     Unrestored {
-        cause: Box<Self>,
-        path: PathBuf,
         #[error(source)]
-        source: Box<Self>,
+        cause: Box<Self>,
+        unrestored: Vec<Unrestored>,
     },
 }
 
@@ -160,6 +158,41 @@ impl ChangeError {
             path: path.as_ref().to_owned(),
             source,
         }
+    }
+
+    /// Say as well what the failed operation could not take back.
+    pub(crate) fn with_unrestored(self, unrestored: Vec<Unrestored>) -> Self {
+        if unrestored.is_empty() {
+            return self;
+        }
+        Self::Unrestored {
+            cause: Box::new(self),
+            unrestored,
+        }
+    }
+}
+
+/// What a failed operation changed and could not take back.
+#[derive(Debug, Error)]
+pub struct Unrestored {
+    pub path: PathBuf,
+    /// Where the old file is now, if its content may be nowhere else.
+    pub kept_as: Option<PathBuf>,
+    pub source: Box<ChangeError>,
+}
+
+impl fmt::Display for Unrestored {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self {
+            path,
+            kept_as,
+            source,
+        } = self;
+        write!(formatter, "{} could not be restored", path.display())?;
+        if let Some(kept_as) = kept_as {
+            write!(formatter, " and is kept as {}", kept_as.display())?;
+        }
+        write!(formatter, ": {source}")
     }
 }
 
@@ -242,17 +275,33 @@ struct Listing<'paths>(&'paths [RepoPath]);
 
 impl fmt::Display for Listing<'_> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        for (position, path) in self.0.iter().take(LISTED_PATHS).enumerate() {
-            if position > 0 {
-                formatter.write_str(", ")?;
-            }
-            write!(formatter, "{}", path.as_bstr().as_bstr())?;
-        }
-        match self.0.len().saturating_sub(LISTED_PATHS) {
-            0 => Ok(()),
-            unlisted => write!(formatter, " and {unlisted} more"),
-        }
+        write_list(formatter, self.0.iter().map(RepoPath::as_bstr))
     }
+}
+
+struct UnrestoredListing<'paths>(&'paths [Unrestored]);
+
+impl fmt::Display for UnrestoredListing<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write_list(formatter, self.0.iter())
+    }
+}
+
+fn write_list(
+    formatter: &mut fmt::Formatter<'_>,
+    entries: impl ExactSizeIterator<Item: fmt::Display>,
+) -> fmt::Result {
+    let unlisted = entries.len().saturating_sub(LISTED_PATHS);
+    for (position, entry) in entries.take(LISTED_PATHS).enumerate() {
+        if position > 0 {
+            formatter.write_str(", ")?;
+        }
+        write!(formatter, "{entry}")?;
+    }
+    if unlisted > 0 {
+        write!(formatter, " and {unlisted} more")?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

@@ -10,9 +10,10 @@ use crate::{
     content::{Content, Staged},
     filters::{Filters, blob_bytes},
     index::LockedIndex,
-    worktree::{Occupant, Worktree},
+    worktree::{FsEdit, Occupant, Worktree},
 };
 use gitgrs_git::RepoPath;
+use gitgrs_host::{FsCreateDir, FsOpen, FsRemoveDir, FsRemoveFile, FsRename};
 use gitgrs_worker::Cancel;
 use gix::index::{entry::Stat, fs::Metadata};
 
@@ -24,7 +25,7 @@ pub(crate) struct Applied<'repo> {
     index: LockedIndex,
 }
 
-pub(super) fn execute<'repo>(
+pub(super) fn execute<'repo, Sys: FsEdit>(
     repository: &'repo gix::Repository,
     plan: Plan,
     mut index: LockedIndex,
@@ -42,25 +43,25 @@ pub(super) fn execute<'repo>(
         journal,
         index,
     };
-    match applied.run(&plan, cancel) {
+    match applied.run::<Sys>(&plan, cancel) {
         Ok(()) => Ok(applied),
-        Err(cause) => Err(applied.roll_back(cause)),
+        Err(cause) => Err(applied.roll_back::<Sys>(cause)),
     }
 }
 
 impl Applied<'_> {
-    fn run(&mut self, plan: &Plan, cancel: &Cancel) -> ChangeResult<()> {
+    fn run<Sys: FsEdit>(&mut self, plan: &Plan, cancel: &Cancel) -> ChangeResult<()> {
         // The directories have to be free of their old files before a new file
         // can take the place of one.
         for action in &plan.actions {
             check(cancel)?;
             if action.after.is_none() {
                 self.confirm(action)?;
-                self.remove(action)?;
+                self.remove::<Sys>(action)?;
             }
         }
         for path in &plan.evicted {
-            self.evict(path)?;
+            self.evict::<Sys>(path)?;
         }
         let repository = self.repository;
         let mut filters = Filters::of_index(repository, self.index.state())?;
@@ -68,7 +69,7 @@ impl Applied<'_> {
             check(cancel)?;
             if let Some(content) = action.after {
                 self.confirm(action)?;
-                let metadata = self.write(&mut filters, action, content)?;
+                let metadata = self.write::<Sys>(&mut filters, action, content)?;
                 self.record(&action.path, content, plan, metadata.as_ref());
             }
         }
@@ -83,10 +84,11 @@ impl Applied<'_> {
                 true
             }
             (Before::Nothing, occupant) => !matches!(occupant, Occupant::Entry(_)),
-            (Before::Unchanged { stat, .. }, Occupant::Entry(metadata)) => {
-                Stat::from_fs(&metadata).is_ok_and(|now| now == stat)
-            }
-            (Before::Unchanged { .. }, _) => false,
+            (
+                Before::Unchanged { stat, .. } | Before::Captured { stat },
+                Occupant::Entry(metadata),
+            ) => Stat::from_fs(&metadata).is_ok_and(|now| now == stat),
+            (Before::Unchanged { .. } | Before::Captured { .. }, _) => false,
         };
         if is_as_planned {
             Ok(())
@@ -95,17 +97,20 @@ impl Applied<'_> {
         }
     }
 
-    fn remove(&mut self, action: &Action) -> ChangeResult<()> {
+    fn remove<Sys>(&mut self, action: &Action) -> ChangeResult<()>
+    where
+        Sys: FsOpen + FsRemoveDir + FsRemoveFile + FsRename,
+    {
         let path = &action.path;
         match action.before {
-            Before::Nothing => self.worktree.remove(path)?,
-            Before::Whatever => self.evict(path)?,
+            Before::Nothing => self.worktree.remove::<Sys>(path)?,
+            Before::Captured { .. } | Before::Whatever => self.evict::<Sys>(path)?,
             Before::Unchanged { content, .. } if content.is_submodule() => {
-                self.worktree.remove_submodule(path)?;
+                self.worktree.remove_submodule::<Sys>(path)?;
                 self.journal.push(path, Undo::CreateDirectory);
             }
             Before::Unchanged { content, .. } => {
-                self.worktree.remove(path)?;
+                self.worktree.remove::<Sys>(path)?;
                 self.journal.push(path, Undo::Restore(content));
             }
         }
@@ -113,14 +118,17 @@ impl Applied<'_> {
     }
 
     /// Take a file away whose content may exist nowhere else.
-    fn evict(&mut self, path: &RepoPath) -> ChangeResult<()> {
-        if let Some(aside) = self.worktree.take_out(path)? {
+    fn evict<Sys>(&mut self, path: &RepoPath) -> ChangeResult<()>
+    where
+        Sys: FsOpen + FsRemoveDir + FsRemoveFile + FsRename,
+    {
+        if let Some(aside) = self.worktree.take_out::<Sys>(path)? {
             self.journal.push(path, Undo::PutBack(aside));
         }
         Ok(())
     }
 
-    fn write(
+    fn write<Sys: FsEdit>(
         &mut self,
         filters: &mut Filters<'_>,
         action: &Action,
@@ -128,45 +136,57 @@ impl Applied<'_> {
     ) -> ChangeResult<Option<Metadata>> {
         let path = &action.path;
         if content.is_submodule() {
-            self.create_submodule(action)?;
+            self.create_submodule::<Sys>(action)?;
             return Ok(None);
         }
-        let undo = self.make_way(action)?;
+        let undo = self.make_way::<Sys>(action)?;
         let blob = blob_bytes(self.repository, content)?;
         let mut smudged = filters.smudge(path, content, &blob)?;
-        let metadata = self.worktree.write(path, content.mode, &mut smudged)?;
-        self.journal.push(path, undo);
+        let metadata = self
+            .worktree
+            .write::<Sys>(path, content.mode, &mut smudged)?;
+        if let Some(undo) = undo {
+            self.journal.push(path, undo);
+        }
         Ok(Some(metadata))
     }
 
-    /// Prepare a path for a new file, and return what undoes writing it. An old file whose
-    /// content the index names stays, and is replaced in one step.
-    fn make_way(&mut self, action: &Action) -> ChangeResult<Undo> {
+    /// Prepare a path for a new file, and return what undoes writing it, unless an undo of
+    /// the preparation does. An old file whose content the index names stays, and is replaced
+    /// in one step.
+    fn make_way<Sys>(&mut self, action: &Action) -> ChangeResult<Option<Undo>>
+    where
+        Sys: FsOpen + FsRemoveDir + FsRemoveFile + FsRename,
+    {
         let path = &action.path;
         match (action.before, self.worktree.occupant(path)?) {
             (_, Occupant::Directory) => {
-                self.worktree.remove_hollow_directory(path)?;
+                self.worktree.remove_hollow_directory::<Sys>(path)?;
                 self.journal.push(path, Undo::CreateDirectory);
             }
-            (Before::Whatever, Occupant::Entry(_)) => {
-                let aside = self.worktree.set_aside(path)?;
+            (Before::Captured { .. } | Before::Whatever, Occupant::Entry(_)) => {
+                let aside = self.worktree.set_aside::<Sys>(path)?;
                 self.journal.push(path, Undo::PutBack(aside));
+                return Ok(None);
             }
             (Before::Unchanged { content, .. }, Occupant::Entry(_)) => {
-                return Ok(Undo::Restore(content));
+                return Ok(Some(Undo::Restore(content)));
             }
             _ => {}
         }
-        Ok(Undo::Remove)
+        Ok(Some(Undo::Remove))
     }
 
-    fn create_submodule(&mut self, action: &Action) -> ChangeResult<()> {
+    fn create_submodule<Sys>(&mut self, action: &Action) -> ChangeResult<()>
+    where
+        Sys: FsCreateDir + FsOpen + FsRemoveDir + FsRemoveFile + FsRename,
+    {
         let path = &action.path;
         if let Occupant::Directory = self.worktree.occupant(path)? {
             return Ok(());
         }
-        self.remove(action)?;
-        self.worktree.create_directory(path)?;
+        self.remove::<Sys>(action)?;
+        self.worktree.create_directory::<Sys>(path)?;
         self.journal.push(path, Undo::Remove);
         Ok(())
     }
@@ -192,19 +212,28 @@ impl Applied<'_> {
     }
 
     /// Replace the index file.
-    pub(crate) fn commit(self) -> ChangeResult<()> {
-        match self.index.commit(self.repository) {
+    pub(crate) fn commit<Sys: FsEdit>(self) -> ChangeResult<()> {
+        self.commit_after::<Sys>(|| Ok(()))
+    }
+
+    /// Do `last_step`, which makes a ref name the new commit, and then replace the index
+    /// file. The files are put back if either fails.
+    pub(crate) fn commit_after<Sys: FsEdit>(
+        self,
+        last_step: impl FnOnce() -> ChangeResult<()>,
+    ) -> ChangeResult<()> {
+        match self.index.commit_after::<Sys>(self.repository, last_step) {
             Ok(()) => {
-                self.journal.close();
+                self.journal.close::<Sys>();
                 Ok(())
             }
-            Err(cause) => Err(self.journal.take_back(cause)),
+            Err(cause) => Err(self.journal.take_back::<Sys>(cause)),
         }
     }
 
     /// Put the files back after `cause`, and leave the index file alone.
-    pub(crate) fn roll_back(self, cause: ChangeError) -> ChangeError {
-        self.journal.take_back(cause)
+    pub(crate) fn roll_back<Sys: FsEdit>(self, cause: ChangeError) -> ChangeError {
+        self.journal.take_back::<Sys>(cause)
     }
 }
 

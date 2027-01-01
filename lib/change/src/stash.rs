@@ -1,12 +1,13 @@
 //! Local changes set aside as commits, in the form that `git stash` uses.
 
+pub(crate) mod restore;
+pub(crate) mod save;
+
 pub use list::drop_stash;
 pub use restore::{StashOutcome, apply_stash, pop_stash};
 pub use save::save_stash;
 
 mod list;
-mod restore;
-mod save;
 
 use crate::ChangeResult;
 use gitgrs_git::{Identity, RefName, Repository, Role, Signature};

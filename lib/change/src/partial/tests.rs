@@ -1,9 +1,10 @@
 use super::{
-    content_id, to_index_content, to_worktree_content, write_index_content, write_worktree_content,
+    content_id, to_index_content, to_worktree_content, write_index_content, write_index_content_on,
+    write_worktree_content, write_worktree_content_on,
 };
 use crate::{
-    ChangeError,
-    testing::{new_fixture, open},
+    ChangeError, fail_as_planned,
+    testing::{Broken, Faults, new_fixture, open, state},
 };
 use bstr::ByteSlice;
 use gitgrs_fixture::Fixture;
@@ -209,4 +210,49 @@ fn a_filter_that_fails_is_an_error_if_it_is_required() {
     fixture.git(["config", "filter.broken.clean", "false"]);
     fixture.git(["config", "filter.broken.required", "true"]);
     assert!(to_index_content(&open(&fixture), &path(), b"one\n").is_err());
+}
+
+#[test]
+fn an_index_that_cannot_be_written_stays() {
+    static FAULTS: Faults = Faults::new();
+    struct FullDisk;
+    fail_as_planned!(FullDisk, FAULTS);
+    FAULTS.plan(Broken::AllFrom(0));
+    let fixture = committed("one\n");
+    let before = state(&fixture, fixture.path());
+    let old = Some(blob(&fixture, b"one\n"));
+    let mode = FileMode::Regular;
+    write_index_content_on::<FullDisk>(&open(&fixture), &path(), old, b"1\n", mode).unwrap_err();
+    assert_eq!(state(&fixture, fixture.path()), before);
+    assert!(!fixture.join(".git/index.lock").exists());
+}
+
+/// Every step fails once, for a file that is there and for one that is missing together
+/// with its directories.
+#[test]
+fn a_file_that_cannot_be_written_stays() {
+    static FAULTS: Faults = Faults::new();
+    struct FailingDisk;
+    fail_as_planned!(FailingDisk, FAULTS);
+    let fixture = committed("one\n");
+    for (path, old) in [
+        ("file", Some(blob(&fixture, b"one\n"))),
+        ("new/deep/file", None),
+    ] {
+        let path = path.into();
+        let before = state(&fixture, fixture.path());
+        let write = |step: usize| {
+            FAULTS.plan(Broken::One(step));
+            write_worktree_content_on::<FailingDisk>(&open(&fixture), &path, old, b"1\n")
+        };
+        let failures = (0..).take_while(|step| {
+            let is_failure = write(*step).is_err();
+            if is_failure {
+                assert_eq!(state(&fixture, fixture.path()), before, "{path:?} {step}");
+            }
+            is_failure
+        });
+        assert!(failures.count() > 2);
+        assert_eq!(fixture.read(path.as_path()), b"1\n");
+    }
 }

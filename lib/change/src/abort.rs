@@ -7,6 +7,7 @@ use crate::{
     unfinished,
 };
 use gitgrs_git::Repository;
+use gitgrs_host::Host;
 use gitgrs_worker::Cancel;
 use std::collections::BTreeMap;
 
@@ -41,8 +42,8 @@ pub fn abort(repository: &Repository, cancel: &Cancel) -> ChangeResult<Unfinishe
         })
         .collect();
     Transition::from(steps)
-        .apply(&local, index, LocalChanges::Protect, cancel)?
-        .commit()?;
+        .apply::<Host>(&local, index, LocalChanges::Protect, cancel)?
+        .commit::<Host>()?;
     unfinished::clean_up(&local)?;
     Ok(stopped)
 }

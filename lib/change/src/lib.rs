@@ -16,7 +16,9 @@ pub use commit_object::Signing;
 pub use config::{ConfigFile, UserConfig, set_config_value, set_config_values};
 pub use conflict::{Conflicts, checkout_conflicts};
 pub use discard::{delete_untracked, discard};
-pub use error::{ChangeError, ChangeResult, Collision, Collisions, LocalChange, Unfinished};
+pub use error::{
+    ChangeError, ChangeResult, Collision, Collisions, LocalChange, Unfinished, Unrestored,
+};
 pub use hook::{HookCall, HookFailure, HookName, HookOutcome, run_hook};
 pub use merge::{FastForward, MergeOutcome, MergeSource, merge};
 pub use message::tidy_message;

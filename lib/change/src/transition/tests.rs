@@ -12,6 +12,9 @@ use gitgrs_worker::Cancel;
 use pretty_assertions::assert_eq;
 use std::fs;
 
+mod failing_disk;
+mod last_step;
+
 const MARKS: [&str; 2] = ["--skip-worktree", "--assume-unchanged"];
 
 type Operation = fn(&Repository, CommitId, &Cancel) -> Result<(), ChangeError>;

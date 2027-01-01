@@ -3,9 +3,10 @@ use crate::{
     content::{Content, Staged},
     index::{LockedIndex, entries_below, snapshot, staged_entry},
     transition::{FileTarget, LocalChanges, Step, Transition, check},
-    worktree::{Occupant, Worktree},
+    worktree::{FsEdit, Occupant, Worktree},
 };
 use gitgrs_git::{RepoPath, Repository};
+use gitgrs_host::Host;
 use gitgrs_worker::Cancel;
 use gix::{
     AttributeStack,
@@ -23,6 +24,14 @@ use std::collections::BTreeMap;
 /// An untracked file that is in the way is not lost:
 /// [`ChangeError::Collisions`] names it.
 pub fn discard(repository: &Repository, paths: &[RepoPath], cancel: &Cancel) -> ChangeResult<()> {
+    discard_on::<Host>(repository, paths, cancel)
+}
+
+pub(crate) fn discard_on<Sys: FsEdit>(
+    repository: &Repository,
+    paths: &[RepoPath],
+    cancel: &Cancel,
+) -> ChangeResult<()> {
     let local = repository.local();
     let index = LockedIndex::acquire(&local)?;
     let steps: BTreeMap<RepoPath, Step> = paths
@@ -30,8 +39,8 @@ pub fn discard(repository: &Repository, paths: &[RepoPath], cancel: &Cancel) -> 
         .map(|path| Ok((path.clone(), restoration(index.state(), path)?)))
         .collect::<ChangeResult<_>>()?;
     Transition::from(steps)
-        .apply(&local, index, LocalChanges::Overwrite, cancel)?
-        .commit()
+        .apply::<Sys>(&local, index, LocalChanges::Overwrite, cancel)?
+        .commit::<Sys>()
 }
 
 fn restoration(index: &State, path: &RepoPath) -> ChangeResult<Step> {
@@ -92,7 +101,7 @@ pub fn delete_untracked(
         check(cancel)?;
         match sweeper.worktree.occupant(path)? {
             Occupant::Directory => sweeper.sweep(path)?,
-            _ => sweeper.worktree.remove(path)?,
+            _ => sweeper.worktree.remove::<Host>(path)?,
         }
     }
     Ok(())
@@ -120,10 +129,10 @@ impl Sweeper<'_> {
             if is_directory {
                 self.sweep(&path)?;
             } else {
-                self.worktree.remove(&path)?;
+                self.worktree.remove::<Host>(&path)?;
             }
         }
-        self.worktree.prune(directory);
+        self.worktree.prune::<Host>(directory);
         Ok(())
     }
 }
