@@ -1,3 +1,5 @@
+mod refusal;
+
 use crate::support::{Hooks, bare, follower, object_id, open, origin, ref_name, refs, session};
 use gitgrs_fixture::Fixture;
 use gitgrs_remote::{
@@ -320,6 +322,21 @@ fn the_remote_can_deny_what_loses_commits() {
         statuses(&report),
         [refused("deletion of the current branch prohibited")],
     );
+}
+
+#[test]
+fn the_remote_protects_nothing_but_branches() {
+    let pair = Pair::published();
+    for setting in ["receive.denyDeletes", "receive.denyNonFastForwards"] {
+        pair.remote.git(["config", setting, "true"]);
+    }
+    let names = ["refs/tags/one", "refs/notes/one"];
+    pair.push(&names.map(|name| spec(MAIN, name)));
+    pair.local.git(["commit", "-q", "--amend", "-m", "another"]);
+    let report = pair.push(&names.map(|name| forced(MAIN, name)));
+    assert_eq!(statuses(&report), [const { PushStatus::Updated }; 2]);
+    let report = pair.push(&names.map(deletion));
+    assert_eq!(statuses(&report), [const { PushStatus::Updated }; 2]);
 }
 
 #[test]
