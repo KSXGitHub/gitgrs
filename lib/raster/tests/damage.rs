@@ -1,0 +1,259 @@
+//! Whether repainting only what changed ends in the same picture.
+
+#![allow(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    clippy::panic,
+    clippy::unwrap_used,
+    reason = "a test fails by panicking"
+)]
+
+mod common;
+
+use common::{
+    BACKGROUND, differences, paint, rasterizer,
+    scenes::{self, ATLAS, PHOTO, unclipped},
+};
+use egui::{
+    Color32, Rect, TextureOptions, TexturesDelta,
+    epaint::{ClippedPrimitive, ColorImage, ImageDelta, Mesh},
+    pos2, vec2,
+};
+use gitgrs_raster::{Frame, PixelRect, PixelSize, Rasterizer};
+use pretty_assertions::assert_eq;
+use proptest::prelude::*;
+use std::num::NonZeroUsize;
+
+const SIZE: PixelSize = PixelSize {
+    width: 200,
+    height: 150,
+};
+
+fn linear_textures() -> TexturesDelta {
+    scenes::textures(TextureOptions::LINEAR)
+}
+
+fn square(left: f32, top: f32, color: Color32) -> ClippedPrimitive {
+    let mut mesh = Mesh::default();
+    mesh.add_colored_rect(
+        Rect::from_min_size(pos2(left, top), vec2(10.0, 10.0)),
+        color,
+    );
+    unclipped(mesh)
+}
+
+fn is_damaged(damage: &[PixelRect], column: u16, row: u16) -> bool {
+    damage
+        .iter()
+        .filter(|area| area.columns().contains(&column))
+        .map(|area| area.rows())
+        .any(|rows| rows.contains(&row))
+}
+
+proptest! {
+    #[test]
+    fn a_later_frame_looks_as_if_it_were_the_first(
+        shared in scenes::primitives(0..4),
+        before in scenes::primitives(0..4),
+        after in scenes::primitives(0..4),
+        clip in scenes::rect(),
+    ) {
+        let before = [shared.clone(), before].concat();
+        let mut shared = shared;
+        if let Some(first) = shared.first_mut() {
+            first.clip_rect = clip;
+        }
+        let after = [shared, after].concat();
+        let mut incremental = rasterizer(SIZE);
+        paint(&mut incremental, linear_textures(), &before);
+        let old = incremental.canvas().clone();
+        let damage = paint(&mut incremental, TexturesDelta::default(), &after);
+        let mut fresh = rasterizer(SIZE);
+        paint(&mut fresh, linear_textures(), &after);
+
+        prop_assert_eq!(differences(incremental.canvas(), fresh.canvas()), []);
+        for (column, row) in differences(&old, incremental.canvas()) {
+            prop_assert!(is_damaged(&damage, column, row), "({column}, {row}) changed unreported");
+        }
+    }
+
+    #[test]
+    fn the_number_of_threads_changes_nothing(primitives in scenes::primitives(1..8)) {
+        let size = PixelSize::new(900, 700);
+        let paint_with = |threads| {
+            let threads = NonZeroUsize::new(threads).unwrap();
+            let mut rasterizer = Rasterizer::new(size).with_threads(threads);
+            let damage = paint(&mut rasterizer, linear_textures(), &primitives);
+            (damage, rasterizer.canvas().clone())
+        };
+        prop_assert!(paint_with(1) == paint_with(5));
+    }
+}
+
+#[test]
+fn the_first_frame_changes_everything_and_the_same_one_again_nothing() {
+    let mut rasterizer = rasterizer(SIZE);
+    let primitives = [square(5.0, 5.0, Color32::RED)];
+    let first = paint(&mut rasterizer, linear_textures(), &primitives);
+    assert_eq!(first, [PixelRect::from(SIZE)]);
+    let second = paint(&mut rasterizer, TexturesDelta::default(), &primitives);
+    assert_eq!(second, []);
+}
+
+#[test]
+fn a_change_reports_the_tiles_around_it() {
+    let mut rasterizer = rasterizer(SIZE);
+    let still = square(150.0, 100.0, Color32::GREEN);
+    let moving = |left| square(left, 5.0, Color32::RED);
+    paint(
+        &mut rasterizer,
+        linear_textures(),
+        &[still.clone(), moving(5.0)],
+    );
+    let damage = paint(
+        &mut rasterizer,
+        TexturesDelta::default(),
+        &[still, moving(6.0)],
+    );
+    let tile = PixelRect {
+        left: 0,
+        top: 0,
+        right: 64,
+        bottom: 64,
+    };
+    assert_eq!(damage, [tile]);
+}
+
+#[test]
+fn a_new_background_changes_everything() {
+    let mut rasterizer = rasterizer(SIZE);
+    paint(&mut rasterizer, linear_textures(), &[]);
+    let damage = rasterizer.paint(Frame {
+        textures: TexturesDelta::default(),
+        primitives: &[],
+        pixels_per_point: 1.0,
+        background: Color32::WHITE,
+    });
+    assert_eq!(damage, [PixelRect::from(SIZE)]);
+    assert_eq!(rasterizer.canvas().pixel(199, 149), Some(Color32::WHITE));
+}
+
+#[test]
+fn resizing_starts_over() {
+    let mut rasterizer = rasterizer(SIZE);
+    let primitives = [square(5.0, 5.0, Color32::RED)];
+    paint(&mut rasterizer, linear_textures(), &primitives);
+    let larger = PixelSize::new(300, 170);
+    rasterizer.resize(larger);
+    let damage = paint(&mut rasterizer, TexturesDelta::default(), &primitives);
+    assert_eq!(damage, [PixelRect::from(larger)]);
+    assert_eq!(rasterizer.canvas().size(), larger);
+    assert_eq!(rasterizer.canvas().pixel(7, 7), Some(Color32::RED));
+    assert_eq!(rasterizer.canvas().pixel(299, 169), Some(BACKGROUND));
+}
+
+#[test]
+fn resizing_to_the_same_size_keeps_the_picture() {
+    let mut rasterizer = rasterizer(SIZE);
+    paint(&mut rasterizer, linear_textures(), &[]);
+    rasterizer.resize(SIZE);
+    assert_eq!(paint(&mut rasterizer, TexturesDelta::default(), &[]), []);
+}
+
+#[test]
+fn an_empty_canvas_has_nothing_to_paint() {
+    for size in [
+        PixelSize::new(0, 0),
+        PixelSize::new(0, 9),
+        PixelSize::new(9, 0),
+    ] {
+        let mut rasterizer = rasterizer(size);
+        let primitives = [square(0.0, 0.0, Color32::RED)];
+        assert_eq!(paint(&mut rasterizer, linear_textures(), &primitives), []);
+        assert_eq!(rasterizer.canvas().bytes(), [0_u8; 0]);
+    }
+}
+
+/// The whole photo at its own size, in a corner of the canvas.
+fn photo_at(left: f32, top: f32) -> ClippedPrimitive {
+    let mut mesh = Mesh::with_texture(PHOTO);
+    let area = Rect::from_min_size(pos2(left, top), vec2(5.0, 7.0));
+    let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+    mesh.add_rect_with_uv(area, whole, Color32::WHITE);
+    unclipped(mesh)
+}
+
+fn change(id: egui::TextureId, delta: ImageDelta) -> TexturesDelta {
+    let mut textures = TexturesDelta::default();
+    textures.push(id, delta);
+    textures
+}
+
+#[test]
+fn changing_part_of_a_texture_repaints_what_shows_it() {
+    let mut rasterizer = rasterizer(SIZE);
+    let primitives = [photo_at(10.0, 10.0), square(100.0, 100.0, Color32::RED)];
+    paint(&mut rasterizer, linear_textures(), &primitives);
+    let before = rasterizer.canvas().clone();
+    let patch = ColorImage::filled([2, 1], Color32::GOLD);
+    let delta = ImageDelta::partial([3, 6], patch, TextureOptions::LINEAR);
+    let damage = paint(&mut rasterizer, change(PHOTO, delta), &primitives);
+    assert_eq!(damage.len(), 1);
+    assert!(!is_damaged(&damage, 100, 100));
+    let canvas = rasterizer.canvas();
+    assert_eq!(canvas.pixel(13, 16), Some(Color32::GOLD));
+    assert_eq!(canvas.pixel(14, 16), Some(Color32::GOLD));
+    assert_eq!(differences(&before, canvas), [(13, 16), (14, 16)]);
+}
+
+#[test]
+fn a_change_elsewhere_in_the_atlas_repaints_nothing() {
+    let mut rasterizer = rasterizer(SIZE);
+    let large = ColorImage::filled([256, 256], Color32::WHITE);
+    let textures = change(ATLAS, ImageDelta::full(large, TextureOptions::LINEAR));
+    let primitives = [square(5.0, 5.0, Color32::RED)];
+    paint(&mut rasterizer, textures, &primitives);
+    let glyph = ColorImage::filled([9, 9], Color32::from_white_alpha(7));
+    let delta = ImageDelta::partial([200, 200], glyph, TextureOptions::LINEAR);
+    let damage = paint(&mut rasterizer, change(ATLAS, delta), &primitives);
+    assert_eq!(damage, []);
+}
+
+#[test]
+fn a_patch_that_sticks_out_of_its_texture_is_cut_off() {
+    let mut rasterizer = rasterizer(SIZE);
+    let primitives = [photo_at(0.0, 0.0)];
+    paint(&mut rasterizer, linear_textures(), &primitives);
+    for position in [[4, 6], [5, 0], [0, 7], [usize::MAX, usize::MAX]] {
+        let patch = ColorImage::filled([3, 3], Color32::GOLD);
+        let delta = ImageDelta::partial(position, patch, TextureOptions::LINEAR);
+        paint(&mut rasterizer, change(PHOTO, delta), &primitives);
+    }
+    let canvas = rasterizer.canvas();
+    assert_eq!(canvas.pixel(4, 6), Some(Color32::GOLD));
+    assert_ne!(canvas.pixel(0, 0), Some(Color32::GOLD));
+    assert_ne!(canvas.pixel(0, 6), Some(Color32::GOLD));
+    assert_eq!(canvas.pixel(5, 6), Some(BACKGROUND));
+}
+
+#[test]
+fn a_freed_texture_is_painted_once_more_and_then_gone() {
+    let mut rasterizer = rasterizer(SIZE);
+    let primitives = [photo_at(10.0, 10.0)];
+    let mut textures = linear_textures();
+    textures.free(PHOTO);
+    paint(&mut rasterizer, textures, &primitives);
+    assert_ne!(rasterizer.canvas().pixel(10, 10), Some(BACKGROUND));
+    let moved = [photo_at(11.0, 10.0)];
+    paint(&mut rasterizer, TexturesDelta::default(), &moved);
+    assert_eq!(rasterizer.canvas().pixel(12, 12), Some(BACKGROUND));
+}
+
+#[test]
+fn a_patch_for_an_unknown_texture_is_ignored() {
+    let mut rasterizer = rasterizer(SIZE);
+    let patch = ColorImage::filled([1, 1], Color32::GOLD);
+    let delta = ImageDelta::partial([0, 0], patch, TextureOptions::LINEAR);
+    paint(&mut rasterizer, change(PHOTO, delta), &[photo_at(0.0, 0.0)]);
+    assert_eq!(rasterizer.canvas().pixel(0, 0), Some(BACKGROUND));
+}
