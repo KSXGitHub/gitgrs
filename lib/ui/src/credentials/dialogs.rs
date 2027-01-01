@@ -1,8 +1,11 @@
 use crate::{
-    dialog::{Choice, Confirm, Dialog, FIRST_FIELD, Step, focus_once, show_buttons, text_field},
+    dialog::{
+        Choice, Confirm, Dialog, FIRST_FIELD, SECRET_FIELD, Step, focus_once, show_buttons,
+        text_field,
+    },
     env::Env,
 };
-use egui::{Id, Key, Label, Modifiers, RichText, TextEdit, Ui};
+use egui::{Key, Label, Modifiers, RichText, TextEdit, Ui};
 use gitgrs_remote::{
     Credential, HostDecision, HostKeyRequest, PassphraseRequest, PasswordAnswer, PasswordRequest,
     Secret,
@@ -85,7 +88,7 @@ impl Dialog for SecretDialog {
     }
 
     fn show(&mut self, ui: &mut Ui, env: &mut Env<'_>) -> Step {
-        let secret_id = Id::unique("secret");
+        let secret_id = *SECRET_FIELD;
         let needs_user = self.user.as_ref().is_some_and(String::is_empty);
         let first = if needs_user { *FIRST_FIELD } else { secret_id };
         focus_once(ui, &mut self.is_new, first);

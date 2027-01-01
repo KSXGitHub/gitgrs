@@ -1,10 +1,13 @@
 //! What the user has to answer before going on.
 
-pub(crate) use form::{FIRST_FIELD, Form, FormDialog, Readiness, text_field};
+pub(crate) use form::{FIRST_FIELD, Form, FormDialog, Readiness, SECRET_FIELD, text_field};
 pub(crate) use question::Question;
 
 use crate::{env::Env, notice::Notice};
-use egui::{Align, Button, Frame, Id, Label, Layout, Margin, Modal, RichText, Ui, vec2};
+use egui::{
+    Align, Button, Context, Frame, Id, Label, Layout, Margin, Modal, RichText, Ui,
+    text_edit::TextEditState, vec2,
+};
 
 mod form;
 mod question;
@@ -81,6 +84,14 @@ pub(crate) fn show_top(dialogs: &mut Vec<Box<dyn Dialog>>, ui: &Ui, env: &mut En
         modal.inner == Step::Stay && (!modal.should_close() || dialog.leave(by, env) == Step::Stay);
     if stays {
         dialogs.push(dialog);
+    }
+}
+
+/// Forget where the cursor was in the fields that dialogs have in common, and what was in
+/// them, which may have been a password.
+pub(crate) fn forget_fields(context: &Context) {
+    for field in [*FIRST_FIELD, *SECRET_FIELD] {
+        TextEditState::default().store(context, field);
     }
 }
 

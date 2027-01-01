@@ -11,6 +11,9 @@ use std::sync::LazyLock;
 /// The id of the field that has the focus when a form opens.
 pub(crate) static FIRST_FIELD: LazyLock<Id> = LazyLock::new(|| Id::unique("first field"));
 
+/// The id of the field for a password.
+pub(crate) static SECRET_FIELD: LazyLock<Id> = LazyLock::new(|| Id::unique("secret"));
+
 /// Whether a form can be sent.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Readiness {
