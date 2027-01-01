@@ -109,7 +109,7 @@ fn new_paths<'steps>(
             (FileTarget::Content(content), Some(Staged::Content(_))) => Some((path, content.mode)),
             _ => None,
         })
-        .filter(|(path, _)| staged_entry(index, path.as_bstr()).is_none())
+        .filter(|(path, _)| index.entry_range(path.as_bstr()).is_none())
 }
 
 struct Planner<'run, 'repo> {
@@ -145,8 +145,10 @@ impl Planner<'_, '_> {
             self.collide(path.clone(), LocalChange::Unstaged);
             return Ok(());
         };
-        let is_sparse = self.inspector.is_sparse;
-        if before == Before::Nothing && is_sparse && entry.is_some_and(is_skipped) {
+        let is_conflict = matches!(step.staged, Some(Staged::Conflict(_)));
+        // The user has to see a conflict, be it outside of the sparse checkout.
+        let is_left_out = self.inspector.is_sparse && entry.is_some_and(is_skipped);
+        if before == Before::Nothing && is_left_out && !is_conflict {
             return Ok(());
         }
         if let Some(content) = after {
