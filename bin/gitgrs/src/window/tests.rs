@@ -225,7 +225,8 @@ fn the_other_windows_are_opened_and_closed_by_the_program() {
 #[test]
 fn what_cannot_be_opened_is_reported() {
     let mut desk = Desk::open(None, &[]);
-    desk.command(WindowCommand::OpenFile("/gitgrs/is/not/there".into()));
+    let directory = tempdir().unwrap();
+    desk.command(WindowCommand::OpenFile(directory.path().join("gone")));
     desk.wait_for("It could not be opened");
     desk.app.link_failed("https://a.b", "nobody is there");
     desk.wait_for("https://a.b could not be opened");
@@ -244,7 +245,8 @@ fn a_link_is_opened_by_egui() {
 
 #[test]
 fn a_window_that_fails_to_show_a_repository_gives_it_up() {
-    let mut desk = Desk::open(Some("/gitgrs/is/not/there".into()), &[]);
+    let directory = tempdir().unwrap();
+    let mut desk = Desk::open(Some(directory.path().join("gone")), &[]);
     desk.frame(Vec::new());
     desk.wait_for("could not be opened");
     assert_eq!(desk.others.told().shown, [None]);
