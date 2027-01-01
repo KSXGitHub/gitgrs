@@ -5,7 +5,7 @@ use gitgrs_git::{
 use gitgrs_lanes::{Lanes, Node};
 use gitgrs_worker::Cancel;
 use gix::{ObjectId, hashtable::HashMap};
-use std::sync::Arc;
+use std::{collections::HashSet, sync::Arc};
 
 /// A list of commits to load.
 #[derive(Clone, Debug, Default)]
@@ -71,13 +71,17 @@ struct Loader<'request> {
 
 /// A number for each commit, in the order in which they are named.
 #[derive(Default)]
-struct Nodes(HashMap<ObjectId, u32>);
+struct Nodes {
+    numbers: HashMap<ObjectId, u32>,
+    /// The parents that have not had their own row yet.
+    parents: HashSet<u32>,
+}
 
 impl Nodes {
     fn get(&mut self, commit: CommitId) -> Node {
         // A history with more commits than a `u32` can count does not fit in memory.
-        let next = self.0.len() as u32;
-        Node(*self.0.entry(commit.object_id()).or_insert(next))
+        let next = self.numbers.len() as u32;
+        Node(*self.numbers.entry(commit.object_id()).or_insert(next))
     }
 }
 
@@ -130,12 +134,19 @@ impl<'request> Loader<'request> {
         } else {
             commit.parents.as_slice()
         };
+        let node = self.nodes.get(commit.id);
+        let parents: Vec<_> = parents
+            .iter()
+            .map(|parent| self.nodes.get(*parent))
+            .collect();
+        self.nodes
+            .parents
+            .extend(parents.iter().map(|parent| parent.0));
         RowNodes {
-            node: self.nodes.get(commit.id),
-            parents: parents
-                .iter()
-                .map(|parent| self.nodes.get(*parent))
-                .collect(),
+            node,
+            // No commit comes after its parent, so nobody asks for this one again.
+            has_child: self.nodes.parents.remove(&node.0),
+            parents,
             patience: self.request.patience,
         }
     }

@@ -50,7 +50,7 @@ fn subjects(history: &History) -> Vec<&str> {
 
 fn dots(history: &History) -> Vec<usize> {
     let graph = history.graph(0..history.row_count());
-    graph.iter().map(|row| row.dot).collect()
+    graph.iter().map(|graph| graph.row.dot).collect()
 }
 
 /// `main` and `side` both start at the first commit, and `side` is the newer one.
@@ -96,15 +96,19 @@ fn a_filtered_list_has_dots_but_no_lines() {
     let (history, examined) = loaded(&fixture, &request);
     assert_eq!(subjects(&history), ["side", "base"]);
     assert_eq!((dots(&history), examined), (vec![0, 0], 3));
-    let edges = history.graph(0..2).into_iter().map(|row| row.edges.len());
+    let edges = history
+        .graph(0..2)
+        .into_iter()
+        .map(|graph| graph.row.edges.len());
     assert_eq!(edges.collect::<Vec<_>>(), [0, 0]);
 }
 
 #[test]
-fn a_line_ends_when_patience_does() {
+fn a_line_ends_when_patience_does_and_starts_again_at_its_commit() {
     let fixture = Fixture::new();
     fixture.commit("base");
     fixture.git(["switch", "--quiet", "--create", "side"]);
+    fixture.commit("far");
     fixture.git(["switch", "--quiet", "main"]);
     for index in 0..10 {
         fixture.commit(&index.to_string());
@@ -112,14 +116,16 @@ fn a_line_ends_when_patience_does() {
     fixture.git(["switch", "--quiet", "side"]);
     fixture.commit("side");
     let mut request = from(&fixture, &["main", "side"]);
-    let is_parked = |request: &HistoryRequest| {
+    let count = |request: &HistoryRequest| {
         let (history, _) = loaded(&fixture, request);
         let graph = history.graph(0..history.row_count());
-        graph.iter().any(|row| !row.parked.is_empty())
+        let ends = graph.iter().map(|graph| graph.row.parked.len());
+        let starts = graph.iter().filter(|graph| graph.is_resumed);
+        (ends.sum::<usize>(), starts.count())
     };
-    assert!(!is_parked(&request));
+    assert_eq!(count(&request), (0, 0));
     request.patience = Some(5);
-    assert!(is_parked(&request));
+    assert_eq!(count(&request), (1, 1));
 }
 
 /// The commit of the child says that it was made before its parent.

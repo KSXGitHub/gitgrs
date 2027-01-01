@@ -71,7 +71,7 @@ fn an_absent_commit_has_no_position() {
 fn a_part_of_the_graph_equals_that_part_of_the_whole() {
     let whole = HISTORY.graph(0..COUNT);
     assert_eq!(whole.len(), COUNT);
-    assert!(whole.iter().any(|row| row.dot > 0));
+    assert!(whole.iter().any(|graph| graph.row.dot > 0));
     let second = HISTORY.first_row(1);
     for start in [
         0,

@@ -1,6 +1,5 @@
-use crate::Chunk;
+use crate::{Chunk, GraphRow};
 use gitgrs_git::{CommitId, CommitSummary};
-use gitgrs_lanes::Row;
 use std::{ops::Range, sync::Arc};
 
 /// As much of the list of commits as has been loaded.
@@ -48,7 +47,7 @@ impl History {
 
     /// The graph of some rows.
     #[must_use]
-    pub fn graph(&self, rows: Range<usize>) -> Vec<Row> {
+    pub fn graph(&self, rows: Range<usize>) -> Vec<GraphRow> {
         let mut graph = Vec::with_capacity(rows.len());
         let first_chunk = self.chunk_at(rows.start);
         for (index, chunk) in self.chunks.iter().enumerate().skip(first_chunk) {

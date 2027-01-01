@@ -13,7 +13,7 @@
     )
 )]
 
-pub use chunk::Chunk;
+pub use chunk::{Chunk, GraphRow};
 pub use filter::{CommitFilter, PersonPattern};
 pub use load::{HistoryEvent, HistoryRequest, load};
 pub use search::{SearchQuery, search};

@@ -22,6 +22,16 @@ pub(crate) struct RowNodes {
     pub(crate) node: Node,
     pub(crate) parents: Vec<Node>,
     pub(crate) patience: Option<u32>,
+    /// Whether the commit is a parent of one in the rows above.
+    pub(crate) has_child: bool,
+}
+
+/// What the graph shows in a row.
+#[derive(Debug, Eq, PartialEq)]
+pub struct GraphRow {
+    pub row: Row,
+    /// Whether a line that ended in a row above would have reached this commit.
+    pub is_resumed: bool,
 }
 
 impl RowNodes {
@@ -74,7 +84,7 @@ impl Chunk {
     }
 
     /// The graph of some rows of this chunk.
-    pub(crate) fn graph(&self, rows: Range<usize>) -> Vec<Row> {
+    pub(crate) fn graph(&self, rows: Range<usize>) -> Vec<GraphRow> {
         let checkpoint = rows.start.checked_div(CHECKPOINT_ROWS).unwrap_or_default();
         let Some(lanes) = self.checkpoints.get(checkpoint) else {
             return Vec::new();
@@ -82,7 +92,13 @@ impl Chunk {
         let mut lanes = lanes.clone();
         let first = checkpoint.saturating_mul(CHECKPOINT_ROWS);
         let nodes = self.nodes.iter().take(rows.end).skip(first);
-        let placed = nodes.map(|row| row.place(&mut lanes));
+        let placed = nodes.map(|nodes| {
+            let row = nodes.place(&mut lanes);
+            GraphRow {
+                is_resumed: row.is_tip && nodes.has_child,
+                row,
+            }
+        });
         placed.skip(rows.start.saturating_sub(first)).collect()
     }
 }
