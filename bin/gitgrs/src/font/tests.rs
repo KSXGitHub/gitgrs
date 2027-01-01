@@ -129,12 +129,18 @@ fn a_font_is_loaded_once_and_again_when_another_is_wanted() {
     assert_eq!(fonts.loaded, Choice::default());
     fonts.follow(&WindowState {
         interface_font: some("gitgrs has no such font 11"),
+        monospace_font: some("gitgrs has no such font 10"),
         ..WindowState::default()
     });
     fonts.prefer(some("gitgrs has no such font either"));
+    let wanted = Choice {
+        interface: some("gitgrs has no such font 11"),
+        monospace: some("gitgrs has no such font 10"),
+        text: some("gitgrs has no such font either"),
+    };
     let failure = settle(&mut fonts, &context, &spawner).expect("there is none");
     assert!(failure.to_string().contains("either"), "{failure}");
-    assert_eq!(fonts.loaded, fonts.wanted);
+    assert_eq!(fonts.loaded, wanted);
     assert!(fonts.poll(&context, &spawner).is_none());
     assert!(fonts.loading.is_none(), "it loads the same fonts again");
 }

@@ -55,7 +55,8 @@ fn every_repository_gets_one_window() {
 
 #[test]
 fn nothing_is_shown_if_no_repository_can_be() {
-    let startup = start_in(Path::new("/"), &["/gitgrs/is/not/there".as_ref()]);
+    let directory = Fixture::empty_directory();
+    let startup = start_in(Path::new("/"), &[directory.join("gone").as_ref()]);
     assert_eq!(shown(&startup), [None; 0]);
     assert_eq!(startup.failures.len(), 1);
 }
