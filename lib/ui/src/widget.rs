@@ -332,7 +332,12 @@ pub(crate) fn put_cursor_at_end(ui: &Ui, field: Id, text: &str) {
 }
 
 /// How far to the right of itself a text is drawn again to look bold, as there is no bold font.
-pub(crate) const BOLDNESS: f32 = 0.6;
+///
+/// It is a whole number of pixels, because a text that is drawn between two pixels moves to one
+/// of them, which may be the one that it was drawn on first.
+pub(crate) fn boldness(pixels_per_point: f32) -> f32 {
+    (0.6 * pixels_per_point).round().max(1.0) / pixels_per_point
+}
 
 /// Draw the boxes that can be ticked in a menu as elsewhere. egui leaves out their outlines
 /// there.
@@ -352,6 +357,7 @@ pub(crate) fn bold(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui)) {
         shapes.map(|shapes| shapes.len()).unwrap_or_default()
     });
     add_contents(ui);
+    let shift = vec2(boldness(ui.pixels_per_point()), 0.0);
     let texts: Vec<ClippedShape> = context.graphics(|layers| {
         let shapes = layers.get(layer).map(PaintList::all_entries);
         let added = shapes.into_iter().flatten().skip(before);
@@ -359,7 +365,7 @@ pub(crate) fn bold(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui)) {
         texts.cloned().collect()
     });
     for mut text in texts {
-        text.shape.translate(vec2(BOLDNESS, 0.0));
+        text.shape.translate(shift);
         let painter = ui.painter().with_clip_rect(text.clip_rect);
         painter.add(text.shape);
     }
