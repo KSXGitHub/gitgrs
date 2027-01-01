@@ -250,6 +250,26 @@ fn a_failure_is_reported_and_changes_nothing() {
 }
 
 #[test]
+fn a_failure_is_forgotten_once_the_same_works() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    let lock = fixture.join(".git/index.lock");
+    fixture.write(".git/index.lock", "");
+    stage.double_click("a");
+    stage.wait_for("Failed to stage");
+    fs::remove_file(lock).expect("remove the lock");
+    // Something else does not settle it.
+    choose(&mut stage, "d", "Delete file…");
+    stage.wait_for("This file will be deleted.");
+    stage.click("Delete");
+    stage.wait_until("the file to go", |_| !fixture.join("d").exists());
+    stage.finish_jobs();
+    assert!(stage.shows("Failed to stage"));
+    stage.double_click("a");
+    stage.wait_until("the message to go", |stage| !stage.shows("Failed to stage"));
+}
+
+#[test]
 fn a_change_from_outside_shows_when_the_window_has_the_focus_again() {
     let fixture = fixture();
     let mut stage = opened(&fixture);

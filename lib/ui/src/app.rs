@@ -347,6 +347,7 @@ impl App {
             match effect {
                 Effect::Window(command) => commands.push(command),
                 Effect::Report(notice) => self.overlay.notices.push(notice),
+                Effect::Settle(title) => self.overlay.notices.settle(title),
                 Effect::Show(dialog) => {
                     dialog::forget_fields(context);
                     self.overlay.dialogs.push(dialog);

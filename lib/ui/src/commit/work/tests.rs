@@ -83,6 +83,7 @@ fn a_change_that_was_cancelled_before_it_began_says_nothing() {
         task.cancel();
         work.running = Some(Running {
             title: "One",
+            failure: "One failed",
             is_harmless: true,
             since: None,
             task,
