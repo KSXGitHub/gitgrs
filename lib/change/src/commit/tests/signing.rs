@@ -58,11 +58,11 @@ fn a_commit_is_signed_when_the_request_or_the_configuration_says_so() {
     run(&fixture, &signed("asked")).unwrap();
     assert_eq!(signature(&fixture).as_deref(), Some("KEY"));
     fixture.git(["config", "commit.gpgSign", "true"]);
-    run(&fixture, &amend("configured")).unwrap();
+    run(&fixture, &amend(&fixture, "configured")).unwrap();
     assert_eq!(signature(&fixture).as_deref(), Some("KEY"));
     let never = CommitRequest {
         signing: Signing::Never,
-        ..amend("never")
+        ..amend(&fixture, "never")
     };
     run(&fixture, &never).unwrap();
     assert_eq!(signature(&fixture), None);

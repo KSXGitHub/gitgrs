@@ -42,6 +42,15 @@ pub enum ChangeError {
     #[display("another program changed {_0} in the meantime")]
     #[error(ignore)]
     RefMoved(RefName),
+    #[display(
+        "another program changed what is checked out in the meantime: it is {} but was {}",
+        Checkout(*found),
+        Checkout(*expected)
+    )]
+    HeadMoved {
+        expected: Option<CommitId>,
+        found: Option<CommitId>,
+    },
     #[display("the file {_0} changed in the meantime")]
     #[error(ignore)]
     ContentMoved(RepoPath),
@@ -276,6 +285,18 @@ struct Listing<'paths>(&'paths [RepoPath]);
 impl fmt::Display for Listing<'_> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write_list(formatter, self.0.iter().map(RepoPath::as_bstr))
+    }
+}
+
+/// What is checked out, which is no commit on a branch that has none yet.
+struct Checkout(Option<CommitId>);
+
+impl fmt::Display for Checkout {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.0 {
+            Some(commit) => write!(formatter, "commit {commit}"),
+            None => formatter.write_str("a branch without a commit"),
+        }
     }
 }
 

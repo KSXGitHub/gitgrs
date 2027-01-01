@@ -136,6 +136,21 @@ fn amending_keeps_the_author_and_takes_the_message_up() {
 }
 
 #[test]
+fn amending_that_was_taken_back_adds_a_commit() {
+    let fixture = fixture();
+    let mut stage = dialog(&fixture);
+    stage.write("Mine");
+    stage.click("Amend previous commit");
+    stage.wait_for("Add the old file");
+    stage.click("Amend previous commit");
+    stage.wait_for("Mine");
+    submit(&mut stage);
+    wait_to_close(&mut stage);
+    assert_eq!(log(&fixture, "%s"), "Mine");
+    assert_eq!(count(&fixture), "2");
+}
+
+#[test]
 fn a_hook_that_refuses_leaves_the_message_and_says_why() {
     let fixture = fixture();
     fixture.hook("pre-commit", "echo 'the tests fail' >&2; exit 1");
@@ -315,4 +330,48 @@ fn a_cherry_pick_is_finished_for_its_author() {
     submit(&mut stage);
     wait_to_close(&mut stage);
     assert_eq!(log(&fixture, "%s %an"), "Change it there Somebody Else");
+}
+
+/// Another program may commit while the message is written.
+#[test]
+fn a_commit_that_the_dialog_did_not_show_is_not_amended() {
+    let fixture = fixture();
+    let mut stage = dialog(&fixture);
+    stage.click("Amend previous commit");
+    stage.wait_for("Add the old file");
+    let other = ["commit", "--quiet", "--message", "Made by another program"];
+    fixture.git(other);
+    submit(&mut stage);
+    stage.wait_for("Another program changed what is checked out");
+    assert_eq!(log(&fixture, "%s"), "Made by another program");
+    assert_eq!(count(&fixture), "2");
+    // Whoever ticks the box again sees the other commit.
+    stage.frame();
+    stage.click("Amend previous commit");
+    stage.frame();
+    stage.click("Amend previous commit");
+    stage.wait_for("Made by another program");
+    submit(&mut stage);
+    wait_to_close(&mut stage);
+    assert_eq!(count(&fixture), "2");
+}
+
+#[test]
+fn a_commit_is_only_added_to_the_one_that_was_there() {
+    let fixture = fixture();
+    let mut stage = dialog(&fixture);
+    stage.write("Mine");
+    let other = [
+        "commit",
+        "--quiet",
+        "--allow-empty",
+        "--only",
+        "-m",
+        "Theirs",
+    ];
+    fixture.git(other);
+    submit(&mut stage);
+    stage.wait_for("Another program changed what is checked out");
+    assert!(stage.shows("Mine"));
+    assert_eq!(log(&fixture, "%s"), "Theirs");
 }

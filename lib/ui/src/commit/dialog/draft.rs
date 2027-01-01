@@ -6,7 +6,7 @@ use crate::{
     operation::Outcome,
 };
 use gitgrs_change::{ChangeResult, HookOutcome, InitialMessage, Unfinished, initial_message};
-use gitgrs_git::{FileChange, GitResult, Repository, Role, Signature};
+use gitgrs_git::{CommitId, FileChange, GitResult, Repository, Role, Signature};
 use gitgrs_worker::Cancel;
 use std::sync::Arc;
 
@@ -16,6 +16,8 @@ pub(super) struct Draft {
     /// Whether the author and the date are those of an earlier commit.
     pub(super) is_dated: bool,
     pub(super) message: String,
+    /// The commit to amend, if this is not about a new one.
+    pub(super) amended: Option<CommitId>,
     /// What went wrong while the message was put together.
     pub(super) problem: Option<Notice>,
 }
@@ -32,22 +34,35 @@ impl Draft {
             author,
             is_dated,
             message: message.text,
+            amended: None,
             problem,
         }
     }
 }
 
-/// The author of the commit that a revision names.
-fn author_of(repository: &Repository, revision: &str) -> GitResult<Signature> {
-    let commit = repository.resolve(revision.into())?;
-    Ok(repository.commit(commit)?.author)
-}
-
 /// Propose to replace the last commit by one that says the same.
 pub(super) fn amendment(repository: &Repository, cancel: &Cancel) -> ChangeResult<Draft> {
-    let message = initial_message(repository, true, cancel)?;
-    let author = author_of(repository, "HEAD")?;
-    Ok(Draft::new(message, author, true))
+    let commit = repository.resolve("HEAD".into())?;
+    let message = initial_message(repository, Some(commit), cancel)?;
+    let author = repository.commit(commit)?.author;
+    Ok(Draft {
+        amended: Some(commit),
+        ..Draft::new(message, author, true)
+    })
+}
+
+/// Who a new commit is by, and whether that is the author of a commit that is picked.
+fn proposed_author(
+    repository: &Repository,
+    unfinished: Option<Unfinished>,
+    committer: Signature,
+) -> GitResult<(Signature, bool)> {
+    if unfinished == Some(Unfinished::CherryPick) {
+        let picked = repository.resolve("CHERRY_PICK_HEAD".into())?;
+        return Ok((repository.commit(picked)?.author, true));
+    }
+    let author = repository.signature(Role::Author)?.unwrap_or(committer);
+    Ok((author, false))
 }
 
 /// Get everything ready that the dialog shows, and open it.
@@ -69,19 +84,12 @@ pub(in crate::commit) fn prepare(
                 return Ok(Outcome::then(move |env| env.report(notice)));
             }
         };
-        let picked = match unfinished {
-            Some(Unfinished::CherryPick) => Some(author_of(repository, "CHERRY_PICK_HEAD")?),
-            _ => None,
-        };
-        let is_dated = picked.is_some();
-        let author = match picked {
-            Some(author) => author,
-            None => repository.signature(Role::Author)?.unwrap_or(committer),
-        };
-        let message = initial_message(repository, false, cancel)?;
+        let (author, is_dated) = proposed_author(repository, unfinished, committer)?;
+        let head = repository.resolve("HEAD".into()).ok();
+        let message = initial_message(repository, None, cancel)?;
         let draft = Draft::new(message, author, is_dated);
         let setting = Setting {
-            has_commit: repository.resolve("HEAD".into()).is_ok(),
+            head,
             signs: repository.config_flag("commit.gpgSign").unwrap_or_default(),
             repository: repository.clone(),
             staged,
