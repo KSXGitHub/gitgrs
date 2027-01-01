@@ -30,7 +30,7 @@ fn a_link_has_its_own_colour_or_none() {
     let targets: Vec<_> = found.iter().map(|link| link.target.as_str()).collect();
     assert_eq!(
         targets,
-        ["https://example.com/12", "https://example.com/t/T3"]
+        ["https://example.com/12", "https://example.com/t/T3"],
     );
     let colours: Vec<_> = found.iter().map(|link| links.colour(link)).collect();
     assert_eq!(colours, [Some(Color32::from_rgb(255, 99, 71)), None]);

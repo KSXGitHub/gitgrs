@@ -1,3 +1,5 @@
+pub(crate) mod links;
+
 use crate::notice::Notice;
 use bstr::{BString, ByteSlice};
 use gitgrs_git::{
@@ -10,8 +12,6 @@ use std::{
     path::{Path, PathBuf},
     sync::Arc,
 };
-
-pub(crate) mod links;
 
 /// A repository as it was when it was last read.
 #[derive(Debug)]
