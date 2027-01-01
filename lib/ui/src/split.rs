@@ -1,6 +1,7 @@
 use crate::theme::Theme;
 use egui::{CursorIcon, Id, Rect, Sense, Ui};
 
+const THICKNESS: f32 = 1.0;
 /// How far from a divider the pointer still gets hold of it.
 const REACH: f32 = 4.0;
 
@@ -24,10 +25,12 @@ pub(crate) struct Divider {
 
 impl Divider {
     /// The size of the first area that comes closest to what the user has chosen. If there is
-    /// too little room for both, neither gets more than half.
+    /// too little room for both, the first gets no more than half.
     fn fitting(self, chosen: f32, whole: f32) -> f32 {
         let [first, second] = self.least;
-        chosen.max(first).min((whole - second).max(whole / 2.0))
+        let rest = whole - THICKNESS - second;
+        let most = if rest < first { whole / 2.0 } else { rest };
+        chosen.max(first).min(most)
     }
 
     /// Cut `rect` in two where the first part has a `size`, which the user changes.
@@ -58,20 +61,20 @@ fn cut(rect: Rect, axis: Axis, size: f32) -> (Rect, Rect, Rect) {
     match axis {
         Axis::Horizontal => {
             let middle = (rect.left() + size).round();
-            let divider = Rect::from_x_y_ranges(middle..=middle + 1.0, rect.y_range());
+            let divider = Rect::from_x_y_ranges(middle..=middle + THICKNESS, rect.y_range());
             (
                 rect.with_max_x(middle),
                 divider,
-                rect.with_min_x(middle + 1.0),
+                rect.with_min_x(middle + THICKNESS),
             )
         }
         Axis::Vertical => {
             let middle = (rect.top() + size).round();
-            let divider = Rect::from_x_y_ranges(rect.x_range(), middle..=middle + 1.0);
+            let divider = Rect::from_x_y_ranges(rect.x_range(), middle..=middle + THICKNESS);
             (
                 rect.with_max_y(middle),
                 divider,
-                rect.with_min_y(middle + 1.0),
+                rect.with_min_y(middle + THICKNESS),
             )
         }
     }
