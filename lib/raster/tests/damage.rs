@@ -175,6 +175,30 @@ fn resizing_to_the_same_size_keeps_the_picture() {
     assert_eq!(paint(&mut rasterizer, TexturesDelta::default(), &[]), []);
 }
 
+const TOO_LARGE: PixelSize = PixelSize {
+    width: u16::MAX,
+    height: u16::MAX,
+};
+
+#[test]
+fn a_size_that_cannot_be_had_keeps_the_picture() {
+    let mut rasterizer = rasterizer(SIZE);
+    paint(&mut rasterizer, linear_textures(), &[]);
+    rasterizer.resize(TOO_LARGE);
+    assert_eq!(rasterizer.canvas().size(), SIZE);
+    assert_eq!(paint(&mut rasterizer, TexturesDelta::default(), &[]), []);
+}
+
+#[test]
+fn a_rasterizer_that_begins_too_large_paints_once_it_is_smaller() {
+    let mut rasterizer = rasterizer(TOO_LARGE);
+    let primitives = [square(5.0, 5.0, Color32::RED)];
+    assert_eq!(paint(&mut rasterizer, linear_textures(), &primitives), []);
+    rasterizer.resize(SIZE);
+    paint(&mut rasterizer, TexturesDelta::default(), &primitives);
+    assert_eq!(rasterizer.canvas().pixel(7, 7), Some(Color32::RED));
+}
+
 #[test]
 fn an_empty_canvas_has_nothing_to_paint() {
     for size in [

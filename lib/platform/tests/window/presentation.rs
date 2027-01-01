@@ -67,12 +67,16 @@ fn check_picture(observer: &Observer, window: &TestWindow, size: Vec2, number: u
 }
 
 fn resize(observer: &Observer, window: &TestWindow, size: Vec2) {
+    configure(observer, window, size);
+    window.wait_for("the new size", |report| report.state.size == size);
+}
+
+fn configure(observer: &Observer, window: &TestWindow, size: Vec2) {
     let change = ConfigureWindowAux::new()
         .width(size.x as u32)
         .height(size.y as u32);
     let cookie = observer.connection.configure_window(window.id, &change);
     cookie.unwrap().check().unwrap();
-    window.wait_for("the new size", |report| report.state.size == size);
 }
 
 /// Put a window over the other one and take it away again.
@@ -142,4 +146,26 @@ fn a_server_without_shared_memory_shows_the_same() {
         return;
     };
     check_pictures(&server);
+}
+
+/// Any program can give the window a size that no memory holds.
+#[test]
+fn a_window_that_becomes_too_large_is_drawn_again_once_it_is_smaller() {
+    let Some(server) = XServer::start() else {
+        return;
+    };
+    let observer = Observer::new(&server);
+    let beginning = Beginning {
+        scene: Some(draw_scene),
+        ..Beginning::default()
+    };
+    let window = TestWindow::open_with(&observer, options(&server, "Picture"), beginning);
+    configure(&observer, &window, vec2(65_535.0, 65_535.0));
+    window.wait_for("the longest sides", |report| {
+        report.state.size == vec2(32_767.0, 32_767.0)
+    });
+    let size = vec2(333.0, 222.0);
+    resize(&observer, &window, size);
+    check_picture(&observer, &window, size, 0);
+    window.close();
 }

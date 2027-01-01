@@ -8,10 +8,11 @@ use gitgrs_raster::PixelSize;
 mod tests;
 
 /// The longest side that X can describe for a window.
-const LONGEST_SIDE: f32 = 32_767.0;
+pub(crate) const LONGEST_SIDE: u16 = 32_767;
 
 pub(crate) fn pixel_size(points: Vec2, scale: Scale) -> PixelSize {
-    let side = |length: f32| (length * scale.factor()).round().clamp(1.0, LONGEST_SIDE) as u16;
+    let longest = f32::from(LONGEST_SIDE);
+    let side = |length: f32| (length * scale.factor()).round().clamp(1.0, longest) as u16;
     PixelSize::new(side(points.x), side(points.y))
 }
 

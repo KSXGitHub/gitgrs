@@ -51,16 +51,18 @@ impl Frame<'_> {
 }
 
 impl Rasterizer {
+    /// The canvas is empty if none of this size can be had.
     #[must_use]
     pub fn new(size: PixelSize) -> Self {
         let threads = thread::available_parallelism()
             .unwrap_or(NonZeroUsize::MIN)
             .min(MOST_THREADS);
+        let canvas = Canvas::new(size).unwrap_or_default();
         Self {
-            canvas: Canvas::new(size),
+            tiles: TileGrid::new(canvas.size()),
+            canvas,
             textures: TextureStore::default(),
             scene: Scene::default(),
-            tiles: TileGrid::new(size),
             threads,
             shown: None,
         }
@@ -78,10 +80,14 @@ impl Rasterizer {
         &self.canvas
     }
 
-    /// Change the size of the canvas, and lose what it shows, until the next frame.
+    /// Change the size of the canvas, and lose what it shows, until the next frame. The
+    /// canvas stays as it is if none of this size can be had.
     pub fn resize(&mut self, size: PixelSize) {
-        if size != self.canvas.size() {
-            self.canvas = Canvas::new(size);
+        if size == self.canvas.size() {
+            return;
+        }
+        if let Some(canvas) = Canvas::new(size) {
+            self.canvas = canvas;
             self.tiles = TileGrid::new(size);
             self.shown = None;
         }

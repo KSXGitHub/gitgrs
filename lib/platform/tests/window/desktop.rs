@@ -1,4 +1,5 @@
 use super::{
+    input::KEY_A,
     observer::{Observer, eventually},
     probe::TestWindow,
 };
@@ -287,6 +288,38 @@ fn the_window_manager_raises_a_window() {
     window.close();
 }
 
+/// Tell a window its size, as any program can.
+fn claim_size(observer: &Observer, window: &TestWindow, (width, height): (u16, u16)) {
+    let notice = ConfigureNotifyEvent {
+        response_type: CONFIGURE_NOTIFY_EVENT,
+        event: window.id,
+        window: window.id,
+        width,
+        height,
+        ..ConfigureNotifyEvent::default()
+    };
+    let mask = EventMask::STRUCTURE_NOTIFY;
+    let cookie = observer
+        .connection
+        .send_event(false, window.id, mask, notice);
+    cookie.unwrap().check().unwrap();
+}
+
+#[test]
+fn the_server_alone_is_believed_about_the_size() {
+    let Some(server) = XServer::start() else {
+        return;
+    };
+    let observer = Observer::new(&server);
+    let window = TestWindow::open(&server, &observer, "Size");
+    claim_size(&observer, &window, (65_535, 65_535));
+    observer.press_key(KEY_A);
+    let is_text = |event: &Event| matches!(event, Event::Text(_));
+    let report = window.wait_for("a key", |report| report.events.iter().any(is_text));
+    assert_eq!(report.state.size, vec2(400.0, 300.0));
+    window.close();
+}
+
 /// A window manager waits for the answer before it shows the window again, even when the
 /// size turns out to be the old one.
 #[test]
@@ -299,24 +332,12 @@ fn every_announced_size_is_acknowledged() {
     // The cursor of a field blinks, which draws frames of its own.
     window.without_field();
     let counter = observer.numbers(window.id, "_NET_WM_SYNC_REQUEST_COUNTER")[0];
-    for (number, width) in [(7, 500), (8, 500), (9, 420)] {
+    for number in [7, 8, 9] {
         let request = observer.atom("_NET_WM_SYNC_REQUEST");
         let value = [request, CURRENT_TIME, number, 1, 0];
         observer.tell(window.id, "WM_PROTOCOLS", value);
         // A window that does not change hears of its size from the window manager.
-        let notice = ConfigureNotifyEvent {
-            response_type: CONFIGURE_NOTIFY_EVENT,
-            event: window.id,
-            window: window.id,
-            width,
-            height: 300,
-            ..ConfigureNotifyEvent::default()
-        };
-        let mask = EventMask::STRUCTURE_NOTIFY;
-        let cookie = observer
-            .connection
-            .send_event(false, window.id, mask, notice);
-        cookie.unwrap().check().unwrap();
+        claim_size(&observer, &window, (400, 300));
         eventually("acknowledgement", || {
             let value = observer
                 .connection
