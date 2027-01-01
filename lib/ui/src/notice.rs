@@ -1,7 +1,13 @@
-use crate::{env::Env, icon::Icon, widget::icon_button};
+use crate::{
+    env::{Effect, Env},
+    icon::Icon,
+    widget::icon_button,
+};
 use derive_more::Display;
 use egui::{Align, Frame, Label, Layout, Margin, RichText, Ui, vec2};
-use std::fmt;
+use gitgrs_change::ChangeError;
+use gitgrs_git::MissingIdentity;
+use std::{any::Any, fmt};
 
 /// Something that went wrong, shown until it is closed.
 #[derive(Clone, Debug, Display, Eq, PartialEq)]
@@ -9,6 +15,22 @@ use std::fmt;
 pub(crate) struct Notice {
     pub(crate) title: String,
     pub(crate) text: String,
+    pub(crate) remedy: Option<Remedy>,
+}
+
+/// What the user can do about a [`Notice`].
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Remedy {
+    /// Say who they are.
+    AuthorDetails,
+}
+
+/// The name or the e-mail address that an operation stopped for.
+fn missing_identity(failure: &dyn Any) -> Option<MissingIdentity> {
+    if let Some(ChangeError::MissingIdentity(missing)) = failure.downcast_ref() {
+        return Some(*missing);
+    }
+    failure.downcast_ref().copied()
 }
 
 /// The text with a capital letter at the start.
@@ -19,15 +41,31 @@ pub(crate) fn sentence(text: &str) -> String {
 }
 
 impl Notice {
-    pub(crate) fn error(title: impl Into<String>, text: &impl fmt::Display) -> Self {
+    pub(crate) fn error(title: impl Into<String>, failure: &(impl fmt::Display + 'static)) -> Self {
+        let text = sentence(&failure.to_string());
+        if missing_identity(failure).is_some() {
+            return Self {
+                title: "Missing author details".to_owned(),
+                text,
+                remedy: Some(Remedy::AuthorDetails),
+            };
+        }
         Self {
             title: title.into(),
-            text: sentence(&text.to_string()),
+            text,
+            remedy: None,
+        }
+    }
+
+    /// Draw the button that leads to what the user can do, if there is something.
+    pub(crate) fn show_remedy(&self, ui: &mut Ui, env: &mut Env<'_>) {
+        if self.remedy == Some(Remedy::AuthorDetails) && ui.button("Author Details…").clicked() {
+            env.emit(Effect::ShowAuthorDetails);
         }
     }
 
     /// Draw the message across the top of the window. Returns whether it was closed.
-    pub(crate) fn show(&self, ui: &mut Ui, env: &Env<'_>) -> bool {
+    pub(crate) fn show(&self, ui: &mut Ui, env: &mut Env<'_>) -> bool {
         let colour = env.theme.ink.error;
         let frame = Frame::new()
             .fill(colour.gamma_multiply(0.2))
@@ -38,6 +76,7 @@ impl Notice {
             let layout = Layout::right_to_left(Align::Center);
             ui.with_layout(layout, |ui| {
                 let is_closed = icon_button(ui, Icon::Close, "Close", env.theme).clicked();
+                self.show_remedy(ui, env);
                 ui.with_layout(Layout::top_down(Align::Min), |ui| self.show_text(ui));
                 is_closed
             })

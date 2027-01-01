@@ -19,6 +19,11 @@ pub struct Project {
 }
 
 impl Projects {
+    #[must_use]
+    pub fn count(&self) -> usize {
+        self.list.len()
+    }
+
     /// The most recently opened first.
     #[must_use]
     pub fn by_recency(&self) -> Vec<Project> {

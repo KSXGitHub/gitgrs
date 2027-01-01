@@ -1,0 +1,134 @@
+use super::Start;
+use crate::{
+    env::Env,
+    header::Header,
+    notice::Notice,
+    repository::{Opened, now},
+    workspace::Workspace,
+};
+use egui::{Align, Layout, Rect, RichText, Spinner, Ui, UiBuilder, vec2};
+use gitgrs_git::{GitError, Repository};
+use gitgrs_worker::{JobFailure, Task};
+use std::{mem, path::PathBuf};
+
+/// How many seconds to wait before saying that a repository is being opened.
+const PATIENCE: f64 = 0.3;
+
+/// Opens repositories, one at a time. What was on the screen before comes back if that
+/// fails.
+pub(super) struct Openings {
+    /// What the command line says about the first repository.
+    start: Start,
+    current: Option<Opening>,
+}
+
+/// A repository that is being opened.
+pub(super) struct Opening {
+    path: PathBuf,
+    /// When the first frame without a result was drawn.
+    since: Option<f64>,
+    task: Task<Option<Opened>, GitError>,
+    is_cancelled: bool,
+}
+
+impl Openings {
+    pub(super) fn new(start: Start) -> Self {
+        Self {
+            start,
+            current: None,
+        }
+    }
+
+    /// Open the repository that holds a directory. Nothing happens if it is open already.
+    pub(super) fn start(&mut self, path: PathBuf, opened: Option<&Opened>, env: &Env<'_>) {
+        let before = opened.map(|opened| opened.repository.location().git_dir);
+        let from = path.clone();
+        // On a thread of its own, because a server that is gone can take minutes to fail.
+        let task = env.spawner.spawn_waiting(move |_, _| {
+            let repository = Repository::discover(&from)?;
+            if Some(repository.location().git_dir) == before {
+                return Ok(None);
+            }
+            Opened::read(repository).map(Some)
+        });
+        self.current = Some(Opening {
+            path,
+            since: None,
+            task,
+            is_cancelled: false,
+        });
+    }
+
+    /// Take over a repository that has been opened.
+    pub(super) fn poll(&mut self, env: &mut Env<'_>) -> Option<Workspace> {
+        if let Some(path) = self.start.repository.take() {
+            self.start(path, None, env);
+        }
+        let opening = self.current.as_mut()?;
+        if opening.is_cancelled {
+            self.current = None;
+            return None;
+        }
+        let result = opening.task.poll()?;
+        let path = mem::take(&mut opening.path);
+        self.current = None;
+        match result {
+            Ok(opened) => opened.map(|opened| self.show(opened, env)),
+            Err(failure) => {
+                let place = env.user.abbreviate(&path);
+                let title = match failure {
+                    JobFailure::Failed(_) => format!("{place} could not be opened"),
+                    _ => "Something in gitgrs went wrong".to_owned(),
+                };
+                env.report(Notice::error(title, &failure));
+                None
+            }
+        }
+    }
+
+    fn show(&mut self, opened: Opened, env: &mut Env<'_>) -> Workspace {
+        let root = opened.repository.location().root().to_owned();
+        env.files
+            .projects
+            .update(move |projects| projects.touch(&root, now()));
+        // A repository that is opened later starts as the preferences say.
+        let Start {
+            activity,
+            selection,
+            ..
+        } = mem::take(&mut self.start);
+        let activity = activity.unwrap_or(env.preferences.interface.start_with);
+        Workspace::new(opened, activity, &selection, env)
+    }
+
+    pub(super) fn progress(&mut self) -> Option<&mut Opening> {
+        self.current.as_mut()
+    }
+}
+
+impl Opening {
+    pub(super) fn show(&mut self, ui: &mut Ui, bar: Rect, body: Rect, env: &mut Env<'_>) {
+        let header = Header {
+            title: "gitgrs",
+            subtitle: "",
+            activity: None,
+            is_searching: None,
+        };
+        header.show(ui, bar, env, &mut |_, _, _| {});
+        let now = ui.input(|input| input.time);
+        let waited = now - *self.since.get_or_insert(now);
+        if waited < PATIENCE {
+            ui.ctx()
+                .request_repaint_after_secs((PATIENCE - waited) as f32);
+            return;
+        }
+        let rect = Rect::from_center_size(body.center(), vec2(body.width() - 40.0, 130.0));
+        let layout = Layout::top_down(Align::Center);
+        ui.scope_builder(UiBuilder::new().max_rect(rect).layout(layout), |ui| {
+            ui.add(Spinner::new().size(28.0));
+            let text = format!("Opening {}", env.user.abbreviate(&self.path));
+            ui.label(RichText::new(text).color(env.theme.ink.dim));
+            self.is_cancelled = ui.button("Cancel").clicked();
+        });
+    }
+}

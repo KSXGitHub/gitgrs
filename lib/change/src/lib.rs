@@ -13,7 +13,7 @@ pub use branch::{
 pub use checkout::{CheckoutTarget, checkout};
 pub use commit::{CommitRequest, Committed, InitialMessage, commit, initial_message};
 pub use commit_object::Signing;
-pub use config::{ConfigFile, set_config_value};
+pub use config::{ConfigFile, UserConfig, set_config_value, set_config_values};
 pub use conflict::{Conflicts, checkout_conflicts};
 pub use discard::{delete_untracked, discard};
 pub use error::{ChangeError, ChangeResult, Collision, Collisions, LocalChange, Unfinished};

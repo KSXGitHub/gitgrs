@@ -3,11 +3,13 @@ use gitgrs_host::{EnvVar, HomeDir};
 use pretty_assertions::assert_eq;
 use std::{ffi::OsString, path::PathBuf};
 
+/// What is in each of the directories that the specification names.
 fn directories(config: &str, data: &str, state: &str) -> Directories {
     Directories {
-        config: config.into(),
-        data: data.into(),
-        state: state.into(),
+        config: format!("{config}/gitgrs").into(),
+        data: format!("{data}/gitgrs").into(),
+        state: format!("{state}/gitgrs").into(),
+        bookmarks: Some(format!("{data}/gitg/repositories.gbookmarks").into()),
     }
 }
 
@@ -25,9 +27,9 @@ fn the_files_are_below_the_home_directory() {
         }
     }
     let expected = directories(
-        "/home/me/.config/gitgrs",
-        "/home/me/.local/share/gitgrs",
-        "/home/me/.local/state/gitgrs",
+        "/home/me/.config",
+        "/home/me/.local/share",
+        "/home/me/.local/state",
     );
     assert_eq!(Directories::of_user::<Plain>(), Ok(expected));
 }
@@ -51,9 +53,9 @@ fn a_variable_moves_them_unless_it_is_relative() {
         }
     }
     let expected = directories(
-        "/configuration/gitgrs",
-        "/home/me/.local/share/gitgrs",
-        "/home/me/.local/state/gitgrs",
+        "/configuration",
+        "/home/me/.local/share",
+        "/home/me/.local/state",
     );
     assert_eq!(Directories::of_user::<Configured>(), Ok(expected));
 }
@@ -71,7 +73,7 @@ fn a_home_directory_is_needed_only_if_a_variable_is_missing() {
             None
         }
     }
-    let anywhere = "/anywhere/gitgrs";
+    let anywhere = "/anywhere";
     let expected = directories(anywhere, anywhere, anywhere);
     assert_eq!(Directories::of_user::<Homeless>(), Ok(expected));
 

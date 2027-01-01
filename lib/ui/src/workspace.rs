@@ -174,6 +174,10 @@ impl Workspace {
         }
     }
 
+    pub(crate) fn opened(&self) -> &Opened {
+        &self.opened
+    }
+
     /// Notice what other programs do to the repository, if the preferences ask for it.
     fn watch(&mut self, env: &mut Env<'_>) {
         if !env.preferences.interface.watch_repository {

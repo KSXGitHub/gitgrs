@@ -67,7 +67,7 @@ pub(crate) enum Action {
 }
 
 /// Describe a failure for the user.
-fn because<Failure: Display>(title: impl Into<String>) -> impl FnOnce(Failure) -> Notice {
+fn because<Failure: Display + 'static>(title: impl Into<String>) -> impl FnOnce(Failure) -> Notice {
     move |failure| Notice::error(title, &failure)
 }
 

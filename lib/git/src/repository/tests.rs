@@ -92,3 +92,16 @@ fn reopening_reads_the_configuration_again() {
     assert_eq!(repository.config_flag("gitg.filter.decorated"), Some(true));
     assert_eq!(repository.config_flag("gitg.filter.absent"), None);
 }
+
+#[test]
+fn a_local_value_is_not_one_of_another_file() {
+    let fixture = Fixture::new();
+    fixture.write("included", "[user]\n\tsigningKey = a\n");
+    fixture.git(["config", "include.path", "../included"]);
+    let repository = Repository::open(fixture.path()).unwrap();
+    assert_eq!(
+        repository.local_config_value("user.name").unwrap(),
+        "A U Thor",
+    );
+    assert_eq!(repository.local_config_value("gitg.no-such-key"), None);
+}

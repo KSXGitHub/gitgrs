@@ -88,6 +88,12 @@ pub struct Tag {
 }
 
 impl Repository {
+    /// What is checked out, without reading the other refs.
+    #[must_use]
+    pub fn head(&self) -> Head {
+        read_head(&self.local())
+    }
+
     pub fn refs(&self) -> GitResult<RefSnapshot> {
         let local = self.local();
         let mut refs = Vec::new();

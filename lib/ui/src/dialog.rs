@@ -51,6 +51,9 @@ pub(crate) fn show_top(dialogs: &mut Vec<Box<dyn Dialog>>, ui: &Ui, env: &mut En
         ui.set_min_width(360.0);
         ui.set_max_width((ui.ctx().content_rect().width() - 80.0).min(720.0));
         ui.spacing_mut().item_spacing = vec2(8.0, 10.0);
+        // The border that the rest of the window has is hard to see on a dialog.
+        let border = env.theme.ink.dim.gamma_multiply(0.5);
+        ui.visuals_mut().widgets.inactive.bg_stroke.color = border;
         ui.heading(dialog.title());
         dialog.show(ui, env)
     });
@@ -89,8 +92,17 @@ pub(crate) fn show_buttons(ui: &mut Ui, env: &Env<'_>, confirm: Confirm) -> Opti
     choice
 }
 
+/// Draw the button of a dialog that only shows something. Returns whether it was clicked.
+pub(crate) fn show_close_button(ui: &mut Ui) -> bool {
+    ui.add_space(4.0);
+    let layout = Layout::right_to_left(Align::Min);
+    ui.with_layout(layout, |ui| ui.button("Close").clicked())
+        .inner
+}
+
 /// Say in a dialog what went wrong.
-pub(crate) fn show_problem(ui: &mut Ui, env: &Env<'_>, notice: &Notice) {
+pub(crate) fn show_problem(ui: &mut Ui, env: &mut Env<'_>, notice: &Notice) {
     let text = RichText::new(notice.to_string()).color(env.theme.ink.error);
     ui.add(Label::new(text).selectable(true).wrap());
+    notice.show_remedy(ui, env);
 }

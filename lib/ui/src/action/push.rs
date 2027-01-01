@@ -141,5 +141,6 @@ fn describe(report: &PushReport) -> Outcome {
         sequel: output.map(|output| -> operation::Sequel {
             Box::new(move |env: &mut Env<'_>| env.emit(Effect::Show(Box::new(output))))
         }),
+        offer: None,
     }
 }

@@ -1,0 +1,76 @@
+use super::Screen;
+use crate::{
+    env::{Effect, Env, WindowCommand},
+    notice::Notice,
+    preferences, projects, shortcuts,
+    workspace::Workspace,
+};
+use egui::{Key, KeyboardShortcut, Modifiers, Popup, Ui};
+use gitgrs_settings::Activity;
+
+/// Handle the shortcuts that work everywhere in a window.
+pub(super) fn react(ui: &Ui, screen: &mut Screen, notice: &mut Option<Notice>, env: &mut Env<'_>) {
+    command_windows(ui, env);
+    if env.is_blocked {
+        return;
+    }
+    show_dialogs(ui, env);
+    if pressed(ui, Modifiers::COMMAND, Key::R) || pressed(ui, Modifiers::NONE, Key::F5) {
+        env.emit(Effect::Reload);
+    }
+    // Escape closes a menu before it closes a message.
+    let has_menu = Popup::is_any_open(ui.ctx());
+    if notice.is_some() && !has_menu && pressed(ui, Modifiers::NONE, Key::Escape) {
+        *notice = None;
+    }
+    if let Screen::Workspace(workspace) = screen {
+        switch_screen(ui, workspace, env);
+    }
+}
+
+fn pressed(ui: &Ui, modifiers: Modifiers, key: Key) -> bool {
+    let shortcut = KeyboardShortcut::new(modifiers, key);
+    ui.input_mut(|input| input.consume_shortcut(&shortcut))
+}
+
+fn command_windows(ui: &Ui, env: &mut Env<'_>) {
+    let windows = [
+        (Key::N, WindowCommand::Open(None)),
+        (Key::Q, WindowCommand::Quit),
+        (Key::W, WindowCommand::Close),
+    ];
+    for (key, command) in windows {
+        if pressed(ui, Modifiers::COMMAND, key) {
+            env.command(command);
+        }
+    }
+}
+
+fn show_dialogs(ui: &Ui, env: &mut Env<'_>) {
+    if pressed(ui, Modifiers::COMMAND, Key::O) {
+        projects::choose_to_open(env);
+    }
+    if pressed(ui, Modifiers::COMMAND, Key::Comma) {
+        preferences::show(env);
+    }
+    // Where the question mark needs Shift, some systems report the key beneath it.
+    let command_shift = Modifiers::COMMAND | Modifiers::SHIFT;
+    let is_beneath = pressed(ui, command_shift, Key::Slash);
+    if is_beneath || pressed(ui, Modifiers::COMMAND, Key::Questionmark) {
+        shortcuts::show(env);
+    }
+}
+
+fn switch_screen(ui: &Ui, workspace: &mut Workspace, env: &mut Env<'_>) {
+    if pressed(ui, Modifiers::ALT, Key::Num0) {
+        env.emit(Effect::ShowProjects);
+    }
+    for (key, activity) in [
+        (Key::Num1, Activity::History),
+        (Key::Num2, Activity::Commit),
+    ] {
+        if pressed(ui, Modifiers::ALT, key) {
+            workspace.activity = activity;
+        }
+    }
+}

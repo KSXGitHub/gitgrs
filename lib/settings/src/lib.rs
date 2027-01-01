@@ -27,6 +27,7 @@ pub use state::{CommitState, WindowState};
 pub use stored::{StoreError, Stored};
 pub use stored_path::StoredPath;
 
+mod bookmarks;
 mod bounded;
 mod directories;
 mod files;

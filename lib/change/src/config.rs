@@ -1,10 +1,17 @@
 //! Changing a configuration file without touching what else the user wrote there.
 
+pub use user::UserConfig;
+
+mod user;
+
 use crate::{ChangeError, ChangeResult};
 use bstr::{BStr, ByteSlice};
 use gitgrs_git::{BranchName, RemoteName, Repository};
 use gix::config::{File, FileTransaction, KeyRef, Source, file::SectionId};
-use std::{io, path::PathBuf};
+use std::{
+    io,
+    path::{Path, PathBuf},
+};
 
 /// A configuration file that the user can change.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -26,25 +33,48 @@ pub fn set_config_value(
     key: &str,
     value: &BStr,
 ) -> ChangeResult<()> {
+    set_config_values(repository, file, &[(key, value)])
+}
+
+/// Do what [`set_config_value`] does for several keys. Either all of them change or none.
+pub fn set_config_values(
+    repository: &Repository,
+    file: ConfigFile,
+    values: &[(&str, &BStr)],
+) -> ChangeResult<()> {
     let local = repository.local();
-    let key = parse_key(key)?;
     let path = match file {
         ConfigFile::Local => local.config_path(Source::Local)?,
-        ConfigFile::Global => global_path(&local)?,
+        ConfigFile::Global => choose_global(
+            local.config_path(Source::User),
+            local.config_path(Source::Git),
+        )?,
     };
     let mut config = lock(&local, path)?;
-    match value.trim() {
-        [] => unset(&mut config, key)?,
-        value => set(&mut config, key, value.as_bstr())?,
-    }
+    edit(&mut config, values)?;
     config.commit()?;
     Ok(())
 }
 
+/// Set some keys, and delete those whose value is blank.
+fn edit(config: &mut File, values: &[(&str, &BStr)]) -> ChangeResult<()> {
+    let is_blank = |(_, value): &&(&str, &BStr)| value.trim().is_empty();
+    let (blank, filled): (Vec<_>, Vec<_>) = values.iter().partition(is_blank);
+    for (key, value) in filled {
+        set(config, parse_key(key)?, value.trim().as_bstr())?;
+    }
+    // Last, so that a section that got a new key is not deleted with its old one.
+    for (key, _) in blank {
+        unset(config, parse_key(key)?)?;
+    }
+    Ok(())
+}
+
 /// The file in the home directory, unless the user has only the other one.
-fn global_path(local: &gix::Repository) -> ChangeResult<PathBuf> {
-    let in_home = local.config_path(Source::User);
-    let in_xdg = local.config_path(Source::Git);
+fn choose_global(
+    in_home: gix::Result<PathBuf>,
+    in_xdg: gix::Result<PathBuf>,
+) -> ChangeResult<PathBuf> {
     Ok(match (in_home, in_xdg) {
         (Ok(home), Ok(xdg)) if !home.exists() && xdg.exists() => xdg,
         (Ok(home), _) => home,
@@ -53,18 +83,21 @@ fn global_path(local: &gix::Repository) -> ChangeResult<PathBuf> {
 }
 
 fn lock(local: &gix::Repository, path: PathBuf) -> ChangeResult<FileTransaction> {
-    let lock = path.with_added_extension("lock");
-    local.config_file_mut(path).map_err(|error| {
-        let is_held = error
-            .iter_errors()
-            .filter_map(|cause| cause.downcast_ref::<io::Error>())
-            .any(|cause| cause.kind() == io::ErrorKind::AlreadyExists);
-        if is_held || error.is_conflict() {
-            ChangeError::ConfigLocked(lock)
-        } else {
-            error.into()
-        }
-    })
+    let transaction = local.config_file_mut(path.clone());
+    transaction.map_err(|error| lock_error(error, &path))
+}
+
+/// Why a configuration file cannot be changed.
+fn lock_error(error: gix::Error, file: &Path) -> ChangeError {
+    let is_held = error
+        .iter_errors()
+        .filter_map(|cause| cause.downcast_ref::<io::Error>())
+        .any(|cause| cause.kind() == io::ErrorKind::AlreadyExists);
+    if is_held || error.is_conflict() {
+        ChangeError::ConfigLocked(file.with_added_extension("lock"))
+    } else {
+        error.into()
+    }
 }
 
 pub(crate) fn lock_local(local: &gix::Repository) -> ChangeResult<FileTransaction> {
