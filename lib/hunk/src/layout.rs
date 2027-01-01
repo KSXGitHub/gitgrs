@@ -1,15 +1,23 @@
+mod fold;
+#[cfg(creusot)]
+mod lemmas;
 #[cfg(creusot)]
 mod logic;
+mod lookup;
+#[cfg(creusot)]
+mod order;
+mod part;
 #[cfg(creusot)]
 #[expect(dead_code, reason = "a theorem is proved rather than called")]
 mod theorems;
 
 use crate::{Block, Hunk, Line, LineRange};
-use gitgrs_viewport::{block_at, start_of};
+use gitgrs_viewport::start_of;
+use part::{Gap, Part};
 use std::collections::BTreeSet;
 
 #[cfg(creusot)]
-use crate::logic::{has_line, least, size};
+use crate::logic::has_line;
 #[cfg(creusot)]
 use creusot_std::{
     invariant::Invariant,
@@ -19,10 +27,20 @@ use creusot_std::{
 #[cfg(creusot)]
 use gitgrs_viewport::logic::start;
 #[cfg(creusot)]
+use lemmas::{
+    a_block_in_two_is_in_order, a_block_is_in_order, a_header_is_in_order,
+    a_hidden_gap_leaves_the_context, a_place_further_down_is_below,
+};
+#[cfg(creusot)]
 use logic::{
-    all_frame, ends_match, frames, gap_before, gap_side, hunk_side, is_balanced, is_cut,
-    is_cut_twice, is_even, is_first, is_row, is_sought, once_if, opens, row_count, rows_of, shows,
-    times_in_hunks, times_shown,
+    adds_gap, all_frame, are_placed, ends_match, frames, gap_before, gap_side, hunk_side,
+    is_arranged, is_balanced, is_even, is_hidden_from, is_longer, is_placed, is_reached,
+    leaves_context, once_if, opens, pushed, shows, times_in_hunks, times_shown,
+};
+#[cfg(creusot)]
+use order::{
+    all_follow, ascend, is_in_order, is_ordered_above, is_ordered_below, place_above, place_after,
+    place_below,
 };
 
 #[cfg_attr(not(creusot), derive(Debug, Default, Eq, PartialEq))]
@@ -80,123 +98,6 @@ pub struct Layout {
     ends: Vec<u64>,
 }
 
-/// Rows that are alike.
-#[cfg_attr(not(creusot), derive(Debug, Eq, PartialEq))]
-#[derive(Clone, Copy)]
-enum Part {
-    Header(usize),
-    Unchanged(Gap),
-    Changed { index: usize, block: Block },
-    Fold { block: usize, gap: Gap },
-}
-
-/// The unchanged lines between two blocks.
-#[cfg_attr(not(creusot), derive(Debug, Eq, PartialEq))]
-#[derive(Clone, Copy)]
-struct Gap {
-    old: LineRange,
-    new: LineRange,
-}
-
-/// A gap in three, of which the lines in the middle can be hidden.
-#[derive(Clone, Copy)]
-struct Folded {
-    before: Gap,
-    hidden: Gap,
-    after: Gap,
-}
-
-/// What to look for among the parts.
-#[derive(Clone, Copy)]
-enum Sought {
-    Hunk(usize),
-    Block(usize),
-}
-
-impl Gap {
-    #[cfg_attr(creusot, ensures(is_even(self) ==> is_cut(self, result.0, result.1)))]
-    #[cfg_attr(creusot, ensures(size(result.0.old) == least(length@, size(self.old))
-        && size(result.0.old) + size(result.1.old) == size(self.old)))]
-    fn cut(self, length: u32) -> (Self, Self) {
-        let (old_head, old_tail) = self.old.cut(length);
-        let (new_head, new_tail) = self.new.cut(length);
-        let head = Self {
-            old: old_head,
-            new: new_head,
-        };
-        let tail = Self {
-            old: old_tail,
-            new: new_tail,
-        };
-        (head, tail)
-    }
-
-    /// Hide all lines but the first `kept.0` and the last `kept.1`, if that saves a row.
-    #[cfg_attr(creusot, ensures(match result {
-        Some(Folded { before, hidden, after }) => size(hidden.old) >= 2
-            && size(before.old) == kept.0@ && size(after.old) == kept.1@
-            && (is_even(self) ==> is_cut_twice(self, before, hidden, after)),
-        None => size(self.old) < kept.0@ + 2 + kept.1@,
-    }))]
-    fn fold(self, kept: (u32, u32)) -> Option<Folded> {
-        let (before, rest) = self.cut(kept.0);
-        let hidden = rest.old.len().saturating_sub(kept.1);
-        // The fold itself takes a row, so that hiding one line would save none.
-        if hidden < 2 {
-            return None;
-        }
-        let (hidden, after) = rest.cut(hidden);
-        Some(Folded {
-            before,
-            hidden,
-            after,
-        })
-    }
-}
-
-impl Part {
-    #[cfg_attr(creusot, ensures(result@ == rows_of(self)))]
-    fn rows(self) -> u32 {
-        match self {
-            Self::Header(_) | Self::Fold { .. } => 1,
-            Self::Unchanged(gap) => gap.old.len(),
-            Self::Changed { block, .. } => block.old.len().max(block.new.len()),
-        }
-    }
-
-    #[cfg_attr(creusot, requires(offset@ < rows_of(self)))]
-    #[cfg_attr(creusot, ensures(is_row(result, self, offset@)))]
-    fn row(self, offset: u32) -> Row {
-        match self {
-            Self::Header(hunk) => Row::Header(hunk),
-            Self::Unchanged(gap) => Row::Unchanged {
-                old: gap.old.start.plus(offset),
-                new: gap.new.start.plus(offset),
-            },
-            Self::Fold { block, gap } => Row::Fold {
-                block,
-                old: gap.old.start,
-                new: gap.new.start,
-                lines: gap.old.len(),
-            },
-            Self::Changed { index, block } => Row::Changed {
-                block: index,
-                old: block.old.at(offset),
-                new: block.new.at(offset),
-            },
-        }
-    }
-
-    #[cfg_attr(creusot, ensures(result == is_sought(self, sought)))]
-    fn is(self, sought: Sought) -> bool {
-        match (self, sought) {
-            (Self::Header(hunk), Sought::Hunk(wanted)) => hunk == wanted,
-            (Self::Changed { index, .. }, Sought::Block(wanted)) => index == wanted,
-            _ => false,
-        }
-    }
-}
-
 #[cfg(creusot)]
 impl Invariant for Layout {
     #[logic(open(self))]
@@ -210,6 +111,10 @@ impl Layout {
     #[cfg_attr(creusot, ensures(forall<open: &BTreeSet<usize>, in_new: bool, line: Int>
         all_frame(hunks@, blocks@) ==> times_shown(result.parts@, open, in_new, line)
             == times_in_hunks(hunks@, hunks@.len(), in_new, line)))]
+    #[cfg_attr(creusot, ensures(all_frame(hunks@, blocks@)
+        ==> are_placed(result.parts@, hunks@, blocks@, (arrangement, None))))]
+    #[cfg_attr(creusot, ensures(forall<open: &BTreeSet<usize>>
+        all_frame(hunks@, blocks@) && all_follow(hunks@) ==> ascend(result.parts@, open)))]
     #[must_use]
     pub fn new(hunks: &[Hunk], blocks: &[Block], arrangement: Arrangement) -> Self {
         let mut layout = Self::empty();
@@ -218,8 +123,26 @@ impl Layout {
         #[cfg_attr(creusot, invariant(forall<open: &BTreeSet<usize>, in_new: bool, line: Int>
             all_frame(hunks@, blocks@) ==> times_shown(layout.parts@, open, in_new, line)
                 == times_in_hunks(hunks@, index@, in_new, line)))]
+        #[cfg_attr(creusot, invariant(all_frame(hunks@, blocks@)
+            ==> are_placed(layout.parts@, hunks@, blocks@, (arrangement, None))))]
+        #[cfg_attr(creusot, invariant(forall<open: &BTreeSet<usize>>
+            all_frame(hunks@, blocks@) && all_follow(hunks@)
+                ==> is_in_order(layout.parts@, open, place_after(hunks@, index@))))]
         while index < hunks.len() {
+            #[cfg(creusot)]
+            let above = snapshot! { layout.parts@ };
             layout.push(Part::Header(index));
+            #[cfg(creusot)]
+            proof_assert! {
+                forall<open: &BTreeSet<usize>> all_follow(hunks@)
+                    && is_in_order(*above, open, place_after(hunks@, index@)) ==> {
+                        let place = place_after(hunks@, index@);
+                        let further = place_above(hunks@[index@]);
+                        a_place_further_down_is_below(*above, open, place, further);
+                        a_header_is_in_order(*above, open, further, index);
+                        is_in_order(layout.parts@, open, further)
+                    }
+            };
             layout.push_hunk(&hunks[index], blocks, arrangement, None);
             index += 1;
         }
@@ -230,6 +153,10 @@ impl Layout {
     #[cfg_attr(creusot, ensures(forall<in_new: bool, line: Int>
         all_frame(hunks@, blocks@) ==> times_shown(result.parts@, folding.open, in_new, line)
             == times_in_hunks(hunks@, hunks@.len(), in_new, line)))]
+    #[cfg_attr(creusot, ensures(all_frame(hunks@, blocks@)
+        ==> are_placed(result.parts@, hunks@, blocks@, (arrangement, Some(folding)))))]
+    #[cfg_attr(creusot, ensures(all_frame(hunks@, blocks@) && all_follow(hunks@)
+        ==> ascend(result.parts@, folding.open)))]
     #[must_use]
     pub fn folded(
         hunks: &[Hunk],
@@ -243,7 +170,21 @@ impl Layout {
         #[cfg_attr(creusot, invariant(forall<in_new: bool, line: Int>
             all_frame(hunks@, blocks@) ==> times_shown(layout.parts@, folding.open, in_new, line)
                 == times_in_hunks(hunks@, index@, in_new, line)))]
+        #[cfg_attr(creusot, invariant(all_frame(hunks@, blocks@)
+            ==> are_placed(layout.parts@, hunks@, blocks@, (arrangement, Some(folding)))))]
+        #[cfg_attr(creusot, invariant(all_frame(hunks@, blocks@) && all_follow(hunks@)
+            ==> is_in_order(layout.parts@, folding.open, place_after(hunks@, index@))))]
         while index < hunks.len() {
+            #[cfg(creusot)]
+            proof_assert! {
+                all_follow(hunks@)
+                    && is_in_order(layout.parts@, folding.open, place_after(hunks@, index@)) ==> {
+                        a_place_further_down_is_below(
+                            layout.parts@, folding.open, place_after(hunks@, index@),
+                            place_above(hunks@[index@]));
+                        is_in_order(layout.parts@, folding.open, place_above(hunks@[index@]))
+                    }
+            };
             layout.push_hunk(&hunks[index], blocks, arrangement, Some(folding));
             index += 1;
         }
@@ -263,6 +204,14 @@ impl Layout {
             ==> times_shown((^self).parts@, open, in_new, line)
                 == times_shown(self.parts@, open, in_new, line)
                     + once_if(has_line(hunk_side(*hunk, in_new), line))))]
+    #[cfg_attr(creusot, ensures(forall<open: &BTreeSet<usize>>
+        frames(*hunk, blocks@) && opens(folding, open)
+            && is_in_order(self.parts@, open, place_above(*hunk))
+            ==> is_in_order((^self).parts@, open, place_below(*hunk))))]
+    #[cfg_attr(creusot, ensures(is_longer(self.parts@, (^self).parts@)))]
+    #[cfg_attr(creusot, ensures(forall<part: Int> frames(*hunk, blocks@)
+        && self.parts@.len() <= part && part < (^self).parts@.len()
+        ==> is_placed((^self).parts@[part], *hunk, blocks@, (arrangement, folding))))]
     fn push_hunk(
         &mut self,
         hunk: &Hunk,
@@ -272,61 +221,129 @@ impl Layout {
     ) {
         #[cfg(creusot)]
         let before = snapshot! { self.parts@ };
-        let (mut old, mut new) = (hunk.old.start, hunk.new.start);
         let mut index = hunk.blocks.start;
-        #[cfg_attr(creusot, invariant(frames(*hunk, blocks@) ==> index@ <= hunk.blocks.end@
-            && hunk.blocks.start@ <= index@
-            && gap_before(*hunk, blocks@, index@).old.start == old
-            && gap_before(*hunk, blocks@, index@).new.start == new
-            && hunk.old.start.0@ <= old.0@ && hunk.new.start.0@ <= new.0@))]
+        #[cfg_attr(creusot, invariant(hunk.blocks.start@ <= index@
+            && (index@ <= blocks@.len() || index == hunk.blocks.start)))]
+        #[cfg_attr(creusot, invariant(frames(*hunk, blocks@)
+            ==> hunk.blocks.start@ <= index@ && index@ <= hunk.blocks.end@
+                && is_reached(*hunk, gap_before(*hunk, blocks@, index@))))]
         #[cfg_attr(creusot, invariant(forall<open: &BTreeSet<usize>, in_new: bool, line: Int>
             frames(*hunk, blocks@) && opens(folding, open)
                 ==> times_shown(self.parts@, open, in_new, line)
                     == times_shown(*before, open, in_new, line) + once_if(
-                        hunk_side(*hunk, in_new).start.0@ <= line
-                            && line < if in_new { new.0@ } else { old.0@ })))]
+                        hunk_side(*hunk, in_new).start.0@ <= line && line
+                            < gap_side(gap_before(*hunk, blocks@, index@), in_new).start.0@)))]
+        #[cfg_attr(creusot, invariant(forall<open: &BTreeSet<usize>>
+            frames(*hunk, blocks@) && opens(folding, open)
+                && is_in_order(*before, open, place_above(*hunk))
+                ==> is_in_order(self.parts@, open, {
+                    let gap = gap_before(*hunk, blocks@, index@);
+                    (gap.old.start.0@, gap.new.start.0@, index@)
+                })))]
+        #[cfg_attr(creusot, invariant(is_longer(*before, self.parts@)))]
+        #[cfg_attr(creusot, invariant(forall<part: Int> frames(*hunk, blocks@)
+            && before.len() <= part && part < self.parts@.len()
+            ==> is_placed(self.parts@[part], *hunk, blocks@, (arrangement, folding))))]
         while index < hunk.blocks.end && index < blocks.len() {
-            let block = blocks[index];
-            let gap = Gap {
-                old: LineRange {
-                    start: old,
-                    end: block.old.start,
-                },
-                new: LineRange {
-                    start: new,
-                    end: block.new.start,
-                },
-            };
             let above = if index == hunk.blocks.start {
                 0
             } else {
                 u32::MAX
             };
-            self.push_gap(gap, index, (above, u32::MAX), folding);
-            self.push_block(index, block, arrangement);
-            (old, new) = (block.old.end, block.new.end);
+            self.push_gap_above((hunk, blocks), index, (above, u32::MAX), folding);
+            self.push_block(index, blocks[index], arrangement);
             index += 1;
         }
+        self.push_gap_above((hunk, blocks), index, (u32::MAX, 0), folding);
+    }
+
+    /// Show the lines of a hunk between the block before `index` and that one.
+    #[cfg_attr(creusot, requires(hunk.0.blocks.start@ <= index@ && index@ <= hunk.1@.len()
+        || index == hunk.0.blocks.start))]
+    #[cfg_attr(creusot, requires(index@ > hunk.0.blocks.start@ ==> kept.0 == u32::MAX))]
+    #[cfg_attr(creusot, requires(index@ < hunk.0.blocks.end@ && index@ < hunk.1@.len()
+        ==> kept.1 == u32::MAX))]
+    #[cfg_attr(creusot, ensures(forall<open: &BTreeSet<usize>>
+        frames(*hunk.0, hunk.1@) && index@ <= hunk.0.blocks.end@ && opens(folding, open)
+            ==> adds_gap(self.parts@, (^self).parts@, open,
+                gap_before(*hunk.0, hunk.1@, index@))))]
+    #[cfg_attr(creusot, ensures(is_longer(self.parts@, (^self).parts@)))]
+    #[cfg_attr(creusot, ensures(forall<part: Int, arrangement: Arrangement>
+        frames(*hunk.0, hunk.1@) && index@ <= hunk.0.blocks.end@
+            && self.parts@.len() <= part && part < (^self).parts@.len()
+            ==> is_placed((^self).parts@[part], *hunk.0, hunk.1@, (arrangement, folding))))]
+    fn push_gap_above(
+        &mut self,
+        hunk: (&Hunk, &[Block]),
+        index: usize,
+        kept: (u32, u32),
+        folding: Option<Folding<'_>>,
+    ) {
+        let (hunk, blocks) = hunk;
+        let (old_start, new_start) = if index > hunk.blocks.start {
+            (blocks[index - 1].old.end, blocks[index - 1].new.end)
+        } else {
+            (hunk.old.start, hunk.new.start)
+        };
+        let (old_end, new_end) = if index < hunk.blocks.end && index < blocks.len() {
+            (blocks[index].old.start, blocks[index].new.start)
+        } else {
+            (hunk.old.end, hunk.new.end)
+        };
         let gap = Gap {
             old: LineRange {
-                start: old,
-                end: hunk.old.end,
+                start: old_start,
+                end: old_end,
             },
             new: LineRange {
-                start: new,
-                end: hunk.new.end,
+                start: new_start,
+                end: new_end,
             },
         };
-        self.push_gap(gap, hunk.blocks.end, (u32::MAX, 0), folding);
+        #[cfg(creusot)]
+        proof_assert! {
+            frames(*hunk, blocks@) && index@ <= hunk.blocks.end@
+                ==> gap == gap_before(*hunk, blocks@, index@) && is_even(gap)
+        };
+        self.push_gap(gap, index, kept, folding);
+        #[cfg(creusot)]
+        proof_assert! {
+            frames(*hunk, blocks@) && index@ <= hunk.blocks.end@ ==> {
+                a_hidden_gap_leaves_the_context(*hunk, blocks@, index@, kept, folding);
+                forall<hidden: Gap> is_hidden_from(hidden, gap, kept, folding)
+                    ==> leaves_context(hidden, *hunk, blocks@, folding)
+            }
+        };
     }
 
     #[cfg_attr(creusot, ensures(forall<open: &BTreeSet<usize>, in_new: bool, line: Int>
         times_shown((^self).parts@, open, in_new, line)
             == times_shown(self.parts@, open, in_new, line)
                 + once_if(has_line(if in_new { block.new } else { block.old }, line))))]
+    #[cfg_attr(creusot, ensures(forall<open: &BTreeSet<usize>>
+        is_ordered_above(self.parts@, open, block, index)
+            ==> is_ordered_below((^self).parts@, open, block, index)))]
+    #[cfg_attr(creusot, ensures(is_longer(self.parts@, (^self).parts@)))]
+    #[cfg_attr(creusot, ensures(forall<part: Int>
+        self.parts@.len() <= part && part < (^self).parts@.len()
+            ==> match (^self).parts@[part] {
+                Part::Changed { index: shown, block: lines } => shown == index
+                    && is_arranged(lines, block, arrangement),
+                _ => false,
+            }))]
     fn push_block(&mut self, index: usize, block: Block, arrangement: Arrangement) {
         match arrangement {
-            Arrangement::Split => self.push(Part::Changed { index, block }),
+            Arrangement::Split => {
+                #[cfg(creusot)]
+                proof_assert! {
+                    forall<open: &BTreeSet<usize>> is_ordered_above(self.parts@, open, block, index) ==> {
+                        a_block_is_in_order(self.parts@, open, index, block, block);
+                        is_ordered_below(
+                            pushed(self.parts@, Part::Changed { index, block }), open, block, index)
+                    }
+                };
+                self.push(Part::Changed { index, block });
+            }
             Arrangement::Unified => {
                 let nothing = LineRange {
                     start: Line(0),
@@ -340,6 +357,8 @@ impl Layout {
                     old: nothing,
                     ..block
                 };
+                #[cfg(creusot)]
+                let start = snapshot! { self.parts@ };
                 self.push(Part::Changed {
                     index,
                     block: removed,
@@ -348,42 +367,19 @@ impl Layout {
                     index,
                     block: added,
                 });
+                #[cfg(creusot)]
+                proof_assert! {
+                    forall<open: &BTreeSet<usize>> is_ordered_above(*start, open, block, index) ==> {
+                        a_block_in_two_is_in_order(*start, open, index, block, (removed, added));
+                        is_ordered_below(self.parts@, open, block, index)
+                    }
+                };
             }
         }
     }
 
-    /// `kept` is how many lines may stay after the block before the gap, and before the block
-    /// after it, if the context asks for that many.
-    #[cfg_attr(creusot, ensures(forall<open: &BTreeSet<usize>, in_new: bool, line: Int>
-        is_even(gap) && opens(folding, open)
-            ==> times_shown((^self).parts@, open, in_new, line)
-                == times_shown(self.parts@, open, in_new, line)
-                    + once_if(has_line(gap_side(gap, in_new), line))))]
-    fn push_gap(&mut self, gap: Gap, block: usize, kept: (u32, u32), folding: Option<Folding<'_>>) {
-        let Some(Folding { context, open }) = folding else {
-            return self.push(Part::Unchanged(gap));
-        };
-        let Some(folded) = gap.fold((kept.0.min(context), kept.1.min(context))) else {
-            return self.push(Part::Unchanged(gap));
-        };
-        self.push(Part::Unchanged(folded.before));
-        self.push(Part::Fold {
-            block,
-            gap: folded.hidden,
-        });
-        if open.contains(&block) {
-            let (_, shown) = folded.hidden.cut(1);
-            self.push(Part::Unchanged(shown));
-        }
-        self.push(Part::Unchanged(folded.after));
-    }
-
     /// Add a part, unless it has no rows.
-    #[cfg_attr(creusot, ensures((^self).parts@ == if rows_of(part) > 0 {
-        self.parts@.snoc(part)
-    } else {
-        self.parts@
-    }))]
+    #[cfg_attr(creusot, ensures((^self).parts@ == pushed(self.parts@, part)))]
     #[cfg_attr(creusot, ensures(forall<open: &BTreeSet<usize>, in_new: bool, line: Int>
         is_balanced(part) ==> times_shown((^self).parts@, open, in_new, line)
             == times_shown(self.parts@, open, in_new, line)
@@ -402,81 +398,5 @@ impl Layout {
     #[cfg_attr(creusot, ensures(result@ == start(self.ends@, self.ends@.len())))]
     fn end(&self) -> u64 {
         start_of(&self.ends, self.ends.len())
-    }
-
-    #[cfg_attr(creusot, ensures(result@ == row_count(*self)))]
-    #[must_use]
-    pub fn row_count(&self) -> usize {
-        index_of(self.end()).unwrap_or(usize::MAX)
-    }
-
-    /// The row with this index, or `None` past the last.
-    #[cfg_attr(creusot, ensures(match result {
-        Some(row) => exists<part: Int> 0 <= part && part < self.parts@.len()
-            && start(self.ends@, part) <= index@ && index@ < self.ends@[part]@
-            && is_row(row, self.parts@[part], index@ - start(self.ends@, part)),
-        None => index@ >= row_count(*self),
-    }))]
-    #[must_use]
-    pub fn row(&self, index: usize) -> Option<Row> {
-        let index = index as u64;
-        let part = block_at(&self.ends, index);
-        if part >= self.parts.len() {
-            return None;
-        }
-        let offset = index - start_of(&self.ends, part);
-        #[expect(
-            clippy::cast_possible_truncation,
-            reason = "a part has no more rows than a text has lines"
-        )]
-        let offset = offset as u32;
-        Some(self.parts[part].row(offset))
-    }
-
-    /// The first row of this block.
-    #[cfg_attr(creusot, ensures(is_first(*self, Sought::Block(block), result)))]
-    #[must_use]
-    pub fn row_of(&self, block: usize) -> Option<usize> {
-        self.first(Sought::Block(block))
-    }
-
-    /// The row that has the header of this hunk.
-    #[cfg_attr(creusot, ensures(is_first(*self, Sought::Hunk(hunk), result)))]
-    #[must_use]
-    pub fn header_of(&self, hunk: usize) -> Option<usize> {
-        self.first(Sought::Hunk(hunk))
-    }
-
-    /// The first row of the first part that is sought.
-    #[cfg_attr(creusot, ensures(is_first(*self, sought, result)))]
-    fn first(&self, sought: Sought) -> Option<usize> {
-        let mut part = 0;
-        #[cfg_attr(creusot, invariant(part@ <= self.parts@.len()))]
-        #[cfg_attr(creusot, invariant(forall<earlier: Int> 0 <= earlier && earlier < part@
-            ==> !is_sought(self.parts@[earlier], sought)))]
-        while part < self.parts.len() {
-            if self.parts[part].is(sought) {
-                return index_of(start_of(&self.ends, part));
-            }
-            part += 1;
-        }
-        None
-    }
-}
-
-/// `row` as an index, if it is not too large for one.
-#[cfg_attr(creusot, ensures(match result {
-    Some(index) => index@ == row@,
-    None => row@ > usize::MAX@,
-}))]
-#[expect(
-    clippy::cast_possible_truncation,
-    reason = "what an index cannot hold is refused first"
-)]
-fn index_of(row: u64) -> Option<usize> {
-    if row > usize::MAX as u64 {
-        None
-    } else {
-        Some(row as usize)
     }
 }

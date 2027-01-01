@@ -9,9 +9,11 @@
 //! - a range of lines that is cut in two loses no line, and has none in both parts;
 //! - the rows of a [`Layout`] show every line of a hunk once, except for those that a fold
 //!   hides, and none of these is shown as well;
+//! - a fold hides no line of the context that is asked for around a block;
+//! - the lines of both texts ascend from row to row, and the removed lines of a block are above
+//!   the added ones where they are not side by side;
 //! - [`Layout::row_of`] finds the first row that shows a block.
 
-#![cfg_attr(creusot, feature(allocator_api))]
 #![expect(
     clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
