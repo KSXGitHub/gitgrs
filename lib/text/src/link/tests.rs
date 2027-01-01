@@ -25,6 +25,9 @@ fn an_address_ends_before_the_punctuation_around_it() {
         ("<https://a.example>", "https://a.example"),
         ("[text](https://a.example/x)", "https://a.example/x"),
         (r#""https://a.example/"..."#, "https://a.example/"),
+        ("[https://a.example/x]", "https://a.example/x"),
+        ("{https://a.example/x}", "https://a.example/x"),
+        ("me@my-host.example.", "me@my-host.example"),
         ("HTTPS://A.example!", "HTTPS://A.example"),
         ("Việt: https://a.example/đường,", "https://a.example/đường"),
     ];
@@ -106,6 +109,14 @@ fn links_do_not_overlap() {
         .map(|link| link.custom)
         .collect();
     assert_eq!(custom, [None, Some(0), Some(1), Some(2)]);
+}
+
+#[test]
+fn custom_links_are_the_same_if_pattern_and_replacement_are() {
+    let link = custom("#1", "first");
+    assert_eq!(link, custom("#1", "first"));
+    assert_ne!(link, custom("#2", "first"));
+    assert_ne!(link, custom("#1", "second"));
 }
 
 #[test]
