@@ -279,3 +279,19 @@ fn a_remote_without_a_refspec_gives_what_the_current_branch_follows_or_else_its_
     pair.git(&["config", "branch.main.remote", "elsewhere"]);
     compare("HEAD");
 }
+
+/// Without a current branch, nothing says what to merge but the refspecs.
+#[test]
+fn a_detached_head_follows_nothing() {
+    let source = diverse_source();
+    let pair = Pair::of(&source);
+    pair.follow(&["refs/heads/z"]);
+    pair.git(&["checkout", "--quiet", "--detach", "origin/main"]);
+    for (refspecs, expected) in [
+        (vec![SIDE, ALL], vec!["branch 'side'"]),
+        (vec![ALL], vec![]),
+    ] {
+        pair.compare_records_of(&refspecs);
+        assert_eq!(pair.to_merge(), expected, "{refspecs:?}");
+    }
+}
