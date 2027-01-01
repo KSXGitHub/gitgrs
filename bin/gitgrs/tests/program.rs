@@ -60,13 +60,29 @@ fn without_a_display_it_says_so() {
 #[test]
 fn a_path_without_a_repository_is_named() {
     let home = Fixture::empty_directory();
-    let (is_success, _, stderr) = run(gitgrs(home.path()).with_arg("/gitgrs/is/not/there"));
+    let path = home.join("gone");
+    let (is_success, _, stderr) = run(gitgrs(home.path()).with_arg(&path));
     assert!(!is_success);
     assert!(
-        stderr.starts_with("gitgrs: /gitgrs/is/not/there: "),
+        stderr.starts_with(&format!("gitgrs: {}: ", path.display())),
         "{stderr}",
     );
     assert_eq!(stderr.lines().count(), 1, "{stderr}");
+}
+
+#[test]
+fn a_repository_can_be_named_by_the_environment() {
+    let home = Fixture::empty_directory();
+    let path = home.join("gone");
+    let named = |path: &Path| run(gitgrs(home.path()).with_env("GIT_DIR", path)).2;
+    let expected = format!("gitgrs: {}: ", path.display());
+    let stderr = named(&path);
+    assert!(stderr.starts_with(&expected), "{stderr}");
+    let stderr = named(Path::new(""));
+    assert!(
+        stderr.starts_with("gitgrs: There is no display"),
+        "{stderr}",
+    );
 }
 
 #[test]

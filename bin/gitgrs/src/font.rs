@@ -33,11 +33,8 @@ struct Loaded {
 impl Fonts {
     /// Follow what the desktop says.
     pub(crate) fn follow(&mut self, state: &WindowState) {
-        let wanted = &mut self.wanted;
-        if wanted.interface != state.interface_font || wanted.monospace != state.monospace_font {
-            wanted.interface.clone_from(&state.interface_font);
-            wanted.monospace.clone_from(&state.monospace_font);
-        }
+        self.wanted.interface.clone_from(&state.interface_font);
+        self.wanted.monospace.clone_from(&state.monospace_font);
     }
 
     pub(crate) fn prefer(&mut self, text: Option<String>) {
