@@ -8,6 +8,7 @@ use gitgrs_git::{RefName, RemoteName, Repository};
 use gix::{
     ObjectId, Remote,
     bstr::{BString, ByteSlice},
+    refspec::{Instruction, RefSpec, instruction::Fetch},
     remote::{Direction, fetch::Tags},
 };
 use to_merge::ToMerge;
@@ -29,11 +30,34 @@ pub struct FetchOptions {
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum TagPolicy {
     /// What the remote's `tagOpt` says, or else the tags of the commits that are
-    /// here after the fetch.
+    /// here after the fetch. Without a refspec that has a destination, those are
+    /// left out.
     #[default]
     Automatic,
     None,
     All,
+}
+
+impl TagPolicy {
+    fn for_remote(self, remote: &Remote<'_>) -> Tags {
+        match self {
+            Self::Automatic => match remote.fetch_tags() {
+                Tags::Included if !has_destination(remote) => Tags::None,
+                tags => tags,
+            },
+            Self::None => Tags::None,
+            Self::All => Tags::All,
+        }
+    }
+}
+
+/// Whether a refspec of the remote says which ref to write here.
+fn has_destination(remote: &Remote<'_>) -> bool {
+    let refspecs = remote.refspecs(Direction::Fetch).iter();
+    refspecs
+        .map(RefSpec::to_ref)
+        .map(|refspec| refspec.instruction())
+        .any(|instruction| matches!(instruction, Instruction::Fetch(Fetch::AndUpdate { .. })))
 }
 
 /// What a fetch changed.
@@ -86,11 +110,7 @@ pub fn fetch(
     local.object_cache_size(OBJECT_CACHE_BYTES);
     let prune = options.prune || prunes_by_itself(&local, remote);
     let configured = find_remote(&local, remote)?;
-    let tags = match options.tags {
-        TagPolicy::Automatic => configured.fetch_tags(),
-        TagPolicy::None => Tags::None,
-        TagPolicy::All => Tags::All,
-    };
+    let tags = options.tags.for_remote(&configured);
     let url = url_of(&configured, remote)?;
     check_allowed(&local, &url, ChosenBy::User)?;
     let to_merge = ToMerge::of(&configured, remote);
