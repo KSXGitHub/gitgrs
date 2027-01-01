@@ -31,6 +31,14 @@ impl Session {
         }
     }
 
+    /// The session of an operation that begins now.
+    pub(crate) fn for_operation(&self) -> Self {
+        Self {
+            credentials: self.credentials.for_operation(),
+            ..self.clone()
+        }
+    }
+
     pub(crate) fn check_cancelled(&self) -> RemoteResult<()> {
         if self.cancel.is_cancelled() {
             return Err(RemoteError::Cancelled);

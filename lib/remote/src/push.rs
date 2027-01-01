@@ -56,7 +56,7 @@ pub fn push(
         name: remote,
         specs,
         options,
-        session,
+        session: &session.for_operation(),
     };
     let attempts = configured.urls(Direction::Push).cloned().map(|url| {
         let remote_url = RemoteUrl::from(url);

@@ -1,6 +1,7 @@
 mod command;
 mod complaint;
 mod host_key;
+mod password;
 
 use crate::support::{
     Hooks, Runs, Script, SshOptions, SshServer, bare, environment, follower, new_key, noise, open,
@@ -21,6 +22,7 @@ use std::{
 
 const PASSWORD: SshOptions = SshOptions {
     password: Some("right"),
+    next_password: None,
     question: None,
     keys: Vec::new(),
     needs_both: false,
@@ -105,60 +107,6 @@ fn accepting(key: &PrivateKey) -> SshOptions {
         keys: vec![key.public_key().clone()],
         ..SshOptions::default()
     }
-}
-
-#[test]
-fn a_password_is_asked_until_it_is_right_and_then_remembered() {
-    // The user name of an answer makes no difference.
-    let script = Script::default().with_logins([("other", "wrong"), ("git", "right")]);
-    let scene = Scene::new(PASSWORD, script);
-    scene.fetch().expect("fetch");
-    scene.assert_fetched();
-    scene.fetch().expect("fetch again");
-    assert_eq!(
-        scene.script.questions(),
-        ["password of git", "password of git again"],
-    );
-    assert_eq!(
-        scene.server.events(),
-        [
-            "password of git: false",
-            "password of git: true",
-            &scene.upload_pack(),
-            "password of git: true",
-            &scene.upload_pack(),
-        ],
-    );
-}
-
-#[test]
-fn a_remembered_password_that_has_changed_is_asked_for_again() {
-    let script = Script::default().with_logins([("git", "right"), ("git", "new")]);
-    let scene = Scene::new(PASSWORD, script);
-    scene.fetch().expect("fetch");
-    scene.server.change_password("new");
-    scene.fetch().expect("fetch with the new password");
-    scene.fetch().expect("fetch again");
-    assert_eq!(
-        scene.script.questions(),
-        ["password of git", "password of git again"],
-    );
-}
-
-#[test]
-fn a_user_who_gives_up_is_told_whether_the_server_refused_something() {
-    let scene = Scene::new(PASSWORD, Script::default());
-    let error = scene.fetch().expect_err("no password");
-    assert!(
-        matches!(error, RemoteError::AuthenticationCancelled { .. }),
-        "{error:?}",
-    );
-    let scene = Scene::new(PASSWORD, Script::default().with_logins([("git", "wrong")]));
-    let error = scene.fetch().expect_err("a wrong password");
-    assert!(
-        matches!(error, RemoteError::AuthenticationFailed { .. }),
-        "{error:?}",
-    );
 }
 
 #[test]

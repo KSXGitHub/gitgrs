@@ -5,8 +5,8 @@ use super::{
     target::Target,
 };
 use crate::{
-    Credential, PassphraseRequest, PasswordRequest, RemoteError, RemoteResult, Secret, Session,
-    credentials::gave_up,
+    Credential, PassphraseRequest, PasswordAnswer, PasswordRequest, RemoteError, RemoteResult,
+    Secret, Session, credentials::gave_up,
 };
 use russh::{
     MethodKind, MethodSet, SendError, Signer,
@@ -229,7 +229,11 @@ impl<'a> Login<'a> {
             let password = answer.ok_or_else(|| gave_up(&self.target.url, refused))?;
             if let Some(key) = decrypt(&password) {
                 let user = self.target.user.clone();
-                credentials.remember(&name, Credential { user, password });
+                let answer = PasswordAnswer {
+                    credential: Credential { user, password },
+                    is_remembered: true,
+                };
+                credentials.keep(name, answer);
                 return Ok(key);
             }
             refused = true;
@@ -239,13 +243,17 @@ impl<'a> Login<'a> {
     fn try_password(&mut self) -> RemoteResult<AuthResult> {
         let name = format!("ssh://{}@{}", self.target.user, self.target.address);
         let credentials = &self.session.credentials;
-        let password = match credentials.recall(&name) {
-            Some(known) => known.password,
-            None => self.ask_user(None)?,
+        let (credential, answer) = match credentials.recall(&name) {
+            Some(known) => (known, None),
+            None => {
+                let answer = self.ask_user(None)?;
+                (answer.credential.clone(), Some(answer))
+            }
         };
-        let (user, answer) = (self.target.user.clone(), password.expose().to_owned());
+        let user = self.target.user.clone();
+        let password = credential.password.expose().to_owned();
         let result = self.ask_server(async |connection| {
-            connection.authenticate_password(user.clone(), answer).await
+            connection.authenticate_password(user, password).await
         })?;
         let is_right = match &result {
             AuthResult::Success => true,
@@ -254,8 +262,9 @@ impl<'a> Login<'a> {
             } => *partial_success,
         };
         if is_right {
-            let user = self.target.user.clone();
-            credentials.remember(&name, Credential { user, password });
+            if let Some(answer) = answer {
+                credentials.keep(name, answer);
+            }
         } else {
             credentials.forget(&name);
             self.has_refused = true;
@@ -263,7 +272,7 @@ impl<'a> Login<'a> {
         Ok(result)
     }
 
-    fn ask_user(&self, question: Option<String>) -> RemoteResult<Secret> {
+    fn ask_user(&self, question: Option<String>) -> RemoteResult<PasswordAnswer> {
         let request = PasswordRequest {
             url: self.target.url.clone(),
             user: Some(self.target.user.clone()),
@@ -272,9 +281,7 @@ impl<'a> Login<'a> {
         };
         let answer = self.session.credentials.prompt().user_password(&request);
         self.session.check_cancelled()?;
-        answer
-            .map(|credential| credential.password)
-            .ok_or_else(|| gave_up(&self.target.url, self.has_refused))
+        answer.ok_or_else(|| gave_up(&self.target.url, self.has_refused))
     }
 
     /// Pass the questions of the server on to the user.
@@ -319,7 +326,7 @@ impl<'a> Login<'a> {
 
     fn answer(&self, instructions: &str, question: &Question) -> RemoteResult<String> {
         let answer = self.ask_user(Some(wording(instructions, question)))?;
-        Ok(answer.expose().to_owned())
+        Ok(answer.credential.password.expose().to_owned())
     }
 }
 
