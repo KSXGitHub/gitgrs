@@ -42,6 +42,11 @@ pub const COLOURS: u8 = 14;
 #[derive(Clone, Copy)]
 pub struct Node(pub u32);
 
+/// Where a lane is in a row, counted from the left.
+#[cfg_attr(not(creusot), derive(Debug, Eq, Ord, PartialEq, PartialOrd))]
+#[derive(Clone, Copy)]
+pub struct LaneIndex(pub usize);
+
 /// A line on its way down to the commit it waits for.
 #[cfg_attr(not(creusot), derive(Debug, Eq, PartialEq))]
 #[derive(Clone, Copy)]
@@ -59,9 +64,9 @@ pub struct Lane {
 #[derive(Clone, Copy)]
 pub struct Edge {
     /// The lane in the row it starts in.
-    pub from: usize,
+    pub from: LaneIndex,
     /// The lane in the next row.
-    pub to: usize,
+    pub to: LaneIndex,
     pub colour: u8,
 }
 
@@ -79,14 +84,14 @@ pub struct Commit<'parents> {
 #[cfg_attr(not(creusot), derive(Debug, Eq, PartialEq))]
 pub struct Row {
     /// The lane of the commit.
-    pub dot: usize,
+    pub dot: LaneIndex,
     pub colour: u8,
     /// Whether no line from above reaches the commit.
     pub is_tip: bool,
     /// The lines down to the next row.
     pub edges: Vec<Edge>,
     /// The lanes that end here although their commit is further down.
-    pub parked: Vec<usize>,
+    pub parked: Vec<LaneIndex>,
 }
 
 /// The lanes between two rows.
@@ -114,16 +119,16 @@ impl Lanes {
 
     /// The lane that waits for `node`, after adding a blank one on the right if there
     /// was none.
-    #[cfg_attr(creusot, ensures(result@ < (^self).lanes@.len()))]
-    #[cfg_attr(creusot, ensures((^self).lanes@[result@].awaits == node))]
+    #[cfg_attr(creusot, ensures(result.0@ < (^self).lanes@.len()))]
+    #[cfg_attr(creusot, ensures((^self).lanes@[result.0@].awaits == node))]
     #[cfg_attr(creusot, ensures(awaited(self.lanes@, node) ==> (^self).lanes == self.lanes))]
-    #[cfg_attr(creusot, ensures(!awaited(self.lanes@, node) ==> !(^self).lanes@[result@].is_visible
-        && result@ == self.lanes@.len() && (^self).lanes@.len() == self.lanes@.len() + 1
+    #[cfg_attr(creusot, ensures(!awaited(self.lanes@, node) ==> !(^self).lanes@[result.0@].is_visible
+        && result.0@ == self.lanes@.len() && (^self).lanes@.len() == self.lanes@.len() + 1
         && forall<lane: Int> 0 <= lane && lane < self.lanes@.len()
             ==> (^self).lanes@[lane] == self.lanes@[lane]))]
-    pub fn reserve(&mut self, node: Node) -> usize {
+    pub fn reserve(&mut self, node: Node) -> LaneIndex {
         if let Some(lane) = position(&self.lanes, node) {
-            return lane;
+            return LaneIndex(lane);
         }
         let lane = self.lanes.len();
         let colour = self.next_colour;
@@ -134,7 +139,7 @@ impl Lanes {
             idle: 0,
             is_visible: false,
         });
-        lane
+        LaneIndex(lane)
     }
 
     /// Place the commit of the next row, and turn the lanes above it into those below.
@@ -143,16 +148,17 @@ impl Lanes {
     #[cfg_attr(creusot, ensures(forall<other: Node> commit.patience == None && other != commit.node
         && awaited(self.lanes@, other) ==> awaited((^self).lanes@, other)))]
     #[cfg_attr(creusot, ensures(forall<lane: Int> 0 <= lane && lane < self.lanes@.len()
-        && self.lanes@[lane].awaits == commit.node ==> result.dot@ == lane))]
+        && self.lanes@[lane].awaits == commit.node ==> result.dot.0@ == lane))]
     #[cfg_attr(creusot, ensures(edges_lead(
-        result.edges@, self.lanes@, (^self).lanes@, result.dot@, commit.parents@)))]
+        result.edges@, self.lanes@, (^self).lanes@, result.dot.0@, commit.parents@)))]
     #[cfg_attr(creusot, ensures(forall<parent: Int> 0 <= parent && parent < commit.parents@.len()
-        ==> has_edge_to(result.edges@, (^self).lanes@, result.dot@, commit.parents@[parent])))]
+        ==> has_edge_to(result.edges@, (^self).lanes@, result.dot.0@, commit.parents@[parent])))]
     pub fn place(&mut self, commit: Commit<'_>) -> Row {
-        let dot = self.reserve(commit.node);
+        let lane = self.reserve(commit.node);
+        let dot = lane.0;
         let above = mem::take(&mut self.lanes);
         let mut row = Row {
-            dot,
+            dot: lane,
             colour: above[dot].colour,
             is_tip: !above[dot].is_visible,
             edges: Vec::new(),
@@ -160,7 +166,7 @@ impl Lanes {
         };
         self.lanes = cross(&above, commit, &mut row);
         let mut index = 1;
-        #[cfg_attr(creusot, invariant(index@ >= 1 && row.dot == dot && distinct(self.lanes@)))]
+        #[cfg_attr(creusot, invariant(index@ >= 1 && row.dot == lane && distinct(self.lanes@)))]
         #[cfg_attr(creusot, invariant(forall<node: Node> awaited(self.lanes@, node)
             == (carried(above@, above@.len(), commit, dot@, node)
                 || exists<parent: Int> 1 <= parent && parent < index@
@@ -172,12 +178,12 @@ impl Lanes {
             ==> has_edge_to(row.edges@, self.lanes@, dot@, commit.parents@[parent])))]
         while index < commit.parents.len() {
             let to = self.reserve(commit.parents[index]);
-            self.lanes[to].is_visible = true;
-            self.lanes[to].idle = 0;
+            self.lanes[to.0].is_visible = true;
+            self.lanes[to.0].idle = 0;
             row.edges.push(Edge {
-                from: dot,
+                from: lane,
                 to,
-                colour: self.lanes[to].colour,
+                colour: self.lanes[to.0].colour,
             });
             index += 1;
         }
@@ -187,17 +193,17 @@ impl Lanes {
 
 /// Carry the lanes over the row of `commit`. Its own goes on to its first parent, and
 /// joins the lane that waits for that one already, whichever is further left.
-#[cfg_attr(creusot, requires(distinct(above@) && row.dot@ < above@.len()))]
-#[cfg_attr(creusot, requires(above@[row.dot@].awaits == commit.node))]
+#[cfg_attr(creusot, requires(distinct(above@) && row.dot.0@ < above@.len()))]
+#[cfg_attr(creusot, requires(above@[row.dot.0@].awaits == commit.node))]
 #[cfg_attr(creusot, requires(row.edges@.len() == 0))]
 #[cfg_attr(creusot, ensures(distinct(result@)))]
 #[cfg_attr(creusot, ensures(forall<node: Node> awaited(result@, node)
-    == carried(above@, above@.len(), commit, row.dot@, node)))]
+    == carried(above@, above@.len(), commit, row.dot.0@, node)))]
 #[cfg_attr(creusot, ensures((^row).dot == row.dot))]
 #[cfg_attr(creusot, ensures(commit.parents@.len() > 0
-    ==> has_edge_to((^row).edges@, result@, row.dot@, commit.parents@[0])))]
+    ==> has_edge_to((^row).edges@, result@, row.dot.0@, commit.parents@[0])))]
 #[cfg_attr(creusot, ensures(edges_lead(
-    (^row).edges@, above@, result@, row.dot@, commit.parents@)))]
+    (^row).edges@, above@, result@, row.dot.0@, commit.parents@)))]
 fn cross(above: &[Lane], commit: Commit<'_>, row: &mut Row) -> Vec<Lane> {
     #[cfg(creusot)]
     let start = snapshot! { *row };
@@ -208,14 +214,14 @@ fn cross(above: &[Lane], commit: Commit<'_>, row: &mut Row) -> Vec<Lane> {
     #[cfg_attr(creusot, invariant(index@ <= above@.len() && row.dot == start.dot))]
     #[cfg_attr(creusot, invariant(distinct(below@) && first_is_met(below@, met, first)))]
     #[cfg_attr(creusot, invariant(forall<node: Node>
-        awaited(below@, node) == carried(above@, index@, commit, row.dot@, node)))]
+        awaited(below@, node) == carried(above@, index@, commit, row.dot.0@, node)))]
     #[cfg_attr(creusot, invariant(edges_lead(
-        row.edges@, above@, below@, row.dot@, commit.parents@)))]
-    #[cfg_attr(creusot, invariant(row.dot@ < index@ && commit.parents@.len() > 0
-        ==> has_edge_to(row.edges@, below@, row.dot@, commit.parents@[0])))]
+        row.edges@, above@, below@, row.dot.0@, commit.parents@)))]
+    #[cfg_attr(creusot, invariant(row.dot.0@ < index@ && commit.parents@.len() > 0
+        ==> has_edge_to(row.edges@, below@, row.dot.0@, commit.parents@[0])))]
     while index < above.len() {
         let lane = above[index];
-        if index == row.dot {
+        if index == row.dot.0 {
             if let Some(parent) = first {
                 let lane = Lane {
                     awaits: parent,
@@ -225,19 +231,19 @@ fn cross(above: &[Lane], commit: Commit<'_>, row: &mut Row) -> Vec<Lane> {
                 };
                 let to = carry(&mut below, &mut met, lane, first);
                 row.edges.push(Edge {
-                    from: index,
-                    to,
+                    from: LaneIndex(index),
+                    to: LaneIndex(to),
                     colour: lane.colour,
                 });
             }
         } else if gives_up(lane, commit.patience) {
-            row.parked.push(index);
+            row.parked.push(LaneIndex(index));
         } else {
             let to = carry(&mut below, &mut met, rested(lane), first);
             if lane.is_visible {
                 row.edges.push(Edge {
-                    from: index,
-                    to,
+                    from: LaneIndex(index),
+                    to: LaneIndex(to),
                     colour: lane.colour,
                 });
             }

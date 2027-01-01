@@ -51,7 +51,7 @@ fn subjects(history: &History) -> Vec<&str> {
 
 fn dots(history: &History) -> Vec<usize> {
     let graph = history.graph(CommitRow(0)..CommitRow(history.row_count()));
-    graph.iter().map(|graph| graph.row.dot).collect()
+    graph.iter().map(|graph| graph.row.dot.0).collect()
 }
 
 /// `main` and `side` both start at the first commit, and `side` is the newer one.

@@ -1,6 +1,6 @@
 use egui::{Color32, Painter, Pos2, Rect, Stroke, epaint::CubicBezierShape, pos2, vec2};
 use gitgrs_history::GraphRow;
-use gitgrs_lanes::{COLOURS, Edge};
+use gitgrs_lanes::{COLOURS, Edge, LaneIndex};
 
 /// The width of a lane.
 pub(crate) const LANE_WIDTH: f32 = 16.0;
@@ -34,8 +34,8 @@ fn colour(index: u8) -> Color32 {
     clippy::cast_precision_loss,
     reason = "a graph that wide is out of the window"
 )]
-fn middle(row: Rect, lane: usize) -> Pos2 {
-    let left = LANE_WIDTH * lane as f32;
+fn middle(row: Rect, lane: LaneIndex) -> Pos2 {
+    let left = LANE_WIDTH * lane.0 as f32;
     pos2(row.left() + left + LANE_WIDTH / 2.0, row.center().y)
 }
 
@@ -43,8 +43,9 @@ fn middle(row: Rect, lane: usize) -> Pos2 {
 pub(crate) fn lanes_in_use(above: Option<&GraphRow>, graph: &GraphRow) -> usize {
     let from = graph.row.edges.iter().map(|edge| edge.from);
     let above = above.into_iter().flat_map(|above| &above.row.edges);
-    let lanes = from.chain(above.map(|edge| edge.to)).chain([graph.row.dot]);
-    lanes.max().unwrap_or_default().saturating_add(1)
+    let lanes = from.chain(above.map(|edge| edge.to));
+    let last = lanes.fold(graph.row.dot, LaneIndex::max);
+    last.0.saturating_add(1)
 }
 
 /// Draw the lines from a row to the next one.
