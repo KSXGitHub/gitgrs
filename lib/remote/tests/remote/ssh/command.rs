@@ -292,9 +292,11 @@ fn what_a_program_complains_about_is_shown() {
             "exit 1",
             "SSH: “@/own-script -v” has failed without a message",
         ),
-        // What goes on in the background holds the standard error open.
+        // What goes on in the background holds the standard error open. It ends after twenty
+        // seconds, or as soon as its directory is gone.
         (
-            "sleep 3 < /dev/null > /dev/null & echo sorry >&2; exit 1",
+            r#"for i in $(seq 200); do [ -e "$0" ] || exit; sleep 0.1; done < /dev/null > /dev/null &
+             echo sorry >&2; exit 1"#,
             "SSH: “@/own-script -v” has failed: sorry",
         ),
         (
@@ -304,7 +306,7 @@ fn what_a_program_complains_about_is_shown() {
     ] {
         let start = Instant::now();
         assert_eq!(Scene::with_script(script).error(OWN_SCRIPT), reason);
-        assert!(start.elapsed() < Duration::from_secs(2));
+        assert!(start.elapsed() < Duration::from_secs(15));
     }
 }
 
