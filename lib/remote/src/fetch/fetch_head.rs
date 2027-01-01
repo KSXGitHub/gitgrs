@@ -1,54 +1,41 @@
-use super::{RefUpdate, RefUpdateKind};
+use super::{
+    RefUpdate, RefUpdateKind,
+    to_merge::{ToMerge, only_source, precedence},
+};
 use crate::{RemoteError, RemoteResult, RemoteUrl};
-use gitgrs_git::RemoteName;
 use gix::{
     bstr::{BStr, BString, ByteSlice},
-    refspec::{Instruction, RefSpec, instruction::Fetch},
-    remote::{
-        Direction,
-        fetch::{
-            RefMap,
-            refmap::{Mapping, SpecIndex},
-        },
+    remote::fetch::{
+        RefMap,
+        refmap::{Mapping, SpecIndex},
     },
 };
 use std::{
+    collections::BTreeSet,
     fs::File,
     io::{self, Write},
-    mem,
     path::Path,
 };
 
 /// Record what was fetched in the file `FETCH_HEAD`, for the programs that read
-/// it. The ref to merge into the current branch comes first, and is the one line
-/// that is not marked as `not-for-merge`.
+/// it. The refs to merge into the current branch come first, and theirs are the
+/// lines that are not marked as `not-for-merge`.
 pub(super) fn write(
     repository: &gix::Repository,
-    remote: &RemoteName,
     url: &RemoteUrl,
     ref_map: &RefMap,
+    to_merge: &ToMerge,
     updates: &[RefUpdate],
 ) -> RemoteResult<()> {
-    let followed = Followed::by_current_branch(repository);
-    let mut merges_next = followed.is_none() && starts_with_one_ref(ref_map);
-    let new_tags = updates
-        .iter()
-        .filter(|update| update.kind == RefUpdateKind::New)
-        .map(|update| update.name.as_bstr())
-        .collect::<Vec<_>>();
+    let mappings = recorded(ref_map, to_merge, updates);
+    let chosen = to_merge.choose(&mappings, ref_map);
     let mut for_merge = BString::default();
     let mut others = BString::default();
-    for mapping in &ref_map.mappings {
+    for (index, mapping) in mappings.into_iter().enumerate() {
         let (Some(name), Some(id)) = (mapping.remote.as_name(), mapping.remote.as_id()) else {
             continue;
         };
-        if !is_recorded(mapping, &new_tags) {
-            continue;
-        }
-        let is_upstream = followed
-            .as_ref()
-            .is_some_and(|followed| followed.is(remote, name));
-        let (lines, mark) = if is_upstream || mem::take(&mut merges_next) {
+        let (lines, mark) = if chosen.contains(&index) {
             (&mut for_merge, "")
         } else {
             (&mut others, "not-for-merge")
@@ -71,54 +58,68 @@ fn write_whole(path: &Path, content: &[u8]) -> io::Result<()> {
     })
 }
 
-/// A tag that came along is recorded only when it is new.
-fn is_recorded(mapping: &Mapping, new_tags: &[&BStr]) -> bool {
-    match mapping.spec_index {
-        SpecIndex::ExplicitInRemote(_) => true,
-        SpecIndex::Implicit(_) => mapping
-            .local
-            .as_ref()
-            .is_some_and(|name| new_tags.contains(&name.as_bstr())),
-    }
-}
-
-/// Whether the first refspec is for one ref rather than for a pattern. That ref is
-/// the one to merge into a branch that follows nothing.
-fn starts_with_one_ref(ref_map: &RefMap) -> bool {
-    let is_one_ref = |refspec: &RefSpec| match refspec.to_ref().instruction() {
-        Instruction::Fetch(Fetch::Only { src } | Fetch::AndUpdate { src, .. }) => {
-            !src.contains(&b'*')
-        }
-        _ => false,
+/// The refs that the file lists. A tag that came along is one of them only when it is new.
+fn recorded<'a>(
+    ref_map: &'a RefMap,
+    to_merge: &ToMerge,
+    updates: &[RefUpdate],
+) -> Vec<&'a Mapping> {
+    let new_tags = updates
+        .iter()
+        .filter(|update| update.kind == RefUpdateKind::New)
+        .map(|update| update.name.as_bstr())
+        .collect::<Vec<_>>();
+    let is_new = |name: &BString| new_tags.contains(&name.as_bstr());
+    let is_followed = |mapping: &Mapping| {
+        let name = mapping.remote.as_name();
+        name.is_some_and(|name| to_merge.is_followed(name))
     };
-    ref_map.refspecs.first().is_some_and(is_one_ref)
-}
-
-/// The ref of a remote that a branch follows.
-struct Followed {
-    remote: Option<BString>,
-    name: BString,
-}
-
-impl Followed {
-    fn by_current_branch(repository: &gix::Repository) -> Option<Self> {
-        let branch = repository.head_name().ok().flatten()?;
-        let name = repository.branch_remote_ref_name(branch.as_ref(), Direction::Fetch)?;
-        Some(Self {
-            remote: repository
-                .branch_remote_name(branch.shorten(), Direction::Fetch)
-                .map(|remote| remote.as_bstr().to_owned()),
-            name: name.ok()?.as_bstr().to_owned(),
+    let mappings = ref_map.mappings.iter();
+    mappings
+        .filter(|mapping| match mapping.spec_index {
+            SpecIndex::ExplicitInRemote(_) => is_meant(mapping, ref_map) || is_followed(mapping),
+            SpecIndex::Implicit(_) => mapping.local.as_ref().is_none_or(is_new),
         })
-    }
+        .collect()
+}
 
-    fn is(&self, remote: &RemoteName, name: &BStr) -> bool {
-        self.name == name
-            && self
-                .remote
-                .as_ref()
-                .is_some_and(|own| own == remote.as_bstr())
+/// Whether the refspec means this ref. One with a short name can match several refs, of
+/// which it means the first that git finds.
+fn is_meant(mapping: &Mapping, ref_map: &RefMap) -> bool {
+    let refspec = mapping
+        .spec_index
+        .get(&ref_map.refspecs, &ref_map.extra_refspecs);
+    let Some(source) = refspec.and_then(only_source) else {
+        return true;
+    };
+    let rank = |mapping: &Mapping| precedence(source, mapping.remote.as_name()?);
+    rank(mapping) == ref_map.mappings.iter().filter_map(rank).min()
+}
+
+impl ToMerge {
+    /// Where the refs to merge are in the list.
+    fn choose(&self, mappings: &[&Mapping], ref_map: &RefMap) -> BTreeSet<usize> {
+        match self {
+            Self::Followed(names) => names
+                .iter()
+                .filter_map(|name| place_of(name.as_bstr(), mappings))
+                .collect(),
+            Self::First => {
+                let refspecs = [&ref_map.refspecs, &ref_map.extra_refspecs];
+                let first = refspecs.into_iter().flatten().next();
+                let is_one_ref = first.and_then(only_source).is_some();
+                is_one_ref.then_some(0).into_iter().collect()
+            }
+            Self::Nothing => BTreeSet::new(),
+        }
     }
+}
+
+fn place_of(name: &BStr, mappings: &[&Mapping]) -> Option<usize> {
+    mappings.iter().position(|mapping| {
+        let found = mapping.remote.as_name();
+        found.is_some_and(|found| precedence(name, found).is_some())
+    })
 }
 
 fn description(name: &BStr) -> BString {

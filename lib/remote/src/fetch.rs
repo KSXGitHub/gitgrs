@@ -10,9 +10,11 @@ use gix::{
     bstr::{BString, ByteSlice},
     remote::{Direction, fetch::Tags},
 };
+use to_merge::ToMerge;
 
 mod fetch_head;
 mod prune;
+mod to_merge;
 mod transfer;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -86,11 +88,12 @@ pub fn fetch(
     };
     let url = url_of(&configured, remote)?;
     check_allowed(&local, &url, ChosenBy::User)?;
+    let to_merge = ToMerge::of(&configured, remote);
     let transfer = Transfer {
         remote: configured.clone().with_fetch_tags(tags),
         url: url.clone(),
         reflog: format!("fetch: {remote}"),
-        extra_refspecs: Vec::new(),
+        extra_refspecs: to_merge.extra_refspecs(&configured),
         prune,
         into_packed_refs: false,
     };
@@ -102,12 +105,13 @@ pub fn fetch(
     if !missing_tags.is_empty() {
         let transfer = Transfer {
             remote: only_tags(configured, &missing_tags)?,
+            extra_refspecs: Vec::new(),
             ..transfer
         };
         let tags = transfer.run(session)?.in_this_format(&local)?;
         updates.extend(tags.updates);
     }
-    fetch_head::write(&local, remote, &url, &ref_map, &updates)?;
+    fetch_head::write(&local, &url, &ref_map, &to_merge, &updates)?;
     Ok(FetchReport {
         remote_url: url,
         updates,
