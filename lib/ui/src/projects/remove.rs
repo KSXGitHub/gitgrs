@@ -6,6 +6,7 @@ use crate::{
     user::User,
 };
 use gitgrs_git::looks_like_repository;
+use gitgrs_text::spell_controls;
 use gitgrs_worker::Cancel;
 use std::{
     fs, io,
@@ -33,7 +34,7 @@ pub(super) fn ask_to_delete(paths: Vec<PathBuf>, env: &mut Env<'_>) {
     let lines = paths
         .iter()
         .take(LISTED)
-        .map(|path| env.user.abbreviate(path));
+        .map(|path| spell_controls(&env.user.abbreviate(path)).into_owned());
     let mut lines: Vec<_> = lines.collect();
     let rest = paths.len().saturating_sub(LISTED);
     if rest > 0 {
@@ -80,7 +81,7 @@ fn delete(paths: Vec<PathBuf>, fate: Fate, env: &mut Env<'_>) {
             }
             match remove_sources(&path, fate, &user, cancel) {
                 Ok(()) => deleted.push(path),
-                Err(error) => failures.push(format!("{}: {error}", path.display())),
+                Err(error) => failures.push(format!("{}: {error}", spelled(&path))),
             }
             progress.advance(1);
         }
@@ -93,6 +94,10 @@ fn delete(paths: Vec<PathBuf>, fate: Fate, env: &mut Env<'_>) {
         };
         Ok(Outcome::then(report))
     });
+}
+
+fn spelled(path: &Path) -> String {
+    spell_controls(&path.to_string_lossy()).into_owned()
 }
 
 /// Remove a repository with everything in it. One that is gone already is no failure.

@@ -1,5 +1,6 @@
 use gitgrs_git::{CommitId, Divergence, Head, Ref, RefKind, RefName, RefSnapshot, RemoteName};
 use gitgrs_settings::RefOrder;
+use gitgrs_text::spell_controls;
 use std::{
     cmp::Reverse,
     collections::{HashMap, HashSet},
@@ -187,7 +188,7 @@ impl<'snapshot> Builder<'snapshot> {
         for reference in self.sorted(kind) {
             let branch = reference.name.branch();
             self.rows.push(Row {
-                label: reference.name.short().to_string(),
+                label: spell_controls(&reference.name.short().to_string()).into_owned(),
                 hint: None,
                 depth,
                 is_open: None,

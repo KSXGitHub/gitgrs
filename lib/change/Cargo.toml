@@ -14,6 +14,7 @@ derive_more.workspace = true
 gitgrs-git.workspace = true
 gitgrs-host.workspace = true
 gitgrs-process.workspace = true
+gitgrs-text.workspace = true
 gitgrs-worker.workspace = true
 gix.workspace = true
 rustix.workspace = true

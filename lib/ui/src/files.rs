@@ -140,7 +140,9 @@ impl FilesPanel {
     fn react(&self, node: &Node, action: MenuAction, opened: &Opened, env: &mut Env<'_>) {
         match (action, &node.entry) {
             (MenuAction::CopyPath, entry) => {
-                env.emit(crate::env::Effect::CopyText(entry.path().to_string()));
+                env.emit(crate::env::Effect::CopyText(
+                    entry.path().as_bstr().to_string(),
+                ));
             }
             (MenuAction::OpenExternally, TreeEntry::File(version)) => {
                 env.emit(crate::env::Effect::OpenVersion(

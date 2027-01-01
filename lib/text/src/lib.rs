@@ -10,6 +10,7 @@
     )
 )]
 
+pub use control::spell_controls;
 pub use date_format::{DateFormat, InvalidDateFormat, PREDEFINED_DATE_FORMATS};
 pub use date_input::{InvalidDate, parse_date};
 pub use jiff::ZonedDateTime;
@@ -17,6 +18,7 @@ pub use link::{CustomLink, InvalidPattern, Link, find_links};
 pub use margin::{Margins, subject_end};
 pub use needle::Needle;
 
+mod control;
 mod date_format;
 mod date_input;
 mod link;

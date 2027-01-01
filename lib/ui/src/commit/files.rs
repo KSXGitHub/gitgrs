@@ -1,3 +1,4 @@
+use bstr::ByteSlice;
 use gitgrs_git::{Conflict, FileChange, FileMode, FileVersion, RepoPath, Source, Status};
 use std::sync::Arc;
 
@@ -219,6 +220,6 @@ impl Files {
 /// Paths are sorted as a reader would, whatever the case of their letters.
 fn sorted(items: impl Iterator<Item = Item>) -> Vec<Item> {
     let mut items: Vec<Item> = items.collect();
-    items.sort_by_cached_key(|item| (item.path.to_string().to_lowercase(), item.path.clone()));
+    items.sort_by_cached_key(|item| (item.path.as_bstr().to_lowercase(), item.path.clone()));
     items
 }

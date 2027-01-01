@@ -82,3 +82,10 @@ fn a_repository_path_keeps_its_bytes() {
     let path = RepoPath::from(b"a/\xff".as_slice());
     assert_eq!(path.as_path(), Path::new(OsStr::from_bytes(b"a/\xff")));
 }
+
+#[test]
+fn a_path_is_displayed_on_one_line_and_keeps_its_bytes() {
+    let path = RepoPath::from(&b"line\nbreak/caf\xE9"[..]);
+    assert_eq!(path.to_string(), r"line\nbreak/caf�");
+    assert_eq!(*path.as_bstr(), b"line\nbreak/caf\xE9"[..]);
+}

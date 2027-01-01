@@ -92,7 +92,8 @@ pub(super) fn answer(
         Request::Delete => Answer::Ask(doubt_delete(only(can_delete))),
         Request::Edit => Answer::Do(edit(all)),
         Request::CopyPaths => {
-            let paths: Vec<String> = all.iter().map(ToString::to_string).collect();
+            let paths = all.iter().map(RepoPath::as_bstr);
+            let paths: Vec<String> = paths.map(ToString::to_string).collect();
             env.emit(Effect::CopyText(paths.join("\n")));
             Answer::Done
         }
