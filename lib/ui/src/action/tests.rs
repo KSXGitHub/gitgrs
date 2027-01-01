@@ -1,7 +1,14 @@
 use crate::testing::Stage;
-use egui::{Key, Modifiers};
+use egui::{Key, Modifiers, Pos2};
 use gitgrs_fixture::Fixture;
 use pretty_assertions::assert_eq;
+
+mod branches;
+mod commits;
+mod pushes;
+mod remotes;
+mod stashes;
+mod tags;
 
 /// `main` is ahead of `feature`, which changes another file.
 fn fixture() -> Fixture {
@@ -25,6 +32,43 @@ fn choose(stage: &mut Stage, of: &str, item: &str) {
     stage.secondary_click(of);
     stage.wait_for(item);
     stage.click(item);
+}
+
+/// Where a row of the sidebar is. The title of the window and the list of commits can say the
+/// same.
+fn in_sidebar(stage: &Stage, name: &str) -> Pos2 {
+    let places = stage.find_all(name).into_iter();
+    let mut places = places.filter(|place| place.left() < 250.0);
+    let place = places.rfind(|place| place.top() > 56.0);
+    place.unwrap_or_else(|| panic!("no {name}")).center()
+}
+
+/// Choose an item of the menu of a row of the sidebar.
+fn choose_in_sidebar(stage: &mut Stage, of: &str, item: &str) {
+    stage.secondary_click_at(in_sidebar(stage, of));
+    stage.wait_for(item);
+    stage.click(item);
+}
+
+/// Show what is in a section of the sidebar.
+fn expand(stage: &mut Stage, section: &str) {
+    stage.double_click(section);
+    stage.frame();
+}
+
+/// Whatever git says to these arguments, or nothing if it fails.
+fn ask_git(fixture: &Fixture, arguments: &[&str]) -> Option<String> {
+    let output = fixture.try_git_in(fixture.path(), arguments);
+    let text = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    output.status.success().then_some(text)
+}
+
+/// Like [`fixture`], with a bare repository that has both branches and that `main` follows.
+fn with_origin() -> (Fixture, Fixture) {
+    let (fixture, remote) = with_remote();
+    fixture.git(["push", "--quiet", "origin", "main", "feature"]);
+    fixture.git(["branch", "--quiet", "--set-upstream-to=origin/main", "main"]);
+    (fixture, remote)
 }
 
 /// Wait until the dialog with a title is gone.
