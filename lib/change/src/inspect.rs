@@ -4,6 +4,8 @@ use crate::{
     ChangeResult,
     content::Content,
     filters::{Blob, FileOnDisk, Filters},
+    index::is_skipped,
+    sparse,
     worktree::{Occupant, Worktree},
 };
 use gitgrs_git::RepoPath;
@@ -26,6 +28,7 @@ pub(crate) struct Inspector<'repo> {
     worktree: Worktree,
     filters: Filters<'repo>,
     stat_options: stat::Options,
+    pub(crate) is_sparse: bool,
 }
 
 impl<'repo> Inspector<'repo> {
@@ -38,7 +41,23 @@ impl<'repo> Inspector<'repo> {
             worktree: worktree.clone(),
             filters: Filters::of_worktree(repository, index)?,
             stat_options: repository.stat_options()?,
+            is_sparse: sparse::is_enabled(repository),
         })
+    }
+
+    /// Whether git takes no notice of the file, whatever it holds. In a sparse checkout,
+    /// a marked file that is there is like any other.
+    pub(crate) fn is_left_out(&self, path: &RepoPath, entry: &Entry) -> ChangeResult<bool> {
+        if !is_skipped(entry) {
+            return Ok(false);
+        }
+        if !self.is_sparse {
+            return Ok(true);
+        }
+        Ok(matches!(
+            self.worktree.occupant(path)?,
+            Occupant::Nothing | Occupant::BehindObstacle(_),
+        ))
     }
 
     pub(crate) fn file_state(
