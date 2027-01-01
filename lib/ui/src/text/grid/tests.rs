@@ -1,10 +1,11 @@
 use super::{Colouring, Grid, Kind, runs};
 use egui::{Color32, FontId, vec2};
 use gitgrs_highlight::{Colour, Span};
+use gitgrs_settings::TabWidth;
 use pretty_assertions::assert_eq;
 
 fn outline(text: &str) -> Vec<(&str, usize, Kind)> {
-    let runs = runs(text, 4, 0..100).into_iter();
+    let runs = runs(text, TabWidth::new(4), 0..100).into_iter();
     runs.map(|run| (text.get(run.bytes).unwrap(), run.column, run.kind))
         .collect()
 }
@@ -36,7 +37,7 @@ fn a_part_of_a_line_keeps_its_colours() {
     let grid = Grid {
         font: FontId::monospace(10.0),
         cell: vec2(6.0, 14.0),
-        tab: 4,
+        tab: TabWidth::new(4),
     };
     let span = |length, red| Span {
         length,

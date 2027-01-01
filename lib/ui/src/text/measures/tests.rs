@@ -1,5 +1,6 @@
 use super::{Limits, Measures, Part};
 use crate::text::TextRows;
+use gitgrs_settings::TabWidth;
 use gitgrs_worker::Cancel;
 use pretty_assertions::assert_eq;
 use std::borrow::Cow;
@@ -24,7 +25,8 @@ impl TextRows for Pairs {
 const ROWS: Pairs = Pairs(&[("one two", ""), ("x", "three four five"), ("", "")]);
 
 fn measure(columns: Option<usize>) -> Measures {
-    Measures::new(&ROWS, Limits { tab: 4, columns }, &Cancel::default())
+    let tab = TabWidth::new(4);
+    Measures::new(&ROWS, Limits { tab, columns }, &Cancel::default())
 }
 
 /// The row and the text of each line.

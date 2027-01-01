@@ -1,10 +1,11 @@
 use super::{Place, Selection, Unit};
+use gitgrs_settings::TabWidth;
 use pretty_assertions::assert_eq;
 
 const ROWS: [&str; 3] = ["one two", "", "three_x four"];
 
 fn at(unit: Unit, row: usize, column: f32) -> (Place, Place) {
-    unit.at(ROWS[row], row, 4, column)
+    unit.at(ROWS[row], row, TabWidth::new(4), column)
 }
 
 fn text(selection: &Selection) -> String {

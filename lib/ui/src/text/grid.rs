@@ -8,7 +8,7 @@ use egui::{
     vec2,
 };
 use gitgrs_highlight::{Colour, Span};
-use gitgrs_settings::{DiffText, Preferences};
+use gitgrs_settings::{DiffText, Preferences, TabWidth};
 use std::ops::Range;
 
 /// The sizes of fonts are those of a desktop with 96 dots per inch.
@@ -20,8 +20,7 @@ pub(crate) struct Grid {
     pub(crate) font: FontId,
     /// The size of a cell.
     pub(crate) cell: Vec2,
-    /// How many columns there are between two tab stops.
-    pub(crate) tab: usize,
+    pub(crate) tab: TabWidth,
 }
 
 /// The colours of a line.
@@ -69,7 +68,7 @@ impl Kind {
 }
 
 /// The cells of some columns, in as few runs as possible.
-fn runs(text: &str, tab: usize, columns: Range<usize>) -> Vec<Run> {
+fn runs(text: &str, tab: TabWidth, columns: Range<usize>) -> Vec<Run> {
     let mut runs: Vec<Run> = Vec::new();
     for cell in cells_in(text, tab, columns) {
         let kind = Kind::of(text, cell);
@@ -103,11 +102,10 @@ impl Grid {
         let size = preferences.interface.monospace_size.get();
         #[expect(clippy::cast_precision_loss, reason = "a font size is bounded")]
         let size = size as f32 * POINTS_PER_TYPOGRAPHIC_POINT;
-        let tab = usize::try_from(text.tab_width.get()).unwrap_or(1);
-        Self::new(painter, size, tab)
+        Self::new(painter, size, text.tab_width)
     }
 
-    pub(crate) fn new(painter: &Painter, size: f32, tab: usize) -> Self {
+    pub(crate) fn new(painter: &Painter, size: f32, tab: TabWidth) -> Self {
         let font = FontId::monospace(size);
         // The width of many letters, so that what rounding does to one does not add up.
         let many = "0".repeat(100);

@@ -161,13 +161,16 @@ pub struct Margin {
     pub column: Bounded<1, 160>,
 }
 
+/// How many columns there are between two tab stops.
+pub type TabWidth = Bounded<1, 16>;
+
 /// How a diff shows text, in the history and while staging.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct DiffText {
     /// How many unchanged lines to show around a change.
     pub context_lines: Bounded<0, 12>,
-    pub tab_width: Bounded<1, 16>,
+    pub tab_width: TabWidth,
     pub wrap: bool,
 }
 
@@ -276,7 +279,7 @@ impl Default for DiffText {
     fn default() -> Self {
         Self {
             context_lines: Bounded::new(3),
-            tab_width: Bounded::new(4),
+            tab_width: TabWidth::new(4),
             wrap: false,
         }
     }

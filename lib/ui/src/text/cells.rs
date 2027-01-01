@@ -1,3 +1,4 @@
+use gitgrs_settings::TabWidth;
 use std::ops::Range;
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
@@ -33,11 +34,12 @@ fn plain_start(text: &str, limit: usize) -> usize {
 /// The cells of a line from the one at byte `start` on, which is in `column`.
 fn cells_from(
     text: &str,
-    tab: usize,
+    tab: TabWidth,
     start: usize,
     column: usize,
 ) -> impl Iterator<Item = Cell> + '_ {
     let rest = text.get(start..).unwrap_or_default();
+    let tab = tab.get() as usize;
     let mut column = column;
     rest.grapheme_indices(true).map(move |(offset, grapheme)| {
         let start = start.saturating_add(offset);
@@ -62,7 +64,7 @@ fn cells_from(
 /// The cells of a line that reach into some columns.
 pub(crate) fn cells_in(
     text: &str,
-    tab: usize,
+    tab: TabWidth,
     columns: Range<usize>,
 ) -> impl Iterator<Item = Cell> + '_ {
     // An accent after the last plain letter belongs to that letter.
@@ -73,7 +75,7 @@ pub(crate) fn cells_in(
 }
 
 /// How many columns a line takes up.
-pub(crate) fn columns(text: &str, tab: usize) -> usize {
+pub(crate) fn columns(text: &str, tab: TabWidth) -> usize {
     let plain = plain_start(text, usize::MAX);
     if plain == text.len() {
         return plain;
@@ -84,7 +86,7 @@ pub(crate) fn columns(text: &str, tab: usize) -> usize {
 }
 
 /// The boundary between two letters that is nearest to a place between two columns.
-pub(crate) fn byte_at(text: &str, tab: usize, column: f32) -> usize {
+pub(crate) fn byte_at(text: &str, tab: TabWidth, column: f32) -> usize {
     #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
@@ -107,7 +109,7 @@ pub(crate) fn byte_at(text: &str, tab: usize, column: f32) -> usize {
 }
 
 /// The column that a byte of the line is in, or `limit` if it is further to the right.
-pub(crate) fn column_of(text: &str, tab: usize, byte: usize, limit: usize) -> usize {
+pub(crate) fn column_of(text: &str, tab: TabWidth, byte: usize, limit: usize) -> usize {
     if plain_start(text, byte.min(limit)) == byte {
         return byte;
     }
@@ -117,7 +119,7 @@ pub(crate) fn column_of(text: &str, tab: usize, byte: usize, limit: usize) -> us
 
 /// The column after the last one of a line, unless that is beyond `limit`. It looks at no more
 /// of the line than that takes.
-pub(crate) fn end_column(text: &str, tab: usize, limit: usize) -> Option<usize> {
+pub(crate) fn end_column(text: &str, tab: TabWidth, limit: usize) -> Option<usize> {
     let Some(last) = cells_in(text, tab, 0..limit).last() else {
         return text.is_empty().then_some(0);
     };
@@ -127,7 +129,7 @@ pub(crate) fn end_column(text: &str, tab: usize, limit: usize) -> Option<usize> 
 
 /// Where a line goes on in the next row so that no row is wider than `limit`. It breaks after
 /// a space if there is one.
-pub(crate) fn breaks(text: &str, tab: usize, limit: usize) -> Vec<usize> {
+pub(crate) fn breaks(text: &str, tab: TabWidth, limit: usize) -> Vec<usize> {
     let mut breaks = Vec::new();
     if limit == 0 || plain_start(text, limit.saturating_add(1)) == text.len() {
         return breaks;

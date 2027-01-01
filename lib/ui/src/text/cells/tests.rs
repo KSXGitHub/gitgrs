@@ -1,7 +1,8 @@
 use super::{Cell, breaks, byte_at, cells_in, column_of, columns, end_column};
+use gitgrs_settings::TabWidth;
 use pretty_assertions::assert_eq;
 
-const TAB: usize = 4;
+const TAB: TabWidth = TabWidth::new(4);
 /// A wide letter, a letter with an accent of its own, and a tab.
 const MIXED: &str = "ab漢e\u{301}\tz";
 
