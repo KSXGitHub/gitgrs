@@ -212,8 +212,7 @@ fn a_missing_name_leads_to_the_author_details() {
     let mut stage = opened(&fixture);
     let missing = gitgrs_git::MissingIdentity {
         role: gitgrs_git::Role::Committer,
-        has_name: false,
-        has_email: true,
+        part: gitgrs_git::MissingPart::Name,
     };
     stage.act(move |env| {
         let failure = ChangeError::from(missing);
