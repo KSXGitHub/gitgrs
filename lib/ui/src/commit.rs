@@ -399,14 +399,7 @@ impl CommitView {
 
     /// Open the dialog for a commit.
     fn commit(&mut self, env: &Env<'_>) {
-        let files = &self.sidebar.listing.files;
-        let staged = files.lists.staged.iter().filter_map(Item::change);
-        let change = dialog::prepare(
-            staged.cloned().collect(),
-            self.unfinished,
-            files.has_conflicts(),
-            self.skips_hooks,
-        );
+        let change = dialog::prepare(self.skips_hooks);
         self.work.push(&self.opened.repository, change, env);
     }
 

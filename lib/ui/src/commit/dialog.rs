@@ -12,20 +12,22 @@ use crate::{
     theme::Theme,
     widget::icon_button,
 };
+use attempt::{Refusal, attempt};
 use author::{AuthorField, OtherAuthor};
+use basis::Basis;
 use draft::{Draft, amendment};
 use editor::Editor;
 use egui::{Checkbox, Frame, Key, Label, Margin, Modifiers, RichText, ScrollArea, Spinner, Ui};
-use gitgrs_change::{
-    CommitRequest, Committed, HookOutcome, Position, Signing, Unfinished, commit, tidy_message,
-};
-use gitgrs_git::{CommitId, FileChange, Repository};
+use gitgrs_change::{CommitRequest, Committed, HookOutcome, Position, Signing, tidy_message};
+use gitgrs_git::{CommitId, Repository};
 use gitgrs_settings::MessageLimits;
 use gitgrs_worker::{Cancel, JobFailure, Task};
 use recall::Recall;
-use std::{mem, sync::Arc};
+use std::{fmt, mem};
 
+mod attempt;
 mod author;
+mod basis;
 mod draft;
 mod editor;
 mod recall;
@@ -34,14 +36,10 @@ const WIDTH: f32 = 680.0;
 /// How high the output of a hook gets before it scrolls.
 const PROBLEM_HEIGHT: f32 = 110.0;
 
-/// What a commit is made from, which does not change while the dialog is open.
+/// What the dialog is about.
 pub(super) struct Setting {
     repository: Repository,
-    staged: Vec<Arc<FileChange>>,
-    unfinished: Option<Unfinished>,
-    has_conflicts: bool,
-    /// The commit that was checked out when the dialog opened.
-    head: Option<CommitId>,
+    basis: Basis,
     /// Whether git would sign the commit.
     signs: bool,
     skips_hooks: bool,
@@ -55,7 +53,7 @@ pub(super) struct CommitDialog {
     options: Options,
     amending: Amending,
     recall: Recall,
-    committing: Option<Task<Committed, Notice>>,
+    committing: Option<Task<Committed, Refusal>>,
     problem: Option<Notice>,
 }
 
@@ -71,39 +69,18 @@ struct Options {
 struct Amending {
     /// The commit whose message and author the dialog has taken up.
     commit: Option<CommitId>,
-    reading: Option<Task<Draft, Notice>>,
+    reading: Option<Task<(Draft, Basis), Notice>>,
     set_aside: Option<(String, AuthorField)>,
-}
-
-impl Setting {
-    fn can_amend(&self) -> bool {
-        let is_refused = matches!(
-            self.unfinished,
-            Some(Unfinished::Merge | Unfinished::CherryPick),
-        );
-        self.head.is_some() && !is_refused
-    }
-
-    /// Why there can be no commit.
-    fn obstacle(&self, amends: bool) -> Option<&'static str> {
-        // A merge is worth a commit even if it changes no file.
-        let is_empty = self.staged.is_empty() && self.unfinished != Some(Unfinished::Merge);
-        if self.has_conflicts {
-            Some("Some files still have conflicts. Resolve them and stage the files first.")
-        } else if !is_empty || amends {
-            None
-        } else if self.can_amend() {
-            Some("Nothing is staged. Amend the previous commit to change only its message.")
-        } else {
-            Some("Nothing is staged. Stage some changes first.")
-        }
-    }
 }
 
 impl CommitDialog {
     fn new(setting: Setting, draft: Draft, env: &Env<'_>) -> Self {
         let remembered = env.files.commit.get();
-        let files = Summary::new(setting.repository.clone(), setting.staged.clone(), env);
+        let files = Summary::new(
+            setting.repository.clone(),
+            setting.basis.staged.clone(),
+            env,
+        );
         Self {
             options: Options {
                 amend: false,
@@ -126,7 +103,7 @@ impl CommitDialog {
     }
 
     fn can_commit(&self) -> bool {
-        let is_open = self.setting.obstacle(self.options.amend).is_none();
+        let is_open = self.setting.basis.obstacle(self.options.amend).is_none();
         let has_author = self.author.problem().is_none();
         is_open && has_author && self.is_idle() && !self.editor.text.trim().is_empty()
     }
@@ -136,7 +113,7 @@ impl CommitDialog {
         if let Some(result) = self.amending.reading.as_mut().and_then(Task::poll) {
             self.amending.reading = None;
             match result {
-                Ok(draft) => self.start_to_amend(draft),
+                Ok((draft, basis)) => self.start_to_amend(draft, basis, env),
                 Err(failure) => {
                     self.options.amend = false;
                     self.problem = Some(explain(failure));
@@ -163,13 +140,27 @@ impl CommitDialog {
                 return true;
             }
             Err(_) if is_cancelled => {}
-            Err(failure) => self.problem = Some(explain(failure)),
+            Err(JobFailure::Failed(refusal)) => {
+                self.problem = Some(refusal.notice);
+                if let Some(basis) = refusal.basis {
+                    self.take_over(*basis, env);
+                }
+            }
+            Err(failure) => self.problem = Some(internal(&failure)),
         }
         false
     }
 
-    fn start_to_amend(&mut self, draft: Draft) {
-        self.amending.commit = draft.amended;
+    /// Show what a commit would be made from by now.
+    fn take_over(&mut self, basis: Basis, env: &Env<'_>) {
+        let repository = self.setting.repository.clone();
+        self.files = Summary::new(repository, basis.staged.clone(), env);
+        self.setting.basis = basis;
+    }
+
+    fn start_to_amend(&mut self, draft: Draft, basis: Basis, env: &Env<'_>) {
+        self.amending.commit = basis.head;
+        self.take_over(basis, env);
         let text = mem::replace(&mut self.editor.text, draft.message);
         let amended = AuthorField::new(draft.author, draft.is_dated);
         let author = mem::replace(&mut self.author, amended);
@@ -206,8 +197,9 @@ impl CommitDialog {
             message: self.editor.text.clone(),
             position: match self.amending.commit {
                 Some(commit) => Position::Replacing(commit),
-                None => Position::After(self.setting.head),
+                None => Position::After(self.setting.basis.head),
             },
+            tree: self.setting.basis.tree,
             sign_off,
             skip_hooks: self.setting.skips_hooks,
             signing: if sign {
@@ -222,8 +214,7 @@ impl CommitDialog {
                 author: author.map(OtherAuthor::signature),
                 ..request
             };
-            let result = commit(&repository, &request, cancel);
-            result.map_err(|error| Notice::error("Failed to commit", &error))
+            attempt(&repository, &request, cancel)
         }));
     }
 
@@ -244,7 +235,7 @@ impl CommitDialog {
     }
 
     fn show_problem(&self, ui: &mut Ui, theme: &Theme) {
-        let obstacle = self.setting.obstacle(self.options.amend);
+        let obstacle = self.setting.basis.obstacle(self.options.amend);
         let (text, colour) = match (&self.problem, self.author.problem(), obstacle) {
             (Some(problem), ..) => (problem.to_string(), theme.ink.error),
             (None, Some(problem), _) => (problem.to_owned(), theme.ink.error),
@@ -268,7 +259,7 @@ impl CommitDialog {
     }
 
     fn show_options(&mut self, ui: &mut Ui, env: &Env<'_>) {
-        let can_amend = self.setting.can_amend();
+        let can_amend = self.setting.basis.can_amend();
         let amend = Checkbox::new(&mut self.options.amend, "Amend previous commit");
         if ui.add_enabled(can_amend, amend).changed() {
             self.toggle_amend(env);
@@ -349,8 +340,12 @@ impl CommitDialog {
 fn explain(failure: JobFailure<Notice>) -> Notice {
     match failure {
         JobFailure::Failed(notice) => notice,
-        failure => Notice::error("Something in gitgrs went wrong", &failure),
+        failure => internal(&failure),
     }
+}
+
+fn internal(failure: &(impl fmt::Display + 'static)) -> Notice {
+    Notice::error("Something in gitgrs went wrong", failure)
 }
 
 impl Dialog for CommitDialog {

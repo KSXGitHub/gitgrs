@@ -1,7 +1,7 @@
 use super::{request, run, show, stage};
 use crate::{
-    ChangeError, CommitRequest, Position,
-    testing::{new_fixture, revision},
+    ChangeError, CommitRequest, Position, staged_tree,
+    testing::{new_fixture, open, revision},
 };
 use pretty_assertions::assert_eq;
 
@@ -45,6 +45,30 @@ fn a_commit_that_the_user_has_not_seen_is_neither_replaced_nor_built_upon() {
     };
     run(&fixture, &request).unwrap();
     assert_eq!(show(&fixture, "%P"), other);
+}
+
+#[test]
+fn files_that_the_user_has_not_seen_are_not_committed() {
+    let fixture = new_fixture();
+    fixture.commit("first");
+    stage(&fixture, "a", "1");
+    let seen = staged_tree(&open(&fixture)).unwrap();
+    let request = CommitRequest {
+        tree: Some(seen),
+        ..request("mine")
+    };
+    stage(&fixture, "b", "1");
+    fixture.hook("pre-commit", "touch ran; echo 1 > c; git add c");
+    let outcome = run(&fixture, &request);
+    assert!(
+        matches!(outcome, Err(ChangeError::IndexMoved)),
+        "{outcome:?}",
+    );
+    assert!(!fixture.join("ran").exists(), "the hook comes afterwards");
+    assert_eq!(show(&fixture, "%s"), "first");
+    fixture.git(["rm", "--quiet", "--cached", "b"]);
+    run(&fixture, &request).unwrap();
+    assert_eq!(fixture.git(["ls-tree", "--name-only", "HEAD"]), "a\nc");
 }
 
 #[test]

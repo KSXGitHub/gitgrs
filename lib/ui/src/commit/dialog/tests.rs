@@ -374,4 +374,68 @@ fn a_commit_is_only_added_to_the_one_that_was_there() {
     stage.wait_for("Another program changed what is checked out");
     assert!(stage.shows("Mine"));
     assert_eq!(log(&fixture, "%s"), "Theirs");
+    submit(&mut stage);
+    wait_to_close(&mut stage);
+    assert_eq!(log(&fixture, "%s"), "Mine");
+    assert_eq!(count(&fixture), "3");
+}
+
+/// The list in the dialog lies to the right of the sidebar.
+fn lists(stage: &Stage, file: &str) -> bool {
+    let mut places = stage.find_all(file).into_iter();
+    places.any(|place| place.left() > 316.0)
+}
+
+#[test]
+fn a_file_that_the_dialog_did_not_list_is_not_committed() {
+    for amends in [false, true] {
+        let fixture = fixture();
+        let mut stage = dialog(&fixture);
+        if amends {
+            stage.click("Amend previous commit");
+            stage.wait_for("Add the old file");
+        } else {
+            stage.write("Mine");
+        }
+        fixture.write("late", "1\n");
+        fixture.git(["add", "late"]);
+        let before = fixture.git(["rev-parse", "HEAD"]);
+        submit(&mut stage);
+        stage.wait_for("Another program changed what is staged");
+        stage.wait_until("the new list", |stage| lists(stage, "late"));
+        stage.picture("staged-meanwhile");
+        assert_eq!(fixture.git(["rev-parse", "HEAD"]), before);
+        submit(&mut stage);
+        wait_to_close(&mut stage);
+        let files = fixture.git(["ls-tree", "--name-only", "HEAD"]);
+        assert_eq!(files, "late\nnew\nold");
+    }
+}
+
+#[test]
+fn amending_lists_what_is_staged_by_then() {
+    let fixture = fixture();
+    let mut stage = dialog(&fixture);
+    fixture.write("late", "1\n");
+    fixture.git(["add", "late"]);
+    assert!(!lists(&stage, "late"));
+    stage.click("Amend previous commit");
+    stage.wait_for("Add the old file");
+    stage.wait_until("the new list", |stage| lists(stage, "late"));
+    submit(&mut stage);
+    wait_to_close(&mut stage);
+    assert_eq!(count(&fixture), "1");
+}
+
+/// A hook may stage files, as one that formats them does.
+#[test]
+fn what_a_hook_stages_is_committed() {
+    let fixture = fixture();
+    fixture.hook("pre-commit", "echo 1 > hooked; git add hooked");
+    let mut stage = dialog(&fixture);
+    stage.write("Mine");
+    submit(&mut stage);
+    wait_to_close(&mut stage);
+    let files = fixture.git(["ls-tree", "--name-only", "HEAD"]);
+    assert_eq!(files, "hooked\nnew\nold");
 }
