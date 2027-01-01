@@ -40,6 +40,8 @@ class Markdown(unittest.TestCase):
             "[http://example.com](http://example.com)": "http://example.com",
             "<https://example.com>": "https://example.com",
             "[LICENSE-MIT](LICENSE-MIT)": "LICENSE-MIT",
+            "[Jane](mailto:jane@example.com)": "Jane (jane@example.com)",
+            "<jane@example.com>": "jane@example.com",
         }.items():
             with self.subTest(link):
                 self.assert_blocks(f"see {link}.", paragraph(f"see {expected}."))
@@ -47,32 +49,39 @@ class Markdown(unittest.TestCase):
     def test_html_is_reduced_to_its_text(self) -> None:
         self.assert_blocks('a <b onclick="x()">b</b><BR/>c &amp; d<!-- e -->', paragraph("a b\nc & d"))
         self.assert_blocks("<div>\n  some <i>text</i> &lt;\n<style>p {}</style></div>", paragraph("some text <"))
+        self.assert_blocks("<p>one</p><p>two</p>", paragraph("one\ntwo"))
         self.assert_blocks("<script>\nalert(1)\n</script>\n\nafter", paragraph("after"))
 
     def test_an_invisible_character_cannot_hide_behind_an_entity(self) -> None:
         self.assert_blocks("a&#8238;b&#x200B;c&#xAD;d", paragraph("abcd"))
         self.assert_blocks("<p>a&#8238;b</p>", paragraph("ab"))
+        self.assert_blocks("a&#xE000;b&#x378;c", paragraph("abc"))
 
     def test_what_cannot_be_shown_yet_is_refused(self) -> None:
-        for text in ("![a](https://example.com/b.png)", "> quoted", "a\n\n---\n\nb"):
+        for text in ("![a](https://example.com/b.png)", "> quoted", "a\n\n---\n\nb", "(c) Jane <jane at a.b>", "a <script>b()</script>"):
             with self.subTest(text), self.assertRaises(DocumentError):
                 document.read("LICENSE.md", text)
 
 
 class Formats(unittest.TestCase):
     def test_plain_text_keeps_its_lines_and_columns(self) -> None:
-        text = "  Title\n\n  *one*   <LICENSE-MIT or http://example.com>\n#1"
+        text = "  Title\n\n  *one*   <LICENSE-MIT or http://example.com>\n#1\n# a comment\nparts[1](2)"
         for name in ("LICENSE", "LICENSE.txt", "LICENSE-MIT", "LICENSE-2.0"):
             with self.subTest(name):
                 self.assertEqual(document.read(name, text), (Preformatted(text),))
 
     def test_markdown_is_recognised_without_an_extension(self) -> None:
         self.assertEqual(document.read("COPYING", "# Title"), (Heading(1, "Title"),))
-        self.assertEqual(document.read("COPYING", "a [b](c)"), (paragraph("a b"),))
+        for name in ("COPYING", "LICENSE-2.0", "LICENSE.mkd"):
+            with self.subTest(name):
+                text = "a [b](https://example.com) c"
+                self.assertEqual(document.read(name, text), (paragraph("a b (https://example.com) c"),))
+        self.assertEqual(document.read("COPYING", "a [b](NOTICE)"), (paragraph("a b"),))
+        self.assertEqual(document.read("COPYING", "a <b>c</b>"), (paragraph("a c"),))
         self.assertEqual(document.read("COPYING.txt", "# Title"), (Preformatted("# Title"),))
 
     def test_another_markup_is_refused(self) -> None:
-        for name in ("LICENSE.html", "LICENSE.adoc", "LICENSE.RST"):
+        for name in ("LICENSE.html", "LICENSE.xhtml", "LICENSE.adoc", "LICENSE.RST"):
             with self.subTest(name), self.assertRaises(DocumentError):
                 document.read(name, "text")
 
