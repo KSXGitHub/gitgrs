@@ -1,5 +1,6 @@
 use crate::env::Env;
-use gitgrs_git::{GitError, Head, Repository};
+use gitgrs_doap::{Project, parse};
+use gitgrs_git::{CommitId, GitError, Head, RepoPath, Repository, TreeEntry};
 use gitgrs_worker::Task;
 use std::{
     collections::HashMap,
@@ -9,6 +10,8 @@ use std::{
 /// How many repositories are looked at at once. Each has a thread of its own, because one on
 /// a server that is gone can take minutes to fail.
 const MOST_READERS: usize = 8;
+/// More than this is not read for the sake of a name.
+const MOST_DOAP_BYTES: u64 = 256 << 10;
 
 /// What the list says about the repositories in it beyond their paths.
 #[derive(Default)]
@@ -17,7 +20,7 @@ pub(super) struct AllDetails(HashMap<PathBuf, Details>);
 #[derive(Default)]
 struct Details {
     state: State,
-    job: Option<Task<Option<String>, GitError>>,
+    job: Option<Task<Read, GitError>>,
     /// Whether to read the repository again, and show what is known until then.
     is_outdated: bool,
 }
@@ -26,26 +29,57 @@ struct Details {
 enum State {
     #[default]
     Unknown,
-    /// The branch that is checked out, unless there is none.
-    Read(Option<String>),
+    Read(Read),
     Missing(String),
 }
 
+/// What a repository says.
+#[derive(Debug, Default)]
+pub(super) struct Read {
+    /// The branch that is checked out, unless there is none.
+    pub(super) branch: Option<String>,
+    /// What the project says about itself.
+    pub(super) project: Project,
+}
+
 /// What is known about one repository so far.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug)]
 pub(super) enum Known<'details> {
     Nothing,
-    Branch(&'details str),
+    Read(&'details Read),
     /// Why the repository cannot be opened.
     Missing(&'details str),
 }
 
-fn read(path: &Path) -> Result<Option<String>, GitError> {
-    Ok(match Repository::open(path)?.head() {
-        Head::Branch { name, .. } | Head::Unborn(Some(name)) => Some(name.to_string()),
-        Head::Detached(_) => Some("HEAD".to_owned()),
-        Head::Unborn(None) | Head::Unreadable => None,
+fn read(path: &Path) -> Result<Read, GitError> {
+    let repository = Repository::open(path)?;
+    let (branch, commit) = match repository.head() {
+        Head::Branch { name, commit } => (Some(name.to_string()), Some(commit)),
+        Head::Detached(commit) => (Some("HEAD".to_owned()), Some(commit)),
+        Head::Unborn(name) => (name.map(|name| name.to_string()), None),
+        Head::Unreadable => (None, None),
+    };
+    // A project says nothing about itself if what it says cannot be read.
+    let project = commit.and_then(|commit| read_project(&repository, commit));
+    Ok(Read {
+        branch,
+        project: project.unwrap_or_default(),
     })
+}
+
+/// What the first `*.doap` file of a commit says.
+fn read_project(repository: &Repository, commit: CommitId) -> Option<Project> {
+    let tree = repository.commit(commit).ok()?.tree;
+    let entries = repository.directory(tree, &RepoPath::default()).ok()?;
+    let file = entries.into_iter().find_map(|entry| match entry {
+        TreeEntry::File(file) if file.path.as_bstr().ends_with(b".doap") => Some(file),
+        _ => None,
+    })?;
+    if repository.raw_size(&file).ok()? > MOST_DOAP_BYTES {
+        return None;
+    }
+    let content = repository.raw_content(&file).ok()?;
+    parse(str::from_utf8(&content).ok()?).ok()
 }
 
 impl AllDetails {
@@ -67,8 +101,8 @@ impl AllDetails {
             details.is_outdated = false;
         }
         match self.0.get(path).map(|details| &details.state) {
-            None | Some(State::Unknown | State::Read(None)) => Known::Nothing,
-            Some(State::Read(Some(branch))) => Known::Branch(branch),
+            None | Some(State::Unknown) => Known::Nothing,
+            Some(State::Read(read)) => Known::Read(read),
             Some(State::Missing(reason)) => Known::Missing(reason),
         }
     }
@@ -79,7 +113,7 @@ impl AllDetails {
             if let Some(result) = details.job.as_mut().and_then(Task::poll) {
                 details.job = None;
                 details.state = match result {
-                    Ok(branch) => State::Read(branch),
+                    Ok(read) => State::Read(read),
                     Err(error) => State::Missing(error.to_string()),
                 };
             }

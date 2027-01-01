@@ -3,6 +3,7 @@ use egui::{Key, Modifiers};
 use gitgrs_fixture::Fixture;
 use pretty_assertions::assert_eq;
 use std::{fs, path::PathBuf};
+use text_block_macros::text_block;
 
 fn repository() -> Fixture {
     let fixture = Fixture::new();
@@ -36,6 +37,60 @@ fn projects_are_listed_with_their_branches() {
     stage.settled_picture("projects");
     assert!(stage.find("newer").top() < stage.find("missing").top());
     assert_eq!(paths(&stage).len(), 3, "a missing one stays");
+}
+
+#[test]
+fn a_project_says_what_it_is() {
+    let fixture = repository();
+    let doap = |name: &str| {
+        let body = text_block! {
+            "<name>{}</name>"
+            "<shortdesc>Look at one thing after another, and then at the rest of them as well"
+            "while it lasts</shortdesc>"
+            "<programming-language>Vala</programming-language>"
+            "<programming-language>C</programming-language>"
+        };
+        let body = body.replace("{}", name);
+        format!(r#"<Project xmlns="http://usefulinc.com/ns/doap#">{body}</Project>"#)
+    };
+    fixture.commit_file("sub/inner.doap", doap("Inner"), "Describe a part");
+    fixture.commit_file("viewer.doap", doap("The Viewer"), "Describe the project");
+    fixture.commit_file("viewer.doap2", "", "Add another file");
+    let mut stage = listed(&fixture, &["."]);
+    stage.wait_for("The Viewer");
+    assert!(!stage.shows("Inner"));
+    let name = stage.find("The Viewer");
+    let description = stage.find("Look at one thing after another");
+    assert!(name.right() < description.left());
+    let (branch, vala) = (stage.find("main"), stage.find("Vala"));
+    assert!((branch.center().y - vala.center().y).abs() < 2.0);
+    assert!(vala.right() < stage.find("C").left());
+    stage.settled_picture("project-described");
+    // What is in the working tree does not count.
+    fixture.write("viewer.doap", doap("Changed"));
+    stage.key(Modifiers::NONE, Key::F5);
+    stage.wait_for("The Viewer");
+    fixture.commit_file("viewer.doap", "broken", "Break the description");
+    stage.key(Modifiers::NONE, Key::F5);
+    stage.wait_until("the name of the directory", |stage| {
+        !stage.shows("The Viewer")
+    });
+    assert!(stage.shows("main"), "the branch does not depend on it");
+}
+
+#[test]
+fn the_menu_of_a_project_begins_a_selection() {
+    let fixture = repository();
+    fixture.git(["init", "--quiet", "--initial-branch=topic", "sub/newer"]);
+    let mut stage = listed(&fixture, &["sub/newer", "."]);
+    stage.wait_for("main");
+    stage.secondary_click("topic");
+    stage.click("Select");
+    stage.wait_for("Remove from the list");
+    stage.settled_picture("project-selected");
+    stage.click("Remove from the list");
+    stage.wait_until("one project", |stage| !stage.shows("topic"));
+    assert_eq!(paths(&stage), [fixture.path()]);
 }
 
 #[test]

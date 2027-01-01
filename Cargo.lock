@@ -1623,6 +1623,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "gitgrs-doap"
+version = "0.0.0"
+dependencies = [
+ "derive_more",
+ "pretty_assertions",
+ "roxmltree",
+ "text-block-macros",
+]
+
+[[package]]
 name = "gitgrs-fixture"
 version = "0.0.0"
 dependencies = [
@@ -1853,6 +1863,7 @@ dependencies = [
  "gitgrs-change",
  "gitgrs-custom-action",
  "gitgrs-diff",
+ "gitgrs-doap",
  "gitgrs-fixture",
  "gitgrs-git",
  "gitgrs-highlight",

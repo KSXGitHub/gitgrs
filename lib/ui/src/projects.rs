@@ -64,6 +64,8 @@ enum RowAction {
     /// Open the repository, or check the row while rows can be checked.
     Activate,
     OpenInWindow,
+    /// Check the row, and let others be checked.
+    Check,
     Remove,
     DeleteSources,
 }
@@ -325,6 +327,9 @@ impl ProjectsView {
                     checked.insert(path);
                 }
             }
+            (RowAction::Check, checked) => {
+                checked.get_or_insert_default().insert(path);
+            }
             (RowAction::OpenInWindow, _) => env.command(WindowCommand::Open(Start::on(path))),
             (RowAction::Remove, _) => remove::forget(vec![path], env),
             (RowAction::DeleteSources, _) => remove::ask_to_delete(vec![path], env),
@@ -384,26 +389,31 @@ fn frame_list(ui: &Ui, rect: Rect, theme: &Theme) {
     painter.rect(rect, 0.0, fill, stroke, StrokeKind::Outside);
 }
 
-/// The menu of a row.
+/// Lines in the menu of a row are between the groups.
+const MENU: [&[(&str, RowAction)]; 3] = [
+    &[
+        ("Open", RowAction::Activate),
+        ("Open in New Window", RowAction::OpenInWindow),
+    ],
+    &[("Select", RowAction::Check)],
+    &[
+        ("Remove from the List", RowAction::Remove),
+        ("Delete Sources…", RowAction::DeleteSources),
+    ],
+];
+
+/// Show the menu of a row.
 fn row_menu(row: &Response) -> Option<RowAction> {
     let mut chosen = None;
     context_menu(row, |ui| {
-        for (label, action) in [
-            ("Open", RowAction::Activate),
-            ("Open in New Window", RowAction::OpenInWindow),
-        ] {
-            if ui.button(label).clicked() {
-                chosen = Some(action);
+        for (index, items) in MENU.iter().enumerate() {
+            if index > 0 {
+                ui.separator();
             }
-        }
-        ui.separator();
-        for (label, action) in [
-            ("Remove from the List", RowAction::Remove),
-            ("Delete Sources…", RowAction::DeleteSources),
-        ] {
-            if ui.button(label).clicked() {
-                chosen = Some(action);
-            }
+            let clicked = items
+                .iter()
+                .filter(|(label, _)| ui.button(*label).clicked());
+            chosen = clicked.map(|(_, action)| *action).last().or(chosen);
         }
     });
     chosen
