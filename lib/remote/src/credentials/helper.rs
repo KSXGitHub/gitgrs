@@ -29,10 +29,15 @@ pub(super) struct Helpers {
     request: Context,
 }
 
-/// What a helper answered.
-pub(super) struct HelperAnswer {
-    pub credential: Credential,
-    pub receipt: NextAction,
+/// What the helpers answered together.
+pub(super) enum HelperAnswer {
+    Credential {
+        credential: Credential,
+        receipt: NextAction,
+    },
+    Nothing,
+    /// One of them wants nobody else to be asked, the user included.
+    Quit,
 }
 
 impl Helpers {
@@ -63,7 +68,7 @@ impl Helpers {
 
     /// The first complete answer. A helper that fails counts as one that has no
     /// answer, as it does for git.
-    pub(super) fn ask(&self, cancel: &Cancel) -> RemoteResult<Option<HelperAnswer>> {
+    pub(super) fn ask(&self, cancel: &Cancel) -> RemoteResult<HelperAnswer> {
         let mut request = self.request.clone();
         for program in &self.programs {
             let action = Action::Get(request.clone());
@@ -76,19 +81,19 @@ impl Helpers {
             if let (Some(user), Some(password)) = (&request.username, &request.password) {
                 answer.username = Some(user.clone());
                 answer.password = Some(password.clone());
-                return Ok(Some(HelperAnswer {
+                return Ok(HelperAnswer::Credential {
                     credential: Credential {
                         user: user.clone(),
                         password: Secret::new(password.clone()),
                     },
                     receipt: answer.into(),
-                }));
+                });
             }
             if outcome.quit {
-                break;
+                return Ok(HelperAnswer::Quit);
             }
         }
-        Ok(None)
+        Ok(HelperAnswer::Nothing)
     }
 
     /// Everything that a helper answered, along with what it was asked. The

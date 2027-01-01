@@ -61,6 +61,7 @@ pub struct Refusal {
 struct State {
     directory: PathBuf,
     options: Options,
+    login: Mutex<Option<(&'static str, &'static str)>>,
     connections: AtomicUsize,
     requests: Mutex<Vec<Request>>,
 }
@@ -83,6 +84,7 @@ impl HttpServer {
         let port = listener.local_addr().expect("the port").port();
         let state = Arc::new(State {
             directory: directory.to_owned(),
+            login: Mutex::new(options.login),
             options,
             connections: AtomicUsize::new(0),
             requests: Mutex::default(),
@@ -109,6 +111,11 @@ impl HttpServer {
 
     pub fn address(&self) -> String {
         format!("127.0.0.1:{}", self.port)
+    }
+
+    /// Take another user and password from now on.
+    pub fn change_login(&self, login: (&'static str, &'static str)) {
+        *self.state.login.lock().expect("no panic") = Some(login);
     }
 
     /// How many connections were opened so far.
@@ -199,7 +206,7 @@ impl State {
     }
 
     fn is_allowed(&self, request: &Request) -> bool {
-        let Some((user, password)) = self.options.login else {
+        let Some((user, password)) = *self.login.lock().expect("no panic") else {
             return true;
         };
         if self.options.shows_refs && request.method == "GET" {
