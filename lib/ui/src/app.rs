@@ -342,7 +342,10 @@ impl App {
             match effect {
                 Effect::Window(command) => commands.push(command),
                 Effect::Report(notice) => self.overlay.notices.push(notice),
-                Effect::Show(dialog) => self.overlay.dialogs.push(dialog),
+                Effect::Show(dialog) => {
+                    dialog::forget_fields(context);
+                    self.overlay.dialogs.push(dialog);
+                }
                 Effect::Start(operation) => self.overlay.operations.push(operation),
                 Effect::Await(job) => self.overlay.awaited.push(job),
                 Effect::ShowProjects => {

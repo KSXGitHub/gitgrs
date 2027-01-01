@@ -16,6 +16,7 @@ use std::{
     net::{TcpListener, TcpStream},
     sync::mpsc::channel,
     thread::{self, Scope, ScopedJoinHandle},
+    time::Duration,
 };
 
 /// What `ada` with the password `secret` sends.
@@ -132,6 +133,34 @@ fn a_closed_question_has_no_answer() {
             assert_eq!(secret.as_ref().map(Secret::expose), expected);
         });
     }
+}
+
+/// A text that was undone must not go to another server.
+#[test]
+fn a_secret_is_forgotten_with_its_dialog() {
+    let request = |name: &str| PassphraseRequest {
+        key_file: format!("/keys/{name}").into(),
+        refused: false,
+    };
+    let mut stage = Stage::start(crate::Start::default());
+    thread::scope(|scope| {
+        for (name, key) in [("first", Key::A), ("second", Key::Z)] {
+            let request = request(name);
+            let secret = ask(scope, &mut stage, move |asker| asker.passphrase(&request));
+            stage.wait_for(&format!("/keys/{name}"));
+            if name == "first" {
+                stage.write("abc");
+                // Only what has been there for a second can come back.
+                thread::sleep(Duration::from_millis(1100));
+                stage.frame();
+            }
+            stage.key(Modifiers::COMMAND, key);
+            stage.key(Modifiers::NONE, Key::Enter);
+            let secret = secret.join().expect("answer");
+            let expected = if name == "first" { "abc" } else { "" };
+            assert_eq!(secret.as_ref().map(Secret::expose), Some(expected));
+        }
+    });
 }
 
 #[test]
