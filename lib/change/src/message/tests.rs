@@ -50,6 +50,11 @@ fn committer() -> Identity {
 
 const TRAILER: &str = "Signed-off-by: C O Mitter <committer@example.com>";
 
+fn signed_off_by_git(message: &str) -> String {
+    let once = "--if-exists=addIfDifferent";
+    piped_through_git(&["interpret-trailers", once, "--trailer", TRAILER], message)
+}
+
 #[test]
 fn the_sign_off_joins_trailers_and_starts_a_paragraph_after_anything_else() {
     for message in [
@@ -64,23 +69,40 @@ fn the_sign_off_joins_trailers_and_starts_a_paragraph_after_anything_else() {
         "subject\n\ntext\nmore\ntext\neven\nSigned-off-by: A <a>\n",
         "subject\n\n(cherry picked from commit 1234)\n",
     ] {
-        let expected = piped_through_git(
-            &[
-                "interpret-trailers",
-                "--if-exists=addIfDifferent",
-                "--trailer",
-                TRAILER,
-            ],
-            message,
-        );
-        assert_eq!(sign_off(message, &committer()), expected);
+        assert_eq!(sign_off(message, &committer()), signed_off_by_git(message));
     }
 }
 
 #[test]
-fn a_message_is_signed_off_once_whatever_the_case() {
-    let message = format!("subject\n\n{}\n\nmore\n", TRAILER.to_uppercase());
-    assert_eq!(sign_off(&message, &committer()), message);
+fn a_sign_off_among_the_trailers_is_not_repeated() {
+    for trailers in [
+        TRAILER.to_owned(),
+        TRAILER.to_uppercase(),
+        format!("{TRAILER}\nReviewed-by: A"),
+        format!("text\n{TRAILER}"),
+    ] {
+        let message = format!("subject\n\n{trailers}\n");
+        assert_eq!(signed_off_by_git(&message), message);
+        assert_eq!(sign_off(&message, &committer()), message);
+    }
+}
+
+#[test]
+fn a_sign_off_outside_of_the_trailers_does_not_count() {
+    for body in [
+        format!("{TRAILER}\n\nmore"),
+        format!("the text {TRAILER}"),
+        format!("{TRAILER} and more"),
+        format!("text\nmore\ntext\neven\nmore\n{TRAILER}"),
+    ] {
+        let message = format!("subject\n\n{body}\n");
+        let signed_off = signed_off_by_git(&message);
+        assert_ne!(signed_off, message);
+        assert_eq!(sign_off(&message, &committer()), signed_off);
+    }
+    let subject = format!("{TRAILER}\n");
+    let signed_off = signed_off_by_git(&subject);
+    assert_eq!(sign_off(&subject, &committer()), signed_off);
 }
 
 #[test]
