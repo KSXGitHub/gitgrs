@@ -6,9 +6,11 @@ use crate::{
     ChangeError,
     testing::{branch, log, new_fixture, open, ref_name, revision},
 };
+use bstr::ByteSlice;
 use gitgrs_fixture::Fixture;
+use gitgrs_git::BranchName;
 use pretty_assertions::assert_eq;
-use std::fs;
+use std::{ffi::OsStr, fs, os::unix::ffi::OsStrExt};
 
 const NAMED: &str = "A U Thor <author@example.com>";
 
@@ -132,6 +134,24 @@ fn a_renamed_branch_keeps_its_log_and_configuration_and_stays_checked_out() {
     assert_eq!(config(&clone).matches("[branch").count(), 1);
     assert!(!clone.join(".git/refs/heads/main").exists());
     assert!(!clone.join(".git/logs/refs/heads/main").exists());
+}
+
+#[test]
+fn a_branch_is_renamed_from_and_to_a_name_that_is_not_utf_8() {
+    let fixture = new_fixture();
+    fixture.commit("first");
+    let names = [&b"caf\xE9"[..], b"th\xE9"];
+    let [old, new] = names.map(|name| BranchName::new(name).unwrap());
+    for (from, to) in [(branch("main"), old.clone()), (old, new)] {
+        rename_branch(&open(&fixture), &from, &to).unwrap();
+    }
+    assert_eq!(fixture.read(".git/HEAD"), b"ref: refs/heads/th\xE9\n");
+    let entry = b"Branch: renamed refs/heads/caf\xE9 to refs/heads/th\xE9\n";
+    let logs = fixture.join(".git/logs");
+    let log = logs.join(OsStr::from_bytes(b"refs/heads/th\xE9"));
+    for log in [fixture.read(log), fixture.read(logs.join("HEAD"))] {
+        assert!(log.ends_with(entry), "{}", log.as_bstr());
+    }
 }
 
 #[test]

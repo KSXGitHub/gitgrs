@@ -4,6 +4,7 @@ use crate::{
     testing::{branch, commit_id, copy, files, new_fixture, open, revision, state},
 };
 use gitgrs_fixture::Fixture;
+use gitgrs_git::BranchName;
 use gitgrs_worker::Cancel;
 use gix::{
     ObjectId,
@@ -13,7 +14,11 @@ use gix::{
     },
 };
 use pretty_assertions::assert_eq;
-use std::{fs, os::unix::fs::symlink};
+use std::{
+    ffi::OsStr,
+    fs,
+    os::unix::{ffi::OsStrExt, fs::symlink},
+};
 
 mod like_git;
 mod local_changes;
@@ -445,4 +450,21 @@ fn an_index_that_names_directories_is_refused() {
         "{outcome:?}",
     );
     assert_eq!(state(&fixture, fixture.path()), before);
+}
+
+#[test]
+fn a_branch_whose_name_is_not_utf_8_is_checked_out_under_it() {
+    let fixture = new_fixture();
+    fixture.commit("first");
+    fixture.git([OsStr::new("branch"), OsStr::from_bytes(b"caf\xE9")]);
+    let name = BranchName::new(&b"caf\xE9"[..]).expect("a valid name");
+    let target = CheckoutTarget::Branch(name);
+    checkout(&open(&fixture), &target, &Cancel::default()).expect("check it out");
+    let head = b"ref: refs/heads/caf\xE9\n";
+    assert_eq!(fixture.read(".git/HEAD"), head);
+
+    // Git finds the last branch in the log.
+    switch(&fixture, "main").expect("switch the branch");
+    fixture.git(["checkout", "--quiet", "-"]);
+    assert_eq!(fixture.read(".git/HEAD"), head);
 }
