@@ -177,6 +177,8 @@ fn head_says_what_is_checked_out() {
     fixture.git(["switch", "--quiet", "--detach"]);
     let head = refs(&fixture).head;
     assert_eq!(head, Head::Detached(first));
+    let repository = Repository::open(fixture.path()).expect("open the repository");
+    assert_eq!(repository.head(), head);
     assert_eq!((head.commit(), head.branch()), (Some(first), None));
 }
 

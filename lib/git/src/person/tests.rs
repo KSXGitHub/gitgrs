@@ -36,6 +36,11 @@ fn a_signature_is_read_from_its_raw_form() {
     };
     assert_eq!(Signature::from(raw), signature);
     assert_eq!(signature.to_string(), "Nguyễn Văn A <a@example.com>");
+    let written = gix::actor::Signature::from(&signature);
+    let mut bytes = Vec::new();
+    written.write_to(&mut bytes).expect("write to memory");
+    let expected = "Nguyễn Văn A <a@example.com> 1700000000 +0700";
+    assert_eq!(String::from_utf8(bytes).expect("it is text"), expected);
 }
 
 #[test]
