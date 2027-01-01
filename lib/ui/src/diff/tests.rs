@@ -88,6 +88,34 @@ fn every_file_is_folded_at_once() {
     assert!(!stage.shows("one after 20") && !stage.shows("two after 20"));
 }
 
+#[test]
+fn the_file_at_the_top_stays_there_when_all_are_opened_and_closed() {
+    let fixture = Fixture::new();
+    let names: Vec<_> = (10..90).map(|number| format!("file-{number}")).collect();
+    let names: Vec<_> = names.iter().map(String::as_str).collect();
+    change_lines(&fixture, &names, &[20]);
+    let mut stage = Stage::open(&fixture);
+    stage.wait_for("Expand all");
+    stage.scroll(-900.0);
+    let first = |stage: &Stage| {
+        let shown = names.iter().filter(|name| stage.shows(name));
+        shown
+            .min_by(|first, second| {
+                let top = stage.find(first).top();
+                top.total_cmp(&stage.find(second).top())
+            })
+            .map(|name| (*name).to_owned())
+    };
+    let before = first(&stage).expect("there is one");
+    assert_ne!(before, "file-10");
+    for button in ["Expand all", "Collapse all"] {
+        stage.click(button);
+        stage.finish_jobs();
+        stage.frame();
+        assert_eq!(first(&stage).as_ref(), Some(&before), "{button}");
+    }
+}
+
 /// On many keyboards the plus is on the key of the equals sign, and needs Shift.
 #[test]
 fn the_keys_for_the_zoom_leave_the_files_alone() {

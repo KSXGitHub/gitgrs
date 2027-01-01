@@ -53,19 +53,20 @@ impl DiffView {
         }
         let command_alt = Modifiers::COMMAND | Modifiers::ALT;
         if pressed(command_alt, Key::ArrowUp) {
-            self.steps.push_back(Step::To(End::First));
+            self.walk.steps.push_back(Step::To(End::First));
         } else if pressed(command_alt, Key::ArrowDown) {
-            self.steps.push_back(Step::To(End::Last));
+            self.walk.steps.push_back(Step::To(End::Last));
         } else if pressed(Modifiers::ALT, Key::ArrowDown) {
-            self.steps.push_back(Step::Next);
+            self.walk.steps.push_back(Step::Next);
         } else if self.can_go_back() && pressed(Modifiers::ALT, Key::ArrowUp) {
-            self.steps.push_back(Step::Previous);
+            self.walk.steps.push_back(Step::Previous);
         }
     }
 
     /// Hide or show the unchanged lines if the whole files are shown, and every file otherwise.
     fn fold_all(&mut self, is_open: bool) {
         if self.options.context.is_none() {
+            self.anchor.kept = self.anchor.first;
             let files = self.files.iter_mut();
             files.for_each(|file| file.open_folds(is_open));
         } else {
@@ -74,7 +75,8 @@ impl DiffView {
     }
 
     fn can_go_back(&self) -> bool {
-        self.cursor
+        self.walk
+            .cursor
             .is_some_and(|cursor| cursor.file > 0 || cursor.block.is_some_and(|block| block > 0))
     }
 
@@ -91,18 +93,18 @@ impl DiffView {
             height: height as u64,
         };
         loop {
-            if let Some(goal) = self.goal {
+            if let Some(goal) = self.walk.goal {
                 self.reach(goal, ends, grid, screen);
             }
-            if self.goal.is_some() {
+            if self.walk.goal.is_some() {
                 break;
             }
-            let Some(step) = self.steps.pop_front() else {
+            let Some(step) = self.walk.steps.pop_front() else {
                 break;
             };
             self.take_step(step, ends, grid, screen);
         }
-        let cursor = self.cursor;
+        let cursor = self.walk.cursor;
         for (index, file) in self.files.iter_mut().enumerate() {
             let here = cursor.filter(|cursor| cursor.file == index);
             file.current = here.and_then(|cursor| cursor.block);
@@ -110,7 +112,7 @@ impl DiffView {
     }
 
     fn take_step(&mut self, step: Step, ends: &[u64], grid: &Grid, screen: Screen) {
-        let Some(cursor) = self.cursor else {
+        let Some(cursor) = self.walk.cursor else {
             let file = block_at(ends, screen.top).saturating_sub(1);
             let end = if step == Step::To(End::Last) {
                 End::Last
@@ -140,7 +142,7 @@ impl DiffView {
                 }
             },
         };
-        self.cursor = Some(Cursor {
+        self.walk.cursor = Some(Cursor {
             block: Some(block),
             ..cursor
         });
@@ -150,7 +152,7 @@ impl DiffView {
     fn go_to(&mut self, file: usize, end: End) {
         if let Some(block) = self.files.get_mut(file) {
             block.is_open = true;
-            self.goal = Some(Goal { file, end });
+            self.walk.goal = Some(Goal { file, end });
         }
     }
 
@@ -158,7 +160,7 @@ impl DiffView {
     fn reach(&mut self, goal: Goal, ends: &[u64], grid: &Grid, screen: Screen) {
         let file = self.files.get(goal.file).filter(|file| file.is_open);
         let Some(file) = file else {
-            self.goal = None;
+            self.walk.goal = None;
             return;
         };
         let Some(count) = file.block_count() else {
@@ -166,8 +168,8 @@ impl DiffView {
             let top = ends.get(goal.file).copied().unwrap_or_default();
             return self.scroll.jump(top);
         };
-        self.goal = None;
-        self.cursor = Some(Cursor {
+        self.walk.goal = None;
+        self.walk.cursor = Some(Cursor {
             file: goal.file,
             block: match goal.end {
                 End::First => (count > 0).then_some(0),
@@ -180,7 +182,7 @@ impl DiffView {
     /// Scroll until the cursor is a third of the height from the top, unless it is well in
     /// sight.
     fn reveal_cursor(&mut self, ends: &[u64], grid: &Grid, screen: Screen) {
-        let Some(cursor) = self.cursor else {
+        let Some(cursor) = self.walk.cursor else {
             return;
         };
         let top = ends.get(cursor.file).copied().unwrap_or_default();
