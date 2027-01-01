@@ -1,9 +1,9 @@
 //! A reference below `refs/replace/` changes what a repository shows, and not
 //! what it sends.
 
-use crate::support::{bare, follower, open, origin, ref_name, session};
+use crate::support::{bare, follower, open, origin, push, ref_name, session};
 use gitgrs_fixture::Fixture;
-use gitgrs_remote::{FetchOptions, PushOptions, PushSource, PushSpec, fetch, push};
+use gitgrs_remote::{FetchOptions, PushOptions, PushSource, PushSpec, fetch};
 use pretty_assertions::assert_eq;
 
 const WITHOUT_REPLACEMENTS: &str = "--no-replace-objects";

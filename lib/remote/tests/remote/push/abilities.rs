@@ -2,10 +2,10 @@
 //! in for them is a program that runs in place of `ssh`.
 
 use super::{MAIN, spec, statuses};
-use crate::support::{Hooks, bare, environment, follower, open, origin, refs, session};
+use crate::support::{Hooks, bare, environment, follower, open, origin, push, refs, session};
 use gitgrs_fixture::Fixture;
 use gitgrs_remote::{
-    PushOptions, PushReport, PushStatus, Rejection, RemoteError, RemoteResult, Session, push,
+    PushOptions, PushReport, PushStatus, Rejection, RemoteError, RemoteResult, Session,
 };
 use pretty_assertions::assert_eq;
 use std::{thread, time::Duration};

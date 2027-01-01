@@ -83,7 +83,7 @@ pub fn fetch(
         TagPolicy::None => Tags::None,
         TagPolicy::All => Tags::All,
     };
-    let url = url_of(&configured, remote, Direction::Fetch)?;
+    let url = url_of(&configured, remote)?;
     check_allowed(&local, &url, ChosenBy::User)?;
     let transfer = Transfer {
         remote: configured.clone().with_fetch_tags(tags),
@@ -155,14 +155,10 @@ fn is_configured(repository: &gix::Repository, name: &RemoteName) -> bool {
         .any(|known| known.as_bstr() == name.as_bstr())
 }
 
-/// The address of a remote once `insteadOf` and the like have been applied.
-pub(crate) fn url_of(
-    remote: &Remote<'_>,
-    name: &RemoteName,
-    direction: Direction,
-) -> RemoteResult<RemoteUrl> {
+/// The address of a remote once `insteadOf` has been applied.
+fn url_of(remote: &Remote<'_>, name: &RemoteName) -> RemoteResult<RemoteUrl> {
     remote
-        .url(direction)
+        .url(Direction::Fetch)
         .cloned()
         .map(RemoteUrl::from)
         .ok_or_else(|| RemoteError::UnknownRemote { name: name.clone() })

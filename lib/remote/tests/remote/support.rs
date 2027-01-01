@@ -8,7 +8,8 @@ use command_extra::CommandExtra;
 use gitgrs_fixture::{Fixture, isolation};
 use gitgrs_git::{RefName, RemoteName, Repository};
 use gitgrs_remote::{
-    Credentials, Environment, HookCall, HookOutcome, HookRunner, NoPrompt, Prompt, Session,
+    Credentials, Environment, HookCall, HookOutcome, HookRunner, NoPrompt, Prompt, PushOptions,
+    PushReport, PushSpec, RemoteResult, Session,
 };
 use std::{
     fs::{self, Permissions},
@@ -67,6 +68,18 @@ pub fn follower(url: &str) -> Fixture {
     // Since version 2.48, git adds `refs/remotes/origin/HEAD` otherwise.
     fixture.git(["config", "remote.origin.followRemoteHEAD", "never"]);
     fixture
+}
+
+/// Push to a remote that has one URL.
+pub fn push(
+    repository: &Repository,
+    remote: &RemoteName,
+    specs: &[PushSpec],
+    options: &PushOptions,
+    session: &Session,
+) -> RemoteResult<PushReport> {
+    let mut attempts = gitgrs_remote::push(repository, remote, specs, options, session)?;
+    attempts.remove(0).outcome
 }
 
 /// The refs of a repository, one per line, as `name id`.

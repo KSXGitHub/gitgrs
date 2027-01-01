@@ -1,7 +1,7 @@
-use crate::support::{Daemon, follower, open, origin, ref_name, session};
+use crate::support::{Daemon, follower, open, origin, push, ref_name, session};
 use gitgrs_fixture::Fixture;
 use gitgrs_remote::{
-    FetchOptions, PushOptions, PushSource, PushSpec, PushStatus, RemoteError, fetch, push,
+    FetchOptions, PushOptions, PushSource, PushSpec, PushStatus, RemoteError, fetch,
 };
 use pretty_assertions::assert_eq;
 

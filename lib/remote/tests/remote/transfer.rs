@@ -1,8 +1,8 @@
-use crate::support::{HttpServer, Options, bare, noise, open, origin, ref_name, session};
+use crate::support::{HttpServer, Options, bare, noise, open, origin, push, ref_name, session};
 use gitgrs_fixture::Fixture;
 use gitgrs_remote::{
     CloneOptions, FetchOptions, PushOptions, PushSource, PushSpec, PushStatus, RemoteError,
-    RemoteUrl, clone, fetch, push,
+    RemoteUrl, clone, fetch,
 };
 use pretty_assertions::assert_eq;
 use std::{

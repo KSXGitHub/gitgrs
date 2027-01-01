@@ -16,7 +16,8 @@ pub use error::{RemoteError, RemoteResult};
 pub use fetch::{FetchOptions, FetchReport, RefUpdate, RefUpdateKind, TagPolicy, fetch};
 pub use hook::{HookCall, HookOutcome, HookRunner};
 pub use push::{
-    PushOptions, PushReport, PushSource, PushSpec, PushStatus, PushedRef, Rejection, push,
+    PushAttempt, PushOptions, PushReport, PushSource, PushSpec, PushStatus, PushedRef, Rejection,
+    push,
 };
 pub use session::Session;
 pub use url::{RemoteUrl, target_directory_name};

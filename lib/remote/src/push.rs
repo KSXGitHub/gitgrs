@@ -1,17 +1,17 @@
 pub(crate) use command::Command;
 pub(crate) use plan::is_ancestor;
 pub use plan::{PushSource, PushSpec};
-pub use status::{PushReport, PushStatus, PushedRef, Rejection};
+pub use status::{PushAttempt, PushReport, PushStatus, PushedRef, Rejection};
 
 use crate::{
-    HookCall, RemoteError, RemoteResult, Session,
-    fetch::{find_remote, url_of},
+    HookCall, RemoteError, RemoteResult, RemoteUrl, Session,
+    fetch::find_remote,
     hook::{self, HookRunner},
     transport::{ChosenBy, Link, Purpose, check_allowed, connect},
 };
 use advertisement::Advertisement;
 use gitgrs_git::{RemoteName, Repository};
-use gix::{bstr::BString, remote::Direction};
+use gix::{Remote, bstr::BString, remote::Direction};
 use gix_transport::client::{MessageKind, WriteMode, blocking_io::Transport};
 use plan::{Plan, Planned};
 use std::sync::Arc;
@@ -36,6 +36,9 @@ pub struct PushOptions {
 /// Update the refs of `remote` as `specs` say, and the remote-tracking branches
 /// that follow them.
 ///
+/// A remote may have several URLs for pushing. There is one attempt for each of
+/// them, and one that fails does not keep the others from being made.
+///
 /// A ref that cannot be updated is not an error: [`PushReport::refs`] says so for
 /// each one.
 pub fn push(
@@ -44,55 +47,95 @@ pub fn push(
     specs: &[PushSpec],
     options: &PushOptions,
     session: &Session,
-) -> RemoteResult<PushReport> {
-    session.check_cancelled()?;
+) -> RemoteResult<Vec<PushAttempt>> {
     let mut local = repository.local();
     local.committer_or_set_generic_fallback()?;
     let configured = find_remote(&local, remote)?;
-    let url = url_of(&configured, remote, Direction::Push)?;
-    check_allowed(&local, &url, ChosenBy::User)?;
-    let purpose = Purpose::Push {
-        hooks: options.hooks.clone(),
+    let push = Push {
+        remote: &configured,
+        name: remote,
+        specs,
+        options,
+        session,
     };
-    let Link {
-        mut transport,
-        failures,
-    } = connect(&local, &url, &purpose, session)?;
-    let advertisement = Advertisement::read(&mut *transport, local.object_hash())
-        .map_err(|error| failures.prefer(session, error))?;
-    let mut plan = Plan::new(&local, specs, &advertisement)?;
-    if options.atomic {
-        plan.make_atomic();
-    }
-    let mut messages = BString::default();
-    if plan.has_commands() {
-        let call = pre_push(&local, remote, &url.to_string(), &plan);
-        let outcome = hook::run(options.hooks.as_deref(), &call)?;
-        if !outcome.accepted {
-            say_goodbye(&mut *transport);
-            return Err(RemoteError::HookRefused {
-                output: outcome.output.to_string(),
-            });
+    let attempts = configured.urls(Direction::Push).cloned().map(|url| {
+        let remote_url = RemoteUrl::from(url);
+        match push.to(&remote_url) {
+            Err(RemoteError::Cancelled) => Err(RemoteError::Cancelled),
+            outcome => Ok(PushAttempt {
+                remote_url,
+                outcome,
+            }),
         }
-        let request = send::Request {
-            repository: &local,
-            plan: &plan,
-            advertisement: &advertisement,
-            atomic: options.atomic,
-        };
-        let response = request.send(&mut *transport, &failures, session)?;
-        messages = response.messages;
-        plan.settle(&response.report);
-    } else {
-        say_goodbye(&mut *transport);
+    });
+    let attempts = attempts.collect::<RemoteResult<Vec<_>>>()?;
+    if attempts.is_empty() {
+        return Err(RemoteError::UnknownRemote {
+            name: remote.clone(),
+        });
     }
-    let report = PushReport {
-        remote_url: url,
-        refs: plan.into_refs(),
-        messages,
-    };
-    tracking::follow(&configured, &report.refs)?;
-    Ok(report)
+    Ok(attempts)
+}
+
+/// What is the same for all the URLs of a remote.
+struct Push<'a> {
+    remote: &'a Remote<'a>,
+    name: &'a RemoteName,
+    specs: &'a [PushSpec],
+    options: &'a PushOptions,
+    session: &'a Session,
+}
+
+impl Push<'_> {
+    fn to(&self, url: &RemoteUrl) -> RemoteResult<PushReport> {
+        let Self {
+            options, session, ..
+        } = self;
+        session.check_cancelled()?;
+        let local = self.remote.repo();
+        check_allowed(local, url, ChosenBy::User)?;
+        let purpose = Purpose::Push {
+            hooks: options.hooks.clone(),
+        };
+        let Link {
+            mut transport,
+            failures,
+        } = connect(local, url, &purpose, session)?;
+        let advertisement = Advertisement::read(&mut *transport, local.object_hash())
+            .map_err(|error| failures.prefer(session, error))?;
+        let mut plan = Plan::new(local, self.specs, &advertisement)?;
+        if options.atomic {
+            plan.make_atomic();
+        }
+        let mut messages = BString::default();
+        if plan.has_commands() {
+            let call = pre_push(local, self.name, &url.to_string(), &plan);
+            let outcome = hook::run(options.hooks.as_deref(), &call)?;
+            if !outcome.accepted {
+                say_goodbye(&mut *transport);
+                return Err(RemoteError::HookRefused {
+                    output: outcome.output.to_string(),
+                });
+            }
+            let request = send::Request {
+                repository: local,
+                plan: &plan,
+                advertisement: &advertisement,
+                atomic: options.atomic,
+            };
+            let response = request.send(&mut *transport, &failures, session)?;
+            messages = response.messages;
+            plan.settle(&response.report);
+        } else {
+            say_goodbye(&mut *transport);
+        }
+        let report = PushReport {
+            refs: plan.into_refs(),
+            messages,
+        };
+        tracking::follow(self.remote, &report.refs)?;
+        Ok(report)
+    }
 }
 
 /// Tell a server that waits for commands that there are none. The push is over
