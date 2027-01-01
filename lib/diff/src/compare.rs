@@ -37,6 +37,14 @@ impl LineStat {
     }
 
     #[must_use]
+    pub fn plus(self, other: Self) -> Self {
+        Self {
+            added: self.added.saturating_add(other.added),
+            removed: self.removed.saturating_add(other.removed),
+        }
+    }
+
+    #[must_use]
     pub fn total(self) -> u32 {
         self.added.saturating_add(self.removed)
     }

@@ -1391,6 +1391,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "gitgrs-patch-file"
+version = "0.0.0"
+dependencies = [
+ "bstr",
+ "derive_more",
+ "flate2",
+ "gitgrs-diff",
+ "gitgrs-fixture",
+ "gitgrs-git",
+ "gitgrs-worker",
+ "gix",
+ "pretty_assertions",
+ "tempfile",
+]
+
+[[package]]
 name = "gitgrs-raster"
 version = "0.0.0"
 dependencies = [

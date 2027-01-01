@@ -1,0 +1,25 @@
+[package]
+name = "gitgrs-patch-file"
+description = "A commit as a file that `git am` applies"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+bstr.workspace = true
+derive_more.workspace = true
+flate2.workspace = true
+gitgrs-diff.workspace = true
+gitgrs-git.workspace = true
+gitgrs-worker.workspace = true
+gix.workspace = true
+
+[dev-dependencies]
+gitgrs-fixture.workspace = true
+pretty_assertions.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

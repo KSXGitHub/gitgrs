@@ -1,0 +1,120 @@
+//! What `git am` makes of the files.
+
+#![allow(
+    clippy::arithmetic_side_effects,
+    clippy::unwrap_used,
+    reason = "a test fails by panicking"
+)]
+
+use gitgrs_fixture::Fixture;
+use gitgrs_git::Repository;
+use gitgrs_patch_file::{PatchFileError, write_patch};
+use gitgrs_worker::Cancel;
+use pretty_assertions::assert_eq;
+use std::{fs, os::unix::fs::PermissionsExt};
+
+fn patch(fixture: &Fixture, context: u32) -> Vec<u8> {
+    let repository = Repository::open(fixture.path()).unwrap();
+    let head = repository.resolve("HEAD".into()).unwrap();
+    let commit = repository.commit(head).unwrap();
+    let mut output = Vec::new();
+    write_patch(
+        &mut output,
+        &repository,
+        &commit,
+        context,
+        &Cancel::default(),
+    )
+    .unwrap();
+    output
+}
+
+/// Apply the last commit to its parent with git, and compare the two.
+fn check_round_trip(fixture: &Fixture) {
+    for context in [0, 3] {
+        let original = fixture.git(["rev-parse", "HEAD"]);
+        let patch = patch(fixture, context);
+        let file = tempfile::NamedTempFile::new().unwrap();
+        fs::write(file.path(), &patch).unwrap();
+        fixture.git(["checkout", "-q", "--detach", "HEAD~"]);
+        let file = file.path().to_str().unwrap();
+        // Otherwise git takes the carriage returns for those of a mail.
+        fixture.git(["am", "--keep-cr", file]);
+        let described = |revision: &str| {
+            fixture.git(["show", "-s", "--format=%T%n%an <%ae>%n%ad%n%B", revision])
+        };
+        assert_eq!(described("HEAD"), described(original.trim()));
+        fixture.git(["checkout", "-q", "--detach", original.trim()]);
+    }
+}
+
+#[test]
+fn changes_of_every_kind_survive() {
+    let fixture = Fixture::new();
+    fixture.write(
+        "changed",
+        "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\n",
+    );
+    fixture.write("deleted", "gone\n");
+    fixture.write("dir with space/moved from", "the same\nin both\nplaces\n");
+    fixture.write("script", "#!/bin/sh\n");
+    fixture.write("turned", "into a link\n");
+    fixture.write("picture", b"\0\x01\x02");
+    fixture.write("binary that goes", b"\0gone");
+    fixture.write("open end", "no newline");
+    fixture.commit("Begin");
+    fixture.write(
+        "changed",
+        "one\n2\nthree\nfour\nfive\nsix\nseven\neight\nnine\nten\n",
+    );
+    fs::remove_file(fixture.join("deleted")).unwrap();
+    fs::remove_file(fixture.join("binary that goes")).unwrap();
+    fixture.git(["mv", "dir with space/moved from", r#"moved "to""#]);
+    fs::set_permissions(fixture.join("script"), PermissionsExt::from_mode(0o755)).unwrap();
+    fs::remove_file(fixture.join("turned")).unwrap();
+    std::os::unix::fs::symlink("changed", fixture.join("turned")).unwrap();
+    let noise: Vec<u8> = (0..5000_u32).map(|at| (at * at % 251) as u8).collect();
+    fixture.write("picture", &noise);
+    fixture.write("new\tpicture", &noise);
+    fixture.write("open end", "no newline here");
+    fixture.write("empty", "");
+    fixture.write("tiếng Việt.txt", "xin chào\r\n");
+    fixture.commit("Change everything");
+    check_round_trip(&fixture);
+}
+
+#[test]
+fn who_and_why_survive() {
+    let fixture = Fixture::new();
+    fixture.commit_file("file", "1\n", "Begin");
+    fixture.write("file", "2\n");
+    fixture.git(["add", "."]);
+    let message = "Sửa lỗi: một dòng rất dài để nó phải được chia thành nhiều phần\n\nThe body, có dấu.\n\n- and a list\n";
+    let author = "--author=Khải K. Hoàng <khai@example.com>";
+    let date = "--date=2021-02-03T04:05:06-0330";
+    fixture.git(["commit", "-q", author, date, "-m", message]);
+    check_round_trip(&fixture);
+}
+
+#[test]
+fn a_first_commit_adds_every_file() {
+    let fixture = Fixture::new();
+    fixture.commit_file("file", "1\n", "Begin");
+    let text = String::from_utf8(patch(&fixture, 3)).unwrap();
+    assert!(text.contains("\nSubject: [PATCH] Begin\n"), "{text}");
+    assert!(text.contains("\nnew file mode 100644\n"), "{text}");
+    assert!(text.contains("\n@@ -0,0 +1 @@\n+1\n-- \n"), "{text}");
+}
+
+#[test]
+fn a_cancelled_job_says_so() {
+    let fixture = Fixture::new();
+    fixture.commit_file("file", "1\n", "Begin");
+    let repository = Repository::open(fixture.path()).unwrap();
+    let commit = repository.resolve("HEAD".into()).unwrap();
+    let commit = repository.commit(commit).unwrap();
+    let cancel = Cancel::default();
+    cancel.cancel();
+    let result = write_patch(&mut Vec::new(), &repository, &commit, 3, &cancel);
+    assert!(matches!(result, Err(PatchFileError::Repository(_))));
+}

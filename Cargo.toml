@@ -18,6 +18,7 @@ gitgrs-highlight = { path = "lib/highlight" }
 gitgrs-history = { path = "lib/history" }
 gitgrs-lanes = { path = "lib/lanes" }
 gitgrs-patch = { path = "lib/patch" }
+gitgrs-patch-file = { path = "lib/patch-file" }
 gitgrs-platform = { path = "lib/platform" }
 gitgrs-raster = { path = "lib/raster" }
 gitgrs-remote = { path = "lib/remote" }
@@ -37,6 +38,7 @@ egui = { version = "0.38.1", default-features = false, features = ["default_font
 encoding_rs = "0.8.35"
 epaint = { version = "0.38.1", default-features = false, features = ["color_fonts"] }
 etcetera = "0.11.0"
+flate2 = { version = "1.2.0", default-features = false, features = ["rust_backend"] }
 fontdb = { version = "0.24.0", default-features = false, features = ["fontconfig", "fs", "memmap", "std"] }
 gix = { version = "0.91.0", default-features = false, features = [
   "basic",
