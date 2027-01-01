@@ -1,5 +1,5 @@
 use crate::{Start, StartSelection, testing::Stage};
-use egui::{Event, Key, Modifiers, MouseWheelUnit, Rect, TouchPhase, vec2};
+use egui::{Event, Key, Modifiers, MouseWheelUnit, Rect, TouchPhase, pos2, vec2};
 use gitgrs_fixture::Fixture;
 use gitgrs_settings::{Bounded, RefOrder};
 use pretty_assertions::assert_eq;
@@ -528,4 +528,25 @@ fn another_branch_is_shown_from_its_newest_commit() {
     });
     stage.click("other");
     stage.wait_for("Commit 198");
+}
+
+/// A row can be cut off there, which looks like a mistake without a line.
+#[test]
+fn a_line_ends_the_branches_that_do_not_fit() {
+    let fixture = Fixture::new();
+    fixture.commit("Begin");
+    let has_line = |stage: &mut Stage| {
+        stage.key(Modifiers::ALT, Key::ArrowLeft);
+        stage.key(Modifiers::NONE, Key::End);
+        stage.click_at(pos2(1300.0, 800.0));
+        // Above the two buttons, which are as high as the rest.
+        stage.pixel([20, 909]) == stage.pixel([250, 700])
+    };
+    let mut stage = opened_at(&fixture, "Begin");
+    assert!(!has_line(&mut stage));
+    for number in 0..40 {
+        fixture.git(["branch", &format!("branch-{number}")]);
+    }
+    let mut stage = opened_at(&fixture, "Begin");
+    assert!(has_line(&mut stage));
 }
