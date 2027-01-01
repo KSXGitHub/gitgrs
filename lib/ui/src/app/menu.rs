@@ -7,7 +7,7 @@ use crate::{
     shortcuts,
     widget::header_button,
 };
-use egui::{Button, Key, Modifiers, Popup, Ui};
+use egui::{Button, Event, InputState, Key, Modifiers, Popup, Ui};
 use std::sync::Arc;
 
 /// Something that the menu of the window offers.
@@ -92,7 +92,20 @@ pub(super) fn show_for_repository(ui: &mut Ui, opened: &Arc<Opened>, env: &mut E
 /// Draw the button of the menu, and the menu while it is open.
 fn show(ui: &mut Ui, groups: &[&[Item]], opened: Option<&Arc<Opened>>, env: &mut Env<'_>) {
     let button = header_button(ui, Icon::Dots, "Menu", env.theme);
-    if !env.is_blocked && ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::F10)) {
+    // With Shift, the key is for the menu of a row.
+    let is_key = |event: &mut Event| {
+        matches!(
+            event,
+            Event::Key {
+                key: Key::F10,
+                pressed: true,
+                modifiers: Modifiers::NONE,
+                ..
+            },
+        )
+    };
+    let take_key = |input: &mut InputState| input.events.extract_if(.., is_key).next().is_some();
+    if !env.is_blocked && ui.input_mut(take_key) {
         Popup::toggle_id(ui.ctx(), Popup::default_response_id(&button));
     }
     Popup::menu(&button).show(|ui| {

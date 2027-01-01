@@ -9,7 +9,7 @@ use crate::{
     list::{Entry, List},
     scroll::Scroll,
     theme::{TEXT_SIZE, Theme},
-    widget::{header_toggle, inside},
+    widget::{context_menu, header_toggle, inside},
 };
 use details::{AllDetails, Known};
 use egui::{
@@ -386,7 +386,7 @@ fn frame_list(ui: &Ui, rect: Rect, theme: &Theme) {
 /// The menu of a row.
 fn row_menu(row: &Response) -> Option<RowAction> {
     let mut chosen = None;
-    row.context_menu(|ui| {
+    context_menu(row, |ui| {
         for (label, action) in [
             ("Open", RowAction::Activate),
             ("Open in New Window", RowAction::OpenInWindow),

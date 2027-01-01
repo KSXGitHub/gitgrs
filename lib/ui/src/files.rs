@@ -6,7 +6,7 @@ use crate::{
     repository::Opened,
     scroll::Scroll,
     split::{Axis, split},
-    widget::inside,
+    widget::{context_menu, inside},
 };
 use egui::{Id, Rect, Response, Ui};
 use gitgrs_git::{CommitId, RepoPath, TreeEntry};
@@ -135,7 +135,7 @@ impl FilesPanel {
 
 fn show_menu(response: &Response, node: &Node) -> Option<MenuAction> {
     let mut action = None;
-    response.context_menu(|ui| {
+    context_menu(response, |ui| {
         if !node.is_directory() && ui.button("Open externally").clicked() {
             action = Some(MenuAction::OpenExternally);
         }

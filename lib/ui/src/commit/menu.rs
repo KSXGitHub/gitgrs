@@ -2,6 +2,7 @@ use super::{
     files::{Item, ItemKind, Section},
     listing::Listing,
 };
+use crate::widget::context_menu;
 use egui::{Button, Response};
 
 /// What the user wants to be done with the chosen files.
@@ -110,7 +111,7 @@ fn offered(section: Section) -> &'static [Request] {
 /// Draw the menu of the chosen files. Returns what was chosen from it.
 pub(super) fn show_menu(response: &Response, listing: &Listing) -> Option<Request> {
     let mut request = None;
-    response.context_menu(|ui| {
+    context_menu(response, |ui| {
         let chosen = listing.chosen();
         let section = listing.choice.section;
         for &offered in offered(section) {

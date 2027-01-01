@@ -204,6 +204,24 @@ pub(crate) fn elided(
     painter.layout_job(job)
 }
 
+/// Show the menu of something that was clicked with the secondary button, or under it if the
+/// keyboard has opened the menu.
+pub(crate) fn context_menu(response: &Response, add_contents: impl FnOnce(&mut Ui)) {
+    let (context, id) = (&response.ctx, Popup::default_response_id(response));
+    let is_by_key = Popup::is_id_open(context, id) && Popup::position_of_id(context, id).is_none();
+    if !is_by_key {
+        Popup::context_menu(response).show(add_contents);
+        return;
+    }
+    Popup::context_menu(response).anchor(response).show(|ui| {
+        let first = ui.next_auto_id();
+        add_contents(ui);
+        if ui.memory(|memory| memory.focused().is_none()) {
+            ui.memory_mut(|memory| memory.request_focus(first));
+        }
+    });
+}
+
 /// Take what is typed while no field has the focus, unless it is only a space.
 pub(crate) fn typed_text(ui: &Ui) -> String {
     if ui.ctx().text_edit_focused() || Popup::is_any_open(ui.ctx()) {
