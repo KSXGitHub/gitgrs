@@ -1,5 +1,6 @@
-use super::{elide_middle, shortened};
-use egui::{Context, FontId, RawInput};
+use super::{elide_middle, header_toggle, shortened};
+use crate::{icon::Icon, theme::Theme};
+use egui::{Color32, Context, Event, FontId, Pos2, RawInput, Shape, epaint::ColorMode, pos2};
 
 fn elided(text: &str, width: f32) -> String {
     let context = Context::default();
@@ -30,4 +31,45 @@ fn a_name_in_a_menu_keeps_its_ends() {
     let short = shortened(&name);
     assert_eq!(short.chars().count(), 49);
     assert!(short.starts_with("feature/é") && short.contains('…') && short.ends_with("é-balloons"));
+}
+
+/// The colours of the shapes that a button draws.
+fn colours_of_toggle(theme: &Theme, pointer: Option<Pos2>) -> Vec<Color32> {
+    let context = Context::default();
+    let mut colours = Vec::new();
+    for _ in 0..3 {
+        let input = RawInput {
+            events: pointer.map(Event::PointerMoved).into_iter().collect(),
+            ..RawInput::default()
+        };
+        let mut output = context.run_ui(input, |ui| {
+            header_toggle(ui, Icon::Minimize, "Find", true, theme);
+        });
+        output.textures_delta.clear();
+        let shapes = output.shapes.into_iter();
+        colours = shapes
+            .filter_map(|shape| match shape.shape {
+                Shape::Rect(rect) => Some(rect.fill),
+                Shape::LineSegment { stroke, .. } => Some(stroke.color),
+                Shape::Path(path) => match path.stroke.color {
+                    ColorMode::Solid(colour) => Some(colour),
+                    ColorMode::UV(_) => None,
+                },
+                _ => None,
+            })
+            .collect();
+    }
+    colours
+}
+
+#[test]
+fn a_toggle_that_is_on_keeps_its_colours_under_the_pointer() {
+    for theme in [Theme::dark(), Theme::light()] {
+        for pointer in [None, Some(pos2(20.0, 20.0))] {
+            let colours = colours_of_toggle(&theme, pointer);
+            for expected in [theme.surface.accent, theme.ink.on_accent] {
+                assert!(colours.contains(&expected), "{pointer:?}: {colours:?}");
+            }
+        }
+    }
 }
