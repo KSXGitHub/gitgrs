@@ -1,7 +1,7 @@
 //! The files that differ between two states of a repository.
 
 pub(crate) use options::{show_options, show_staging_options};
-pub(crate) use selection::{Offer, PickedFile};
+pub(crate) use selection::{Offer, PickedFile, Role};
 pub(crate) use summary::Summary;
 
 use crate::{

@@ -1,7 +1,7 @@
 //! What there is to commit, and how it gets there.
 
 use crate::{
-    diff::{DiffSettings, DiffView, Offer},
+    diff::{DiffSettings, DiffView, Offer, Role},
     env::Env,
     notice::Notice,
     operation::{self, Outcome},
@@ -15,7 +15,7 @@ use egui::{
     Align, Align2, Button, FontId, Id, Key, KeyboardShortcut, Label, Layout, Modifiers, Rect,
     RichText, Ui, UiBuilder, vec2,
 };
-use files::{Item, Section};
+use files::{Item, ItemKind, Section};
 use gitgrs_change::{ChangeError, Unfinished, save_stash};
 use gitgrs_git::{ChangeKind, GitError, RepoPath};
 use gitgrs_worker::Task;
@@ -93,9 +93,18 @@ fn offers(chosen: &[&Item]) -> Vec<Offer> {
     let offer = |item: &&Item| {
         let change = item.change()?;
         let is_same_kind = change.kind() != ChangeKind::TypeChanged;
+        let has_lines = is_same_kind && !item.is_conflict() && !item.is_submodule();
+        let role = match item.kind {
+            ItemKind::Conflict {
+                is_deleted_there: true,
+                ..
+            } => Role::DeletedElsewhere,
+            _ if has_lines => Role::Lines,
+            _ => Role::Shown,
+        };
         Some(Offer {
             change: Arc::clone(change),
-            has_lines: is_same_kind && !item.is_conflict() && !item.is_submodule(),
+            role,
         })
     };
     chosen.iter().filter_map(offer).collect()

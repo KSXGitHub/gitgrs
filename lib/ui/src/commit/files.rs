@@ -32,8 +32,11 @@ pub(super) struct Item {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) enum ItemKind {
     File(Arc<FileChange>),
-    /// The change is from our side of the merge to what the file holds now.
-    Conflict(Arc<FileChange>),
+    Conflict {
+        /// From our side of the merge to what the file holds now.
+        change: Arc<FileChange>,
+        is_deleted_there: bool,
+    },
     /// A repository that is not a submodule.
     Nested,
     DirtySubmodule,
@@ -110,6 +113,7 @@ impl Item {
 
     /// `is_present` tells whether the file is in the working directory.
     fn of_conflict(conflict: Conflict, is_present: bool) -> Self {
+        let is_deleted_there = conflict.ours.is_some() && conflict.theirs.is_none();
         let old = conflict.ours.or(conflict.base);
         let mode = old.as_ref().or(conflict.theirs.as_ref());
         let mode = mode.map(|version| version.mode);
@@ -125,14 +129,17 @@ impl Item {
         };
         Self {
             path: conflict.path,
-            kind: ItemKind::Conflict(Arc::new(change)),
+            kind: ItemKind::Conflict {
+                change: Arc::new(change),
+                is_deleted_there,
+            },
         }
     }
 
     /// What a diff can show of it.
     pub(super) fn change(&self) -> Option<&Arc<FileChange>> {
         match &self.kind {
-            ItemKind::File(change) | ItemKind::Conflict(change) => Some(change),
+            ItemKind::File(change) | ItemKind::Conflict { change, .. } => Some(change),
             ItemKind::Nested | ItemKind::DirtySubmodule => None,
         }
     }
@@ -140,7 +147,7 @@ impl Item {
     pub(super) fn is_submodule(&self) -> bool {
         let is_submodule = |version: &FileVersion| version.mode == FileMode::Submodule;
         match &self.kind {
-            ItemKind::File(change) | ItemKind::Conflict(change) => {
+            ItemKind::File(change) | ItemKind::Conflict { change, .. } => {
                 let versions = [&change.old, &change.new];
                 versions.into_iter().flatten().any(is_submodule)
             }
@@ -150,7 +157,7 @@ impl Item {
     }
 
     pub(super) fn is_conflict(&self) -> bool {
-        matches!(self.kind, ItemKind::Conflict(_))
+        matches!(self.kind, ItemKind::Conflict { .. })
     }
 
     /// Whether it is a file that the last change has not deleted.
