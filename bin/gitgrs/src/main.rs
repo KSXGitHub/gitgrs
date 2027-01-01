@@ -11,6 +11,7 @@
 
 use arguments::Arguments;
 use clap::Parser;
+use gitgrs_process::{are_programs_running, wait_for_programs};
 use gitgrs_settings::Files;
 use gitgrs_ui::Start;
 use mimalloc::MiMalloc;
@@ -103,5 +104,9 @@ fn show(starts: Vec<Start>, mut problems: Vec<Problem>) -> Result<usize, Box<dyn
     let failures = Windows::<Desktop>::new(Arc::clone(&files), problems).run(starts);
     failures.iter().for_each(complain);
     files.save()?;
+    if are_programs_running() {
+        complain("a program that was started here is still running, and this ends with it");
+        wait_for_programs();
+    }
     Ok(failures.len())
 }
