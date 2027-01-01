@@ -2,9 +2,9 @@ use super::{
     input::{KEY_A, KEY_C, KEY_CONTROL, KEY_V},
     observer::Observer,
     probe::{Beginning, TestWindow, options},
-    server::Server,
 };
 use egui::Event;
+use gitgrs_fixture::XServer;
 use pretty_assertions::assert_eq;
 use std::{thread::sleep, time::Duration};
 use x11rb::{
@@ -94,7 +94,7 @@ impl Observer {
 
 #[test]
 fn a_copied_text_is_pasted_in_another_window() {
-    let Some(server) = Server::start() else {
+    let Some(server) = XServer::start() else {
         return;
     };
     let observer = Observer::new(&server);
@@ -116,7 +116,7 @@ fn a_copied_text_is_pasted_in_another_window() {
 
 #[test]
 fn a_window_pastes_its_own_text() {
-    let Some(server) = Server::start() else {
+    let Some(server) = XServer::start() else {
         return;
     };
     let observer = Observer::new(&server);
@@ -134,7 +134,7 @@ fn a_window_pastes_its_own_text() {
 
 #[test]
 fn a_text_that_is_copied_elsewhere_replaces_the_own_one() {
-    let Some(server) = Server::start() else {
+    let Some(server) = XServer::start() else {
         return;
     };
     let observer = Observer::new(&server);
@@ -151,7 +151,7 @@ fn a_text_that_is_copied_elsewhere_replaces_the_own_one() {
 /// ICCCM asks every owner of a selection to support the target `MULTIPLE`.
 #[test]
 fn a_program_may_ask_for_several_forms_at_once() {
-    let Some(server) = Server::start() else {
+    let Some(server) = XServer::start() else {
         return;
     };
     let observer = Observer::new(&server);
@@ -178,7 +178,7 @@ fn a_program_may_ask_for_several_forms_at_once() {
 
 #[test]
 fn a_large_text_goes_from_one_window_to_another() {
-    let Some(server) = Server::start() else {
+    let Some(server) = XServer::start() else {
         return;
     };
     let observer = Observer::new(&server);
@@ -199,7 +199,7 @@ fn a_large_text_goes_from_one_window_to_another() {
 
 #[test]
 fn other_programs_read_the_text_in_the_form_that_they_know() {
-    let Some(server) = Server::start() else {
+    let Some(server) = XServer::start() else {
         return;
     };
     let observer = Observer::new(&server);
@@ -234,7 +234,7 @@ fn other_programs_read_the_text_in_the_form_that_they_know() {
 
 #[test]
 fn a_program_from_before_icccm_gets_the_text() {
-    let Some(server) = Server::start() else {
+    let Some(server) = XServer::start() else {
         return;
     };
     let observer = Observer::new(&server);
@@ -260,7 +260,7 @@ fn a_program_from_before_icccm_gets_the_text() {
 
 #[test]
 fn a_reader_gets_a_large_text_in_parts() {
-    let Some(server) = Server::start() else {
+    let Some(server) = XServer::start() else {
         return;
     };
     let observer = Observer::new(&server);
@@ -295,7 +295,7 @@ fn a_reader_gets_a_large_text_in_parts() {
 /// Some programs offer nothing but Latin-1, and some do not say what they offer.
 #[test]
 fn a_text_comes_from_a_program_that_knows_less() {
-    let Some(server) = Server::start() else {
+    let Some(server) = XServer::start() else {
         return;
     };
     let observer = Observer::new(&server);
@@ -329,7 +329,7 @@ fn a_text_comes_from_a_program_that_knows_less() {
 
 #[test]
 fn a_program_that_does_not_answer_holds_nothing_up() {
-    let Some(server) = Server::start() else {
+    let Some(server) = XServer::start() else {
         return;
     };
     let observer = Observer::new(&server);
@@ -345,7 +345,7 @@ fn a_program_that_does_not_answer_holds_nothing_up() {
 /// Without a clipboard manager, the text is gone with its window.
 #[test]
 fn a_closing_window_gives_its_text_to_the_clipboard_manager() {
-    let Some(server) = Server::start() else {
+    let Some(server) = XServer::start() else {
         return;
     };
     let observer = Observer::new(&server);

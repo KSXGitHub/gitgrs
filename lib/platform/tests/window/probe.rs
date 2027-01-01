@@ -1,5 +1,6 @@
-use super::{observer::Observer, server::Server};
+use super::observer::Observer;
 use egui::{CentralPanel, Context, Event, Id, TextEdit, Ui, vec2};
+use gitgrs_fixture::XServer;
 use gitgrs_platform::{
     App, Environment, PlatformError, Window, WindowHandle, WindowOptions, WindowState, run,
 };
@@ -93,7 +94,7 @@ impl App for Probe {
 }
 
 /// What the window of a test is like unless the test says otherwise.
-pub(super) fn options(server: &Server, title: &str) -> WindowOptions {
+pub(super) fn options(server: &XServer, title: &str) -> WindowOptions {
     WindowOptions {
         size: vec2(400.0, 300.0),
         environment: Environment {
@@ -113,7 +114,7 @@ pub(super) struct Beginning {
 }
 
 impl TestWindow {
-    pub(super) fn open(server: &Server, observer: &Observer, title: &str) -> Self {
+    pub(super) fn open(server: &XServer, observer: &Observer, title: &str) -> Self {
         Self::open_with(observer, options(server, title), Beginning::default())
     }
 
@@ -135,7 +136,7 @@ impl TestWindow {
                     send_handles
                         .send((context.clone(), handle.clone()))
                         .unwrap();
-                    Probe {
+                    Ok(Probe {
                         text: beginning.text,
                         has_field: shows_field,
                         scene: beginning.scene,
@@ -143,7 +144,7 @@ impl TestWindow {
                         orders: orders_to_follow,
                         reports: reports_to_send,
                         panics: Vec::new(),
-                    }
+                    })
                 })
             })
             .unwrap();

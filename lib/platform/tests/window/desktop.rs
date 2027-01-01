@@ -1,9 +1,9 @@
 use super::{
     observer::{Observer, eventually},
     probe::TestWindow,
-    server::Server,
 };
 use egui::{Event, Theme, pos2, vec2};
+use gitgrs_fixture::XServer;
 use gitgrs_platform::{ResizeEdge, ThemePreference};
 use pretty_assertions::assert_eq;
 use x11rb::{
@@ -126,7 +126,7 @@ impl Observer {
 
 #[test]
 fn the_window_follows_the_settings_of_the_desktop() {
-    let Some(server) = Server::start() else {
+    let Some(server) = XServer::start() else {
         return;
     };
     let observer = Observer::new(&server);
@@ -172,7 +172,7 @@ fn the_window_follows_the_settings_of_the_desktop() {
 
 #[test]
 fn the_scale_follows_the_resources() {
-    let Some(server) = Server::start() else {
+    let Some(server) = XServer::start() else {
         return;
     };
     let observer = Observer::new(&server);
@@ -191,7 +191,7 @@ fn the_scale_follows_the_resources() {
 
 #[test]
 fn the_window_manager_maximizes_and_minimizes() {
-    let Some(server) = Server::start() else {
+    let Some(server) = XServer::start() else {
         return;
     };
     let observer = Observer::new(&server);
@@ -227,7 +227,7 @@ fn the_window_manager_maximizes_and_minimizes() {
 /// The window manager keeps the release, which the app would wait for.
 #[test]
 fn a_drag_is_handed_over_to_the_window_manager() {
-    let Some(server) = Server::start() else {
+    let Some(server) = XServer::start() else {
         return;
     };
     let observer = Observer::new(&server);
@@ -259,7 +259,7 @@ fn a_drag_is_handed_over_to_the_window_manager() {
 
 #[test]
 fn the_menu_of_the_window_manager_shows_up_where_it_is_asked_for() {
-    let Some(server) = Server::start() else {
+    let Some(server) = XServer::start() else {
         return;
     };
     let observer = Observer::new(&server);
@@ -275,7 +275,7 @@ fn the_menu_of_the_window_manager_shows_up_where_it_is_asked_for() {
 
 #[test]
 fn the_window_manager_raises_a_window() {
-    let Some(server) = Server::start() else {
+    let Some(server) = XServer::start() else {
         return;
     };
     let observer = Observer::new(&server);
@@ -291,7 +291,7 @@ fn the_window_manager_raises_a_window() {
 /// size turns out to be the old one.
 #[test]
 fn every_announced_size_is_acknowledged() {
-    let Some(server) = Server::start() else {
+    let Some(server) = XServer::start() else {
         return;
     };
     let observer = Observer::new(&server);

@@ -1582,6 +1582,7 @@ dependencies = [
  "egui",
  "epaint",
  "fontdb",
+ "gitgrs-fixture",
  "gitgrs-raster",
  "kbvm",
  "pretty_assertions",

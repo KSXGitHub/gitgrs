@@ -1,11 +1,11 @@
 use super::{
     observer::{Observer, eventually},
     probe::{Beginning, TestWindow, options},
-    server::Server,
 };
 use egui::{
     CentralPanel, Color32, Context, Id, RawInput, Rect, Ui, Vec2, pos2, util::IdTypeMap, vec2,
 };
+use gitgrs_fixture::XServer;
 use gitgrs_raster::{Frame, PixelSize, Rasterizer};
 use x11rb::protocol::xproto::{
     ConfigureWindowAux, ConnectionExt as _, CreateWindowAux, WindowClass,
@@ -58,17 +58,12 @@ fn expected_picture(size: Vec2, number: u8) -> Vec<[u8; 3]> {
         .collect()
 }
 
+/// A frame is reported before its pixels reach the server, so the picture may be late.
 fn check_picture(observer: &Observer, window: &TestWindow, size: Vec2, number: u8) {
-    window.settle();
     let expected = expected_picture(size, number);
-    let picture = observer.picture(window.id);
-    assert_eq!(picture.len(), expected.len());
-    let wrong = picture
-        .iter()
-        .zip(&expected)
-        .filter(|(shown, expected)| shown != expected)
-        .count();
-    assert_eq!(wrong, 0, "wrong pixels at step {number} and size {size}");
+    eventually(&format!("step {number} at size {size}"), || {
+        (observer.picture(window.id) == expected).then_some(())
+    });
 }
 
 fn resize(observer: &Observer, window: &TestWindow, size: Vec2) {
@@ -108,7 +103,7 @@ fn cover_for_a_moment(observer: &Observer) {
     connection.destroy_window(cover).unwrap().check().unwrap();
 }
 
-fn check_pictures(server: &Server) {
+fn check_pictures(server: &XServer) {
     let observer = Observer::new(server);
     let beginning = Beginning {
         scene: Some(draw_scene),
@@ -134,7 +129,7 @@ fn check_pictures(server: &Server) {
 
 #[test]
 fn the_window_shows_what_was_painted() {
-    let Some(server) = Server::start() else {
+    let Some(server) = XServer::start() else {
         return;
     };
     check_pictures(&server);
@@ -143,7 +138,7 @@ fn the_window_shows_what_was_painted() {
 /// As over a network, where the server cannot read the memory of the window.
 #[test]
 fn a_server_without_shared_memory_shows_the_same() {
-    let Some(server) = Server::start_without_shared_memory() else {
+    let Some(server) = XServer::start_without_shared_memory() else {
         return;
     };
     check_pictures(&server);
