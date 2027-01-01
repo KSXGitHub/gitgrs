@@ -3,7 +3,6 @@ use gitgrs_diff::{
     Arrangement, Block, Folding, Hunk, Layout, LineStat, Text, Version, Whitespace, compare, hunks,
 };
 use gitgrs_git::{ChangeKind, Content, ContentReader, FileChange, GitResult};
-use pipe_trait::Pipe;
 use std::borrow::Cow;
 
 /// What a diff takes into account.
@@ -14,11 +13,18 @@ pub(crate) struct DiffOptions {
     pub(crate) whitespace: Whitespace,
 }
 
+/// How many bytes two versions have at most that are compared before somebody asks for it.
+const MOST_BYTES: usize = 32 << 20;
+/// How many changed lines are shown at most before somebody asks for it.
+pub(super) const MOST_LINES: u32 = 10_000;
+
 /// How much of a file has changed.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Extent {
     Lines(LineStat),
     Binary,
+    /// There is too much of it to count the lines.
+    Large,
 }
 
 /// What there is to see about a file.
@@ -27,6 +33,8 @@ pub(crate) enum Comparison {
     Text(TextDiff),
     /// Both versions are pictures.
     Picture,
+    /// There is so much to show that it waits until the user asks for it. This says how much.
+    Large(String),
     /// There is no line to show, and this is why.
     Notice(String),
 }
@@ -82,9 +90,24 @@ impl TextDiff {
 fn bytes(content: Content) -> Option<Vec<u8>> {
     match content {
         Content::Missing => Some(Vec::new()),
+        // Some of them have no byte that is unusual for a text.
+        Content::Text(bytes) if bytes.starts_with(b"%PDF-") => None,
         Content::Text(bytes) | Content::Converted(bytes) => Some(bytes),
-        Content::Binary { .. } => None,
+        Content::Binary { .. } | Content::TooLarge { .. } => None,
     }
+}
+
+/// The size of a version that is too large to be looked at.
+fn excessive_size(contents: [&Content; 2]) -> Option<u64> {
+    let sizes = contents.into_iter().filter_map(|content| match content {
+        Content::TooLarge { size } => Some(*size),
+        _ => None,
+    });
+    sizes.max()
+}
+
+fn megabytes(size: u64) -> String {
+    format!("{} MB", size >> 20)
 }
 
 /// Count the lines that differ in a file.
@@ -94,21 +117,32 @@ pub(crate) fn measure(
     whitespace: Whitespace,
 ) -> GitResult<Extent> {
     let (old, new) = reader.read(change)?;
-    let text = |content| bytes(content)?.pipe(Text::try_from).ok();
-    let (Some(old), Some(new)) = (text(old), text(new)) else {
+    if excessive_size([&old, &new]).is_some() {
+        return Ok(Extent::Large);
+    }
+    let (Some(old), Some(new)) = (bytes(old), bytes(new)) else {
         return Ok(Extent::Binary);
+    };
+    if old.len().saturating_add(new.len()) > MOST_BYTES {
+        return Ok(Extent::Large);
+    }
+    let (Ok(old), Ok(new)) = (Text::try_from(old), Text::try_from(new)) else {
+        return Ok(Extent::Large);
     };
     let blocks = compare(&old, &new, whitespace);
     Ok(Extent::Lines(LineStat::of(&blocks)))
 }
 
-/// Compare the versions of a file.
+/// Compare the versions of a file. If there is very much to show, that is only done if
+/// `is_wanted`.
 pub(crate) fn read(
     reader: &mut ContentReader,
     change: &FileChange,
     options: DiffOptions,
+    is_wanted: bool,
 ) -> GitResult<Comparison> {
     let (old, new) = reader.read(change)?;
+    let excessive_size = excessive_size([&old, &new]);
     let is_converted = [&old, &new]
         .iter()
         .any(|content| matches!(content, Content::Converted(_)));
@@ -116,9 +150,22 @@ pub(crate) fn read(
     let (Some(old), Some(new)) = (bytes(old), bytes(new)) else {
         return match format_of(change) {
             Some(_) => Ok(Comparison::Picture),
-            None => notice("Binary file"),
+            None => match excessive_size {
+                Some(size) => {
+                    let size = megabytes(size);
+                    notice(&format!("The file is too large to be compared: {size}"))
+                }
+                None => notice("Binary file"),
+            },
         };
     };
+    let size = old.len().saturating_add(new.len());
+    if size > MOST_BYTES && !is_wanted {
+        let size = megabytes(size as u64);
+        return Ok(Comparison::Large(format!(
+            "Both versions together have {size}.",
+        )));
+    }
     let (old, new) = match (Text::try_from(old), Text::try_from(new)) {
         (Ok(old), Ok(new)) => (old, new),
         (Err(error), _) | (_, Err(error)) => return notice(&error.to_string()),
@@ -129,6 +176,10 @@ pub(crate) fn read(
     };
     if diff.blocks.is_empty() {
         return notice(&explain(change, &diff));
+    }
+    let changed = LineStat::of(&diff.blocks).total();
+    if changed > MOST_LINES && !is_wanted {
+        return Ok(Comparison::Large(format!("{changed} lines differ.")));
     }
     Ok(Comparison::Text(diff))
 }

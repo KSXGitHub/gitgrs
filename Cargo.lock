@@ -1872,7 +1872,6 @@ dependencies = [
  "gitgrs-worker",
  "image",
  "jiff",
- "pipe-trait",
  "pretty_assertions",
  "rustix",
  "tempfile",

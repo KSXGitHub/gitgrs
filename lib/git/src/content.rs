@@ -17,8 +17,12 @@ pub enum Content {
     /// What the `textconv` program of its type made of it. Its lines are not those of the
     /// file.
     Converted(Vec<u8>),
-    /// Not text, or too large to be treated as such.
+    /// Not text.
     Binary {
+        size: u64,
+    },
+    /// It has more bytes than `core.bigFileThreshold`, so that nobody has looked at them.
+    TooLarge {
         size: u64,
     },
 }
@@ -130,9 +134,13 @@ impl ContentReader {
             .platform
             .set_resource(id, mode, path, kind, &self.local.objects);
         set.map_err(gix::Error::from)?;
+        let threshold = self.platform.filter.options.large_file_threshold_bytes;
         let resource = self.platform.resource(kind);
         Ok(match resource.map(|resource| resource.data) {
             None | Some(Data::Missing) => Content::Missing,
+            Some(Data::Binary { size }) if threshold > 0 && size > threshold => {
+                Content::TooLarge { size }
+            }
             Some(Data::Binary { size }) => Content::Binary { size },
             Some(Data::Buffer {
                 buf,

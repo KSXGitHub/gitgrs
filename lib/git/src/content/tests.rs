@@ -113,6 +113,19 @@ fn a_binary_file_is_not_text() {
 }
 
 #[test]
+fn a_file_over_the_threshold_of_git_is_too_large() {
+    let fixture = Fixture::new();
+    fixture.git(["config", "core.bigFileThreshold", "10"]);
+    fixture.write("small", "0123456789");
+    fixture.write("binary", "012345678\0");
+    fixture.write("large", "0123456789\n");
+    let new = |path| read(&fixture, &in_work_dir(path, FileMode::Regular)).1;
+    assert_eq!(new("small"), text("0123456789"));
+    assert_eq!(new("binary"), Content::Binary { size: 10 });
+    assert_eq!(new("large"), Content::TooLarge { size: 11 });
+}
+
+#[test]
 fn a_configured_program_makes_text_of_a_binary_file() {
     let fixture = Fixture::new();
     fixture.write(".gitattributes", "*.up diff=upper\n");

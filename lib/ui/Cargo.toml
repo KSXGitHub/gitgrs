@@ -32,7 +32,6 @@ gitgrs-viewport.workspace = true
 gitgrs-watch.workspace = true
 gitgrs-worker.workspace = true
 jiff.workspace = true
-pipe-trait.workspace = true
 rustix.workspace = true
 tempfile.workspace = true
 unicode-segmentation.workspace = true

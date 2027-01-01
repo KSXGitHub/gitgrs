@@ -262,3 +262,30 @@ fn a_file_that_cannot_be_read_says_why_and_the_next_one_is_shown() {
     stage.key(Modifiers::ALT, Key::ArrowDown);
     stage.wait_for("two after 20");
 }
+
+#[test]
+fn a_file_with_very_many_changes_is_shown_when_asked_for() {
+    let fixture = Fixture::new();
+    fixture.commit("Begin");
+    let lines: String = (1..=10_001)
+        .map(|line| format!("line {line:05}\n"))
+        .collect();
+    fixture.write("large", lines);
+    fixture.write("binary", "\0");
+    fixture.write("small", "short\n");
+    fixture.commit("Add some files");
+    let mut stage = Stage::open(&fixture);
+    stage.wait_for("large");
+    stage.click("binary");
+    stage.wait_for("Binary file");
+    assert!(!stage.shows("Show the changes"));
+    stage.click("large");
+    stage.wait_for("10001 lines differ.");
+    stage.click("small");
+    stage.wait_for("short");
+    stage.picture("held-back");
+    assert!(!stage.shows("line 00001"));
+    stage.click("Show the changes");
+    stage.wait_for("line 00001");
+    assert!(!stage.shows("Show the changes"));
+}

@@ -40,7 +40,7 @@ fn compare(old: &str, new: &str) -> Arc<TextDiff> {
     let changes = repository.tree_changes(tree("HEAD~1"), tree("HEAD"), &Cancel::default());
     let changes = changes.expect("compare the trees");
     let mut reader = repository.content_reader().expect("read contents");
-    match read(&mut reader, &changes[0], DiffOptions::default()) {
+    match read(&mut reader, &changes[0], DiffOptions::default(), false) {
         Ok(Comparison::Text(diff)) => Arc::new(diff),
         other => panic!("no text: {other:?}"),
     }
