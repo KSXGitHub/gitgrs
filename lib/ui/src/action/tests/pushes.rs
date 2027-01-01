@@ -128,6 +128,42 @@ fn a_branch_of_the_remote_is_chosen_from_a_list() {
 }
 
 #[test]
+fn a_tag_is_chosen_from_a_list_as_well() {
+    let (fixture, remote) = with_remote();
+    fixture.git(["tag", "v1", "feature"]);
+    let mut stage = opened(&fixture);
+    pushing(&mut stage, "feature");
+    stage.click("Tag");
+    stage.click("Choose");
+    stage.frame();
+    stage.click_last("v1");
+    stage.frame();
+    stage.click("Push");
+    stage.wait_for("Pushed to");
+    assert_eq!(remote.git(["tag", "--list"]), "v1");
+}
+
+#[test]
+fn a_forced_push_needs_the_mouse_and_any_push_a_remote() {
+    let (fixture, _remote) = with_remote();
+    fixture.git(["remote", "add", "another", "/nowhere"]);
+    let mut stage = opened(&fixture);
+    pushing(&mut stage, "feature");
+    assert!(stage.shows("Branch to push: feature"));
+    stage.write("feature");
+    stage.key(Modifiers::NONE, Key::Enter);
+    stage.frame();
+    assert!(stage.shows("Push reference"), "no remote is chosen");
+    stage.click("Smart");
+    stage.click("Force");
+    let label = stage.find("Remote reference").left_bottom();
+    stage.click_at(label + egui::vec2(60.0, 20.0));
+    stage.key(Modifiers::NONE, Key::Enter);
+    stage.frame();
+    assert!(stage.shows("Push reference"), "Enter loses no commits");
+}
+
+#[test]
 fn the_only_remote_is_chosen_from_the_start() {
     let (fixture, remote) = with_remote();
     let mut stage = opened(&fixture);
