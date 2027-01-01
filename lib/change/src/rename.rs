@@ -24,6 +24,15 @@ struct Move {
     log: Option<Vec<u8>>,
 }
 
+impl Move {
+    /// The entry of a log, in which a name may not be UTF-8.
+    fn message(&self, verb: &str) -> Vec<u8> {
+        let verb = format!("{verb}: renamed ");
+        let (from, to) = (self.from.as_bstr(), self.to.as_bstr());
+        [verb.as_bytes(), from, b" to ", to].concat()
+    }
+}
+
 /// Rename references at once. `verb` starts the entry that their logs get.
 pub(crate) fn rename_refs(
     local: &gix::Repository,
@@ -44,14 +53,13 @@ pub(crate) fn rename_refs(
             });
         }
     }
-    let message = |change: &Move| format!("{verb}: renamed {} to {}", change.from, change.to);
     let deletions: Vec<RefEdit> = moves
         .iter()
         .map(|change| delete(change.from.clone(), change.old.clone()))
         .collect();
     let creations: Vec<RefEdit> = moves
         .iter()
-        .map(|change| create(change.to.clone(), change.new.clone(), message(change)))
+        .map(|change| create(change.to.clone(), change.new.clone(), change.message(verb)))
         .collect();
     if names.values().any(|to| is_nested(to, names)) {
         // A file cannot be replaced by a directory in one step.
@@ -69,7 +77,7 @@ pub(crate) fn rename_refs(
     }
     for change in &moves {
         if let (Some(log), Target::Object(id)) = (&change.log, &change.new) {
-            let message = message(change);
+            let message = change.message(verb);
             reflog::inherit(local, &change.to, log.clone(), *id, author, &message)?;
         }
     }
@@ -90,7 +98,7 @@ fn take_back(local: &gix::Repository, moves: &[Move], author: &Signature) -> Cha
     }
     let restorations = moves
         .iter()
-        .map(|change| create(change.from.clone(), change.old.clone(), String::new()));
+        .map(|change| create(change.from.clone(), change.old.clone(), Vec::new()));
     edit(local, restorations, author)?;
     moves
         .iter()
@@ -109,7 +117,7 @@ fn renamed_target(old: &Target, names: &BTreeMap<RefName, RefName>) -> Target {
     }
 }
 
-fn create(name: RefName, new: Target, message: String) -> RefEdit {
+fn create(name: RefName, new: Target, message: Vec<u8>) -> RefEdit {
     RefEdit {
         change: Change::Update {
             log: LogChange {

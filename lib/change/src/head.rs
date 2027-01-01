@@ -1,6 +1,7 @@
 //! `HEAD`: which branch or commit is checked out.
 
 use crate::{ChangeError, ChangeResult, reflog, refs::LOCK_PATIENCE};
+use bstr::{BString, ByteSlice};
 use gitgrs_git::{BranchName, CommitId, GitError, RefName, TreeId};
 use gix::{actor::Signature, lock};
 use std::{io::Write, path::PathBuf};
@@ -61,10 +62,10 @@ impl Head {
     }
 
     /// How a log names it.
-    fn described(&self) -> String {
+    fn described(&self) -> BString {
         match self {
-            Self::Detached(commit) => commit.to_string(),
-            Self::Unborn(name) | Self::Branch { name, .. } => name.short().to_string(),
+            Self::Detached(commit) => commit.to_string().into(),
+            Self::Unborn(name) | Self::Branch { name, .. } => name.short().to_owned(),
         }
     }
 }
@@ -76,6 +77,11 @@ pub(crate) fn tree_of(local: &gix::Repository, commit: CommitId) -> ChangeResult
         .map_err(GitError::from)
         .map_err(ChangeError::Git)?;
     Ok(commit.tree_id()?.detach().into())
+}
+
+/// What a file says that points at a reference, whose name may not be UTF-8.
+fn pointer_to(name: &RefName) -> Vec<u8> {
+    [b"ref: ", name.as_bstr().as_bytes(), b"\n"].concat()
 }
 
 /// `HEAD` locked, so that no other program moves it before this one does.
@@ -117,17 +123,23 @@ impl LockedHead {
         to: &RefName,
         author: &Signature,
     ) -> ChangeResult<()> {
-        self.write(&format!("ref: {to}\n"))?;
+        self.write(&pointer_to(to))?;
         if let Head::Branch { name, commit } = &self.current {
-            let message = format!("Branch: renamed {name} to {to}");
+            let message = [
+                b"Branch: renamed ",
+                name.as_bstr().as_bytes(),
+                b" to ",
+                to.as_bstr(),
+            ]
+            .concat();
             reflog::append_to_head(local, author, Some(*commit), *commit, &message)?;
         }
         self.commit()
     }
 
-    fn write(&mut self, content: &str) -> ChangeResult<()> {
+    fn write(&mut self, content: &[u8]) -> ChangeResult<()> {
         self.lock
-            .write_all(content.as_bytes())
+            .write_all(content)
             .map_err(ChangeError::file(&self.path))
     }
 
@@ -147,14 +159,12 @@ impl LockedHead {
     ) -> ChangeResult<()> {
         let commit = destination.commit;
         let (content, name) = match &destination.branch {
-            Some(branch) => (format!("ref: {}\n", branch.ref_name()?), branch.to_string()),
-            None => (format!("{commit}\n"), commit.to_string()),
+            Some(branch) => (pointer_to(&branch.ref_name()?), branch.as_bstr().to_owned()),
+            None => (format!("{commit}\n").into(), commit.to_string().into()),
         };
         self.write(&content)?;
-        let message = format!(
-            "checkout: moving from {} to {name}",
-            self.current.described(),
-        );
+        let from = self.current.described();
+        let message = [b"checkout: moving from ", from.as_bytes(), b" to ", &name].concat();
         reflog::append_to_head(local, author, self.current.commit(), commit, &message)?;
         self.commit()
     }

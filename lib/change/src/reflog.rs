@@ -80,7 +80,7 @@ pub(crate) fn inherit(
     mut log: Vec<u8>,
     commit: ObjectId,
     author: &Signature,
-    message: &str,
+    message: &[u8],
 ) -> ChangeResult<()> {
     write_entry(&mut log, commit, commit, author, message)
         .map_err(ChangeError::file(path_of(local, name)))?;
@@ -93,7 +93,7 @@ pub(crate) fn append_to_head(
     author: &Signature,
     from: Option<CommitId>,
     to: CommitId,
-    message: &str,
+    message: &[u8],
 ) -> ChangeResult<()> {
     let path = local.git_dir().join("logs/HEAD");
     let is_wanted = match local.refs.write_reflog {
@@ -113,11 +113,14 @@ fn write_entry(
     from: ObjectId,
     to: ObjectId,
     author: &Signature,
-    message: &str,
+    message: &[u8],
 ) -> io::Result<()> {
     write!(log, "{from} {to} ")?;
     author.write_to(log)?;
-    writeln!(log, "\t{message}")
+    log.push(b'\t');
+    log.extend_from_slice(message);
+    log.push(b'\n');
+    Ok(())
 }
 
 fn append(
@@ -125,7 +128,7 @@ fn append(
     from: ObjectId,
     to: ObjectId,
     author: &Signature,
-    message: &str,
+    message: &[u8],
 ) -> io::Result<()> {
     let mut line = Vec::new();
     write_entry(&mut line, from, to, author, message)?;
