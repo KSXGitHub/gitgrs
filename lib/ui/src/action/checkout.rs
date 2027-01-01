@@ -1,14 +1,15 @@
 use super::{
-    branch::{judge, ref_field},
+    branch::{judge_name, ref_field},
     job::{Job, in_form, with_hook},
 };
 use crate::{
-    dialog::{FIRST_FIELD, Form, FormDialog, Readiness, text_field},
+    dialog::{FIRST_FIELD, Form, FormDialog, NameDraft, Readiness, text_field},
     env::Env,
     notice::Notice,
     operation::Outcome,
     repository::Opened,
 };
+use bstr::BString;
 use egui::Ui;
 use gitgrs_change::{CheckoutTarget, create_branch};
 use gitgrs_git::{BranchName, RefName};
@@ -40,9 +41,9 @@ pub(super) fn checkout(opened: &Opened, target: CheckoutTarget, env: &mut Env<'_
 
 struct CheckoutRemote {
     opened: Arc<Opened>,
-    name: String,
+    name: NameDraft,
     /// The name that came from the chosen branch, unless the user has typed another one.
-    suggested: String,
+    suggested: BString,
     chosen: Option<RefName>,
     choices: Vec<RefName>,
     tracks: bool,
@@ -51,7 +52,7 @@ struct CheckoutRemote {
 pub(super) fn checkout_remote(opened: &Arc<Opened>, name: &RefName, env: &mut Env<'_>) {
     let suggested = opened.local_name(name);
     let form = CheckoutRemote {
-        name: suggested.clone(),
+        name: suggested.clone().into(),
         suggested,
         chosen: Some(name.clone()),
         choices: opened.remote_branches(),
@@ -72,13 +73,13 @@ impl Form for CheckoutRemote {
 
     fn show(&mut self, ui: &mut Ui, _: &mut Env<'_>) -> bool {
         let before = self.chosen.clone();
-        let is_entered = text_field(ui, "Local branch name", &mut self.name, *FIRST_FIELD);
+        let is_entered = text_field(ui, "Local branch name", &mut self.name.text, *FIRST_FIELD);
         ref_field(ui, "Remote branch", None, &self.choices, &mut self.chosen);
         ui.checkbox(&mut self.tracks, "Track remote branch");
         if let Some(chosen) = self.chosen.as_ref().filter(|_| before != self.chosen) {
             let suggested = self.opened.local_name(chosen);
-            if self.name == self.suggested {
-                self.name.clone_from(&suggested);
+            if self.name.name() == self.suggested {
+                self.name = suggested.clone().into();
             }
             self.suggested = suggested;
         }
@@ -86,11 +87,11 @@ impl Form for CheckoutRemote {
     }
 
     fn readiness(&self) -> Readiness {
-        judge(&self.name, BranchName::new)
+        judge_name(self.name.name(), BranchName::new)
     }
 
     fn submit(&mut self, env: &mut Env<'_>) -> Option<Task<Outcome, Notice>> {
-        let branch = BranchName::new(self.name.trim()).ok()?;
+        let branch = BranchName::new(self.name.name()).ok()?;
         let chosen = self.chosen.clone()?;
         let at = self.opened.commit_of(&chosen)?;
         let upstream = self.tracks.then_some(chosen);

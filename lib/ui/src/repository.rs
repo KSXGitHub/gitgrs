@@ -103,10 +103,10 @@ impl Opened {
     }
 
     /// What a branch of a remote is called without the name of the remote.
-    pub(crate) fn local_name(&self, name: &RefName) -> String {
+    pub(crate) fn local_name(&self, name: &RefName) -> BString {
         match self.split_remote(name) {
-            Some((_, branch)) => branch.to_string(),
-            None => name.short().to_string(),
+            Some((_, branch)) => branch.as_bstr().to_owned(),
+            None => name.short().to_owned(),
         }
     }
 
