@@ -2,7 +2,8 @@
 
 A release is cut by tagging a commit `X.Y.Z` or `X.Y.Z-suffix`. Four things have
 to agree: the tag, the whole commit message, the workspace version in
-`Cargo.toml`, and the version of every workspace member in `Cargo.lock`.
+`Cargo.toml`, and the version of every workspace member in `Cargo.lock`. The
+commit changes nothing but these versions.
 """
 
 from __future__ import annotations
@@ -88,9 +89,7 @@ def _contents(repo: Path, revision: str) -> tuple[list[str], list[str]]:
 def check_commit(tag: str, commit: str, repo: Path) -> list[str]:
     """Check a commit that already exists, by its message and its files."""
     stored = commit_message.from_stored(git_output(["log", "-1", "--format=%B", commit], cwd=repo))
-    problems = message_problems(stored, tag)
-    contents, missing = _contents(repo, commit)
-    return problems + (missing or files_problems(contents[0], contents[1], tag))
+    return message_problems(stored, tag) + _change_problems(repo, tag, f"{commit}^", commit)
 
 
 def check_tag(repo: Path, ref: str, commit: str) -> int:
@@ -102,16 +101,28 @@ def check_tag(repo: Path, ref: str, commit: str) -> int:
 
 
 def staged_problems(repo: Path, tag: str) -> list[str]:
-    """What the index holds that a release of `tag` may not."""
-    new, missing = _contents(repo, "")
+    """What the index holds that a release of `tag` may not.
+
+    `git commit --amend` replaces the commit that this compares with, which no hook of a
+    commit can tell. `check_commit` sees what such a commit changes once it has a tag.
+    """
+    return _change_problems(repo, tag, "HEAD", "")
+
+
+def _change_problems(repo: Path, tag: str, before: str, after: str) -> list[str]:
+    """What the step from one revision to another has that a release may not. The index is `""`."""
+    new, missing = _contents(repo, after)
     if missing:
         return missing
     problems = files_problems(new[0], new[1], tag)
-    old, _ = _contents(repo, "HEAD")
-    if old and not problems:
+    old, _ = _contents(repo, before)
+    if not old:
+        return problems
+    if not problems:
         problems = version_problems(old, new, tag)
-    changed = git_output(["diff", "--cached", "--name-only", "-z"], cwd=repo).split("\0")
-    others = sorted({name for name in changed if name} - set(RELEASE_FILES)) if old else []
+    revisions = [before, after] if after else ["--cached", before]
+    changed = git_output(["diff", "--name-only", "-z", *revisions], cwd=repo).split("\0")
+    others = sorted({name for name in changed if name} - set(RELEASE_FILES))
     return problems + [f"{name} changes as well, which belongs in a commit before the release" for name in others]
 
 
