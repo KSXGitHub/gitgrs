@@ -12,7 +12,7 @@ use bstr::ByteSlice;
 use form::PushForm;
 use gitgrs_change::set_upstream;
 use gitgrs_git::{BranchName, RefName, RemoteName, Repository};
-use gitgrs_remote::{PushOptions, PushReport, PushSource, PushSpec, Session};
+use gitgrs_remote::{PushOptions, PushReport, PushSource, PushSpec, RemoteError, Session};
 use gitgrs_worker::{Cancel, Progress};
 use output::Output;
 use std::sync::Arc;
@@ -106,8 +106,12 @@ impl Plan {
         let failure = format!("Failed to push to {}", self.remote);
         let specs = [self.spec.clone()];
         let report =
-            gitgrs_remote::push(&self.repository, &self.remote, &specs, &options, &session)
-                .map_err(because(failure.clone()))?;
+            gitgrs_remote::push(&self.repository, &self.remote, &specs, &options, &session);
+        let report = match report {
+            Ok(report) => report,
+            Err(RemoteError::Cancelled) => return Ok(Outcome::default()),
+            Err(error) => return Err(Notice::error(failure, &error)),
+        };
         if let Some((_, rejection)) = report.rejected().next() {
             return Err(Notice::error(failure, rejection));
         }

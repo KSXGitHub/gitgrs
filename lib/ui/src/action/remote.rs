@@ -10,7 +10,7 @@ use bstr::{BString, ByteSlice};
 use egui::{Id, Ui};
 use gitgrs_change::{add_remote, remove_remote, rename_remote, set_remote_url};
 use gitgrs_git::{RemoteName, Repository};
-use gitgrs_remote::{FetchOptions, FetchReport, RefUpdateKind, Session, TagPolicy};
+use gitgrs_remote::{FetchOptions, FetchReport, RefUpdateKind, RemoteError, Session, TagPolicy};
 use gitgrs_worker::Task;
 
 /// How many refs are listed before the rest is only counted.
@@ -32,9 +32,14 @@ fn fetch_from(repository: Repository, remote: RemoteName, tags: TagPolicy, env: 
                 ..Session::new(credentials)
             };
             let options = FetchOptions { tags, prune: false };
-            let report = gitgrs_remote::fetch(&repository, &remote, options, &session)
-                .map_err(because(format!("Failed to fetch from {remote}")))?;
-            Ok(Outcome::done(summary(&report)))
+            match gitgrs_remote::fetch(&repository, &remote, options, &session) {
+                Ok(report) => Ok(Outcome::done(summary(&report))),
+                Err(RemoteError::Cancelled) => Ok(Outcome::default()),
+                Err(error) => Err(Notice::error(
+                    format!("Failed to fetch from {remote}"),
+                    &error,
+                )),
+            }
         },
     );
 }

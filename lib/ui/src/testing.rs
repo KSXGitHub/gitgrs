@@ -1,6 +1,6 @@
 //! A window without a window system, for tests.
 
-use crate::{App, Start, WindowCommand, WindowInfo, credentials::Questions};
+use crate::{App, Start, WindowCommand, WindowInfo, credentials::Questions, env::Env};
 use egui::{
     Context, Event, Key, Modifiers, OutputCommand, PointerButton, Pos2, RawInput, Rect, Shape,
     ViewportInfo, epaint::ClippedShape, pos2, vec2,
@@ -88,6 +88,11 @@ impl Stage {
 
     pub(crate) fn is_watching(&self) -> bool {
         self.app.is_watching()
+    }
+
+    /// Do something that a view would do in a frame.
+    pub(crate) fn act(&mut self, act: impl FnOnce(&mut Env<'_>)) {
+        self.app.act(act);
     }
 
     /// Draw one frame.
