@@ -1,8 +1,8 @@
 use crate::testing::{
     Stage,
-    pictures::{BLUE, RED, png, svg},
+    pictures::{BLUE, RED, png, striped_png, svg},
 };
-use egui::{Key, Modifiers, Pos2, vec2};
+use egui::{Key, Modifiers, Pos2, Vec2, vec2};
 use gitgrs_fixture::Fixture;
 use pretty_assertions::assert_eq;
 use std::fs;
@@ -362,4 +362,94 @@ fn a_difference_that_would_be_huge_is_refused() {
     choose(&mut stage, "Difference");
     stage.wait_for("too large to be shown: 8000 x 8000");
     stage.picture("image-no-difference");
+}
+
+#[test]
+fn both_versions_are_in_the_middle_with_their_captions_under_them() {
+    let fixture = changed();
+    let mut stage = opened(&fixture, "before (200 x 100)");
+    let [old, new] = ["before (200 x 100)", "after (300 x 80)"].map(|text| stage.find(text));
+    let (left, right) = (old.center().x - 100.0, new.center().x + 150.0);
+    let buttons = (stage.find("Slider").center().x + stage.find("Overlay").center().x) / 2.0;
+    let middle = (left + right) / 2.0;
+    assert!((middle - buttons).abs() < 2.0, "{middle} {buttons}");
+    let between = (right - 300.0) - (left + 200.0);
+    assert!((8.0..40.0).contains(&between), "{between}");
+    assert_eq!(stage.colour_at(old.center_top() - vec2(0.0, 12.0)), RED);
+    assert_ne!(stage.colour_at(old.left_top()), RED);
+    let beside = |distance: f32| vec2(-100.0 - distance, -50.0);
+    let frame = stage.colour_at(old.center_top() + beside(1.0));
+    assert_ne!(frame, stage.colour_at(old.center_top() + beside(6.0)));
+    choose(&mut stage, "Slider");
+    let button =
+        |stage: &Stage, mode| stage.colour_at(stage.find(mode).left_center() - vec2(4.0, 0.0));
+    assert_ne!(button(&stage, "Slider"), button(&stage, "Overlay"));
+    assert_eq!(button(&stage, "Side by side"), button(&stage, "Overlay"));
+}
+
+#[test]
+fn a_difference_follows_the_file_and_stays_while_nothing_changes() {
+    let fixture = Fixture::new();
+    fixture.commit_file("a.png", png(300, 100, RED), "Draw");
+    fixture.write("a.png", png(300, 100, BLUE));
+    let mut stage = to_commit(&fixture, "before (300 x 100)");
+    choose(&mut stage, "Difference");
+    let is_black = |stage: &Stage| stage.colour_at(inside(stage, false, 100.0, 25.0)) == BLACK;
+    stage.wait_until("the difference", |stage| !stage.shows("Loading…"));
+    stage.wait_for_rest();
+    assert!(!is_black(&stage));
+    stage.key(Modifiers::NONE, Key::F5);
+    for _ in 0..5 {
+        stage.finish_jobs();
+        assert!(!stage.shows("Loading…"));
+    }
+    fixture.write("a.png", striped_png(300, 100));
+    fixture.write("a.png", png(300, 90, RED));
+    stage.key(Modifiers::NONE, Key::F5);
+    stage.wait_until("the new difference", is_black);
+}
+
+/// Whether each pixel of a striped picture is one of the screen.
+fn is_sharp(stage: &Stage, caption: &str, pixels_per_point: f32) -> bool {
+    let inside = stage.find(caption).center_top() - vec2(0.0, 20.0);
+    let start = inside * pixels_per_point;
+    let colours: Vec<_> = (0..8_u8)
+        .map(|column| stage.colour_at(start + vec2(column.into(), 0.0)))
+        .collect();
+    let (pairs, _) = colours.as_chunks();
+    let first = pairs[0];
+    [[RED, BLUE], [BLUE, RED]].contains(&first) && pairs.iter().all(|pair| *pair == first)
+}
+
+fn resize(stage: &mut Stage, size: Vec2) {
+    stage.screen.size = size;
+    stage.frame();
+    stage.frame();
+}
+
+#[test]
+fn a_picture_is_sharp_again_once_there_is_room_for_it() {
+    let fixture = Fixture::new();
+    fixture.commit_file("a.png", striped_png(601, 100), "Draw");
+    let caption = "added (601 x 100)";
+    let mut stage = opened(&fixture, caption);
+    assert!(is_sharp(&stage, caption, 1.0));
+    let size = stage.screen.size;
+    resize(&mut stage, vec2(700.0, size.y));
+    assert!(!is_sharp(&stage, caption, 1.0));
+    resize(&mut stage, size);
+    assert!(is_sharp(&stage, caption, 1.0));
+}
+
+#[test]
+fn a_picture_is_sharp_where_a_point_has_several_pixels() {
+    let fixture = Fixture::new();
+    fixture.commit_file("a.png", striped_png(301, 100), "Draw");
+    let caption = "added (301 x 100)";
+    let mut stage = opened(&fixture, caption);
+    stage.context.set_zoom_factor(2.0);
+    let size = stage.screen.size / 2.0;
+    resize(&mut stage, size);
+    stage.picture("image-fine");
+    assert!(is_sharp(&stage, caption, 2.0));
 }

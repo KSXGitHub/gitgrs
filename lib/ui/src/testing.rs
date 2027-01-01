@@ -21,10 +21,12 @@ use gitgrs_trash::Trash;
 use gitgrs_worker::Task;
 use lines::{Line, lines};
 use std::{
+    cell::Cell,
     env, fs, mem,
     path::{Path, PathBuf},
     sync::{
         Arc,
+        atomic::{AtomicBool, Ordering},
         mpsc::{self, RecvError, Sender},
     },
     thread,
@@ -228,10 +230,17 @@ impl Stage {
         reason = "it is on screen"
     )]
     pub(crate) fn colour_at(&self, position: Pos2) -> [u8; 3] {
-        let pixels = self.screen.rasterizer.canvas().to_rgba();
-        let index = position.y as usize * usize::from(WIDTH) + position.x as usize;
-        let [red, green, blue, _] = pixels.as_chunks::<4>().0[index];
+        let canvas = self.screen.rasterizer.canvas();
+        let pixel = canvas.pixel(position.x as u16, position.y as u16);
+        let [red, green, blue, _] = pixel.expect("it is on screen").to_srgba_unmultiplied();
         [red, green, blue]
+    }
+
+    /// The colours of the pixels from one place to another at the same height.
+    pub(crate) fn colours_between(&self, from: Pos2, to: Pos2) -> Vec<[u8; 3]> {
+        let places = (0..WIDTH).map(|step| from + vec2(step.into(), 0.0));
+        let places = places.take_while(|place| place.x < to.x);
+        places.map(|place| self.colour_at(place)).collect()
     }
 
     /// How many textures there are, one of which is for the letters.
@@ -327,6 +336,25 @@ impl Stage {
         }
         drop(held);
         self.frame();
+    }
+
+    /// Draw frames until nothing asks for another one soon. Without a user, a window that is
+    /// drawn again and again only wastes power.
+    pub(crate) fn wait_for_rest(&mut self) {
+        self.finish_jobs();
+        let asked = Arc::new(AtomicBool::new(false));
+        let ask = Arc::clone(&asked);
+        self.context.set_request_repaint_callback(move |info| {
+            if info.delay < Duration::from_millis(100) {
+                ask.store(true, Ordering::Relaxed);
+            }
+        });
+        let quiet = Cell::new(0);
+        self.wait_until("rest", |_| {
+            let was_asked = asked.swap(false, Ordering::Relaxed);
+            quiet.set(if was_asked { 0 } else { quiet.get() + 1 });
+            quiet.get() == 10
+        });
     }
 
     pub(crate) fn frame(&mut self) {
@@ -577,6 +605,12 @@ impl Stage {
         let file = directory.join(name).with_extension("ppm");
         fs::write(file, picture).expect("write the picture");
     }
+}
+
+/// A colour of the theme as it is on screen.
+pub(crate) fn rgb(colour: Color32) -> [u8; 3] {
+    let [red, green, blue, _] = colour.to_array();
+    [red, green, blue]
 }
 
 fn texts(shape: &ClippedShape) -> Vec<Shown> {

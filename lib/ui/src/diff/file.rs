@@ -482,3 +482,6 @@ impl FileBlock {
         columns.find_map(|column| column.area.selected_text())
     }
 }
+
+#[cfg(test)]
+mod tests;

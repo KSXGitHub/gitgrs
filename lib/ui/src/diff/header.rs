@@ -244,3 +244,6 @@ fn paint_tab(ui: &Ui, tab: &Response, name: &str, is_current: bool, theme: &Them
         painter.hline(rect.x_range(), rect.bottom() - 1.0, Stroke::new(2.0, line));
     }
 }
+
+#[cfg(test)]
+mod tests;

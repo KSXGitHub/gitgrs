@@ -368,3 +368,6 @@ impl FileBlock {
         Some(PickedFile::new(change, Arc::clone(diff), lines))
     }
 }
+
+#[cfg(test)]
+mod tests;

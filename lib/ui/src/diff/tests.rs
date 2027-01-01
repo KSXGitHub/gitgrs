@@ -5,6 +5,8 @@ use gitgrs_settings::TextDiffMode;
 use pretty_assertions::assert_eq;
 use std::fs;
 
+mod look;
+
 /// Files of 40 lines whose lines `changed` are different after the last commit. Returns the
 /// id of that commit.
 fn change_lines(fixture: &Fixture, names: &[&str], changed: &[usize]) -> String {
