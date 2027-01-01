@@ -26,6 +26,13 @@ pub struct CustomLink {
 #[derive(Clone, Debug, Display, Eq, Error, PartialEq)]
 pub struct InvalidPattern(#[error(not(source))] String);
 
+impl PartialEq for CustomLink {
+    fn eq(&self, other: &Self) -> bool {
+        let key = |link: &Self| (link.pattern.as_str().to_owned(), link.replacement.clone());
+        key(self) == key(other)
+    }
+}
+
 impl CustomLink {
     /// `replacement` refers to the groups of the pattern as `\1`, and to the whole match as
     /// `\0`.

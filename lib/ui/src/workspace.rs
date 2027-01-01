@@ -87,6 +87,9 @@ impl Workspace {
         let row = start.row(&opened.snapshot, preferred);
         let heading = opened.heading();
         env.command(WindowCommand::SetTitle(heading.window.clone()));
+        if let Some(notice) = opened.settings.complaint() {
+            env.report(notice);
+        }
         Self {
             activity,
             heading,

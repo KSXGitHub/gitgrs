@@ -34,6 +34,7 @@ bstr = "1.14.0"
 caseless = "0.2.2"
 creusot-std = "=0.15.0" # Exact: it has to match the release that `just install-creusot` installs.
 crossbeam-channel = "0.5.17"
+csscolorparser = "0.9.2"
 derive_more = { version = "2.1.1", features = ["as_ref", "deref", "display", "error", "from", "from_str", "into"] }
 egui = { version = "0.38.1", default-features = false, features = ["default_fonts"] }
 encoding_rs = "0.8.35"

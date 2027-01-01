@@ -1,13 +1,17 @@
+use crate::notice::Notice;
 use bstr::{BString, ByteSlice};
 use gitgrs_git::{
     BranchName, CommitId, GitResult, Head, Ref, RefKind, RefName, RefSnapshot, RemoteName,
     Repository, Timestamp,
 };
-use gitgrs_text::{CustomLink, ZonedDateTime};
+use gitgrs_text::ZonedDateTime;
+use links::MessageLinks;
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
 };
+
+pub(crate) mod links;
 
 /// A repository as it was when it was last read.
 #[derive(Debug)]
@@ -18,13 +22,12 @@ pub(crate) struct Opened {
 }
 
 /// What the configuration of the repository tells this program.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, PartialEq)]
 pub(crate) struct RepositorySettings {
     pub(crate) main_remote: Option<RemoteName>,
     /// The refs whose history stays in the first lanes.
     pub(crate) mainline: Vec<RefName>,
-    /// What counts as a link in the message of a commit, apart from addresses.
-    pub(crate) links: Vec<CustomLink>,
+    pub(crate) links: MessageLinks,
     pub(crate) filter: KeptFilter,
 }
 
@@ -137,6 +140,15 @@ impl KeptFilter {
 }
 
 impl RepositorySettings {
+    /// What is wrong with the configuration.
+    pub(crate) fn complaint(&self) -> Option<Notice> {
+        let invalid = self.links.invalid.first()?;
+        Some(Notice {
+            title: format!("The custom link “{invalid}” is left out"),
+            text: "Its pattern in the configuration is not a regular expression.".to_owned(),
+        })
+    }
+
     fn read(repository: &Repository) -> Self {
         let value = |key: &str| repository.config_value(key);
         let main_remote = value("gitg.main-remote").unwrap_or_else(|| BString::from("origin"));
@@ -150,7 +162,7 @@ impl RepositorySettings {
         let names = mainline.split_str(",").map(ByteSlice::trim);
         Self {
             main_remote: RemoteName::new(main_remote).ok(),
-            links: Vec::new(),
+            links: MessageLinks::read(repository),
             filter: KeptFilter::read(repository),
             mainline: names.map(RefName::new).filter_map(Result::ok).collect(),
         }

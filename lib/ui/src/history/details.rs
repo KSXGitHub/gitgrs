@@ -4,13 +4,13 @@ use crate::{
     env::{Env, WindowCommand},
     icon::Icon,
     notice::Notice,
-    repository::Opened,
+    repository::{Opened, links::MessageLinks},
     theme::{SMALL_TEXT_SIZE, TEXT_SIZE},
     widget::describe_choice,
 };
 use egui::{Align, FontId, Label, Layout, Margin, Rect, RichText, Sense, Ui, UiBuilder, vec2};
 use gitgrs_git::{Commit, CommitId, FileChange, GitError, Repository, Signature};
-use gitgrs_text::{DateFormat, find_links};
+use gitgrs_text::DateFormat;
 use gitgrs_worker::{Cancel, JobFailure, Stream};
 
 /// How much of the first line of a message is shown above the rest.
@@ -141,7 +141,7 @@ impl Details {
             let margin = Margin::symmetric(12, 10);
             egui::Frame::new()
                 .inner_margin(margin)
-                .show(ui, |ui| shown.show_header(ui, env))
+                .show(ui, |ui| shown.show_header(ui, env, &opened.settings.links))
                 .inner
         });
         let preferences = &env.preferences.diff;
@@ -174,7 +174,12 @@ fn body(commit: &Commit) -> String {
 impl Shown {
     /// Draw who made the commit, and when, and what it is about. Returns the parent to compare
     /// it with if the user chose another one.
-    fn show_header(&mut self, ui: &mut Ui, env: &mut Env<'_>) -> Option<usize> {
+    fn show_header(
+        &mut self,
+        ui: &mut Ui,
+        env: &mut Env<'_>,
+        links: &MessageLinks,
+    ) -> Option<usize> {
         let Commit {
             author, committer, ..
         } = &self.commit;
@@ -189,7 +194,7 @@ impl Shown {
             });
         });
         ui.add_space(6.0);
-        self.show_subject(ui, env);
+        self.show_subject(ui, env, links);
         let chosen = self.show_parents(ui);
         ui.add_space(4.0);
         ui.horizontal(|ui| {
@@ -202,18 +207,23 @@ impl Shown {
         chosen
     }
 
-    fn show_subject(&self, ui: &mut Ui, env: &mut Env<'_>) {
+    fn show_subject(&self, ui: &mut Ui, env: &mut Env<'_>, links: &MessageLinks) {
         let subject = &self.commit.message.subject;
         let end = subject.floor_char_boundary(LONGEST_SUBJECT);
         let shown = subject.get(..end).unwrap_or(subject);
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
             let mut done = 0;
-            for link in find_links(shown, &[]) {
+            for link in links.find(shown) {
                 ui.add(Label::new(
                     shown.get(done..link.range.start).unwrap_or_default(),
                 ));
                 let text = shown.get(link.range.clone()).unwrap_or_default();
+                let text = RichText::new(text);
+                let text = match links.colour(&link) {
+                    Some(colour) => text.color(colour),
+                    None => text,
+                };
                 if ui.link(text).on_hover_text(&link.target).clicked() {
                     env.command(WindowCommand::OpenUri(link.target));
                 }

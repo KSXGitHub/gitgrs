@@ -2,6 +2,7 @@
 
 use crate::{
     env::{Effect, Env, WindowCommand},
+    repository::links::MessageLinks,
     scroll::{Scroll, View},
     syntax::preferred_scheme,
     text::{Area, AreaResponse, Grid, PlainRows, ProseStyle, TextArea, plain_area},
@@ -14,7 +15,6 @@ use file::{FileBlock, FileStyle};
 use gitgrs_diff::{Text, Whitespace};
 use gitgrs_git::{FileChange, GitError, Repository};
 use gitgrs_settings::{DiffText, TextDiffMode};
-use gitgrs_text::CustomLink;
 use gitgrs_viewport::block_at;
 use gitgrs_worker::Stream;
 use std::sync::Arc;
@@ -35,8 +35,7 @@ pub(crate) struct DiffSettings<'view> {
     pub(crate) ignores_whitespace: bool,
     pub(crate) marks_parts: bool,
     pub(crate) shows_whole_file: bool,
-    /// What counts as a link in the message, apart from addresses.
-    pub(crate) links: &'view [CustomLink],
+    pub(crate) links: &'view MessageLinks,
 }
 
 /// The list of files, each of which can be opened to see its lines.
@@ -236,7 +235,7 @@ impl DiffView {
         env: &mut Env<'_>,
         view: &View,
         grid: &Grid,
-        links: &[CustomLink],
+        links: &MessageLinks,
     ) {
         let Some(message) = &mut self.message else {
             return;

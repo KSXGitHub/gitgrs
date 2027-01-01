@@ -1,9 +1,8 @@
 use super::{AreaStyle, Grid, RowStyle, TextRows};
-use crate::{syntax::Syntax, theme::Theme};
+use crate::{repository::links::MessageLinks, syntax::Syntax, theme::Theme};
 use egui::{Align2, Painter, Rect, Stroke, pos2};
 use gitgrs_diff::{Line, Text};
 use gitgrs_highlight::{Colour, Span};
-use gitgrs_text::{CustomLink, find_links};
 use std::{borrow::Cow, sync::Arc};
 
 /// The lines of a text.
@@ -23,7 +22,7 @@ impl TextRows for PlainRows {
 /// A text with links in it.
 pub(crate) struct ProseStyle<'frame> {
     pub(crate) rows: &'frame PlainRows,
-    pub(crate) links: &'frame [CustomLink],
+    pub(crate) links: &'frame MessageLinks,
     pub(crate) theme: &'frame Theme,
 }
 
@@ -42,10 +41,11 @@ impl AreaStyle for ProseStyle<'_> {
         let ink = &self.theme.ink;
         let mut end = 0;
         let mut spans = Vec::new();
-        for link in find_links(&text, self.links) {
+        for link in self.links.find(&text) {
             let between = link.range.start.saturating_sub(end);
             spans.push(span(between, ink.text));
-            spans.push(span(link.range.len(), ink.link));
+            let colour = self.links.colour(&link).unwrap_or(ink.link);
+            spans.push(span(link.range.len(), colour));
             end = link.range.end;
         }
         RowStyle {
@@ -56,7 +56,7 @@ impl AreaStyle for ProseStyle<'_> {
 
     fn link_at(&self, row: usize, byte: usize) -> Option<String> {
         let text = self.rows.text(row);
-        let mut links = find_links(&text, self.links).into_iter();
+        let mut links = self.links.find(&text).into_iter();
         let link = links.find(|link| link.range.contains(&byte))?;
         Some(link.target)
     }

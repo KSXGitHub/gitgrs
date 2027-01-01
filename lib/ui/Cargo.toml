@@ -9,6 +9,7 @@ repository.workspace = true
 
 [dependencies]
 bstr.workspace = true
+csscolorparser.workspace = true
 derive_more.workspace = true
 egui.workspace = true
 gitgrs-change.workspace = true
