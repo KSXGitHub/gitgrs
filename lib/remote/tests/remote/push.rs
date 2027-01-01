@@ -1,4 +1,5 @@
 mod abilities;
+mod failure;
 mod refusal;
 mod urls;
 

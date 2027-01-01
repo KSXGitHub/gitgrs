@@ -7,15 +7,10 @@ use crate::support::{
 use command_extra::CommandExtra;
 use gitgrs_fixture::Fixture;
 use gitgrs_remote::{
-    FetchOptions, HookCall, HookOutcome, HookRunner, PushOptions, PushReport, PushSource, PushSpec,
-    PushStatus, Rejection, fetch,
+    FetchOptions, PushOptions, PushReport, PushSource, PushSpec, PushStatus, Rejection, fetch,
 };
 use pretty_assertions::assert_eq;
-use std::{
-    fs,
-    io::{self, ErrorKind},
-    sync::Arc,
-};
+use std::{fs, sync::Arc};
 
 const TOPIC: &str = "refs/heads/topic";
 
@@ -79,37 +74,6 @@ fn a_ref_that_cannot_be_written_fails_an_atomic_push() {
         pair.remote.git(["for-each-ref", "--format=%(refname)"]),
         MAIN,
     );
-}
-
-/// Hooks that cannot be started.
-struct Broken;
-
-impl HookRunner for Broken {
-    fn run(&self, _: &HookCall) -> io::Result<HookOutcome> {
-        Err(ErrorKind::PermissionDenied.into())
-    }
-}
-
-#[test]
-fn a_push_without_its_hooks_does_not_happen() {
-    let pair = Pair::new();
-    let options = PushOptions {
-        hooks: Some(Arc::new(Broken)),
-        ..PushOptions::default()
-    };
-    let error = push(
-        &open(&pair.local),
-        &origin(),
-        &[spec(MAIN, MAIN)],
-        &options,
-        &session(),
-    )
-    .expect_err("the hook did not run");
-    assert_eq!(
-        error.to_string(),
-        "cannot run the pre-push hook: permission denied",
-    );
-    assert_eq!(refs(&pair.remote), "");
 }
 
 /// Why the remote refuses what git pushes to it.

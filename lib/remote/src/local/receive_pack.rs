@@ -82,15 +82,13 @@ impl ReceivePack {
                 format!("unpack {error}").replace('\n', " ")
             }
         };
-        if let Ok(Some(keep)) = unpacked {
-            // The file protects the objects until a ref needs them.
-            fs::remove_file(&keep).map_err(|source| RemoteError::File { path: keep, source })?;
-        }
+        // This removes the keep file, which has to be gone once the client has the report.
+        drop(unpacked);
         report(&answer, &request, output)
     }
 
     /// Store the objects, and return the file that keeps them from being removed.
-    fn unpack(&self, repository: &Repository, input: impl Read) -> RemoteResult<Option<PathBuf>> {
+    fn unpack(&self, repository: &Repository, input: impl Read) -> RemoteResult<Option<KeepFile>> {
         let directory = repository.objects.store_ref().path().join("pack");
         fs::create_dir_all(&directory).map_err(|source| RemoteError::File {
             path: directory.clone(),
@@ -105,7 +103,7 @@ impl ReceivePack {
             repository.object_hash(),
             Options::default(),
         )?;
-        Ok(outcome.keep_path)
+        Ok(outcome.keep_path.map(KeepFile))
     }
 
     /// Refuse the commands that would leave a ref without all of its objects.
@@ -172,11 +170,21 @@ impl ReceivePack {
             .map(|received| received.command.name.as_bstr().to_owned())
             .collect::<Vec<_>>();
         if !updated.is_empty() {
-            // These two cannot refuse anything any more.
-            hooks.run("post-receive", Vec::new(), request.lines(hash))?;
-            hooks.run("post-update", updated, BString::default())?;
+            hooks.tell("post-receive", Vec::new(), request.lines(hash))?;
+            hooks.tell("post-update", updated, BString::default())?;
         }
         Ok(())
+    }
+}
+
+/// The file that protects new objects until a ref needs them.
+struct KeepFile(PathBuf);
+
+impl Drop for KeepFile {
+    fn drop(&mut self) {
+        // If the file stays, no better pack replaces this one, and the objects can
+        // still be read.
+        let _ = fs::remove_file(&self.0);
     }
 }
 
@@ -203,12 +211,32 @@ impl<Output: Write> ReceiveHooks<'_, Output> {
             input,
         };
         let HookOutcome { accepted, output } = hook::run(self.runner, &call)?;
+        self.pass_on(&output)?;
+        Ok(accepted)
+    }
+
+    /// Run a hook after the refs were updated, which it cannot refuse any more. That
+    /// it cannot be run is a message for the same reason.
+    fn tell(
+        &mut self,
+        name: &'static str,
+        arguments: Vec<BString>,
+        input: BString,
+    ) -> RemoteResult<()> {
+        match self.run(name, arguments, input) {
+            Err(error @ RemoteError::Hook { .. }) => {
+                self.pass_on(format!("error: {error}\n").as_bytes())
+            }
+            outcome => outcome.map(drop),
+        }
+    }
+
+    fn pass_on(&mut self, message: &[u8]) -> RemoteResult<()> {
         let mut band = BandWriter {
             output: &mut *self.output,
             band: Channel::Progress,
         };
-        band.write_all(&output).map_err(closed)?;
-        Ok(accepted)
+        band.write_all(message).map_err(closed)
     }
 }
 
