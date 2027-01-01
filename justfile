@@ -103,6 +103,15 @@ mutants *range:
 build-release:
   cargo build --release --package gitgrs --target {{release_target}} {{locked}}
 
+# Build in debug mode and install the program in ~/.local/bin
+install-debug:
+  cargo build --package gitgrs {{locked}}
+  install -D target/debug/gitgrs "$HOME/.local/bin/gitgrs"
+
+# Build the standalone release binary and install it in ~/.local/bin
+install-release: build-release
+  install -D target/{{release_target}}/release/gitgrs "$HOME/.local/bin/gitgrs"
+
 # Check that the release binary asks the dynamic loader for nothing
 check-standalone: build-release
   {{python}} tools/check_standalone.py target/{{release_target}}/release/gitgrs

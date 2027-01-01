@@ -76,9 +76,10 @@ a C compiler for the musl target (`musl-tools` on Debian and Ubuntu).
 just package
 ```
 
-This writes the binary and its checksum to `dist`. `just --list` shows the other commands,
-and [`CLAUDE.md`](https://github.com/KSXGitHub/gitgrs/blob/master/CLAUDE.md) describes how
-the code is organised.
+This writes the binary and its checksum to `dist`. `just install-release` puts the binary in
+`~/.local/bin` instead. `just --list` shows the other commands, and
+[`CLAUDE.md`](https://github.com/KSXGitHub/gitgrs/blob/master/CLAUDE.md) describes how the
+code is organised.
 
 ## License
 
