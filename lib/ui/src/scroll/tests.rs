@@ -1,6 +1,9 @@
 use super::{Scroll, View};
 use crate::theme::Theme;
-use egui::{Context, Event, Id, Modifiers, PointerButton, Pos2, RawInput, Rect, Sense, pos2, vec2};
+use egui::{
+    Context, Event, Id, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, Sense, pos2, vec2,
+};
+use gitgrs_viewport::{Rows, Viewport};
 use pretty_assertions::assert_eq;
 
 const SCREEN: Rect = Rect {
@@ -9,6 +12,11 @@ const SCREEN: Rect = Rect {
 };
 /// The thumb is a quarter of the track.
 const CONTENT: u64 = 400;
+
+/// The id of what has to have the focus for the keys to scroll.
+fn keys() -> Id {
+    Id::unique("keys")
+}
 
 /// Something to drag with a scroll bar over it.
 struct List {
@@ -37,6 +45,7 @@ impl List {
         let mut output = self.context.run_ui(input, |ui| {
             let id = Id::unique("list");
             let content = ui.interact(SCREEN, id, Sense::drag());
+            scroll.react_to_keys(ui, SCREEN, keys());
             let view: View = scroll.view(ui, SCREEN, CONTENT);
             scroll.follow(ui, &content, &view);
             scroll.bar(ui, id, &view, CONTENT, &Theme::dark());
@@ -118,4 +127,66 @@ fn a_drag_beyond_an_edge_scrolls_on() {
     list.move_to(pos2(50.0, -40.0));
     list.move_to(pos2(51.0, -40.0));
     assert!(list.scroll.top() < rest);
+}
+
+#[test]
+fn the_keys_scroll_what_has_the_focus() {
+    let mut list = List::new();
+    let press = |list: &mut List, key| {
+        list.frame(vec![Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        }]);
+        list.scroll.top()
+    };
+    assert_eq!(press(&mut list, Key::ArrowDown), 0, "without the focus");
+    list.context
+        .memory_mut(|memory| memory.request_focus(keys()));
+    // A page leaves one line of the last one in sight.
+    for (key, expected) in [
+        (Key::ArrowDown, 40),
+        (Key::ArrowDown, 80),
+        (Key::ArrowUp, 40),
+        (Key::PageDown, 100),
+        (Key::PageUp, 40),
+        (Key::End, 300),
+        (Key::Home, 0),
+    ] {
+        assert_eq!(press(&mut list, key), expected, "{key:?}");
+    }
+    assert!(list.context.memory(|memory| memory.has_focus(keys())));
+}
+
+const ROWS: Rows = Rows {
+    count: 40,
+    height: 10,
+};
+
+#[test]
+fn a_row_is_brought_on_screen_by_the_shortest_way() {
+    let mut list = List::new();
+    for (row, expected) in [(5, 0), (15, 60), (10, 60), (2, 20)] {
+        list.scroll.reveal_row(ROWS, row);
+        list.frame(Vec::new());
+        assert_eq!(list.scroll.top(), expected, "{row}");
+    }
+}
+
+#[test]
+fn a_view_knows_where_its_content_is_on_screen() {
+    let view = View {
+        rect: Rect::from_min_size(pos2(7.0, 30.0), vec2(200.0, 100.0)),
+        port: Viewport {
+            top: 50,
+            height: 100,
+        },
+    };
+    assert_eq!([50, 60, 45].map(|point| view.y(point)), [30.0, 40.0, 25.0]);
+    let points = [30.0, 42.9, 10.0].map(|height| view.point_at(height));
+    assert_eq!(points, [50, 62, 50]);
+    let row = Rect::from_min_size(pos2(7.0, 50.0), vec2(200.0, 10.0));
+    assert_eq!(view.row(ROWS, 7), row);
 }
