@@ -1,4 +1,4 @@
-use super::{AppWindow, icons};
+use super::{AppWindow, icons, options};
 use crate::windows::{
     Problem,
     testing::{Others, seat},
@@ -294,9 +294,19 @@ fn the_size_of_the_window_is_kept_for_the_next_one() {
     desk.resize(state(vec2(1920.0, 1080.0), true));
     desk.frame(Vec::new());
     drop(desk);
-    let kept = files.window.get();
-    assert_eq!((kept.width, kept.height), (700.0, 500.0));
-    assert!(kept.is_maximized);
+    let next = options(&files);
+    assert_eq!(next.size, vec2(700.0, 500.0));
+    assert!(next.is_maximized);
+}
+
+#[test]
+fn a_window_has_icons_and_cannot_become_too_small_to_use() {
+    let directory = tempdir().unwrap();
+    let (files, _) = Files::in_directory(directory.path());
+    let options = options(&files);
+    assert!(!options.icons.is_empty());
+    assert!(options.min_size.min_elem() >= 400.0);
+    assert!(options.size.x >= options.min_size.x && options.size.y >= options.min_size.y);
 }
 
 #[test]
