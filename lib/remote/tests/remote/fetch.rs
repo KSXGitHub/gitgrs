@@ -140,6 +140,32 @@ fn what_is_known_is_found_below_many_commits_of_ones_own() {
     pair.ours.git(["fsck", "--strict"]);
 }
 
+/// The clock of whoever makes a commit can be slow.
+#[test]
+fn a_commit_that_claims_to_be_older_than_its_parent_rewrites_nothing() {
+    let source = Fixture::new();
+    source.commit_file("file", "1", "one");
+    let commit = source.git(["cat-file", "commit", "HEAD"]);
+    let (commit, _) = commit.split_once("\ncommitter ").expect("a committer");
+    let commit = format!("{commit}\ncommitter Ada <ada@example.com> 4000000000 +0000\n\none\n");
+    source.write("commit", commit);
+    let commit = source.git(["hash-object", "-t", "commit", "-w", "commit"]);
+    source.git(["reset", "-q", "--hard", &commit]);
+    let pair = Pair::of(&source);
+    let moved = |refspec: &str| {
+        pair.git(&["config", "remote.origin.fetch", refspec]);
+        source.commit_file("file", refspec, "earlier");
+        changes(&pair.fetch(FetchOptions::default(), &[]))
+    };
+    let expected = [(
+        "refs/remotes/origin/main".to_owned(),
+        RefUpdateKind::FastForward,
+    )];
+    assert_eq!(moved("+refs/heads/*:refs/remotes/origin/*"), expected);
+    pair.git(&["update-ref", "refs/remotes/origin/main", &commit]);
+    assert_eq!(moved("refs/heads/*:refs/remotes/origin/*"), expected);
+}
+
 #[test]
 fn a_rewritten_branch_is_forced_or_rejected_as_its_refspec_says() {
     let source = Fixture::new();
