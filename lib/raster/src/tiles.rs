@@ -6,10 +6,8 @@ use crate::{
     scene::Command,
     threads::run_all,
 };
-use std::{num::NonZeroUsize, ops::Range};
-
-/// The side of the square tiles that the canvas is repainted in.
-const TILE: u16 = 64;
+use gitgrs_tiles::{TILE, TileIndex, TileRange, Tiling};
+use std::num::NonZeroUsize;
 
 /// Fewer stale tiles than this are painted faster than a thread starts.
 const TILES_WORTH_A_THREAD: usize = 24;
@@ -32,22 +30,22 @@ impl Tile {
 /// The tiles of a canvas, row after row.
 #[derive(Debug)]
 pub(crate) struct TileGrid {
-    size: PixelSize,
+    tiling: Tiling,
     tiles: Vec<Tile>,
 }
 
 impl TileGrid {
     pub(crate) fn new(size: PixelSize) -> Self {
-        let columns = usize::from(size.width.div_ceil(TILE));
-        let rows = usize::from(size.height.div_ceil(TILE));
+        let tiling = Tiling::new(size);
+        let count = tiling.row_count().saturating_mul(tiling.column_count());
         let tile = Tile {
             shown: None,
             wanted: Fingerprint::EMPTY,
             commands: Vec::new(),
         };
         Self {
-            size,
-            tiles: vec![tile; columns.saturating_mul(rows)],
+            tiling,
+            tiles: vec![tile; count],
         }
     }
 
@@ -70,12 +68,17 @@ impl TileGrid {
         } else {
             threads
         };
-        let rows = self.tiles.chunks_exact_mut(tiles_per_row(self.size));
+        let tiling = self.tiling;
+        let rows = self.tiles.chunks_exact_mut(tiles_per_row(tiling));
         let jobs = canvas
             .bands(TILE)
             .zip(rows)
-            .zip(tile_rows(self.size))
-            .map(|((band, tiles), area)| RowOfTiles { band, tiles, area });
+            .enumerate()
+            .map(|(row, (band, tiles))| RowOfTiles {
+                band,
+                tiles,
+                areas: tiles_of_row(tiling, row),
+            });
         run_all(jobs.collect(), threads, |row| row.repaint(painting));
         damage
     }
@@ -102,10 +105,9 @@ impl TileGrid {
 
     /// The tiles that an area reaches into.
     fn under(&mut self, area: PixelRect) -> impl Iterator<Item = &mut Tile> {
-        let rows = tiles_along(area.rows());
-        let columns = tiles_along(area.columns());
+        let TileRange { rows, columns } = self.tiling.under(area);
         self.tiles
-            .chunks_exact_mut(tiles_per_row(self.size))
+            .chunks_exact_mut(tiles_per_row(self.tiling))
             .skip(rows.start)
             .take(rows.len())
             .flat_map(move |row| row.get_mut(columns.clone()).unwrap_or_default())
@@ -114,9 +116,9 @@ impl TileGrid {
     /// Where the stale tiles are, in as few rectangles as a simple merge gives.
     fn damage(&self) -> Vec<PixelRect> {
         let mut damage: Vec<PixelRect> = Vec::new();
-        let rows = self.tiles.chunks_exact(tiles_per_row(self.size));
-        for (tiles, area) in rows.zip(tile_rows(self.size)) {
-            for run in stale_runs(tiles, area) {
+        let rows = self.tiles.chunks_exact(tiles_per_row(self.tiling));
+        for (row, tiles) in rows.enumerate() {
+            for run in stale_runs(tiles, tiles_of_row(self.tiling, row)) {
                 let above = damage
                     .iter_mut()
                     .rev()
@@ -133,15 +135,16 @@ impl TileGrid {
 }
 
 /// The tiles whose pixels lie in one [`Band`].
-struct RowOfTiles<'frame> {
+struct RowOfTiles<'frame, Areas> {
     band: Band<'frame>,
     tiles: &'frame mut [Tile],
-    area: PixelRect,
+    /// Where each of the tiles is.
+    areas: Areas,
 }
 
-impl RowOfTiles<'_> {
+impl<Areas: Iterator<Item = PixelRect>> RowOfTiles<'_, Areas> {
     fn repaint(mut self, painting: Painting<'_>) {
-        for (tile, area) in self.tiles.iter_mut().zip(tiles_of_row(self.area)) {
+        for (tile, area) in self.tiles.iter_mut().zip(self.areas) {
             if tile.is_stale() {
                 painting.paint(&mut self.band, area, &tile.commands);
                 tile.commands.clear();
@@ -152,48 +155,19 @@ impl RowOfTiles<'_> {
 }
 
 /// At least one, so that an empty canvas can be cut into rows too.
-fn tiles_per_row(size: PixelSize) -> usize {
-    usize::from(size.width.div_ceil(TILE)).max(1)
-}
-
-/// The tiles that a range of pixels reaches into.
-fn tiles_along(pixels: Range<u16>) -> Range<usize> {
-    usize::from(pixels.start / TILE)..usize::from(pixels.end.div_ceil(TILE))
-}
-
-/// The pixels of each row of tiles.
-fn tile_rows(size: PixelSize) -> impl Iterator<Item = PixelRect> {
-    let canvas = PixelRect::from(size);
-    steps(canvas.rows()).map(move |rows| PixelRect {
-        top: rows.start,
-        bottom: rows.end,
-        ..canvas
-    })
+fn tiles_per_row(tiling: Tiling) -> usize {
+    tiling.column_count().max(1)
 }
 
 /// The pixels of each tile in a row of them.
-fn tiles_of_row(row: PixelRect) -> impl Iterator<Item = PixelRect> {
-    steps(row.columns()).map(move |columns| PixelRect {
-        left: columns.start,
-        right: columns.end,
-        ..row
-    })
-}
-
-fn steps(pixels: Range<u16>) -> impl Iterator<Item = Range<u16>> {
-    pixels
-        .clone()
-        .step_by(usize::from(TILE))
-        .map(move |start| start..start.saturating_add(TILE).min(pixels.end))
+fn tiles_of_row(tiling: Tiling, row: usize) -> impl Iterator<Item = PixelRect> {
+    (0..).map(move |column| tiling.tile(TileIndex { row, column }))
 }
 
 /// The stale tiles of a row, with neighbours joined.
-fn stale_runs(tiles: &[Tile], row: PixelRect) -> Vec<PixelRect> {
+fn stale_runs(tiles: &[Tile], areas: impl Iterator<Item = PixelRect>) -> Vec<PixelRect> {
     let mut runs: Vec<PixelRect> = Vec::new();
-    let stale = tiles
-        .iter()
-        .zip(tiles_of_row(row))
-        .filter(|(tile, _)| tile.is_stale());
+    let stale = tiles.iter().zip(areas).filter(|(tile, _)| tile.is_stale());
     for (_, area) in stale {
         match runs.last_mut() {
             Some(last) if last.right == area.left => last.right = area.right,

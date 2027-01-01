@@ -2,7 +2,7 @@ use crate::{
     PixelRect,
     canvas::Band,
     fingerprint::Fingerprint,
-    geometry::{Subpixel, first_centre_from},
+    geometry::{Subpixel, covered, first_centre_from},
     paint,
     pixel::Pixel,
     texture::{TexelPoint, Texture},
@@ -33,7 +33,7 @@ pub(crate) fn bounds([first, second, third]: &[Corner; 3]) -> PixelRect {
     let right = first.x.max(second.x).max(third.x);
     let top = first.y.min(second.y).min(third.y);
     let bottom = first.y.max(second.y).max(third.y);
-    PixelRect::covered(left..right, top..bottom)
+    covered(left..right, top..bottom)
 }
 
 /// Paint the part of a triangle that lies in `area`, which has to be within its
