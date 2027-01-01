@@ -1,4 +1,4 @@
-"""Which crates are in a binary, and which of their licences are shown."""
+"""What is in a binary, and which licences are shown for it."""
 
 from __future__ import annotations
 
@@ -8,7 +8,13 @@ from pathlib import Path
 from typing import Any
 
 from lib import licences
+from lib.document import Document, Paragraph, Preformatted, Span
 from lib.licences import Crate, LicenceError
+from lib.notices import Group, Part
+
+
+def plain(text: str) -> Document:
+    return (Preformatted(text),)
 
 
 def package(name: str, *, kind: str = "lib", source: str | None = "registry") -> dict[str, Any]:
@@ -75,7 +81,7 @@ class ChosenLicences(unittest.TestCase):
                 licences.chosen_licences(expression)
 
 
-class Notice(unittest.TestCase):
+class Texts(unittest.TestCase):
     def setUp(self) -> None:
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -91,36 +97,85 @@ class Notice(unittest.TestCase):
 
     def test_the_licences_that_are_not_chosen_are_left_out(self) -> None:
         files = {
-            "LICENSE-MIT": "the chosen one\r\n\r\n\r\n\r\nends \n",
+            "LICENSE-MIT": "the chosen one",
             "LICENSE-APACHE.md": "another",
             "UNLICENSE": "a third",
             "LICENSE-BoringSSL": "a part",
-            "LICENSE-THIRD-PARTY/one": "somebody else",
+            "LICENSE-THIRD-PARTY/one.md": "`somebody` else",
             "README.md": "about it",
         }
         crate = self.crate("several", "MIT OR Apache-2.0 OR Unlicense", files)
-        expected = ["a part", "the chosen one\n\nends", "somebody else"]
+        markdown = (Paragraph((Span("somebody", is_code=True), Span(" else"))),)
+        expected = [plain("a part"), plain("the chosen one"), markdown]
         self.assertEqual(licences.legal_texts(crate), expected)
 
-    def test_a_text_is_there_once_for_all_its_crates(self) -> None:
-        crates = [self.crate(name, "MIT", {"LICENSE": "shared"}) for name in ("one", "two")]
-        text = licences.notice(crates)
-        self.assertEqual(text.count("shared"), 1)
-        self.assertIn("one 1.0.0, https://example.com/one\ntwo 1.0.0, https://example.com/two\n====", text)
-        for name in licences.NO_CRATES:
-            self.assertIn(name, text)
+    def test_a_text_that_cannot_be_shown_is_an_error_that_names_the_crate(self) -> None:
+        with self.assertRaisesRegex(LicenceError, "odd: LICENSE.html"):
+            licences.legal_texts(self.crate("odd", "MIT", {"LICENSE.html": "<p>text</p>"}))
+
+    def test_every_crate_is_there_and_what_is_no_crate_as_well(self) -> None:
+        crates = [self.crate(name, "MIT AND ISC", {"LICENSE": name, "COPYING": name}) for name in ("one", "two")]
+        *others, one, two = licences.crates_group(crates).parts
+        self.assertEqual([part.name for part in others], list(licences.NO_CRATES))
+        self.assertEqual(one, Part("one 1.0.0", (plain("one"),), "ISC and MIT", "https://example.com/one"))
+        self.assertEqual(two.texts, (plain("two"),))
 
     def test_a_package_without_a_text_gets_the_usual_one(self) -> None:
-        apache = "Apache License\nEND OF TERMS"
+        apache = "  Apache License\nEND OF TERMS"
         crates = [
             self.crate("other", "Apache-2.0", {"LICENSE": apache}),
+            *(self.crate(f"short-{number}", "Apache-2.0", {"LICENSE": "Apache License"}) for number in range(2)),
             self.crate("bare", "Apache-2.0", {}),
             self.crate("named", "MIT OR Apache-2.0", {}, authors=("Ada", "Ben")),
             self.crate("fonts", "MIT AND OFL-1.1", {}),
         ]
-        text = licences.notice(crates)
-        self.assertIn("other 1.0.0, https://example.com/other\nbare 1.0.0", text)
-        self.assertIn(f"Copyright (c) Ada, Ben\n\n{licences.MIT}", text)
-        self.assertIn("Copyright (c) the authors of fonts", text)
+        parts = {part.name: part.texts for part in licences.crates_group(crates).parts}
+        self.assertEqual(parts["bare 1.0.0"], (plain(apache),))
+        self.assertEqual(parts["named 1.0.0"], (licences.mit("Ada, Ben"),))
+        self.assertEqual(parts["fonts 1.0.0"], (licences.mit("the authors of fonts"),))
+        self.assertEqual(licences.mit("Ada")[0], Paragraph((Span("Copyright (c) Ada"),)))
         with self.assertRaises(LicenceError):
-            licences.notice([self.crate("odd", "MPL-2.0", {})])
+            licences.crates_group([self.crate("odd", "MPL-2.0", {})])
+
+    def test_every_font_has_the_text_beside_it(self) -> None:
+        files = {f"fonts/{file}": f"about {name}" for name, file in licences.FONTS.items()}
+        crate = self.crate(licences.FONT_PACKAGE, "MIT", files)
+        parts = licences.fonts_group([crate]).parts
+        self.assertEqual([part.name for part in parts], list(licences.FONTS))
+        self.assertEqual(parts[0].texts, (plain(f"about {parts[0].name}"),))
+        (crate.directory / "fonts" / "new.txt").write_text("about a new one", encoding="utf-8")
+        for crates in ([crate], []):
+            with self.subTest(crates), self.assertRaises(LicenceError):
+                licences.fonts_group(crates)
+
+
+class Highlighting(unittest.TestCase):
+    def test_a_syntax_is_named_after_its_directory(self) -> None:
+        listing = {
+            "syntaxes/02_Extra/Org_mode/LICENSE": "a",
+            "syntaxes/02_Extra/Lean/inner/LICENSE.md": "`b`",
+            "syntaxes/01_Packages/ada/LICENSE-1": "c",
+            "syntaxes/01_Packages/ada/LICENSE-2": "d",
+            "themes/Nord/LICENSE": "e",
+        }
+        text = "".join(f"{path}\0{text}\0" for path, text in listing.items())
+        curator, syntaxes, schemes = licences.highlighting_groups(text)
+        self.assertEqual(curator.parts, (licences.CURATOR,))
+        markdown = (Paragraph((Span("b", is_code=True),)),)
+        expected = (
+            Part("ada", (plain("c"), plain("d"))),
+            Part("Lean / inner", (markdown,)),
+            Part("Org mode", (plain("a"),)),
+        )
+        self.assertEqual(syntaxes, Group("Syntaxes", expected))
+        self.assertEqual(schemes, Group("Colour schemes", (Part("Nord", (plain("e"),)),)))
+
+    def test_a_listing_that_is_cut_off_is_refused(self) -> None:
+        for listing in (
+            "themes/Nord/LICENSE\0a",
+            "themes/Nord/LICENSE\0",
+            "fonts/a/LICENSE\0a\0",
+            "themes/LICENSE\0a\0",
+        ):
+            with self.subTest(listing), self.assertRaises(LicenceError):
+                licences.highlighting_groups(listing)

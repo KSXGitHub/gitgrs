@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import re
-from collections import Counter, defaultdict
+from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePath
 from typing import Any
+
+from lib import document
+from lib.document import Document, DocumentError, Preformatted
+from lib.notices import Group, Part
 
 
 class LicenceError(Exception):
@@ -44,8 +48,26 @@ NAMES = {
     "ZLIB": "Zlib",
 }
 
-# Licences whose text is in `lib/ui/src/about/fonts.txt`.
+FONT_PACKAGE = "epaint_default_fonts"
+# The fonts in that package, and the file that says who made each of them.
+FONTS = {
+    "egui icons": "egui-icons.txt",
+    "Emoji icon font": "emoji-icon-font-mit-license.txt",
+    "Hack": "Hack-Regular.txt",
+    "Noto Emoji": "OFL.txt",
+    "Ubuntu": "UFL.txt",
+}
+# Licences that the package is under for the sake of its fonts.
 OF_FONTS = {"OFL-1.1", "Ubuntu-font-1.0"}
+
+# The directories that the crate of the syntaxes sorts its texts into.
+HIGHLIGHTING = {"syntaxes": "Syntaxes", "themes": "Colour schemes"}
+# Who chose the syntaxes and the colour schemes that are in there.
+CURATOR = Part(
+    "bat",
+    (document.paragraphs("The collection of syntaxes and colour schemes is that of the bat project."),),
+    home="https://github.com/sharkdp/bat",
+)
 
 LEGAL_FILE = re.compile(r"(licen[cs]e|copying|notice|unlicense|copyright)", re.IGNORECASE)
 TAGGED_FILE = re.compile(r"LICEN[CS]E[-_](.+?)(\.MD|\.TXT)?")
@@ -66,10 +88,10 @@ EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR \
 THE USE OR OTHER DEALINGS IN THE SOFTWARE."""
 
-# What is linked in without being a crate, and who made it.
+# What is linked in without being a crate, who made it, and where it comes from.
 NO_CRATES = {
-    "The standard library of Rust": "Copyright (c) The Rust Project Contributors",
-    "musl": "Copyright © 2005-2020 Rich Felker, et al.",
+    "Standard library of Rust": ("The Rust Project Contributors", "https://github.com/rust-lang/rust"),
+    "musl": ("2005-2020 Rich Felker, et al.", "https://musl.libc.org"),
 }
 
 
@@ -154,14 +176,20 @@ def _one(tokens: list[str]) -> set[str]:
     return {word}
 
 
-def legal_texts(crate: Crate) -> list[str]:
+def legal_texts(crate: Crate) -> list[Document]:
     """The texts in the package of a crate, without those of the licences that are not chosen."""
     chosen = chosen_licences(crate.licence)
     files = [
         file for entry in sorted(crate.directory.iterdir()) if LEGAL_FILE.match(entry.name) for file in _files(entry)
     ]
-    kept = [file for file in files if _is_wanted(file, chosen)]
-    return [_tidy(file.read_text(encoding="utf-8", errors="replace")) for file in kept]
+    return [read_file(file) for file in files if _is_wanted(file, chosen)]
+
+
+def read_file(file: Path) -> Document:
+    try:
+        return document.read(file.name, file.read_text(encoding="utf-8", errors="replace"))
+    except DocumentError as error:
+        raise LicenceError(f"{file.parent.name}: {error}") from error
 
 
 def _files(entry: Path) -> list[Path]:
@@ -179,19 +207,12 @@ def _is_wanted(file: Path, chosen: set[str]) -> bool:
     return licence is None or licence in chosen
 
 
-def _tidy(text: str) -> str:
-    """The text without what nobody sees, so that two copies of it are more often the same."""
-    lines = [line.rstrip() for line in text.replace("\ufeff", "").splitlines()]
-    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip("\n")
-
-
-def _standard_texts(crate: Crate, apache: str) -> list[str]:
+def _standard_texts(crate: Crate, apache: Document) -> list[Document]:
     """The texts for a crate whose package has none."""
     texts = []
     for licence in sorted(chosen_licences(crate.licence) - OF_FONTS):
         if licence == "MIT":
-            owners = ", ".join(crate.authors) or f"the authors of {crate.name}"
-            texts.append(f"Copyright (c) {owners}\n\n{MIT}")
+            texts.append(mit(", ".join(crate.authors) or f"the authors of {crate.name}"))
         elif licence == "Apache-2.0" and apache:
             texts.append(apache)
         else:
@@ -199,24 +220,67 @@ def _standard_texts(crate: Crate, apache: str) -> list[str]:
     return texts
 
 
-def _apache_text(texts: Iterable[str]) -> str:
+def mit(owners: str) -> Document:
+    return document.paragraphs(f"Copyright (c) {owners}\n\n{MIT}")
+
+
+def _apache_text(texts: Iterable[Document]) -> Document:
     """The copy of the Apache License that most crates have."""
-    copies = Counter(text for text in texts if text.lstrip().startswith("Apache License") and "END OF TERMS" in text)
-    return copies.most_common(1)[0][0] if copies else ""
+    copies = Counter(text for text in texts if _is_whole_apache(text))
+    return copies.most_common(1)[0][0] if copies else ()
 
 
-def notice(crates: Iterable[Crate]) -> str:
-    """Every crate and its licences. What several crates have in common is there once."""
+def _is_whole_apache(text: Document) -> bool:
+    match text:
+        case (Preformatted(whole),):
+            return whole.lstrip().startswith("Apache License") and "END OF TERMS" in whole
+        case _:
+            return False
+
+
+def crates_group(crates: Iterable[Crate]) -> Group:
+    """Every crate and its licences."""
     found = {crate: legal_texts(crate) for crate in crates}
     apache = _apache_text(text for texts in found.values() for text in texts)
-    owners: defaultdict[str, list[str]] = defaultdict(list)
-    for name, copyright_line in NO_CRATES.items():
-        owners[f"{copyright_line}\n\n{MIT}"].append(name)
+    parts = [Part(name, (mit(owners),), "MIT", home) for name, (owners, home) in NO_CRATES.items()]
     for crate, texts in found.items():
-        for text in dict.fromkeys(texts or _standard_texts(crate, apache)):
-            owners[text].append(f"{crate.title()}, {crate.home}")
-    parts = []
-    for text, names in owners.items():
-        title = "\n".join(names)
-        parts.append(f"{title}\n{'=' * max(map(len, names))}\n\n{text}\n")
-    return "\n\n".join(parts)
+        licence = " and ".join(sorted(chosen_licences(crate.licence)))
+        shown = dict.fromkeys(texts or _standard_texts(crate, apache))
+        parts.append(Part(crate.title(), tuple(shown), licence, crate.home))
+    return Group("Libraries", tuple(parts))
+
+
+def fonts_group(crates: Iterable[Crate]) -> Group:
+    """The fonts in the binary, each with the text that lies beside it in the package."""
+    package = next((crate for crate in crates if crate.name == FONT_PACKAGE), None)
+    if package is None:
+        raise LicenceError(f"{FONT_PACKAGE} is not in the binary")
+    directory = package.directory / "fonts"
+    texts = {file.name for file in directory.glob("*.txt")}
+    if texts != set(FONTS.values()):
+        raise LicenceError(f"the fonts of {package.title()} are others than those in `FONTS`")
+    return Group("Fonts", tuple(Part(name, (read_file(directory / file),)) for name, file in FONTS.items()))
+
+
+def highlighting_groups(listing: str) -> list[Group]:
+    """The syntaxes and the colour schemes.
+
+    `listing` has the path of a text and the text in turn, each with a NUL character after it.
+    """
+    fields = listing.split("\0")
+    if len(fields) % 2 == 0 or fields.pop():
+        raise LicenceError("the list of the syntaxes does not end")
+    found: dict[str, dict[str, list[Document]]] = {title: {} for title in HIGHLIGHTING.values()}
+    for path, text in zip(fields[::2], fields[1::2], strict=True):
+        kind, *directories, file = PurePath(path).parts
+        # The syntaxes are in directories whose number says which of them goes first.
+        names = [name for name in directories if not re.match(r"\d\d_", name)]
+        if kind not in HIGHLIGHTING or not names:
+            raise LicenceError(f"cannot say what {path} is about")
+        texts = found[HIGHLIGHTING[kind]].setdefault(" / ".join(names).replace("_", " "), [])
+        texts.append(document.read(file, text))
+    groups = []
+    for title, parts in found.items():
+        names = sorted(parts, key=str.casefold)
+        groups.append(Group(title, tuple(Part(name, tuple(parts[name])) for name in names)))
+    return [Group("Highlighting", (CURATOR,)), *groups]

@@ -130,6 +130,10 @@ the crates.
 lints and `just verify` runs the proofs; run the first after any change to Rust
 and the second after a change to a verified crate. Do not use CI to find out.
 
+`pip install -r tools/requirements.txt` installs what the scripts and their checks need.
+After a change of the dependencies, `just licences` writes the file with the licences that
+the About window shows.
+
 If a tool cannot be installed, do what can be done without it, and say which check
 did not run.
 

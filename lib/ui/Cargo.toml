@@ -34,7 +34,9 @@ gitgrs-watch.workspace = true
 gitgrs-worker.workspace = true
 jiff.workspace = true
 rustix.workspace = true
+serde.workspace = true
 tempfile.workspace = true
+toml.workspace = true
 unicode-segmentation.workspace = true
 unicode-width.workspace = true
 

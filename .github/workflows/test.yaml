@@ -36,7 +36,7 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Install mypy and ruff
+      - name: Install what the scripts and their checks need
         run: pip install -r tools/requirements.txt
 
       - name: Install just
@@ -73,9 +73,6 @@ jobs:
       - name: Check the documentation
         run: just doc
 
-      - name: Check the licences of the crates
-        run: just check-licences
-
       - name: Leave the workspace out of the cache
         if: always()
         continue-on-error: true
@@ -92,11 +89,21 @@ jobs:
         with:
           cache: test
 
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install what the scripts need
+        run: pip install -r tools/requirements.txt
+
       - name: Build
         run: just build
 
       - name: Test
         run: just test
+
+      - name: Check the licences that the About window shows
+        run: just check-licences
 
       - name: Leave the workspace out of the cache
         if: always()
