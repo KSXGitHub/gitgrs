@@ -68,6 +68,10 @@ pub enum RefUpdateKind {
     Rejected,
 }
 
+/// How much memory the objects may take that a fetch reads more than once. For each branch
+/// that is far behind, the same commits are read again.
+const OBJECT_CACHE_BYTES: usize = 256 << 20;
+
 /// Fetch what the refspecs of `remote` say, and update the refs that follow it.
 pub fn fetch(
     repository: &Repository,
@@ -79,6 +83,7 @@ pub fn fetch(
     session.check_cancelled()?;
     let mut local = repository.local();
     local.committer_or_set_generic_fallback()?;
+    local.object_cache_size(OBJECT_CACHE_BYTES);
     let prune = options.prune || prunes_by_itself(&local, remote);
     let configured = find_remote(&local, remote)?;
     let tags = match options.tags {
