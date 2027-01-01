@@ -10,6 +10,8 @@ use gitgrs_git::Repository;
 use gitgrs_worker::{Cancel, Task};
 use std::sync::Arc;
 
+const STASHED: &str = "Your changes are in the newest stash.";
+
 type Run = dyn Fn(&Repository, &Cancel) -> ChangeResult<Outcome> + Send + Sync;
 
 /// A change that may touch files of the user.
@@ -32,6 +34,7 @@ impl Job {
                     let text = collisions.to_string();
                     Ok(Outcome::then(move |env| again.offer_stash(&text, env)))
                 }
+                Err(ChangeError::Cancelled) => Ok(Outcome::default()),
                 result => result.map_err(because(self.failure)),
             }
         });
@@ -43,21 +46,33 @@ impl Job {
              They stay there until you pop it.",
             sentence(collisions),
         );
-        let run = Arc::clone(&self.run);
-        let stashed = Self {
-            run: Arc::new(move |repository, cancel| {
-                save_stash(repository, None, cancel)?;
-                let outcome = run(repository, cancel)?;
-                Ok(Outcome {
-                    message: format!("{} Your changes are in the newest stash.", outcome.message),
-                    ..outcome
-                })
-            }),
-            ..self
-        };
         Question::new("Local changes are in the way", text)
-            .then("Stash changes", move |env| stashed.start(env))
+            .then("Stash changes", move |env| {
+                operation::start(self.title.clone(), env, move |cancel, _| {
+                    self.stash_and_run(cancel)
+                });
+            })
             .ask(env);
+    }
+
+    /// Whatever comes of it, say where the changes of the user are.
+    fn stash_and_run(&self, cancel: &Cancel) -> Result<Outcome, Notice> {
+        match save_stash(&self.repository, None, cancel) {
+            Ok(_) => {}
+            Err(ChangeError::Cancelled) => return Ok(Outcome::default()),
+            Err(error) => return Err(Notice::error(self.failure, &error)),
+        }
+        match (self.run)(&self.repository, cancel) {
+            Ok(outcome) => Ok(Outcome {
+                message: format!("{} {STASHED}", outcome.message),
+                ..outcome
+            }),
+            Err(ChangeError::Cancelled) => Ok(Outcome::done(format!("Cancelled. {STASHED}"))),
+            Err(error) => {
+                let text = format!("{error}\n\n{STASHED}");
+                Err(Notice::error(self.failure, &text))
+            }
+        }
     }
 }
 
@@ -86,3 +101,6 @@ pub(super) fn with_hook(message: String, hook: HookOutcome) -> String {
         Err(failure) => format!("{message} {failure}"),
     }
 }
+
+#[cfg(test)]
+mod tests;

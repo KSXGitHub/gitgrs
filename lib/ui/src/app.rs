@@ -136,6 +136,12 @@ impl App {
         matches!(&self.screen, Screen::Workspace(workspace) if workspace.is_watching())
     }
 
+    /// Do something that a view would do in a frame.
+    #[cfg(test)]
+    pub(crate) fn act(&mut self, act: impl FnOnce(&mut Env<'_>)) {
+        self.with_env(WindowInfo::default(), |_, env| act(env));
+    }
+
     fn open(&mut self, path: PathBuf) {
         let read = move |_: &_, _: &_| Opened::read(Repository::discover(&path)?);
         self.screen = Screen::Opening(self.tools.spawner.spawn(read));

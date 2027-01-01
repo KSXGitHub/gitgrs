@@ -59,6 +59,8 @@ impl Outcome {
 }
 
 /// Run a job that changes the repository, and read the repository again afterwards.
+///
+/// A job that was cancelled is over without a message, or says what it has done until then.
 pub(crate) fn start(
     title: impl Into<String>,
     env: &mut Env<'_>,
@@ -76,10 +78,7 @@ impl Operation {
     pub(crate) fn poll(&mut self, context: &Context, env: &mut Env<'_>) -> bool {
         let now = context.input(|input| input.time);
         let result = match &mut self.state {
-            State::Running(task) => {
-                let is_cancelled = task.cancel_token().is_cancelled();
-                task.poll().map(|result| (result, is_cancelled))
-            }
+            State::Running(task) => task.poll(),
             State::Succeeded { until, .. } => {
                 let left = *until - now;
                 context.request_repaint_after_secs(left.max(0.0) as f32);
@@ -87,7 +86,7 @@ impl Operation {
             }
             State::Failed(_) => return false,
         };
-        let Some((result, is_cancelled)) = result else {
+        let Some(result) = result else {
             return false;
         };
         env.emit(Effect::Reload);
@@ -101,7 +100,6 @@ impl Operation {
                 self.state = State::Succeeded { message, until };
                 return is_over;
             }
-            Err(_) if is_cancelled => return true,
             Err(JobFailure::Failed(notice)) => notice,
             Err(failure) => Notice::error(self.title.clone(), &failure),
         };
@@ -203,3 +201,6 @@ pub(crate) fn show_all(operations: &mut Vec<Operation>, ui: &Ui, env: &mut Env<'
         });
     });
 }
+
+#[cfg(test)]
+mod tests;
