@@ -1,0 +1,18 @@
+[package]
+name = "gitgrs-viewport"
+description = "Which part of a long list is on screen, proved to miss no row"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[target.'cfg(creusot)'.dependencies]
+creusot-std.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+proptest.workspace = true
+
+[lints]
+workspace = true
