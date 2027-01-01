@@ -19,12 +19,10 @@ impl Timestamp {
     /// The current instant on a clock that is `offset_seconds` ahead of UTC.
     #[must_use]
     pub fn now(offset_seconds: i32) -> Self {
-        let seconds = SystemTime::now()
+        let elapsed = SystemTime::now()
             .duration_since(UNIX_EPOCH)
-            .ok()
-            .map(|elapsed| elapsed.as_secs())
-            .and_then(|seconds| seconds.try_into().ok())
             .unwrap_or_default();
+        let seconds = elapsed.as_secs().try_into().unwrap_or(i64::MAX);
         Self {
             seconds,
             offset_seconds,

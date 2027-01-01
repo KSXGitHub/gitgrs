@@ -172,7 +172,7 @@ impl RemoteName {
             .flatten()
             .and_then(|rest| rest.strip_prefix(b"/"))
             .filter(|branch| !branch.is_empty())
-            .map(|branch| branch.into())
+            .map(BString::from)
             .map(BranchName)
     }
 }
