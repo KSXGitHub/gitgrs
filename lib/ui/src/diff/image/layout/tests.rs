@@ -41,6 +41,25 @@ fn a_small_picture_leaves_room_for_its_caption() {
     assert!(old.expect("there is one").x <= 10.0);
 }
 
+/// It is only small because the other one is so wide.
+#[test]
+fn a_picture_made_small_leaves_room_for_its_caption_too() {
+    let width = 600.0 + GAP + 2.0 * MARGIN;
+    let (old, new) = pictures((200, 100), (1800, 100)).side_by_side(pane(width));
+    assert_eq!(new.expect("there is one").x, 450.0);
+    assert_eq!(old.expect("there is one").x, 50.0);
+}
+
+#[test]
+fn a_picture_alone_has_all_of_the_width() {
+    let alone = Extents {
+        old: None,
+        new: Some(Side::Picture(900, 90)),
+    };
+    let (_, new) = alone.side_by_side(pane(600.0 + 2.0 * MARGIN));
+    assert_eq!(new, Some(vec2(600.0, 60.0)));
+}
+
 #[test]
 fn a_fine_screen_shows_each_pixel_once() {
     let fine = Pane {
@@ -59,6 +78,7 @@ fn a_composite_has_the_larger_width_and_the_larger_height() {
     assert_eq!(composite.old, vec2(100.0, 400.0));
     let composite = extents.composite(pane(100.0 + 2.0 * MARGIN));
     assert_eq!(composite.whole, vec2(100.0, 200.0));
+    assert_eq!(composite.old, vec2(50.0, 200.0));
     assert_eq!(composite.new, vec2(100.0, 25.0));
 }
 
