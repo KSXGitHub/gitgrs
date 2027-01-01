@@ -10,7 +10,7 @@ use crate::{
     list::{Entry, List},
     scroll::Scroll,
     theme::{ROW_HEIGHT, TEXT_SIZE, Theme},
-    widget::{describe_choice, elide_middle, inside, line},
+    widget::{boldness, describe_choice, elide_middle, inside, line},
 };
 use egui::{
     Align2, Color32, FontId, Id, Key, Modifiers, Rect, Response, Role, Spinner, Stroke, StrokeKind,
@@ -313,10 +313,10 @@ fn outline_cursor(ui: &Ui, rect: Rect, theme: &Theme) {
     }
 }
 
-/// Write a line twice, a fraction of a point apart, because there is no bold font.
+/// Write a line twice, one beside the other, because there is no bold font.
 fn paint_bold(ui: &Ui, rect: Rect, text: &str, ink: Color32) {
     let font = FontId::proportional(TEXT_SIZE);
-    for shift in [0.0, 0.5] {
+    for shift in [0.0, boldness(ui.pixels_per_point())] {
         let position = pos2(rect.left() + shift, rect.center().y);
         ui.painter()
             .text(position, Align2::LEFT_CENTER, text, font.clone(), ink);

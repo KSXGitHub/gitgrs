@@ -1,4 +1,4 @@
-use super::{elide_middle, header_toggle, shortened};
+use super::{boldness, elide_middle, header_toggle, shortened};
 use crate::{icon::Icon, theme::Theme};
 use egui::{Color32, Context, Event, FontId, Pos2, RawInput, Shape, epaint::ColorMode, pos2};
 
@@ -73,5 +73,17 @@ fn a_toggle_that_is_on_keeps_its_colours_under_the_pointer() {
                 assert!(colours.contains(&expected), "{pointer:?}: {colours:?}");
             }
         }
+    }
+}
+
+#[test]
+fn a_bold_text_is_a_whole_number_of_pixels_wider() {
+    for (pixels_per_point, expected) in [(0.5, 1.0), (1.0, 1.0), (1.5, 1.0), (2.0, 1.0), (3.0, 2.0)]
+    {
+        let pixels = boldness(pixels_per_point) * pixels_per_point;
+        assert!(
+            (pixels - expected).abs() < 1e-3,
+            "{pixels} at {pixels_per_point}"
+        );
     }
 }

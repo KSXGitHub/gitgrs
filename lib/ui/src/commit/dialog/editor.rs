@@ -2,7 +2,7 @@ use crate::{
     dialog::focus_once,
     env::Env,
     text::Grid,
-    widget::{BOLDNESS, is_menu_wanted},
+    widget::{boldness, is_menu_wanted},
 };
 use egui::{
     Color32, Event, FontId, Id, Key, Modifiers, Rect, ScrollArea, Stroke, TextBuffer, TextEdit,
@@ -239,7 +239,7 @@ impl Editor {
         let clip = output.text_clip_rect;
         let lowest = (output.galley_pos.y + bottom).min(clip.bottom());
         let painter = ui.painter().with_clip_rect(clip.with_max_y(lowest));
-        let position = output.galley_pos + vec2(BOLDNESS, 0.0);
+        let position = output.galley_pos + vec2(boldness(ui.pixels_per_point()), 0.0);
         let ink = ui.visuals().text_color();
         painter.galley(position, Arc::clone(&output.galley), ink);
     }
