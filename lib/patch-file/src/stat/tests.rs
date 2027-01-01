@@ -23,6 +23,18 @@ fn files_are_listed_with_their_sum() {
 }
 
 #[test]
+fn a_name_can_be_longer_than_any_column() {
+    let long = "x".repeat(70_000);
+    let mut output = Vec::new();
+    let stat = Stat(vec![lines(&long, 1, 0), lines("short", 1, 0)]);
+    stat.write(&mut output).unwrap();
+    let text = String::from_utf8(output).unwrap();
+    let mut rows = text.lines();
+    assert_eq!(rows.next().unwrap(), format!(" {long} | 1 +"));
+    assert_eq!(rows.next().unwrap().find('|'), Some(202));
+}
+
+#[test]
 fn a_graph_is_never_too_wide_and_never_hides_a_change() {
     assert_eq!(scaled(40, 40), 40);
     assert_eq!(scaled(1000, 1000), 40);

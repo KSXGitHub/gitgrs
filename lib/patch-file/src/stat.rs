@@ -5,6 +5,10 @@ use std::io::{self, Write};
 /// How many signs stand for the lines of the file with the most changes.
 const WIDEST_GRAPH: u32 = 40;
 
+/// How wide the column of the names gets. Only a longer name goes beyond it, and a width of
+/// more than `u16::MAX` would be a panic.
+const WIDEST_LABELS: usize = 200;
+
 /// How much each file has changed.
 pub(crate) struct Stat(Vec<Entry>);
 
@@ -37,6 +41,7 @@ impl Stat {
         let Self(entries) = self;
         let width = |entry: &Entry| entry.label.chars().count();
         let width = entries.iter().map(width).max().unwrap_or_default();
+        let width = width.min(WIDEST_LABELS);
         let most = self.lines().map(LineStat::total).max().unwrap_or_default();
         for entry in entries {
             write!(output, " {:<width$} | ", entry.label)?;
