@@ -167,23 +167,22 @@ impl Menu<'_> {
 
     fn commit(&mut self, ui: &mut Ui, commit: &CommitSummary) {
         let CommitSummary { id, .. } = *commit;
-        self.item(ui, "Create branch…", true, || Action::CreateBranch(id));
-        self.item(ui, "Create tag…", true, || Action::CreateTag(id));
-        self.item(ui, "Checkout detached", true, || {
+        self.item(ui, "Create branch…", None, || Action::CreateBranch(id));
+        self.item(ui, "Create tag…", None, || Action::CreateTag(id));
+        self.item(ui, "Checkout detached", None, || {
             Action::Checkout(CheckoutTarget::Commit(id))
         });
         self.cherry_pick(ui, commit);
         ui.separator();
         let sha = id.to_string();
-        let has_remote = !self.opened.snapshot.remotes.is_empty();
         let label = format!("Push “{}”…", sha.get(..10).unwrap_or_default());
-        self.item(ui, &label, has_remote, || {
+        self.item(ui, &label, self.no_remote(), || {
             Action::Push(PushSource::Object(id.into()))
         });
-        self.item(ui, "Copy SHA", true, || Action::CopyName(sha));
-        // A merge is no change that could be applied.
-        let is_change = commit.parents.len() <= 1;
-        self.item(ui, "Create patch…", is_change, || Action::CreatePatch(id));
+        self.item(ui, "Copy SHA", None, || Action::CopyName(sha));
+        let is_merge = commit.parents.len() > 1;
+        let obstacle = is_merge.then_some("A merge is no change that could be applied");
+        self.item(ui, "Create patch…", obstacle, || Action::CreatePatch(id));
         let mut stashes = self.opened.snapshot.stashes.iter();
         if let Some(stash) = stashes.find(|stash| stash.commit == id) {
             ui.separator();
@@ -198,22 +197,33 @@ impl Menu<'_> {
         let Head::Detached(commit) = self.opened.snapshot.head else {
             return;
         };
-        self.item(ui, "Create branch…", true, || {
+        self.item(ui, "Create branch…", None, || {
             Action::CreateBranch(commit)
         });
-        self.item(ui, "Create tag…", true, || Action::CreateTag(commit));
+        self.item(ui, "Create tag…", None, || Action::CreateTag(commit));
     }
 
+    /// Draw an item, which cannot be chosen while there is an obstacle.
     fn item(
         &mut self,
         ui: &mut Ui,
         label: &str,
-        is_enabled: bool,
+        obstacle: Option<&str>,
         action: impl FnOnce() -> Action,
     ) {
-        if ui.add_enabled(is_enabled, Button::new(label)).clicked() {
+        let item = ui.add_enabled(obstacle.is_none(), Button::new(label));
+        if item.clicked() {
             *self.chosen = Some(action());
         }
+        if let Some(obstacle) = obstacle {
+            item.on_disabled_hover_text(obstacle);
+        }
+    }
+
+    /// Why nothing can be pushed.
+    fn no_remote(&self) -> Option<&'static str> {
+        let has_none = self.opened.snapshot.remotes.is_empty();
+        has_none.then_some("This repository has no remote yet")
     }
 
     /// An item that is either on or off.
@@ -233,7 +243,7 @@ impl Menu<'_> {
         }
         if let Some((name, tag)) = reference.name.tag().zip(reference.tag) {
             ui.separator();
-            self.item(ui, "Show tag info", true, || Action::ShowTag(name, tag));
+            self.item(ui, "Show tag info", None, || Action::ShowTag(name, tag));
         }
         ui.separator();
         if !self.columns.is_empty() {
@@ -259,33 +269,38 @@ impl Menu<'_> {
         let kind = name.kind();
         let branch = name.branch();
         let is_head = branch.is_some() && branch.as_ref() == self.opened.snapshot.head.branch();
-        self.item(ui, "Create branch…", true, || {
+        self.item(ui, "Create branch…", None, || {
             Action::CreateBranch(reference.commit)
         });
         if let Some(branch) = &branch {
-            self.item(ui, "Set Upstream branch…", true, || {
+            self.item(ui, "Set Upstream branch…", None, || {
                 Action::SetUpstream(branch.clone())
             });
         }
-        self.item(ui, "Create tag…", true, || {
+        self.item(ui, "Create tag…", None, || {
             Action::CreateTag(reference.commit)
         });
         if let Some(branch) = &branch {
-            self.item(ui, "Checkout", !is_head, || {
+            let obstacle = is_head.then_some("This branch is checked out already");
+            self.item(ui, "Checkout", obstacle, || {
                 Action::Checkout(CheckoutTarget::Branch(branch.clone()))
             });
         } else if kind == RefKind::RemoteBranch {
-            self.item(ui, "Checkout…", true, || {
+            self.item(ui, "Checkout…", None, || {
                 Action::CheckoutRemote(name.clone())
             });
         }
         let is_named_here = matches!(kind, RefKind::Branch | RefKind::Tag);
-        self.item(ui, "Rename…", is_named_here, || {
-            Action::Rename(name.clone())
-        });
-        let can_go = !is_head && (is_named_here || kind == RefKind::RemoteBranch);
-        self.item(ui, "Delete…", can_go, || Action::Delete(name.clone()));
-        self.item(ui, "Copy name", true, || {
+        let obstacle = (!is_named_here).then_some("Only local branches and tags can be renamed");
+        self.item(ui, "Rename…", obstacle, || Action::Rename(name.clone()));
+        let obstacle = if is_head {
+            Some("This branch is checked out. Check out another one first")
+        } else {
+            let can_go = is_named_here || kind == RefKind::RemoteBranch;
+            (!can_go).then_some("Only branches and tags can be deleted here")
+        };
+        self.item(ui, "Delete…", obstacle, || Action::Delete(name.clone()));
+        self.item(ui, "Copy name", None, || {
             Action::CopyName(name.short().to_string())
         });
     }
@@ -300,9 +315,8 @@ impl Menu<'_> {
             self.fetch(ui, &remote);
         }
         if name.kind() != RefKind::RemoteBranch {
-            let has_remote = !self.opened.snapshot.remotes.is_empty();
             let label = format!("Push “{}”…", shortened(&name.short().to_string()));
-            self.item(ui, &label, has_remote, || {
+            self.item(ui, &label, self.no_remote(), || {
                 Action::Push(PushSource::Ref(name.clone()))
             });
         }
@@ -318,7 +332,7 @@ impl Menu<'_> {
         } else {
             (format!("Fetch from {remote}"), TagPolicy::Automatic)
         };
-        self.item(ui, &label, true, || Action::Fetch {
+        self.item(ui, &label, None, || Action::Fetch {
             remotes: vec![remote.clone()],
             tags,
         });
@@ -348,7 +362,7 @@ impl Menu<'_> {
     fn sources(&mut self, ui: &mut Ui, sources: &[RefName], into: &BranchName) {
         for source in sources {
             let name = shortened(&source.short().to_string());
-            self.item(ui, &name, true, || Action::Merge {
+            self.item(ui, &name, None, || Action::Merge {
                 source: source.clone(),
                 into: into.clone(),
             });
@@ -368,7 +382,7 @@ impl Menu<'_> {
         refs_menu(ui, "Cherry pick onto", |ui| {
             for branch in branches {
                 let name = shortened(&branch.to_string());
-                self.item(ui, &name, true, || Action::CherryPick {
+                self.item(ui, &name, None, || Action::CherryPick {
                     commit: commit.id,
                     onto: branch.clone(),
                 });
@@ -377,9 +391,9 @@ impl Menu<'_> {
     }
 
     fn remotes(&mut self, ui: &mut Ui) {
-        self.item(ui, "Add a new remote…", true, || Action::AddRemote);
+        self.item(ui, "Add a new remote…", None, || Action::AddRemote);
         let remotes = self.opened.snapshot.remotes.clone();
-        self.item(ui, "Fetch all remotes", !remotes.is_empty(), || {
+        self.item(ui, "Fetch all remotes", self.no_remote(), || {
             Action::Fetch {
                 remotes,
                 tags: TagPolicy::Automatic,
@@ -389,10 +403,10 @@ impl Menu<'_> {
 
     fn remote(&mut self, ui: &mut Ui, remote: &RemoteName) {
         self.fetch(ui, remote);
-        self.item(ui, "Edit remote…", true, || {
+        self.item(ui, "Edit remote…", None, || {
             Action::EditRemote(remote.clone())
         });
-        self.item(ui, "Remove remote…", true, || {
+        self.item(ui, "Remove remote…", None, || {
             Action::RemoveRemote(remote.clone())
         });
         ui.separator();
@@ -403,8 +417,8 @@ impl Menu<'_> {
     }
 
     fn stash(&mut self, ui: &mut Ui, stash: &Stash) {
-        self.item(ui, "Pop", true, || Action::PopStash(stash.clone()));
-        self.item(ui, "Drop…", true, || Action::DropStash(stash.clone()));
+        self.item(ui, "Pop", None, || Action::PopStash(stash.clone()));
+        self.item(ui, "Drop…", None, || Action::DropStash(stash.clone()));
     }
 
     fn choose_columns(&mut self, ui: &mut Ui) {
