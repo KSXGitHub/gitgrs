@@ -176,7 +176,7 @@ fn a_double_click_leaves_the_checked_out_branch_alone() {
     let mut stage = opened(&fixture);
     stage.double_click("main");
     stage.wait_for("Merge side");
-    assert!(!stage.shows("Checkout “main”"));
+    assert!(!stage.shows("Check out “main”"));
 }
 
 #[test]
@@ -194,7 +194,7 @@ fn a_double_click_on_a_remote_branch_asks_for_the_name_of_the_local_one() {
     });
     stage.wait_for("side");
     stage.double_click("side");
-    stage.wait_for("Checkout remote branch");
+    stage.wait_for("Check out remote branch");
 }
 
 /// The tags are under a header that is closed at first.

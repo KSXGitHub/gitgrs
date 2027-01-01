@@ -14,7 +14,7 @@ pub(super) fn show(page: &mut Page<'_, '_>) {
     });
     page.section("New branches", |page| {
         page.check(
-            "Checkout a branch after creating it",
+            "Check out a branch after creating it",
             general.check_out_created_branch,
             |preferences, is_on| preferences.general.check_out_created_branch = is_on,
         );

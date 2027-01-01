@@ -65,7 +65,7 @@ impl Form for CreateBranch {
 
     fn show(&mut self, ui: &mut Ui, _: &mut Env<'_>) -> bool {
         let is_entered = text_field(ui, "Branch name", &mut self.name, *FIRST_FIELD);
-        ui.checkbox(&mut self.checks_out, "Checkout the created branch");
+        ui.checkbox(&mut self.checks_out, "Check out the created branch");
         is_entered
     }
 

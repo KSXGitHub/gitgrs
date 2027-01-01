@@ -6,8 +6,8 @@ use pretty_assertions::assert_eq;
 
 fn pick(stage: &mut Stage, subject: &str, onto: &str) {
     stage.secondary_click(subject);
-    stage.wait_for("Cherry pick onto");
-    stage.click("Cherry pick onto");
+    stage.wait_for("Cherry-pick onto");
+    stage.click("Cherry-pick onto");
     stage.frame();
     stage.click_last(onto);
 }
@@ -16,7 +16,7 @@ fn pick(stage: &mut Stage, subject: &str, onto: &str) {
 fn a_commit_is_checked_out_without_a_branch() {
     let fixture = fixture();
     let mut stage = opened(&fixture);
-    choose(&mut stage, "Add the first file", "Checkout detached");
+    choose(&mut stage, "Add the first file", "Check out detached");
     stage.wait_for("is checked out, and HEAD is detached.");
     assert_eq!(fixture.git(["branch", "--show-current"]), "");
     let (head, first) = (["rev-parse", "HEAD"], ["rev-parse", "main~1"]);
@@ -55,11 +55,11 @@ fn the_conflicts_of_a_pick_are_written_when_the_user_says_so() {
     let before = fixture.git(["rev-parse", "feature"]);
     let mut stage = opened(&fixture);
     pick(&mut stage, "Change it here", "feature");
-    stage.wait_for("Cherry pick has conflicts");
+    stage.wait_for("Cherry-pick has conflicts");
     assert!(stage.shows("one.txt"));
     assert!(stage.shows("“feature” will be checked out first."));
     assert_eq!(fixture.git(["branch", "--show-current"]), "main");
-    stage.click("Checkout");
+    stage.click("Check out");
     stage.wait_for("The conflicts are in the working directory.");
     assert_eq!(fixture.git(["branch", "--show-current"]), "feature");
     assert_eq!(fixture.git(["rev-parse", "feature"]), before);
@@ -75,7 +75,7 @@ fn a_merge_is_neither_picked_nor_made_a_patch() {
     let mut stage = opened(&fixture);
     stage.secondary_click("Merge it");
     stage.wait_for("Create patch…");
-    assert!(!stage.shows("Cherry pick onto"));
+    assert!(!stage.shows("Cherry-pick onto"));
     stage.click("Create patch…");
     stage.finish_jobs();
     stage.finish_jobs();

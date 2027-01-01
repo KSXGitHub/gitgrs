@@ -115,7 +115,7 @@ fn a_new_branch_can_be_left_alone() {
     choose(&mut stage, "Add the first file", "Create branch…");
     stage.wait_for("Branch name");
     stage.write("topic");
-    stage.click("Checkout the created branch");
+    stage.click("Check out the created branch");
     stage.key(Modifiers::NONE, Key::Tab);
     stage.click("Create");
     wait_to_close(&mut stage, "Create branch");
@@ -209,7 +209,7 @@ fn conflicts_are_written_when_the_user_says_so() {
     stage.picture("conflicts");
     assert!(stage.shows("one.txt"));
     assert_eq!(fixture.read("one.txt"), b"ours\n");
-    stage.click("Checkout");
+    stage.click("Check out");
     stage.wait_for("The conflicts are in the working directory.");
     let content = fixture.read("one.txt");
     assert!(content.starts_with(b"<<<<<<<"), "{content:?}");
@@ -223,7 +223,7 @@ fn local_changes_in_the_way_can_be_stashed() {
     fixture.git(["switch", "--quiet", "main"]);
     fixture.write("one.txt", "unsaved\n");
     let mut stage = opened(&fixture);
-    choose(&mut stage, "feature", "Checkout");
+    choose(&mut stage, "feature", "Check out");
     stage.wait_for("Local changes are in the way");
     stage.picture("stash-question");
     stage.click("Stash changes");
@@ -246,7 +246,7 @@ fn staged_changes_in_the_way_of_a_conflict_can_be_stashed() {
     stage.frame();
     stage.click_last("feature");
     stage.wait_for("Merge has conflicts");
-    stage.click("Checkout");
+    stage.click("Check out");
     stage.wait_for("Local changes are in the way");
     stage.frame();
     stage.click("Stash changes");
@@ -369,8 +369,8 @@ fn a_commit_is_picked_onto_a_branch_that_is_not_checked_out() {
     let fixture = fixture();
     let mut stage = opened(&fixture);
     stage.secondary_click("Add the third file");
-    stage.wait_for("Cherry pick onto");
-    stage.click("Cherry pick onto");
+    stage.wait_for("Cherry-pick onto");
+    stage.click("Cherry-pick onto");
     stage.frame();
     stage.click_last("feature");
     stage.wait_for("is picked onto “feature”.");
@@ -399,7 +399,7 @@ fn an_item_that_cannot_be_chosen_says_why() {
     let mut stage = opened(&fixture);
     stage.secondary_click_at(in_sidebar(&stage, "main"));
     for (item, reason) in [
-        ("Checkout", "This branch is checked out already"),
+        ("Check out", "This branch is checked out already"),
         ("Delete…", "Check out another one first"),
         ("Push “main”…", "This repository has no remote yet"),
     ] {
