@@ -2,6 +2,15 @@ use crate::{Chunk, GraphRow};
 use gitgrs_git::{CommitId, CommitSummary};
 use std::{ops::Range, sync::Arc};
 
+/// A row of the whole list of commits, counted from 0. Within a [`Chunk`], rows count from its
+/// start.
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
+pub struct CommitRow(pub usize);
+
+impl CommitRow {
+    pub const FIRST: Self = Self(0);
+}
+
 /// As much of the list of commits as has been loaded.
 #[derive(Clone, Debug, Default)]
 pub struct History {
@@ -28,26 +37,27 @@ impl History {
     }
 
     #[must_use]
-    pub fn commit(&self, row: usize) -> Option<&CommitSummary> {
-        let index = self.chunk_at(row);
+    pub fn commit(&self, row: CommitRow) -> Option<&CommitSummary> {
+        let index = self.chunk_at(row.0);
         let first = self.first_row(index);
         let chunk = self.chunks.get(index)?;
-        chunk.commits().get(row.checked_sub(first)?)
+        chunk.commits().get(row.0.checked_sub(first)?)
     }
 
     /// The row that shows a commit.
     #[must_use]
-    pub fn position(&self, id: CommitId) -> Option<usize> {
+    pub fn position(&self, id: CommitId) -> Option<CommitRow> {
         let chunks = self.chunks.iter().enumerate();
         chunks.into_iter().find_map(|(index, chunk)| {
             let row = chunk.position(id)?;
-            row.checked_add(self.first_row(index))
+            row.checked_add(self.first_row(index)).map(CommitRow)
         })
     }
 
     /// The graph of some rows.
     #[must_use]
-    pub fn graph(&self, rows: Range<usize>) -> Vec<GraphRow> {
+    pub fn graph(&self, rows: Range<CommitRow>) -> Vec<GraphRow> {
+        let rows = rows.start.0..rows.end.0;
         let mut graph = Vec::with_capacity(rows.len());
         let first_chunk = self.chunk_at(rows.start);
         for (index, chunk) in self.chunks.iter().enumerate().skip(first_chunk) {

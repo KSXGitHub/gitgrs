@@ -16,7 +16,7 @@ use egui::{FontId, Id, Label, Rect, RichText, Ui, vec2};
 use gitgrs_git::{
     CommitId, FileChange, GitError, GitResult, RepoPath, Repository, Source, WalkRequest,
 };
-use gitgrs_history::{CommitFilter, HistoryRequest};
+use gitgrs_history::{CommitFilter, CommitRow, HistoryRequest};
 use gitgrs_settings::Column;
 use gitgrs_worker::{Cancel, Task};
 use std::collections::BTreeSet;
@@ -45,7 +45,7 @@ pub(super) struct MoveView {
     commits: Loader,
     table: CommitTable,
     list_height: f32,
-    selected: Option<usize>,
+    selected: Option<CommitRow>,
     comparing: Option<Task<Vec<FileChange>, GitError>>,
     diff: Option<DiffView>,
     /// Why there is less to see than there should be.
@@ -121,8 +121,11 @@ impl MoveView {
             self.problem = Some(sentence(&failure.to_string()));
         }
         let is_first = progress.is_replaced || progress.has_grown;
-        if is_first && self.selected.is_none() && self.commits.history().commit(0).is_some() {
-            self.select(0, env);
+        if is_first
+            && self.selected.is_none()
+            && self.commits.history().commit(CommitRow::FIRST).is_some()
+        {
+            self.select(CommitRow::FIRST, env);
         } else if matches!(progress.end, Some(Ok(()))) && self.selected.is_none() {
             // The submodule went back, so there are no new commits.
             self.compare_with(self.shown.to, env);
@@ -156,7 +159,7 @@ impl MoveView {
         self.commits.start(env.spawner, repository, request, None);
     }
 
-    fn select(&mut self, row: usize, env: &Env<'_>) {
+    fn select(&mut self, row: CommitRow, env: &Env<'_>) {
         let commit = self.commits.history().commit(row);
         let commit = commit.map(|commit| commit.id);
         self.selected = Some(row);

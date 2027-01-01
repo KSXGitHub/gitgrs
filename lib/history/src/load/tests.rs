@@ -1,5 +1,5 @@
 use super::{HistoryEvent, HistoryRequest, load};
-use crate::{CommitFilter, History};
+use crate::{CommitFilter, CommitRow, History};
 use gitgrs_fixture::Fixture;
 use gitgrs_git::{CommitId, GitError, PathFilter, Repository, WalkRequest};
 use gitgrs_worker::Cancel;
@@ -44,12 +44,13 @@ fn loaded(fixture: &Fixture, request: &HistoryRequest) -> (History, usize) {
 }
 
 fn subjects(history: &History) -> Vec<&str> {
-    let commits = (0..history.row_count()).map(|row| history.commit(row).expect("a commit"));
+    let commits =
+        (0..history.row_count()).map(|row| history.commit(CommitRow(row)).expect("a commit"));
     commits.map(|commit| &*commit.subject).collect()
 }
 
 fn dots(history: &History) -> Vec<usize> {
-    let graph = history.graph(0..history.row_count());
+    let graph = history.graph(CommitRow(0)..CommitRow(history.row_count()));
     graph.iter().map(|graph| graph.row.dot).collect()
 }
 
@@ -97,7 +98,7 @@ fn a_filtered_list_has_dots_but_no_lines() {
     assert_eq!(subjects(&history), ["side", "base"]);
     assert_eq!((dots(&history), examined), (vec![0, 0], 3));
     let edges = history
-        .graph(0..2)
+        .graph(CommitRow(0)..CommitRow(2))
         .into_iter()
         .map(|graph| graph.row.edges.len());
     assert_eq!(edges.collect::<Vec<_>>(), [0, 0]);
@@ -118,7 +119,7 @@ fn a_line_ends_when_patience_does_and_starts_again_at_its_commit() {
     let mut request = from(&fixture, &["main", "side"]);
     let count = |request: &HistoryRequest| {
         let (history, _) = loaded(&fixture, request);
-        let graph = history.graph(0..history.row_count());
+        let graph = history.graph(CommitRow(0)..CommitRow(history.row_count()));
         let ends = graph.iter().map(|graph| graph.row.parked.len());
         let starts = graph.iter().filter(|graph| graph.is_resumed);
         (ends.sum::<usize>(), starts.count())

@@ -5,7 +5,7 @@ use crate::{
 };
 use egui::{Align, Id, Key, Layout, Modifiers, RichText, TextEdit, Ui};
 use gitgrs_git::{GitError, Repository};
-use gitgrs_history::{History, SearchQuery, search};
+use gitgrs_history::{CommitRow, History, SearchQuery, search};
 use gitgrs_worker::Stream;
 use std::{collections::BTreeSet, ops::Bound, sync::Arc};
 
@@ -18,14 +18,14 @@ pub(crate) struct Search {
     text: String,
     query: Option<Arc<SearchQuery>>,
     /// The rows that match.
-    found: BTreeSet<usize>,
+    found: BTreeSet<CommitRow>,
     job: Option<Stream<Vec<usize>, GitError>>,
     /// How many chunks of the history a job has been given.
     given: usize,
     /// How many of them have been looked at.
     searched: usize,
     /// Where the user was when they began to type.
-    origin: usize,
+    origin: CommitRow,
     /// Whether to go to the first match once there is one.
     is_seeking: bool,
     wants_focus: bool,
@@ -50,7 +50,7 @@ impl Search {
     }
 
     /// Show the search bar, and start with what has been typed.
-    pub(crate) fn open(&mut self, typed: &str, selected: Option<usize>) {
+    pub(crate) fn open(&mut self, typed: &str, selected: Option<CommitRow>) {
         self.is_open = true;
         self.wants_focus = true;
         self.text.push_str(typed);
@@ -62,11 +62,11 @@ impl Search {
     }
 
     /// The rows that match.
-    pub(crate) fn found(&self) -> &BTreeSet<usize> {
+    pub(crate) fn found(&self) -> &BTreeSet<CommitRow> {
         &self.found
     }
 
-    fn edited(&mut self, selected: Option<usize>) {
+    fn edited(&mut self, selected: Option<CommitRow>) {
         self.query = SearchQuery::new(&self.text).map(Arc::new);
         self.origin = selected.unwrap_or_default();
         self.restart();
@@ -87,14 +87,14 @@ impl Search {
         env: &Env<'_>,
         repository: &Repository,
         history: &History,
-    ) -> Option<usize> {
+    ) -> Option<CommitRow> {
         let query = self.query.clone()?;
         if let Some(job) = &mut self.job {
             for rows in job.drain() {
                 let first = history.first_row(self.searched);
                 self.searched = self.searched.saturating_add(1);
-                self.found
-                    .extend(rows.iter().map(|row| first.saturating_add(*row)));
+                let rows = rows.iter().map(|row| first.saturating_add(*row));
+                self.found.extend(rows.map(CommitRow));
             }
             if job.poll_end().is_some() {
                 self.job = None;
@@ -114,7 +114,7 @@ impl Search {
     }
 
     /// The first match from where the user was, as soon as it is known.
-    fn seek(&mut self) -> Option<usize> {
+    fn seek(&mut self) -> Option<CommitRow> {
         if !self.is_seeking {
             return None;
         }
@@ -125,7 +125,7 @@ impl Search {
     }
 
     /// The next match after the selected row, or the first one after the last.
-    pub(crate) fn step(&self, step: Step, selected: Option<usize>) -> Option<usize> {
+    pub(crate) fn step(&self, step: Step, selected: Option<CommitRow>) -> Option<CommitRow> {
         let found = &self.found;
         let Some(row) = selected else {
             return found.first().copied();
@@ -144,7 +144,7 @@ impl Search {
     }
 
     /// Say how many matches there are, and which of them is selected.
-    fn summary(&self, selected: Option<usize>) -> String {
+    fn summary(&self, selected: Option<CommitRow>) -> String {
         let count = self.found.len();
         let position = selected.filter(|row| self.found.contains(row));
         let position = position.map(|row| self.found.range(..=row).count());
@@ -161,7 +161,7 @@ impl Search {
         &mut self,
         ui: &mut Ui,
         env: &Env<'_>,
-        selected: Option<usize>,
+        selected: Option<CommitRow>,
     ) -> SearchAction {
         let mut action = SearchAction::default();
         // The field would give up the focus on Enter.

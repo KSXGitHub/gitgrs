@@ -17,7 +17,7 @@ pub use chunk::{Chunk, GraphRow};
 pub use filter::{CommitFilter, PersonPattern};
 pub use load::{HistoryEvent, HistoryRequest, load};
 pub use search::{SearchQuery, search};
-pub use timeline::History;
+pub use timeline::{CommitRow, History};
 
 mod chunk;
 mod filter;
