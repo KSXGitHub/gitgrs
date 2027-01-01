@@ -3,7 +3,7 @@
 
 use crate::{
     ChangeError, ChangeResult,
-    content::{Content, Staged, lasting_flags},
+    content::{Content, Staged},
     inspect::{FileState, Inspector},
     worktree::Worktree,
 };
@@ -109,18 +109,12 @@ impl LockedIndex {
     pub(crate) fn stage(&mut self, after: &BTreeMap<RepoPath, Staged>) {
         let mut missing = Vec::new();
         for (path, staged) in after {
-            let flags = self.lasting_flags(path);
             let is_updated = match staged {
                 Staged::Content(content) => self.update_in_place(path, *content),
                 _ => false,
             };
             if !is_updated {
-                missing.extend(
-                    staged
-                        .entries()
-                        .into_iter()
-                        .map(|entry| (path, flags, entry)),
-                );
+                missing.extend(staged.entries().into_iter().map(|entry| (path, entry)));
             }
         }
         self.file.remove_entries(|_, path, entry| {
@@ -131,27 +125,16 @@ impl LockedIndex {
                 && matches!(staged, Staged::Content(content) if *content == Content::from(&*entry));
             !is_wanted
         });
-        for (path, flags, (stage, content)) in missing {
+        for (path, (stage, content)) in missing {
             self.file.dangerously_push_entry(
                 Stat::default(),
                 content.id,
-                flags | Flags::from_stage(stage),
+                Flags::from_stage(stage),
                 content.mode,
                 path.as_bstr(),
             );
         }
         self.file.sort_entries();
-    }
-
-    fn lasting_flags(&self, path: &RepoPath) -> Flags {
-        let entry = self
-            .file
-            .entry_by_path_and_stage(path.as_bstr(), Stage::Unconflicted);
-        let flags = entry.map(|entry| lasting_flags(entry.flags));
-        match flags.unwrap_or(Flags::empty()) {
-            flags if flags.contains(Flags::SKIP_WORKTREE) => flags | Flags::EXTENDED,
-            flags => flags,
-        }
     }
 
     fn update_in_place(&mut self, path: &RepoPath, content: Content) -> bool {

@@ -247,6 +247,8 @@ fn a_branch_is_merged_if_its_upstream_has_it_or_else_the_current_one() {
         ..plain
     };
     assert_eq!((state("plain"), merged.is_merged()), (merged, true));
+    clone.commit("after the merge");
+    assert_eq!(state("plain"), merged);
 }
 
 #[test]

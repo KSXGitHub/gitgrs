@@ -2,7 +2,7 @@ use gix::{
     ObjectId,
     index::{
         Entry,
-        entry::{Flags, Mode, Stage},
+        entry::{Mode, Stage},
     },
     objs::tree::EntryMode,
 };
@@ -88,10 +88,4 @@ impl Staged {
             Self::Conflict(sides) => sides.stages().collect(),
         }
     }
-}
-
-/// The bits of an entry that describe how the user wants a path treated rather
-/// than what it holds.
-pub(crate) fn lasting_flags(flags: Flags) -> Flags {
-    flags & (Flags::ASSUME_VALID | Flags::SKIP_WORKTREE)
 }

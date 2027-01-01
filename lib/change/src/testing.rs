@@ -53,6 +53,19 @@ pub(crate) fn nest(fixture: &Fixture, name: &str) -> PathBuf {
     path
 }
 
+/// `main` and `theirs` disagree on `out/b`, which the sparse checkout leaves out.
+pub(crate) fn conflicting_outside_of_the_sparse_checkout() -> Fixture {
+    let fixture = new_fixture();
+    fixture.write("in/a", "1\n");
+    fixture.commit_file("out/b", "1\n", "first");
+    fixture.git(["switch", "--quiet", "--create", "theirs"]);
+    fixture.commit_file("out/b", "2\n", "theirs");
+    fixture.git(["switch", "--quiet", "main"]);
+    fixture.commit_file("out/b", "3\n", "ours");
+    fixture.git(["sparse-checkout", "set", "in"]);
+    fixture
+}
+
 pub(crate) fn branch(name: &str) -> BranchName {
     BranchName::new(name).expect("a valid branch name")
 }

@@ -2,8 +2,8 @@ use super::{ResetMode, reset};
 use crate::{
     ChangeError,
     testing::{
-        Dice, PATHS, copy, log, new_fixture, open, random_branches, random_edits, revision,
-        snapshot, state,
+        Dice, PATHS, conflicting_outside_of_the_sparse_checkout, copy, log, new_fixture, open,
+        random_branches, random_edits, revision, snapshot, state,
     },
 };
 use gitgrs_fixture::Fixture;
@@ -124,5 +124,13 @@ fn a_hard_reset_treats_a_file_that_is_marked_as_left_out_as_git_does() {
     fixture.commit_file("a", "1", "first");
     fixture.git(["update-index", "--skip-worktree", "a"]);
     std::fs::remove_file(fixture.join("a")).unwrap();
+    compare_one_reset(&fixture, "HEAD", MODES[2]);
+}
+
+#[test]
+fn a_reset_gives_up_a_conflict_outside_of_the_sparse_checkout() {
+    let fixture = conflicting_outside_of_the_sparse_checkout();
+    fixture.try_git_in(fixture.path(), ["merge", "theirs"]);
+    compare_one_reset(&fixture, "HEAD", MODES[1]);
     compare_one_reset(&fixture, "HEAD", MODES[2]);
 }

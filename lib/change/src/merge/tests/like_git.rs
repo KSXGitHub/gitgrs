@@ -3,7 +3,10 @@
 use crate::{
     Destination, FastForward, MergeOutcome, MergeSource, PickOutcome, abort, checkout_conflicts,
     cherry_pick, merge,
-    testing::{Dice, copy, open, random_branches, ref_name, revision, state},
+    testing::{
+        Dice, conflicting_outside_of_the_sparse_checkout, copy, open, random_branches, ref_name,
+        revision, state,
+    },
 };
 use gitgrs_fixture::Fixture;
 use gitgrs_worker::Cancel;
@@ -90,4 +93,25 @@ fn a_random_cherry_pick_ends_as_with_git() {
             }
         }
     }
+}
+
+#[test]
+fn a_conflict_outside_of_the_sparse_checkout_is_written_and_given_up_as_with_git() {
+    let fixture = conflicting_outside_of_the_sparse_checkout();
+    let reference = Fixture::empty_directory();
+    copy(&fixture, &reference);
+    reference.try_git_in(reference.path(), ["merge", "theirs"]);
+    let source = MergeSource::Ref(ref_name("refs/heads/theirs"));
+    let (repository, cancel) = (open(&fixture), Cancel::default());
+    let never = FastForward::Never;
+    let outcome = merge(&repository, &source, &Destination::Head, never, &cancel).unwrap();
+    let MergeOutcome::Conflicts(conflicts) = outcome else {
+        panic!("{outcome:?}");
+    };
+    checkout_conflicts(&repository, &conflicts, &cancel).unwrap();
+    assert_eq!(comparable(&fixture), comparable(&reference));
+    abort(&repository, &cancel).unwrap();
+    reference.git(["merge", "--abort"]);
+    assert_eq!(fixture.read("out/b"), b"3\n");
+    assert_eq!(comparable(&fixture), comparable(&reference));
 }
