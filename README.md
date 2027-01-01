@@ -1,7 +1,7 @@
 # gitgrs
 
-A graphical git repository viewer for Linux. It looks and works like GNOME's
-[Gitg](https://gitlab.gnome.org/GNOME/gitg), and is written from scratch in Rust.
+A graphical git repository viewer for Linux, inspired by GNOME's
+[Gitg](https://gitlab.gnome.org/GNOME/gitg) and written from scratch in Rust.
 
 ![The history of a repository, a commit and its changes](https://raw.githubusercontent.com/KSXGitHub/gitgrs-binary-assets/5ba908ed16/screenshot.png)
 
@@ -27,7 +27,8 @@ the message is checked if a Hunspell dictionary is installed.
 
 **Branches and remotes.** Create, rename, delete, check out and merge branches. Tag,
 cherry-pick, revert and reset. Fetch, push and clone over HTTPS, SSH or the git protocol.
-Add commands of your own to the menus in your git configuration, as for Gitg.
+Add commands of your own to the menus in your git configuration, written like the custom
+actions of Gitg.
 
 **Projects.** Without a repository, gitgrs lists the ones you opened before. Add them one by
 one, or find all of them in a directory.
@@ -55,11 +56,16 @@ gitgrs --all      # start with the history of every branch and tag
 If text is too small or too large, set `GITGRS_SCALE` to the scale that you want, such as
 `1.5`.
 
-## What is different from Gitg
+## If you come from Gitg
 
-- It opens no native Wayland window, and there is no translation yet.
-- It reads Gitg's settings of a repository, such as `gitg.mainline`, but not the ones that
-  Gitg keeps in the desktop.
+gitgrs starts with the list of repositories that Gitg has, and reads what Gitg keeps in the
+git configuration, such as `gitg.mainline`. It does not read the preferences that Gitg
+keeps in the desktop.
+
+## What is missing
+
+- A native Wayland window.
+- Translations. The window speaks English only.
 
 ## Build it yourself
 
