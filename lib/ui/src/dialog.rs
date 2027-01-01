@@ -15,6 +15,19 @@ pub(crate) trait Dialog {
 
     /// Draw what is under the title, and say whether the dialog is done.
     fn show(&mut self, ui: &mut Ui, env: &mut Env<'_>) -> Step;
+
+    /// Say whether the dialog goes away when the user wants to leave it without a button.
+    fn leave(&mut self, _by: Exit, _env: &mut Env<'_>) -> Step {
+        Step::Close
+    }
+}
+
+/// How the user leaves a dialog without one of its buttons.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Exit {
+    Escape,
+    /// A click on what is behind the dialog.
+    ClickBeside,
 }
 
 /// Whether a dialog stays.
@@ -57,7 +70,14 @@ pub(crate) fn show_top(dialogs: &mut Vec<Box<dyn Dialog>>, ui: &Ui, env: &mut En
         ui.heading(dialog.title());
         dialog.show(ui, env)
     });
-    if modal.inner == Step::Stay && !modal.should_close() {
+    let by = if modal.backdrop_response.clicked() {
+        Exit::ClickBeside
+    } else {
+        Exit::Escape
+    };
+    let stays =
+        modal.inner == Step::Stay && (!modal.should_close() || dialog.leave(by, env) == Step::Stay);
+    if stays {
         dialogs.push(dialog);
     }
 }

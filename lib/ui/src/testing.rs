@@ -7,7 +7,7 @@ use egui::{
 };
 use gitgrs_fixture::Fixture;
 use gitgrs_raster::{Frame, PixelSize, Rasterizer};
-use gitgrs_settings::Files;
+use gitgrs_settings::{Activity, Files};
 use std::{
     env, fs,
     path::{Path, PathBuf},
@@ -68,7 +68,7 @@ pub(crate) struct Stage {
     pub(crate) files: Arc<Files>,
     /// Where the files are. It goes away with the stage.
     pub(crate) home: Fixture,
-    rasterizer: Rasterizer,
+    pub(crate) screen: Screen,
     clock: Clock,
     events: Vec<Event>,
     shown: Vec<Shown>,
@@ -78,11 +78,26 @@ pub(crate) struct Stage {
     pub(crate) copied: Option<String>,
 }
 
+/// What the window is on.
+pub(crate) struct Screen {
+    rasterizer: Rasterizer,
+    pub(crate) window: WindowInfo,
+}
+
 impl Stage {
     /// Open the repository of a fixture.
     pub(crate) fn open(fixture: &Fixture) -> Self {
         Self::start(Start {
             repository: Some(fixture.path().to_owned()),
+            ..Start::default()
+        })
+    }
+
+    /// Open the repository of a fixture to commit something.
+    pub(crate) fn open_to_commit(fixture: &Fixture) -> Self {
+        Self::start(Start {
+            repository: Some(fixture.path().to_owned()),
+            activity: Some(Activity::Commit),
             ..Start::default()
         })
     }
@@ -136,7 +151,14 @@ impl Stage {
             app,
             files,
             home,
-            rasterizer: Rasterizer::new(size),
+            screen: Screen {
+                rasterizer: Rasterizer::new(size),
+                window: WindowInfo {
+                    is_focused: true,
+                    prefers_dark: Some(true),
+                    ..WindowInfo::default()
+                },
+            },
             clock: Clock::start(),
             events: Vec::new(),
             shown: Vec::new(),
@@ -204,11 +226,7 @@ impl Stage {
             ..ViewportInfo::default()
         };
         input.viewports.insert(input.viewport_id, viewport);
-        let info = WindowInfo {
-            is_focused: true,
-            prefers_dark: Some(true),
-            ..WindowInfo::default()
-        };
+        let info = self.screen.window;
         let mut commands = Vec::new();
         let output = self.context.run_ui(input, |ui| {
             commands.extend(self.app.frame(ui, info));
@@ -223,7 +241,7 @@ impl Stage {
         let primitives = self
             .context
             .tessellate(output.shapes, output.pixels_per_point);
-        self.rasterizer.paint(Frame {
+        self.screen.rasterizer.paint(Frame {
             textures: output.textures_delta,
             primitives: &primitives,
             pixels_per_point: output.pixels_per_point,
@@ -384,7 +402,7 @@ impl Stage {
         let Some(directory) = directory.map(PathBuf::from) else {
             return;
         };
-        let canvas = self.rasterizer.canvas();
+        let canvas = self.screen.rasterizer.canvas();
         let mut picture = format!("P6 {WIDTH} {HEIGHT} 255\n").into_bytes();
         for pixel in canvas.to_rgba().as_chunks::<4>().0 {
             picture.extend(pixel.iter().take(3));

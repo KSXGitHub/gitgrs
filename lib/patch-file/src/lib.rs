@@ -9,6 +9,7 @@
     )
 )]
 
+pub use file::write_change;
 pub use file_name::file_name;
 
 use derive_more::{Display, Error, From};

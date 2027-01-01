@@ -26,6 +26,7 @@ pub use reference::{Divergence, Head, Ref, RefSnapshot, Stash, Tag};
 pub use repository::{Location, Repository};
 pub use scan::{looks_like_repository, scan_for_repositories};
 pub use status::{Conflict, Status};
+pub use submodule::Submodule;
 pub use tree::TreeEntry;
 pub use walk::{CommitSummary, WalkEvent, WalkOrder, WalkRequest};
 
@@ -44,5 +45,6 @@ mod reference;
 mod repository;
 mod scan;
 mod status;
+mod submodule;
 mod tree;
 mod walk;

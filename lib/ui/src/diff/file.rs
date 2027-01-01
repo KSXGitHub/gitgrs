@@ -1,6 +1,7 @@
 use super::{
     content::{Comparison, DiffOptions, Extent, TextDiff, read},
     rows::{Colours, DiffRows, DiffStyle, Side},
+    selection::Picks,
 };
 use crate::{
     env::Env,
@@ -11,7 +12,7 @@ use gitgrs_diff::{Folding, Version};
 use gitgrs_git::{FileChange, GitError, Repository};
 use gitgrs_highlight::Scheme;
 use gitgrs_settings::TextDiffMode;
-use gitgrs_worker::Task;
+use gitgrs_worker::{JobResult, Task};
 use std::{collections::BTreeSet, sync::Arc};
 
 /// A file of a diff.
@@ -24,6 +25,21 @@ pub(crate) struct FileBlock {
     /// The block that the keyboard is at.
     pub(crate) current: Option<usize>,
     body: Body,
+    /// Whether the user can select lines to do something with them.
+    pub(crate) has_lines: bool,
+    pub(crate) picks: Picks,
+    pub(super) renewal: Renewal,
+}
+
+/// Whether the body shows what the file holds now.
+#[derive(Default)]
+pub(super) enum Renewal {
+    #[default]
+    Done,
+    /// The file may have changed since.
+    Due,
+    /// Nothing is found if it has not.
+    Running(Task<Option<Comparison>, GitError>),
 }
 
 enum Body {
@@ -87,6 +103,7 @@ impl TextBody {
         index: usize,
         area: &Area<'_>,
         (marks_parts, current): (bool, Option<usize>),
+        picks: &Picks,
     ) -> Option<(Response, Option<usize>)> {
         let column = self.columns.get_mut(index)?;
         let style = DiffStyle {
@@ -95,7 +112,7 @@ impl TextBody {
             theme: env.theme,
             marks_parts,
             current,
-            is_selected: &|_, _| false,
+            is_selected: &|version, line| picks.lines.contains(version, line),
         };
         let AreaResponse {
             response, button, ..
@@ -103,6 +120,15 @@ impl TextBody {
         let button = button.filter(|_| response.clicked());
         let fold = button.and_then(|row| column.rows.fold(row));
         Some((response, fold.map(|fold| fold.block)))
+    }
+
+    /// Let the mouse select lines of a column.
+    fn pick(&self, ui: &Ui, response: &Response, index: usize, area: &Area<'_>, picks: &mut Picks) {
+        if let Some(Column { rows, area: text }) = self.columns.get(index) {
+            picks.react(ui, response, (index, rows), |height| {
+                text.row_at(area, height)
+            });
+        }
     }
 
     fn new(diff: TextDiff, look: Look) -> Self {
@@ -157,20 +183,77 @@ impl TextBody {
 }
 
 impl FileBlock {
-    pub(crate) fn new(change: FileChange, is_open: bool) -> Self {
+    pub(crate) fn new(change: impl Into<Arc<FileChange>>, is_open: bool) -> Self {
         Self {
-            change: Arc::new(change),
+            change: change.into(),
             extent: None,
             is_open,
             mode: None,
             current: None,
             body: Body::Unread,
+            has_lines: false,
+            picks: Picks::default(),
+            renewal: Renewal::Done,
         }
     }
 
     /// Compare the versions again when the file is next seen.
     pub(crate) fn forget(&mut self) {
         self.body = Body::Unread;
+        self.renewal = Renewal::Done;
+        self.picks.clear();
+    }
+
+    /// The text that is shown, if its lines are those of the file.
+    pub(super) fn diff(&self) -> Option<&Arc<TextDiff>> {
+        match &self.body {
+            Body::Text(body) if !body.diff.is_converted => Some(&body.diff),
+            _ => None,
+        }
+    }
+
+    /// Whether the mouse selects lines rather than text.
+    pub(super) fn picks_lines(&self) -> bool {
+        self.has_lines && self.diff().is_some()
+    }
+
+    /// Read the file again if it may have changed. What was read before stays until then.
+    fn renew_body(&mut self, env: &Env<'_>, repository: &Repository, style: &FileStyle) {
+        match &mut self.renewal {
+            Renewal::Done => {}
+            Renewal::Due if matches!(self.body, Body::Unread | Body::Reading(_)) => self.forget(),
+            Renewal::Due => {
+                let (repository, change) = (repository.clone(), Arc::clone(&self.change));
+                let (shown, options) = (self.diff().cloned(), style.options);
+                let job = move |_: &_, _: &_| {
+                    let comparison = read(&mut repository.content_reader()?, &change, options)?;
+                    let is_same = match (&comparison, shown) {
+                        (Comparison::Text(diff), Some(shown)) => diff.is_like(&shown),
+                        _ => false,
+                    };
+                    Ok((!is_same).then_some(comparison))
+                };
+                self.renewal = Renewal::Running(env.spawner.spawn(job));
+            }
+            Renewal::Running(task) => {
+                let Some(result) = task.poll() else {
+                    return;
+                };
+                self.renewal = Renewal::Done;
+                if let Some(result) = result.transpose() {
+                    self.picks.clear();
+                    self.show(result, self.look(style));
+                }
+            }
+        }
+    }
+
+    fn show(&mut self, result: JobResult<Comparison, GitError>, look: Look) {
+        self.body = match result {
+            Ok(Comparison::Text(diff)) => Body::Text(Box::new(TextBody::new(diff, look))),
+            Ok(Comparison::Notice(text)) => Body::Notice(text),
+            Err(error) => Body::Notice(error.to_string()),
+        };
     }
 
     /// Whether there is text that can be shown in two ways.
@@ -224,6 +307,7 @@ impl FileBlock {
 
     /// Start to read the file, and take over the result.
     pub(crate) fn poll(&mut self, env: &Env<'_>, repository: &Repository, style: &FileStyle) {
+        self.renew_body(env, repository, style);
         if matches!(self.body, Body::Unread) {
             let (repository, change) = (repository.clone(), Arc::clone(&self.change));
             let options = style.options;
@@ -232,10 +316,7 @@ impl FileBlock {
                 .spawn(move |_, _| read(&mut repository.content_reader()?, &change, options));
             self.body = Body::Reading(task);
         }
-        let look = Look {
-            mode: self.mode.unwrap_or(style.mode),
-            folds: style.folds,
-        };
+        let look = self.look(style);
         let result = match &mut self.body {
             Body::Reading(task) => task.poll(),
             Body::Text(body) => {
@@ -248,13 +329,15 @@ impl FileBlock {
             }
             Body::Unread | Body::Notice(_) => None,
         };
-        match result {
-            Some(Ok(Comparison::Text(diff))) => {
-                self.body = Body::Text(Box::new(TextBody::new(diff, look)));
-            }
-            Some(Ok(Comparison::Notice(text))) => self.body = Body::Notice(text),
-            Some(Err(error)) => self.body = Body::Notice(error.to_string()),
-            None => {}
+        if let Some(result) = result {
+            self.show(result, look);
+        }
+    }
+
+    fn look(&self, style: &FileStyle) -> Look {
+        Look {
+            mode: self.mode.unwrap_or(style.mode),
+            folds: style.folds,
         }
     }
 
@@ -276,6 +359,7 @@ impl FileBlock {
         whole: &Area<'_>,
         style: &FileStyle,
     ) -> Vec<Response> {
+        let picks_lines = self.picks_lines();
         let Body::Text(body) = &mut self.body else {
             return Vec::new();
         };
@@ -294,7 +378,11 @@ impl FileBlock {
             };
             left += width;
             let marks = (style.marks_parts, self.current);
-            if let Some((response, fold)) = body.show_column(ui, env, index, &area, marks) {
+            let picks = &mut self.picks;
+            if let Some((response, fold)) = body.show_column(ui, env, index, &area, marks, picks) {
+                if picks_lines {
+                    body.pick(ui, &response, index, &area, picks);
+                }
                 toggled = toggled.or(fold);
                 responses.push(response);
             }

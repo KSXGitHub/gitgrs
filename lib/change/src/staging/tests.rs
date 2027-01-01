@@ -1,7 +1,7 @@
-use super::{stage, unstage};
+use super::{record_submodule, stage, unstage};
 use crate::{
     ChangeError,
-    testing::{copy, nest, new_fixture, open, paths},
+    testing::{commit_id, copy, nest, new_fixture, open, paths},
 };
 use bstr::ByteSlice;
 use gitgrs_fixture::Fixture;
@@ -273,6 +273,20 @@ fn a_submodule_is_staged_as_the_commit_it_is_at() {
     fs::create_dir(&inner).unwrap();
     run(stage, &fixture, &["sub"]).unwrap();
     assert_eq!(short(&fixture), [""; 0]);
+}
+
+#[test]
+fn a_submodule_is_recorded_at_another_commit_than_it_has_checked_out() {
+    let fixture = new_fixture();
+    let inner = nest(&fixture, "sub");
+    for message in ["--message=one", "--message=two"] {
+        fixture.git_in(&inner, ["commit", "--quiet", "--allow-empty", message]);
+    }
+    let first = fixture.git_in(&inner, ["rev-parse", "HEAD~1"]);
+    fixture.commit("first");
+    record_submodule(&open(&fixture), &"sub".into(), commit_id(&first)).unwrap();
+    assert_eq!(fixture.git(["rev-parse", ":sub"]), first);
+    assert_eq!(short(&fixture), ["MM sub"]);
 }
 
 #[test]

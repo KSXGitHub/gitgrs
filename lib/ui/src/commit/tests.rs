@@ -1,0 +1,321 @@
+use crate::testing::Stage;
+use egui::{Key, Modifiers};
+use gitgrs_fixture::Fixture;
+use pretty_assertions::assert_eq;
+use std::{fs, path::Path};
+
+mod lines;
+
+const TEXT: &str = "one\ntwo\nthree\nfour\nfive\n";
+
+/// `a` edited, `b` edited and staged and edited again, `c` deleted, `d` new.
+fn fixture() -> Fixture {
+    let fixture = Fixture::new();
+    for path in ["a", "b", "c"] {
+        fixture.write(path, TEXT);
+    }
+    fixture.commit("Add three files");
+    fixture.write("a", "one\n2\nthree\nfour\nfive\nsix\n");
+    fixture.write("b", "one\nstaged\nthree\nfour\nfive\n");
+    fixture.git(["add", "b"]);
+    fixture.write("b", "one\nstaged\nthree\nfour\n5\n");
+    fs::remove_file(fixture.join("c")).expect("remove the file");
+    fixture.write("d", "new\n");
+    fixture
+}
+
+/// A window on what there is to commit.
+pub(super) fn opened(fixture: &Fixture) -> Stage {
+    let mut stage = Stage::open_to_commit(fixture);
+    stage.wait_until("the changes", |stage| {
+        stage.shows("Unstaged") && !stage.shows("Loading…")
+    });
+    stage
+}
+
+pub(super) fn status(fixture: &Fixture) -> Vec<String> {
+    let status = fixture.git(["status", "--porcelain", "--untracked-files=all"]);
+    status.lines().map(ToOwned::to_owned).collect()
+}
+
+/// Draw frames until git reports a status.
+pub(super) fn wait_for_status(stage: &mut Stage, fixture: &Fixture, expected: &[&str]) {
+    stage.wait_until(&format!("{expected:?}"), |_| status(fixture) == expected);
+}
+
+/// Choose an item of the menu of a file.
+fn choose(stage: &mut Stage, file: &str, item: &str) {
+    stage.secondary_click(file);
+    stage.wait_for(item);
+    stage.click(item);
+}
+
+#[test]
+fn the_changes_are_in_their_sections() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    stage.wait_for("six");
+    stage.picture("commit");
+    for text in ["Staged (1)", "Unstaged (3)", "Untracked (1)"] {
+        assert!(stage.shows(text), "{text}: {:#?}", stage.texts());
+    }
+    assert!(!stage.shows("Submodule"));
+    stage.click("d");
+    stage.wait_for("new");
+    assert!(!stage.shows("six"));
+    stage.screen.window.prefers_dark = Some(false);
+    stage.click("Unstaged (3)");
+    stage.wait_for("six");
+    stage.picture("commit-light");
+}
+
+#[test]
+fn a_double_click_stages_and_unstages_a_file() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    stage.double_click("a");
+    wait_for_status(&mut stage, &fixture, &["M  a", "MM b", " D c", "?? d"]);
+    stage.wait_for("Staged (2)");
+    stage.double_click("a");
+    wait_for_status(&mut stage, &fixture, &[" M a", "MM b", " D c", "?? d"]);
+}
+
+#[test]
+fn a_header_stands_for_its_files() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    stage.click("Unstaged (3)");
+    stage.key(Modifiers::COMMAND, Key::S);
+    wait_for_status(&mut stage, &fixture, &["M  a", "M  b", "D  c", "?? d"]);
+    stage.wait_for("No unstaged files");
+    stage.click("Staged (3)");
+    stage.key(Modifiers::COMMAND, Key::U);
+    wait_for_status(&mut stage, &fixture, &[" M a", " M b", " D c", "?? d"]);
+}
+
+#[test]
+fn the_keyboard_selects_and_stages() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    stage.click("Unstaged (3)");
+    stage.key(Modifiers::NONE, Key::ArrowDown);
+    stage.key(Modifiers::SHIFT, Key::ArrowDown);
+    stage.picture("two-selected");
+    stage.key(Modifiers::NONE, Key::Space);
+    wait_for_status(&mut stage, &fixture, &["M  a", "M  b", " D c", "?? d"]);
+    stage.wait_for("Untracked (1)");
+    stage.key(Modifiers::NONE, Key::End);
+    stage.key(Modifiers::NONE, Key::Enter);
+    wait_for_status(&mut stage, &fixture, &["M  a", "M  b", " D c", "A  d"]);
+}
+
+/// Control moves the keyboard to a row without selecting it, which Enter then does.
+#[test]
+fn enter_selects_a_row_before_it_stages_it() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    stage.click("a");
+    for _ in 0..2 {
+        stage.key(Modifiers::COMMAND, Key::ArrowDown);
+    }
+    stage.key(Modifiers::NONE, Key::Enter);
+    stage.wait_until("only the third diff", |stage| !stage.shows("six"));
+    assert_eq!(status(&fixture), [" M a", "MM b", " D c", "?? d"]);
+    stage.key(Modifiers::NONE, Key::Enter);
+    wait_for_status(&mut stage, &fixture, &[" M a", "MM b", "D  c", "?? d"]);
+}
+
+#[test]
+fn the_menu_offers_what_makes_sense() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    stage.secondary_click("d");
+    stage.wait_for("Stage changes");
+    stage.picture("menu");
+    assert!(stage.shows("Delete file…") && !stage.shows("Discard changes…"));
+    stage.key(Modifiers::NONE, Key::Escape);
+    choose(&mut stage, "a", "Copy path");
+    assert_eq!(stage.copied.as_deref(), Some("a"));
+    choose(&mut stage, "a", "Stage changes");
+    wait_for_status(&mut stage, &fixture, &["M  a", "MM b", " D c", "?? d"]);
+}
+
+/// The index has another version than the last commit, and that is the one to go back to.
+#[test]
+fn discarding_goes_back_to_the_index_after_a_question() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    choose(&mut stage, "Unstaged (3)", "Discard changes…");
+    stage.wait_for("will be lost");
+    stage.picture("discard");
+    stage.click("Cancel");
+    stage.frame();
+    assert_eq!(status(&fixture), [" M a", "MM b", " D c", "?? d"]);
+    stage.key(Modifiers::COMMAND, Key::D);
+    stage.wait_for("will be lost");
+    stage.click("Discard");
+    wait_for_status(&mut stage, &fixture, &["M  b", "?? d"]);
+    assert_eq!(fixture.read("a"), TEXT.as_bytes());
+    assert_eq!(fixture.read("b"), b"one\nstaged\nthree\nfour\nfive\n");
+}
+
+#[test]
+fn deleting_an_untracked_file_needs_a_yes() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    choose(&mut stage, "d", "Delete file…");
+    stage.wait_for("This file will be deleted");
+    assert!(fixture.join("d").exists());
+    stage.click("Delete");
+    stage.wait_for("No untracked files");
+    assert!(!fixture.join("d").exists());
+}
+
+#[test]
+fn a_file_is_opened_where_it_is() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    stage.click("a");
+    stage.key(Modifiers::COMMAND, Key::E);
+    stage.wait_until("the file", |stage| stage.opened_file().is_some());
+    let file = fixture.join("a");
+    assert_eq!(stage.opened_file(), Some(file.as_path()));
+}
+
+#[test]
+fn a_file_that_is_gone_is_not_opened() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    stage.click("a");
+    fs::remove_file(fixture.join("a")).expect("remove the file");
+    stage.key(Modifiers::COMMAND, Key::E);
+    stage.wait_for("Failed to open");
+    assert_eq!(stage.opened_file(), None::<&Path>);
+}
+
+#[test]
+fn the_filter_narrows_what_a_header_stands_for() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    stage.key(Modifiers::COMMAND, Key::F);
+    stage.write("a");
+    stage.wait_for("Unstaged (1)");
+    stage.picture("filter");
+    assert!(stage.shows("No file matches the filter"));
+    stage.wait_until("only the first diff", |stage| !stage.shows("@@ -2,4"));
+    stage.click("Unstaged (1)");
+    stage.key(Modifiers::COMMAND, Key::S);
+    wait_for_status(&mut stage, &fixture, &["M  a", "MM b", " D c", "?? d"]);
+}
+
+#[test]
+fn a_failure_is_reported_and_changes_nothing() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    fixture.write(".git/index.lock", "");
+    stage.double_click("a");
+    stage.wait_for("Failed to stage");
+    stage.picture("failure");
+    fs::remove_file(fixture.join(".git/index.lock")).expect("remove the lock");
+    assert_eq!(status(&fixture), [" M a", "MM b", " D c", "?? d"]);
+}
+
+#[test]
+fn a_change_from_outside_shows_when_the_window_has_the_focus_again() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    stage.click("a");
+    stage.wait_for("six");
+    stage.screen.window.is_focused = false;
+    stage.frame();
+    fixture.write("a", "one\n2\nthree\nfour\nfive\nseven\n");
+    fixture.write("e", "new\n");
+    stage.screen.window.is_focused = true;
+    stage.wait_for("Untracked (2)");
+    stage.wait_for("seven");
+    assert!(!stage.shows("six"));
+}
+
+#[test]
+fn a_stash_takes_the_changes_away() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    stage.click("Stash");
+    wait_for_status(&mut stage, &fixture, &["?? d"]);
+    stage.wait_for("No unstaged files");
+    assert!(fixture.git(["stash", "list"]).contains("WIP on main"));
+}
+
+#[test]
+fn a_clean_repository_says_so() {
+    let fixture = Fixture::new();
+    fixture.commit_file("a", "1", "Add a file");
+    let mut stage = opened(&fixture);
+    stage.wait_for("Nothing has changed");
+    stage.picture("clean");
+    for text in ["No staged files", "No unstaged files", "No untracked files"] {
+        assert!(stage.shows(text), "{text}");
+    }
+}
+
+#[test]
+fn a_bare_repository_has_nothing_to_commit() {
+    let fixture = Fixture::empty_directory();
+    fixture.git(["init", "--quiet", "--bare"]);
+    let mut stage = Stage::open_to_commit(&fixture);
+    stage.wait_for("This repository is bare");
+}
+
+/// `main` and `side` disagree on `a`.
+pub(super) fn conflicting() -> Fixture {
+    let fixture = Fixture::new();
+    fixture.commit_file("a", "one\n", "Add a file");
+    fixture.git(["switch", "--quiet", "--create", "side"]);
+    fixture.commit_file("a", "theirs\n", "Change it there");
+    fixture.git(["switch", "--quiet", "main"]);
+    fixture.commit_file("a", "ours\n", "Change it here");
+    let merge = ["merge", "--quiet", "side"];
+    let output = fixture.try_git_in(fixture.path(), merge);
+    assert!(!output.status.success());
+    fixture
+}
+
+#[test]
+fn a_merge_can_be_aborted() {
+    let fixture = conflicting();
+    let mut stage = opened(&fixture);
+    stage.wait_for("A merge is in progress. Resolve the conflicts");
+    stage.wait_for("theirs");
+    stage.picture("merge");
+    stage.click("Abort");
+    stage.wait_for("Abort the merge");
+    stage.click_last("Abort");
+    wait_for_status(&mut stage, &fixture, &[]);
+    stage.wait_until("the end of the merge", |stage| {
+        !stage.shows("A merge is in progress")
+    });
+    assert_eq!(fixture.read("a"), b"ours\n");
+}
+
+#[test]
+fn a_repository_inside_is_listed_and_cannot_be_deleted() {
+    let fixture = Fixture::new();
+    fixture.commit_file("a", "1", "Add a file");
+    fixture.git(["init", "--quiet", "inner"]);
+    fixture.write("inner/file", "1");
+    let mut stage = opened(&fixture);
+    stage.wait_for("inner");
+    choose(&mut stage, "inner", "Delete file…");
+    stage.frame();
+    assert!(!stage.shows("This file will be deleted"));
+    assert!(fixture.join("inner/file").exists());
+    stage.key(Modifiers::NONE, Key::Escape);
+    let inner = fixture.join("inner");
+    fixture.git_in(&inner, ["add", "file"]);
+    let identity = ["-c", "user.name=a", "-c", "user.email=a@b"];
+    let commit = ["commit", "--quiet", "-m", "first"];
+    fixture.git_in(&inner, identity.into_iter().chain(commit));
+    stage.click("inner");
+    stage.key(Modifiers::COMMAND, Key::S);
+    wait_for_status(&mut stage, &fixture, &["A  inner"]);
+}

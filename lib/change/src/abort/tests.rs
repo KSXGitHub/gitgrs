@@ -2,6 +2,7 @@ use super::abort;
 use crate::{
     ChangeError, Unfinished,
     testing::{new_fixture, open, state},
+    unfinished,
 };
 use gitgrs_fixture::Fixture;
 use gitgrs_worker::Cancel;
@@ -44,6 +45,7 @@ fn what_git_left_unfinished_is_taken_back() {
         stop(&fixture, arguments);
         fixture.write("b", "half settled\n");
         fixture.git(["add", "b"]);
+        assert_eq!(unfinished(&open(&fixture)), Some(expected));
         assert_eq!(run(&fixture).unwrap(), expected);
         assert_eq!(state(&fixture, fixture.path()), before);
         for name in [

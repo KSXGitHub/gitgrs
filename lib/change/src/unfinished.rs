@@ -2,7 +2,7 @@
 
 use crate::{ChangeError, ChangeResult, Unfinished};
 use bstr::{BString, ByteSlice};
-use gitgrs_git::CommitId;
+use gitgrs_git::{CommitId, Repository};
 use gix::{ObjectId, state::InProgress};
 use std::{fmt::Display, fs, io, path::PathBuf};
 
@@ -28,6 +28,11 @@ const STATE_FILES: [&str; 7] = [
 ];
 
 /// The operation that waits for the user, if there is one.
+#[must_use]
+pub fn unfinished(repository: &Repository) -> Option<Unfinished> {
+    current(&repository.local())
+}
+
 pub(crate) fn current(local: &gix::Repository) -> Option<Unfinished> {
     Some(match local.state()? {
         InProgress::ApplyMailbox | InProgress::ApplyMailboxRebase => Unfinished::Patches,

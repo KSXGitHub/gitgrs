@@ -1,6 +1,8 @@
 //! The files that differ between two states of a repository.
 
-pub(crate) use options::show_options;
+pub(crate) use options::{show_options, show_staging_options};
+pub(crate) use selection::{Offer, PickedFile};
+pub(crate) use summary::Summary;
 
 use crate::{
     env::{Effect, Env, WindowCommand},
@@ -11,7 +13,7 @@ use crate::{
     theme::{TEXT_SIZE, Theme},
     widget::inside,
 };
-use content::{DiffOptions, Extent, measure};
+use content::{DiffOptions, Extent};
 use egui::{Align2, Event, FontId, Id, Pos2, Rect, Response, Ui, pos2, vec2};
 use file::{FileBlock, FileStyle};
 use gitgrs_diff::{Text, Whitespace};
@@ -28,7 +30,9 @@ mod header;
 mod menu;
 mod options;
 mod rows;
+mod selection;
 mod step;
+mod summary;
 
 /// What is left free under the message, in points.
 const MESSAGE_MARGIN: u64 = 10;
@@ -46,7 +50,7 @@ pub(crate) struct DiffSettings<'view> {
 
 /// The list of files, each of which can be opened to see its lines.
 pub(crate) struct DiffView {
-    repository: Repository,
+    source: Source,
     /// A text above the files.
     message: Option<Message>,
     files: Vec<FileBlock>,
@@ -59,6 +63,12 @@ pub(crate) struct DiffView {
     cursor: Option<Cursor>,
     goal: Option<Goal>,
     step: Option<Step>,
+}
+
+struct Source {
+    /// What tells the diff from another one on screen.
+    id: Id,
+    repository: Repository,
 }
 
 struct Message {
@@ -108,7 +118,10 @@ fn paint_notice(ui: &Ui, position: Pos2, notice: &str, theme: &Theme) {
 impl DiffView {
     pub(crate) fn new(repository: Repository) -> Self {
         Self {
-            repository,
+            source: Source {
+                id: Id::unique("diff"),
+                repository,
+            },
             message: None,
             files: Vec::new(),
             scroll: Scroll::default(),
@@ -119,6 +132,12 @@ impl DiffView {
             goal: None,
             step: None,
         }
+    }
+
+    /// Tell it from another diff that is on screen as well.
+    pub(crate) fn named(mut self, name: &str) -> Self {
+        self.source.id = self.source.id.with(name);
+        self
     }
 
     /// Show a text above the files.
@@ -137,23 +156,10 @@ impl DiffView {
     }
 
     fn count_lines(&mut self, env: &Env<'_>) {
-        let repository = self.repository.clone();
         let files = self.files.iter().map(|file| Arc::clone(&file.change));
-        let files: Vec<_> = files.collect();
+        let (repository, files) = (self.source.repository.clone(), files.collect());
         let whitespace = self.options.whitespace;
-        self.counting = Some(env.spawner.stream(move |cancel, outbox| {
-            let mut reader = repository.content_reader()?;
-            for (index, change) in files.iter().enumerate() {
-                if cancel.is_cancelled() {
-                    break;
-                }
-                // What is wrong with the file is said once somebody opens it.
-                if let Ok(extent) = measure(&mut reader, change, whitespace) {
-                    outbox.send((index, extent));
-                }
-            }
-            Ok(())
-        }));
+        self.counting = Some(summary::count(repository, files, whitespace, env));
     }
 
     pub(crate) fn file_count(&self) -> usize {
@@ -241,7 +247,7 @@ impl DiffView {
             }
         }
         self.scroll
-            .bar(ui, Id::unique("diff"), &view, content, env.theme);
+            .bar(ui, self.source.id, &view, content, env.theme);
         self.copy(ui, env);
     }
 
@@ -257,7 +263,7 @@ impl DiffView {
             return;
         };
         let area = Area {
-            id: Id::unique("message"),
+            id: self.source.id.with("message"),
             view,
             top: 0,
             left: view.rect.left() + 6.0,
@@ -292,11 +298,11 @@ impl DiffView {
         let Some(file) = self.files.get_mut(index) else {
             return;
         };
-        let id = Id::unique("file").with(index);
+        let id = self.source.id.with("file").with(index);
         let mut responses = Vec::new();
         let body_top = span.start.saturating_add(header::HEIGHT.into());
         if file.is_open && span.end > view.range().start {
-            file.poll(env, &self.repository, style);
+            file.poll(env, &self.source.repository, style);
             let area = Area {
                 id,
                 view,
@@ -305,7 +311,7 @@ impl DiffView {
                 right: view.rect.right(),
                 grid,
                 wraps: style.wraps,
-                selects_text: true,
+                selects_text: !file.picks_lines(),
             };
             responses = file.show_text(ui, env, id, &area, style);
             if let Some(notice) = file.notice() {
@@ -323,7 +329,7 @@ impl DiffView {
         menu::show(
             &response,
             file,
-            &self.repository,
+            &self.source.repository,
             style.folds.is_some(),
             env,
         );
@@ -333,12 +339,22 @@ impl DiffView {
                 self.scroll.jump(span.start);
             }
         }
+        self.react_to_columns(ui, env, index, &responses, view);
+    }
+
+    fn react_to_columns(
+        &mut self,
+        ui: &Ui,
+        env: &mut Env<'_>,
+        file: usize,
+        responses: &[Response],
+        view: &View,
+    ) {
+        if self.files.get(file).is_some_and(FileBlock::picks_lines) {
+            self.show_pick_menu(responses, env);
+        }
         for (column, response) in responses.iter().enumerate() {
-            let key = Key::File {
-                file: index,
-                column,
-            };
-            self.react_to_drag(ui, response, key, view);
+            self.react_to_drag(ui, response, Key::File { file, column }, view);
         }
     }
 
@@ -382,7 +398,7 @@ impl DiffView {
         let is_typing = ui.ctx().text_edit_focused();
         if is_copy
             && !is_typing
-            && let Some(text) = self.selected_text()
+            && let Some(text) = self.picked_text().or_else(|| self.selected_text())
         {
             env.emit(Effect::CopyText(text));
         }

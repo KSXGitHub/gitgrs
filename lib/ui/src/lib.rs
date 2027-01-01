@@ -18,6 +18,7 @@ mod action;
 mod app;
 mod author;
 mod avatar;
+mod commit;
 mod credentials;
 mod date;
 mod dialog;
