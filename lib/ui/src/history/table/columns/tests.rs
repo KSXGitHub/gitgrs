@@ -1,6 +1,6 @@
 use super::{NARROWEST, SUBJECT_MINIMUM, Widths};
 use crate::{history::table::PADDING, testing::Stage};
-use egui::vec2;
+use egui::{Pos2, vec2};
 use gitgrs_fixture::Fixture;
 use gitgrs_settings::Column;
 use pretty_assertions::assert_eq;
@@ -43,11 +43,10 @@ fn without_a_subject_the_last_column_grows() {
     assert_eq!(Widths::default().arrange(&[], 200.0), []);
 }
 
-#[test]
-fn an_edge_changes_the_column_that_is_not_the_subject() {
-    let fixture = Fixture::new();
+/// A list of one commit with the three columns.
+fn listed(fixture: &Fixture) -> Stage {
     fixture.commit_file("file", "", "The only change");
-    let mut stage = Stage::open(&fixture);
+    let mut stage = Stage::open(fixture);
     stage.act(|env| {
         env.files.preferences.update(|preferences| {
             preferences.general.show_column_headers = true;
@@ -57,7 +56,18 @@ fn an_edge_changes_the_column_that_is_not_the_subject() {
     });
     stage.wait_for("The only change");
     stage.wait_for("Author date");
-    let edge = |stage: &Stage, title: &str| stage.find(title).left_center() - vec2(PADDING, 0.0);
+    stage
+}
+
+/// Where a column starts.
+fn edge(stage: &Stage, title: &str) -> Pos2 {
+    stage.find(title).left_center() - vec2(PADDING, 0.0)
+}
+
+#[test]
+fn an_edge_changes_the_column_that_is_not_the_subject() {
+    let fixture = Fixture::new();
+    let mut stage = listed(&fixture);
     let (subject, date) = (edge(&stage, "Subject"), edge(&stage, "Author date"));
     stage.drag(subject, subject + vec2(30.0, 0.0));
     assert_eq!(edge(&stage, "Subject"), subject + vec2(30.0, 0.0));
@@ -69,4 +79,18 @@ fn an_edge_changes_the_column_that_is_not_the_subject() {
     stage.drag(subject, start);
     let width = edge(&stage, "Subject").x - start.x;
     assert!((width - NARROWEST).abs() <= 1.0, "{width}");
+}
+
+#[test]
+fn an_edge_leaves_every_column_its_place() {
+    let fixture = Fixture::new();
+    let mut stage = listed(&fixture);
+    let (id, date) = (edge(&stage, "ID"), edge(&stage, "Author date"));
+    stage.drag(date, id);
+    let (subject, date) = (edge(&stage, "Subject"), edge(&stage, "Author date"));
+    let left = date.x - subject.x;
+    assert!((left - SUBJECT_MINIMUM).abs() <= 1.0, "{left}");
+    stage.drag(subject, date);
+    assert_eq!(edge(&stage, "Subject"), subject);
+    assert_eq!(edge(&stage, "Author date"), date);
 }

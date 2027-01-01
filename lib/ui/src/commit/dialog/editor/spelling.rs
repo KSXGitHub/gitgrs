@@ -15,6 +15,8 @@ mod view;
 const MOST_SUGGESTIONS: usize = 5;
 /// How many words to remember the answer for.
 const MOST_VERDICTS: usize = 50_000;
+/// How many words tell which language a message is in.
+const TELLING_WORDS: usize = 4;
 
 /// What a job has found out about the dictionaries.
 struct Loaded {
@@ -165,6 +167,14 @@ impl Spelling {
         is_missing && !personal.contains(word)
     }
 
+    /// Whether the message seems to be in another language than the dictionary, which the user
+    /// did not choose. Every word would be underlined.
+    fn is_foreign(&self, wrong: usize) -> bool {
+        let is_chosen = self.wanted.as_ref().is_some_and(Option::is_some);
+        let words = self.passage.words.len();
+        !is_chosen && words >= TELLING_WORDS && wrong > words / 2
+    }
+
     fn follow_cursor(&mut self, output: &TextEditOutput) {
         let cursor = output.cursor_range.map(|range| range.primary.index.0);
         if output.response.changed() {
@@ -195,9 +205,12 @@ impl Spelling {
             let is_typed = |word: &&Word| typed_at.is_some_and(|cursor| word.touches(cursor));
             let words = self.passage.words.iter();
             let words = words.filter(|word| !is_typed(word));
-            let wrong: Vec<&Word> = words
+            let mut wrong: Vec<&Word> = words
                 .filter(|word| self.is_wrong(word, text, &personal))
                 .collect();
+            if self.is_foreign(wrong.len()) {
+                wrong.clear();
+            }
             let painter = ui.painter().with_clip_rect(clip);
             paint(&painter, &rows, &wrong, env.theme.ink.error);
         }
