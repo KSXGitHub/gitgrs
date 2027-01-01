@@ -1,6 +1,6 @@
-use super::notices::Notices;
+use super::{LIST_WIDTH, blocks::CODE_SIZE, notices::Notices};
 use crate::{env::WindowCommand, testing::Stage};
-use egui::{Event, Modifiers, MouseWheelSource, MouseWheelUnit, TouchPhase, vec2};
+use egui::{Event, FontId, Modifiers, MouseWheelSource, MouseWheelUnit, TouchPhase, Vec2, vec2};
 use gitgrs_fixture::Fixture;
 use pretty_assertions::assert_eq;
 
@@ -11,8 +11,13 @@ struct About {
 
 impl About {
     fn open() -> Self {
+        Self::open_in(vec2(1280.0, 800.0))
+    }
+
+    fn open_in(window: Vec2) -> Self {
         let fixture = Fixture::new();
         let mut stage = Stage::open(&fixture);
+        stage.screen.size = window;
         stage.act(super::show);
         stage.wait_for("Libraries");
         Self {
@@ -71,6 +76,61 @@ fn everything_that_is_built_in_is_listed_with_a_text() {
 fn the_licence_of_the_program_is_shown_first() {
     let about = About::open();
     assert!(about.stage.shows("Copyright © 2026 Hoàng Văn Khải"));
+    let [title, row, heading] = about.stage.find_all("gitgrs")[..] else {
+        panic!("not the title, the row and the heading");
+    };
+    assert!(title.bottom() < row.top());
+    assert!(heading.left() > title.left() + LIST_WIDTH);
+}
+
+#[test]
+fn everything_fits_in_a_small_window() {
+    let about = About::open_in(vec2(800.0, 560.0));
+    assert!(about.stage.find("Close").bottom() < 560.0);
+}
+
+#[test]
+fn the_row_of_the_part_that_is_shown_is_marked() {
+    let mut about = About::open();
+    about.choose("musl");
+    let colour = |name| {
+        let row = about.stage.find_all(name)[0];
+        about.stage.colour_at(row.left_center() - vec2(3.0, 0.0))
+    };
+    assert_ne!(colour("musl"), colour("gitgrs"));
+    assert_eq!(colour("gitgrs"), colour("Standard library of Rust"));
+}
+
+#[test]
+fn a_text_with_lines_of_its_own_is_monospaced_and_in_a_box() {
+    let mut about = About::open();
+    about.choose("md5");
+    let stage = &about.stage;
+    let is_notice = |text: &&str| text.contains("The md5 Developers\n\nLicensed");
+    let notice = stage.texts().into_iter().find(is_notice).unwrap();
+    let columns = notice.lines().map(|line| line.chars().count()).max();
+    let font = FontId::monospace(CODE_SIZE);
+    let column = stage
+        .context
+        .fonts_mut(|fonts| fonts.glyph_width(&font, 'x'));
+    let place = stage.find(notice);
+    let expected = column * columns.unwrap() as f32;
+    assert!((place.width() - expected).abs() < 1.0, "{place} {expected}");
+    let paragraph = stage.find("The following two notices apply");
+    assert!(place.left() > paragraph.left());
+    let inside = place.left_center() - vec2(4.0, 0.0);
+    let outside = place.left_center() - vec2(12.0, 0.0);
+    assert_ne!(stage.colour_at(inside), stage.colour_at(outside));
+}
+
+#[test]
+fn a_heading_is_larger_than_what_is_under_it() {
+    let mut about = About::open();
+    about.choose("md5");
+    // None of them has a letter below the line.
+    let [title, heading, text] =
+        ["License", "The MIT License", "MIT"].map(|text| about.stage.find(text).height());
+    assert!(title > heading && heading > text);
 }
 
 #[test]
@@ -97,7 +157,8 @@ fn markdown_is_shown_without_its_markup() {
         .stage
         .find("MIT license (LICENSE-MIT or https://opensource.org/licenses/MIT)");
     assert!(introduction.left() < marker.left());
-    assert!(marker.right() < item.left());
+    let gap = item.left() - marker.right();
+    assert!((10.0..20.0).contains(&gap), "{gap}");
     about.choose("prodash");
     assert!(about.stage.shows("The MIT License (MIT)"));
     assert!(about.stage.shows("Copyright © 2020 Sebastian Thiel"));
