@@ -88,11 +88,24 @@ pub(crate) fn start(
     env: &mut Env<'_>,
     job: impl FnOnce(&Cancel, &Progress) -> Result<Outcome, Notice> + Send + 'static,
 ) {
-    let operation = Operation {
+    follow(title, env.spawner.spawn_writing(job), env);
+}
+
+/// Run a program of the user, which may be an editor or a terminal, and read the repository
+/// again afterwards. It stays when the window closes.
+pub(crate) fn start_program(
+    title: impl Into<String>,
+    env: &mut Env<'_>,
+    job: impl FnOnce(&Cancel, &Progress) -> Result<Outcome, Notice> + Send + 'static,
+) {
+    follow(title, env.spawner.spawn_waiting(job).outlive(), env);
+}
+
+fn follow(title: impl Into<String>, task: Task<Outcome, Notice>, env: &mut Env<'_>) {
+    env.emit(Effect::Start(Operation {
         title: title.into(),
-        state: State::Running(env.spawner.spawn_writing(job)),
-    };
-    env.emit(Effect::Start(operation));
+        state: State::Running(task),
+    }));
 }
 
 impl Operation {

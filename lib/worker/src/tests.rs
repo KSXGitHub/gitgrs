@@ -71,6 +71,23 @@ fn dropping_a_task_cancels_its_job() {
 }
 
 #[test]
+fn a_job_can_outlive_its_task() {
+    let (release, held) = mpsc::channel();
+    let (report, reported) = mpsc::channel();
+    let spawner = spawner(1);
+    let task = spawner.spawn_waiting(move |cancel, _| {
+        held.recv().expect("the test goes on");
+        report
+            .send(cancel.is_cancelled())
+            .expect("the test listens");
+        Ok::<_, ()>(())
+    });
+    drop(task.outlive());
+    release.send(()).expect("the job waits");
+    assert_eq!(reported.recv_timeout(PATIENCE), Ok(false));
+}
+
+#[test]
 fn a_job_cancelled_before_it_starts_never_runs() {
     let spawner = spawner(1);
     let (release, held) = mpsc::channel::<()>();

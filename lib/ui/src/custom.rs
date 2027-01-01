@@ -61,7 +61,7 @@ impl Run {
     }
 
     fn start(self, env: &mut Env<'_>) {
-        operation::start(self.action.item.name.clone(), env, move |cancel, _| {
+        operation::start_program(self.action.item.name.clone(), env, move |cancel, _| {
             let command = &self.action.command;
             match command.run(&self.repository, &self.values, cancel) {
                 Ok(finished) => report(&self.action, finished),

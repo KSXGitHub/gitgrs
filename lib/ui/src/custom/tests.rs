@@ -3,7 +3,10 @@ use crate::testing::Stage;
 use egui::{Key, Modifiers};
 use gitgrs_fixture::Fixture;
 use pretty_assertions::assert_eq;
-use std::fs;
+use std::{
+    fs, thread,
+    time::{Duration, Instant},
+};
 
 /// A repository with actions in its configuration.
 fn repository(config: &str) -> Fixture {
@@ -210,6 +213,26 @@ fn a_question_comes_before_the_command() {
     stage.click("Touch it");
     stage.wait_for("Done.");
     assert!(fixture.join("done").exists());
+}
+
+/// It may be an editor that holds unsaved work.
+#[test]
+fn a_program_goes_on_when_the_window_closes() {
+    let fixture = repository(&action(
+        "reference",
+        "Edit",
+        r#"command = "sh -c 'touch began; until test -e go; do sleep 0.01; done; touch ended'""#,
+    ));
+    let mut stage = opened(&fixture);
+    choose(&mut stage, "topic", "Edit");
+    stage.wait_until("the program", |_| fixture.join("began").exists());
+    stage.close();
+    fixture.write("go", "");
+    let start = Instant::now();
+    while !fixture.join("ended").exists() {
+        assert!(start.elapsed() < Duration::from_secs(10), "it was ended");
+        thread::sleep(Duration::from_millis(5));
+    }
 }
 
 #[test]
