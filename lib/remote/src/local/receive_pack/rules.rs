@@ -2,14 +2,25 @@ use crate::{
     RemoteResult,
     push::{Command, is_ancestor},
 };
-use gitgrs_git::RefName;
-use gix::{Repository, bstr::ByteSlice, objs::Kind, refs::FullName};
+use gitgrs_git::{RefKind, RefName};
+use gix::{ObjectId, Repository, bstr::ByteSlice, objs::Kind, refs::FullName};
 
-/// Why the configuration of `repository` does not allow a command.
+/// Why `repository` does not take a command.
 pub(super) fn refusal(repository: &Repository, command: &Command) -> RemoteResult<Option<String>> {
-    let reason = match command.new {
-        None => refuses_deletion(repository, &command.name)?,
-        Some(_) => refuses_update(repository, command)?,
+    let Command { name, old, new } = command;
+    if name.kind() != RefKind::Branch {
+        return Ok(None);
+    }
+    let is_protected =
+        refuses(repository, "receive.denyCurrentBranch") && is_checked_out(repository, name)?;
+    let reason = match (old, new) {
+        _ if is_protected => Some("branch is currently checked out"),
+        (_, None) => refuses_deletion(repository, name)?,
+        (_, Some(new)) if !is_commit(repository, *new)? => {
+            Some("failed to update ref: a branch has to point at a commit")
+        }
+        (Some(old), Some(new)) => refuses_move(repository, *old, *new)?,
+        (None, Some(_)) => None,
     };
     Ok(reason.map(str::to_owned))
 }
@@ -20,33 +31,29 @@ fn refuses_deletion(repository: &Repository, name: &RefName) -> RemoteResult<Opt
     }
     let is_current = repository
         .head_name()?
-        .is_some_and(|head| is_named(&head, name));
+        .is_some_and(|head| is_named(&head, name))
+        || is_checked_out(repository, name)?;
     let is_refused = is_current && refuses(repository, "receive.denyDeleteCurrent");
     Ok(is_refused.then_some("deletion of the current branch prohibited"))
 }
 
-fn refuses_update(
+fn refuses_move(
     repository: &Repository,
-    command: &Command,
+    old: ObjectId,
+    new: ObjectId,
 ) -> RemoteResult<Option<&'static str>> {
-    if refuses(repository, "receive.denyCurrentBranch")
-        && is_checked_out(repository, &command.name)?
-    {
-        return Ok(Some("branch is currently checked out"));
-    }
-    let (Some(old), Some(new)) = (command.old, command.new) else {
-        return Ok(None);
-    };
     if !is_set(repository, "receive.denyNonFastForwards") {
         return Ok(None);
     }
-    for id in [old, new] {
-        if repository.find_header(id)?.kind() != Kind::Commit {
-            return Ok(None);
-        }
+    if !is_commit(repository, old)? {
+        return Ok(Some("bad ref"));
     }
     let is_fast_forward = is_ancestor(repository, old, new)?;
     Ok((!is_fast_forward).then_some("non-fast-forward"))
+}
+
+fn is_commit(repository: &Repository, id: ObjectId) -> RemoteResult<bool> {
+    Ok(repository.find_header(id)?.kind() == Kind::Commit)
 }
 
 fn is_set(repository: &Repository, key: &str) -> bool {
@@ -72,12 +79,12 @@ fn refuses(repository: &Repository, key: &str) -> bool {
 /// Whether the branch is the current one of any working directory.
 fn is_checked_out(repository: &Repository, name: &RefName) -> RemoteResult<bool> {
     let is_current = |repository: &Repository| -> RemoteResult<bool> {
-        Ok(!repository.is_bare()
-            && repository
-                .head_name()?
-                .is_some_and(|head| is_named(&head, name)))
+        Ok(repository
+            .head_name()?
+            .is_some_and(|head| is_named(&head, name)))
     };
-    if is_current(&repository.main_repo()?)? {
+    let main = repository.main_repo()?;
+    if !main.is_bare() && is_current(&main)? {
         return Ok(true);
     }
     for worktree in repository.worktrees()? {

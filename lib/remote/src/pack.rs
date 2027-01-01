@@ -2,7 +2,7 @@ use crate::{
     RemoteError, RemoteResult, Session,
     objects::{Selection, without_replacements},
 };
-use gix::{Repository, error::message, parallel::InOrderIter, progress::Discard};
+use gix::{Repository, error::Message, parallel::InOrderIter, progress::Discard};
 use gix_pack::data::{
     Version,
     output::{
@@ -35,10 +35,11 @@ pub(crate) fn write_pack(
     })?;
     session.progress.set_done(0);
     session.progress.set_total(u64::from(header_count));
-    let counts = selection
-        .into_ids()
+    let ids = selection.into_ids().collect::<Vec<_>>();
+    let counts = ids
+        .iter()
         .map(|id| Count {
-            id,
+            id: *id,
             entry_pack_location: PackLocation::NotLookedUp,
         })
         .collect();
@@ -49,13 +50,15 @@ pub(crate) fn write_pack(
         .map_err(gix::Error::from_error)?;
     objects.prevent_pack_unload();
     let entries = iter_from_counts(counts, objects, Box::new(Discard), options(repository)?)?;
+    let mut ids = ids.into_iter();
     let entries = InOrderIter::from(entries).map(|entries| {
         let entries = entries?;
-        if entries
+        let mut unreadable = entries
             .iter()
-            .any(gix_pack::data::output::Entry::is_invalid)
-        {
-            return Err(message("an object is missing from this repository").into());
+            .zip(&mut ids)
+            .filter(|(entry, _)| entry.is_invalid());
+        if let Some((_, id)) = unreadable.next() {
+            return Err(Message::new(format!("object {id} cannot be read")).into());
         }
         session
             .progress
