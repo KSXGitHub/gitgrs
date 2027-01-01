@@ -2,7 +2,7 @@ use super::{content::Extent, file::FileBlock};
 use crate::{
     icon::Icon,
     theme::{SMALL_TEXT_SIZE, TEXT_SIZE, Theme},
-    widget::{describe_choice, elided},
+    widget::{describe_choice, elide_middle, elided},
 };
 use egui::{
     Align2, CornerRadius, FontId, Id, Painter, Rect, Response, Sense, Stroke, Ui, pos2, vec2,
@@ -62,6 +62,7 @@ pub(super) fn show(
     }
     let left = rect.left() + 28.0 + STAT_WIDTH + 12.0;
     let font = FontId::proportional(TEXT_SIZE);
+    let path = path_within(&painter, file, &font, right - left);
     let galley = elided(&painter, &path, font, theme.ink.text, right - left);
     painter.galley(
         pos2(left, middle - galley.size().y / 2.0),
@@ -72,15 +73,51 @@ pub(super) fn show(
 }
 
 fn path_text(file: &FileBlock) -> String {
+    let (path, old, mode) = parts(file);
+    format!("{path}{old}{mode}")
+}
+
+/// The path, the one that the file had before, and how its mode changed.
+fn parts(file: &FileBlock) -> (String, String, String) {
     let change = &file.change;
-    let mut text = change.path().map(ToString::to_string).unwrap_or_default();
-    if let Some(old) = change.renamed_from() {
-        text = format!("{text} <- {old}");
-    }
-    if let Some((old, new)) = change.mode_change() {
-        text = format!("{text} ({} → {})", old.octal(), new.octal());
-    }
-    text
+    let path = change.path().map(ToString::to_string);
+    let old = change.renamed_from().map(|old| format!("{BEFORE}{old}"));
+    let mode = change.mode_change();
+    let mode = mode.map(|(old, new)| format!(" ({} → {})", old.octal(), new.octal()));
+    (
+        path.unwrap_or_default(),
+        old.unwrap_or_default(),
+        mode.unwrap_or_default(),
+    )
+}
+
+/// What stands before the earlier path.
+const BEFORE: &str = " <- ";
+
+/// The text with what does not fit cut out of the middle of each path, because their ends say
+/// the most.
+fn path_within(painter: &Painter, file: &FileBlock, font: &FontId, width: f32) -> String {
+    let (path, old, mode) = parts(file);
+    let measure = |text: &str| -> f32 {
+        let widths = |character| painter.fonts_mut(|fonts| fonts.glyph_width(font, character));
+        text.chars().map(widths).sum()
+    };
+    let room = width - measure(&mode);
+    let Some(old) = old.strip_prefix(BEFORE) else {
+        let path = elide_middle(painter, &path, font, room);
+        return format!("{path}{mode}");
+    };
+    let room = room - measure(BEFORE);
+    // A short path leaves the rest to the other one.
+    let (of_path, of_old, half) = (measure(&path), measure(old), room / 2.0);
+    let first = if of_path < half {
+        of_path
+    } else {
+        half.max(room - of_old)
+    };
+    let path = elide_middle(painter, &path, font, first);
+    let old = elide_middle(painter, old, font, room - first);
+    format!("{path}{BEFORE}{old}{mode}")
 }
 
 /// Write how many lines changed, and draw how many of them were added.
