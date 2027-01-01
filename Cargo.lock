@@ -1881,6 +1881,7 @@ dependencies = [
  "jiff",
  "pretty_assertions",
  "rustix",
+ "tempfile",
 ]
 
 [[package]]
