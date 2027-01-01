@@ -32,3 +32,6 @@ impl<const MIN: u32, const MAX: u32> From<u32> for Bounded<MIN, MAX> {
         Self::new(number)
     }
 }
+
+#[cfg(test)]
+mod tests;
