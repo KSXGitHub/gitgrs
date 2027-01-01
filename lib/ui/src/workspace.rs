@@ -115,6 +115,15 @@ impl Workspace {
         let row = start.row(&opened.snapshot, preferred);
         let heading = opened.heading();
         env.command(WindowCommand::SetTitle(heading.window.clone()));
+        if let StartSelection::Ref(name) = start
+            && row == RowKey::default()
+        {
+            let text = "All commits are shown instead.";
+            env.report(Notice::error(
+                format!("There is no ref called {name}"),
+                &text,
+            ));
+        }
         if let Some(notice) = opened.settings.complaint() {
             env.report(notice);
         }

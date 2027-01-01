@@ -152,8 +152,11 @@ impl Theme {
     }
 
     /// Make egui's own widgets look the part.
-    pub fn apply(&self, context: &Context) {
-        let style = self.style();
+    pub fn apply(&self, context: &Context, reduces_motion: bool) {
+        let mut style = self.style();
+        if reduces_motion {
+            style.animation_time = 0.0;
+        }
         context.all_styles_mut(|known| known.clone_from(&style));
     }
 

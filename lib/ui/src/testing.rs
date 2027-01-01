@@ -74,8 +74,8 @@ impl Clock {
 
 /// An [`App`] on a screen of its own, and the user in front of it.
 pub(crate) struct Stage {
-    context: Context,
-    app: App,
+    pub(crate) context: Context,
+    pub(crate) app: App,
     pub(crate) files: Arc<Files>,
     /// Where the files are. It goes away with the stage.
     pub(crate) home: Fixture,
@@ -211,6 +211,12 @@ impl Stage {
             modifiers: Modifiers::NONE,
         });
         self.settle();
+    }
+
+    /// The colour at a place, in the order that the rasterizer has.
+    pub(crate) fn pixel(&self, [left, top]: [usize; 2]) -> [u8; 4] {
+        let (pixels, _) = self.screen.rasterizer.canvas().bytes().as_chunks();
+        pixels[top * usize::from(WIDTH) + left]
     }
 
     pub(crate) fn is_watching(&self) -> bool {
