@@ -269,7 +269,9 @@ impl TextArea {
                 input.pointer.primary_pressed(),
             )
         });
-        if !(is_down || is_pressed) || !response.is_pointer_button_down_on() {
+        let is_tap = is_pressed && response.clicked();
+        let is_held = is_down && response.is_pointer_button_down_on();
+        if !(is_held || is_tap) {
             return;
         }
         if is_pressed {

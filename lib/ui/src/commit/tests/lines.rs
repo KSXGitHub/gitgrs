@@ -44,6 +44,19 @@ fn shift_click(stage: &mut Stage, position: Pos2) {
 }
 
 #[test]
+fn a_quick_click_selects_a_line() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    stage.wait_for("echo");
+    stage.tap_at(stage.find("echo").center());
+    stage.click("Stage selection");
+    wait(&mut stage, "the line", || {
+        staged(&fixture).ends_with("echo\n")
+    });
+    assert_eq!(staged(&fixture), format!("{OLD}echo\n"));
+}
+
+#[test]
 fn a_line_is_staged_on_its_own() {
     let fixture = fixture();
     let mut stage = opened(&fixture);
