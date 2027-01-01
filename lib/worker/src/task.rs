@@ -118,11 +118,17 @@ impl<Item> Outbox<Item> {
 pub struct Stream<Item, Failure> {
     items: Receiver<Item>,
     task: Task<(), Failure>,
+    /// How the job ended, until the owner is told.
+    end: Option<JobResult<(), Failure>>,
 }
 
 impl<Item, Failure> Stream<Item, Failure> {
     pub(crate) fn new(items: Receiver<Item>, task: Task<(), Failure>) -> Self {
-        Self { items, task }
+        Self {
+            items,
+            task,
+            end: None,
+        }
     }
 
     /// What arrived since the last call.
@@ -132,12 +138,15 @@ impl<Item, Failure> Stream<Item, Failure> {
 
     /// How the job ended, once every item it sent has been drained.
     pub fn poll_end(&mut self) -> Option<JobResult<(), Failure>> {
-        self.items.is_empty().then(|| self.task.poll()).flatten()
+        // The job may send items until it ends, so the look at them comes after that.
+        self.end = self.end.take().or_else(|| self.task.poll());
+        self.items.is_empty().then(|| self.end.take()).flatten()
     }
 
+    /// Whether [`Self::poll_end`] has said how the job ended.
     #[must_use]
     pub fn is_finished(&self) -> bool {
-        self.task.is_finished()
+        self.task.is_finished() && self.end.is_none()
     }
 
     pub fn cancel(&self) {
