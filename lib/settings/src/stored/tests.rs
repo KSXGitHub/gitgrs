@@ -118,6 +118,23 @@ fn a_broken_file_is_reported_and_kept() {
 }
 
 #[test]
+fn every_broken_file_is_kept() {
+    let directory = directory();
+    let file = directory.path().join("words.toml");
+    for content in ["words = 1", "words = 2", "words = 3"] {
+        fs::write(&file, content).expect("write the file");
+        let (stored, _) = Stored::<Words>::load(file.clone());
+        stored.update(add("a"));
+        stored.save().expect("save the file");
+    }
+    let copies = ["broken", "broken.1", "broken.2"].map(|name| {
+        let copy = file.with_added_extension(name);
+        fs::read_to_string(copy).expect("read the copy")
+    });
+    assert_eq!(copies, ["words = 1", "words = 2", "words = 3"]);
+}
+
+#[test]
 fn a_linked_file_stays_a_link() {
     let directory = directory();
     let (file, target) = (

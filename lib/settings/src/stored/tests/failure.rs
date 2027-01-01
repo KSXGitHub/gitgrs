@@ -12,6 +12,7 @@ use tempfile::TempDir;
 type Ages = BTreeMap<String, u8>;
 
 const BEFORE: &str = "old = 1\n";
+const BROKEN: &str = "old = [";
 
 /// A file that says something, and a change to it that is not saved yet.
 fn changed(content: &str) -> (TempDir, Stored<Ages>) {
@@ -33,6 +34,7 @@ fn assert_untouched(result: Result<(), StoreError>, directory: &TempDir, content
     assert!(!file.with_added_extension("new").exists());
 }
 
+/// A broken file stays as it is, so that it needs no copy.
 #[test]
 fn a_full_disk_leaves_the_file_alone() {
     struct FullDisk;
@@ -71,6 +73,9 @@ fn a_full_disk_leaves_the_file_alone() {
     }
     let (directory, stored) = changed(BEFORE);
     assert_untouched(stored.save_on::<FullDisk>(), &directory, BEFORE);
+    let (directory, stored) = changed(BROKEN);
+    assert_untouched(stored.save_on::<FullDisk>(), &directory, BROKEN);
+    assert!(!directory.path().join("ages.toml.broken").exists());
 }
 
 /// A disk may accept what is written and only say later that it has failed.
@@ -108,19 +113,20 @@ fn a_file_that_cannot_be_replaced_is_left_alone() {
 
 #[test]
 fn a_broken_file_is_not_replaced_without_a_copy_of_it() {
-    struct CopiesNothing;
+    struct CopiesHalf;
     delegate_to_host!(
-        CopiesNothing: FsCanonicalize, FsCreate, FsCreateDirAll, FsLock, FsReadToString,
+        CopiesHalf: FsCanonicalize, FsCreate, FsCreateDirAll, FsLock, FsReadToString,
         FsRemoveFile, FsRename, FsSyncAll,
     );
-    impl FsCopy for CopiesNothing {
-        fn copy(_: &Path, _: &Path) -> io::Result<u64> {
+    impl FsCopy for CopiesHalf {
+        fn copy(_: &Path, to: &Path) -> io::Result<u64> {
+            fs::write(to, "old")?;
             Err(ErrorKind::StorageFull.into())
         }
     }
-    let broken = "old = [";
-    let (directory, stored) = changed(broken);
-    assert_untouched(stored.save_on::<CopiesNothing>(), &directory, broken);
+    let (directory, stored) = changed(BROKEN);
+    assert_untouched(stored.save_on::<CopiesHalf>(), &directory, BROKEN);
+    assert!(!directory.path().join("ages.toml.broken").exists());
 }
 
 /// Without the lock another process could write at the same time.

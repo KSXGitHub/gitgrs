@@ -6,6 +6,7 @@ use gitgrs_host::{
 use serde::{Serialize, de::DeserializeOwned};
 use std::{
     io::{self, ErrorKind, Write},
+    iter::once,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
@@ -83,7 +84,7 @@ impl<Value: Clone + Default + DeserializeOwned + Serialize> Stored<Value> {
     }
 
     /// Apply the changes since the last time to the file. A broken file is replaced, and a
-    /// copy of it kept beside it.
+    /// copy of it kept beside it, along with the copies of earlier ones.
     ///
     /// # Errors
     ///
@@ -114,20 +115,15 @@ impl<Value: Clone + Default + DeserializeOwned + Serialize> Stored<Value> {
         // Held until the end, so that no other process reads before this one has written.
         let lock = Sys::create(&self.file.with_added_extension("lock")).map_err(error)?;
         Sys::lock(&lock).map_err(error)?;
-        let mut value = match read::<Sys, Value>(&self.file) {
-            Ok(value) => value,
-            Err(_) => {
-                let copy = self.file.with_added_extension("broken");
-                Sys::copy(&self.file, &copy).map_err(error)?;
-                Value::default()
-            }
-        };
+        let old = read::<Sys, Value>(&self.file);
+        let is_broken = old.is_err();
+        let mut value = old.unwrap_or_default();
         for change in changes {
             change(&mut value);
         }
         let text = toml::to_string_pretty(&value);
         let text = text.map_err(|reason| StoreError::new(self.file.clone(), &reason))?;
-        replace::<Sys>(&self.file, &text).map_err(error)
+        replace::<Sys>(&self.file, &text, is_broken).map_err(error)
     }
 
     fn state(&self) -> MutexGuard<'_, State<Value>> {
@@ -150,26 +146,49 @@ where
     }
 }
 
-/// Write the file whole or not at all.
-fn replace<Sys>(file: &Path, text: &str) -> io::Result<()>
+/// Write the file whole or not at all. Of a broken file, a copy is made first.
+fn replace<Sys>(file: &Path, text: &str, is_broken: bool) -> io::Result<()>
 where
-    Sys: FsCanonicalize + FsRemoveFile + FsRename + FsSyncAll,
+    Sys: FsCanonicalize + FsCopy + FsRemoveFile + FsRename + FsSyncAll,
 {
     // A file that is a link, into a repository of dotfiles say, stays one.
-    let file = Sys::canonicalize(file).unwrap_or_else(|_| file.to_owned());
-    let temporary = file.with_added_extension("new");
-    let written = write::<Sys>(&temporary, text).and_then(|()| Sys::rename(&temporary, &file));
-    if written.is_err() {
+    let target = Sys::canonicalize(file).unwrap_or_else(|_| file.to_owned());
+    let temporary = target.with_added_extension("new");
+    let replaced = write::<Sys>(&temporary, text)
+        // Not earlier, or each try that fails would leave one more copy behind.
+        .and_then(|()| match is_broken {
+            true => copy_broken::<Sys>(file),
+            false => Ok(()),
+        })
+        .and_then(|()| Sys::rename(&temporary, &target));
+    if replaced.is_err() {
         // What went wrong before says more than a failure to tidy up.
         let _ = Sys::remove_file(&temporary);
     }
-    written
+    replaced
 }
 
 fn write<Sys: FsSyncAll>(file: &Path, text: &str) -> io::Result<()> {
     let mut output = Sys::create(file)?;
     output.write_all(text.as_bytes())?;
     Sys::sync_all(&output)
+}
+
+/// Copy a broken file to the first name that no earlier copy has.
+fn copy_broken<Sys>(file: &Path) -> io::Result<()>
+where
+    Sys: FsCopy + FsRemoveFile,
+{
+    let first = file.with_added_extension("broken");
+    let later = (1_u32..).map(|number| first.with_added_extension(number.to_string()));
+    let copy = once(first.clone())
+        .chain(later)
+        .find(|copy| copy.symlink_metadata().is_err())
+        .ok_or(ErrorKind::AlreadyExists)?;
+    Sys::copy(file, &copy).map(drop).inspect_err(|_| {
+        // Half a copy would keep its name from a whole one.
+        let _ = Sys::remove_file(&copy);
+    })
 }
 
 #[cfg(test)]
