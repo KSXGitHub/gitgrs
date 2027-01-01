@@ -395,10 +395,10 @@ pub(crate) fn elide_middle(painter: &Painter, text: &str, font: &FontId, width: 
 }
 
 /// Say in the middle of an area why there is nothing in it.
-pub(crate) fn paint_remark(ui: &Ui, rect: Rect, text: &str, theme: &Theme) {
+pub(crate) fn paint_remark(ui: &Ui, rect: Rect, text: impl Into<String>, theme: &Theme) {
     let font = FontId::proportional(TEXT_SIZE);
     let painter = ui.painter_at(rect);
-    let mut job = LayoutJob::simple(text.to_owned(), font, theme.ink.dim, rect.width() - 24.0);
+    let mut job = LayoutJob::simple(text.into(), font, theme.ink.dim, rect.width() - 24.0);
     job.halign = Align::Center;
     let galley = painter.layout_job(job);
     let top = rect.center().y - galley.size().y / 2.0;

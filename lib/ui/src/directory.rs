@@ -251,7 +251,7 @@ impl DirectoryDialog {
             }
             None => "No directory has such a name, unless it is hidden".to_owned(),
         };
-        paint_remark(ui, rect, &text, env.theme);
+        paint_remark(ui, rect, text, env.theme);
     }
 
     /// Whether the chosen directory is there, as far as it is known.

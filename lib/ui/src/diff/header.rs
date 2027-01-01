@@ -219,23 +219,25 @@ fn show_tabs(
         left += width;
         let response = ui.interact(rect, id.with(name), Sense::click());
         describe_choice(&response, name, mode == current);
-        let (ink, line) = if mode == current {
-            (theme.ink.on_selected, Some(theme.ink.on_selected))
-        } else {
-            (
-                theme.ink.dim,
-                response.hovered().then_some(theme.surface.border),
-            )
-        };
-        let painter = ui.painter_at(rect);
-        let font = FontId::proportional(TEXT_SIZE);
-        painter.text(rect.center(), Align2::CENTER_CENTER, name, font, ink);
-        if let Some(line) = line {
-            painter.hline(rect.x_range(), rect.bottom() - 1.0, Stroke::new(2.0, line));
-        }
+        paint_tab(ui, &response, name, mode == current, theme);
         if response.clicked() {
             file.choose(mode);
         }
     }
     start - 12.0
+}
+
+fn paint_tab(ui: &Ui, tab: &Response, name: &str, is_current: bool, theme: &Theme) {
+    let (ink, line) = if is_current {
+        (theme.ink.on_selected, Some(theme.ink.on_selected))
+    } else {
+        (theme.ink.dim, tab.hovered().then_some(theme.surface.border))
+    };
+    let rect = tab.rect;
+    let painter = ui.painter_at(rect);
+    let font = FontId::proportional(TEXT_SIZE);
+    painter.text(rect.center(), Align2::CENTER_CENTER, name, font, ink);
+    if let Some(line) = line {
+        painter.hline(rect.x_range(), rect.bottom() - 1.0, Stroke::new(2.0, line));
+    }
 }

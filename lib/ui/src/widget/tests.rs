@@ -47,19 +47,21 @@ fn colours_of_toggle(theme: &Theme, pointer: Option<Pos2>) -> Vec<Color32> {
         });
         output.textures_delta.clear();
         let shapes = output.shapes.into_iter();
-        colours = shapes
-            .filter_map(|shape| match shape.shape {
-                Shape::Rect(rect) => Some(rect.fill),
-                Shape::LineSegment { stroke, .. } => Some(stroke.color),
-                Shape::Path(path) => match path.stroke.color {
-                    ColorMode::Solid(colour) => Some(colour),
-                    ColorMode::UV(_) => None,
-                },
-                _ => None,
-            })
-            .collect();
+        colours = shapes.filter_map(|shape| colour_of(shape.shape)).collect();
     }
     colours
+}
+
+fn colour_of(shape: Shape) -> Option<Color32> {
+    match shape {
+        Shape::Rect(rect) => Some(rect.fill),
+        Shape::LineSegment { stroke, .. } => Some(stroke.color),
+        Shape::Path(path) => match path.stroke.color {
+            ColorMode::Solid(colour) => Some(colour),
+            ColorMode::UV(_) => None,
+        },
+        _ => None,
+    }
 }
 
 #[test]
