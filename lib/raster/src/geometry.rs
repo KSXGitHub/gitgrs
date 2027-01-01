@@ -1,86 +1,14 @@
+use crate::PixelRect;
 use std::ops::Range;
 
-#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
-pub struct PixelSize {
-    pub width: u16,
-    pub height: u16,
-}
-
-impl PixelSize {
-    #[must_use]
-    pub fn new(width: u16, height: u16) -> Self {
-        Self { width, height }
-    }
-
-    #[must_use]
-    pub fn area(self) -> usize {
-        usize::from(self.width).saturating_mul(usize::from(self.height))
-    }
-}
-
-/// The pixels from `left` and `top` up to, but not including, `right` and `bottom`.
-#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
-pub struct PixelRect {
-    pub left: u16,
-    pub top: u16,
-    pub right: u16,
-    pub bottom: u16,
-}
-
-impl PixelRect {
-    #[must_use]
-    pub fn size(self) -> PixelSize {
-        PixelSize {
-            width: self.right.saturating_sub(self.left),
-            height: self.bottom.saturating_sub(self.top),
-        }
-    }
-
-    #[must_use]
-    pub fn is_empty(self) -> bool {
-        self.left >= self.right || self.top >= self.bottom
-    }
-
-    #[must_use]
-    pub fn intersect(self, other: Self) -> Self {
-        Self {
-            left: self.left.max(other.left),
-            top: self.top.max(other.top),
-            right: self.right.min(other.right),
-            bottom: self.bottom.min(other.bottom),
-        }
-    }
-
-    #[must_use]
-    pub fn columns(self) -> Range<u16> {
-        self.left..self.right
-    }
-
-    #[must_use]
-    pub fn rows(self) -> Range<u16> {
-        self.top..self.bottom
-    }
-
-    /// The pixels whose centres lie in an area. A centre on its left or top side is
-    /// inside; one on its right or bottom side is not.
-    pub(crate) fn covered(columns: Range<Subpixel>, rows: Range<Subpixel>) -> Self {
-        Self {
-            left: columns.start.first_centre(),
-            top: rows.start.first_centre(),
-            right: columns.end.first_centre(),
-            bottom: rows.end.first_centre(),
-        }
-    }
-}
-
-impl From<PixelSize> for PixelRect {
-    fn from(size: PixelSize) -> Self {
-        Self {
-            left: 0,
-            top: 0,
-            right: size.width,
-            bottom: size.height,
-        }
+/// The pixels whose centres lie in an area. A centre on its left or top side is
+/// inside; one on its right or bottom side is not.
+pub(crate) fn covered(columns: Range<Subpixel>, rows: Range<Subpixel>) -> PixelRect {
+    PixelRect {
+        left: columns.start.first_centre(),
+        top: rows.start.first_centre(),
+        right: columns.end.first_centre(),
+        bottom: rows.end.first_centre(),
     }
 }
 

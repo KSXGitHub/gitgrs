@@ -1,7 +1,7 @@
 use crate::{
     PixelRect,
     fingerprint::Fingerprint,
-    geometry::Subpixel,
+    geometry::{Subpixel, covered},
     pixel::Pixel,
     quad::Quad,
     scene::{Command, Shape, TextureIndex},
@@ -63,7 +63,7 @@ impl<'frame> MeshBuilder<'frame> {
     }
 
     fn add_quad(&mut self, quad: &Quad) {
-        let area = PixelRect::covered(quad.columns(), quad.rows()).intersect(self.source.clip);
+        let area = covered(quad.columns(), quad.rows()).intersect(self.source.clip);
         if area.is_empty() {
             return;
         }

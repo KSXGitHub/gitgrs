@@ -1779,6 +1779,7 @@ name = "gitgrs-raster"
 version = "0.0.0"
 dependencies = [
  "egui",
+ "gitgrs-tiles",
  "pretty_assertions",
  "proptest",
 ]
@@ -1850,6 +1851,14 @@ dependencies = [
  "regex",
  "unicode-normalization",
  "unicode-width",
+]
+
+[[package]]
+name = "gitgrs-tiles"
+version = "0.0.0"
+dependencies = [
+ "creusot-std",
+ "pretty_assertions",
 ]
 
 [[package]]

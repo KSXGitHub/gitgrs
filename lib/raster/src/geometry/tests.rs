@@ -1,4 +1,4 @@
-use super::{PixelRect, PixelSize, Subpixel, first_centre_from, row_range};
+use super::{Subpixel, first_centre_from, row_range};
 use pretty_assertions::assert_eq;
 
 fn at(pixels: f32) -> Subpixel {
@@ -42,26 +42,6 @@ fn a_position_has_to_be_a_finite_number() {
     for position in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
         assert_eq!(Subpixel::from_pixels(position), None);
     }
-}
-
-#[test]
-fn rectangles_that_do_not_meet_have_an_empty_intersection() {
-    let left = PixelRect {
-        left: 0,
-        top: 0,
-        right: 10,
-        bottom: 10,
-    };
-    let right = PixelRect {
-        left: 10,
-        right: 20,
-        ..left
-    };
-    assert!(left.intersect(right).is_empty());
-    assert_eq!(left.intersect(right).size().area(), 0);
-    assert!(!left.is_empty());
-    let overlapping = PixelRect { left: 7, ..right };
-    assert_eq!(left.intersect(overlapping).size(), PixelSize::new(3, 10));
 }
 
 #[test]

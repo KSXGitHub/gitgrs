@@ -9,6 +9,7 @@ repository.workspace = true
 
 [dependencies]
 egui.workspace = true
+gitgrs-tiles.workspace = true
 
 [dev-dependencies]
 pretty_assertions.workspace = true

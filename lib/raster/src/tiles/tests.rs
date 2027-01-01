@@ -1,5 +1,6 @@
-use super::{TILE, TileGrid};
+use super::TileGrid;
 use crate::{PixelRect, PixelSize, fingerprint::Fingerprint};
+use gitgrs_tiles::TILE;
 use pretty_assertions::assert_eq;
 
 const SIZE: PixelSize = PixelSize {

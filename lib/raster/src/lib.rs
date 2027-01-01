@@ -8,7 +8,7 @@
 //! a pixel belonging to the triangle that covers its centre.
 
 pub use canvas::Canvas;
-pub use geometry::{PixelRect, PixelSize};
+pub use gitgrs_tiles::{PixelRect, PixelSize};
 pub use rasterizer::{Frame, Rasterizer};
 
 mod canvas;
