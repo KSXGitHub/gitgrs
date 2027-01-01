@@ -108,7 +108,7 @@ fn a_text_with_lines_of_its_own_is_monospaced_and_in_a_box() {
     let stage = &about.stage;
     let is_notice = |text: &&str| text.contains("The md5 Developers\n\nLicensed");
     let notice = stage.texts().into_iter().find(is_notice).unwrap();
-    let columns = notice.lines().map(|line| line.chars().count()).max();
+    let columns = notice.lines().map(str::chars).map(Iterator::count).max();
     let font = FontId::monospace(CODE_SIZE);
     let column = stage
         .context
