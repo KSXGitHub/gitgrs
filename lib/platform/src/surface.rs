@@ -5,7 +5,7 @@ use crate::{
     error::PlatformError,
     options::WindowOptions,
     scale::Scale,
-    units::{pixel_position, pixel_size},
+    units::{LONGEST_SIDE, pixel_position, pixel_size},
     window::ResizeEdge,
 };
 use egui::{Pos2, Vec2};
@@ -33,6 +33,8 @@ const TOGGLE: u32 = 2;
 const ICONIC: u32 = 3;
 /// Says to the window manager that a request comes from an ordinary app.
 const FROM_APP: u32 = 1;
+/// This bit in the type of an event says that a program sent it, and not the server.
+const SENT: u8 = 0x80;
 /// X.org gives this id to the pointer that every window gets its events from.
 const CORE_POINTER: u32 = 2;
 
@@ -147,8 +149,15 @@ impl<'display> Surface<'display> {
     }
 
     /// Take a size. Returns whether it has to be drawn.
+    ///
+    /// The server reports every new size itself. A window manager sends this event when the
+    /// size has not changed, so the size in an event from a program is ignored.
     pub(crate) fn resized(&mut self, event: &ConfigureNotifyEvent) -> bool {
-        let size = PixelSize::new(event.width.max(1), event.height.max(1));
+        let side = |length: u16| length.clamp(1, LONGEST_SIDE);
+        let size = match event.response_type & SENT {
+            0 => PixelSize::new(side(event.width), side(event.height)),
+            _ => self.size,
+        };
         let is_new = size != self.size;
         self.size = size;
         self.unacknowledged = self.announced.take().or(self.unacknowledged);

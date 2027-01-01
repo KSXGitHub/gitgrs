@@ -6,6 +6,10 @@ use crate::{
 use egui::Color32;
 use std::ops::Range;
 
+/// The most pixels of a canvas, which take 1 GiB. Four screens of 7680 x 4320 pixels need
+/// half of them.
+const MOST_PIXELS: usize = 1 << 28;
+
 /// A picture in memory, row after row from the top, without padding.
 ///
 /// A pixel is four bytes: blue, green, red and alpha, premultiplied. An X server
@@ -17,10 +21,15 @@ pub struct Canvas {
 }
 
 impl Canvas {
+    /// A transparent canvas. `None` if it would be too large, or if the memory for it
+    /// cannot be had.
     #[must_use]
-    pub fn new(size: PixelSize) -> Self {
-        let pixels = vec![Pixel::TRANSPARENT.to_bytes(); size.area()];
-        Self { size, pixels }
+    pub fn new(size: PixelSize) -> Option<Self> {
+        let area = Some(size.area()).filter(|area| *area <= MOST_PIXELS)?;
+        let mut pixels = Vec::new();
+        pixels.try_reserve_exact(area).ok()?;
+        pixels.resize(area, Pixel::TRANSPARENT.to_bytes());
+        Some(Self { size, pixels })
     }
 
     #[must_use]
