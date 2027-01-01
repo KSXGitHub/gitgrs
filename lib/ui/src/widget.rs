@@ -5,7 +5,7 @@ use crate::{
 use egui::{
     Align, Button as TextButton, Color32, CornerRadius, Event, FontId, Id, Key, Modifiers, Painter,
     Popup, Rect, Response, RichText, Role, Sense, Shape, Stroke, StrokeKind, TextEdit, Ui,
-    UiBuilder, Vec2, WidgetInfo,
+    UiBuilder, Vec2, WidgetInfo, WidgetText,
     epaint::ClippedShape,
     layers::PaintList,
     pos2,
@@ -106,7 +106,21 @@ impl Button<'_> {
         let colour = ink(ui, colour);
         let inside = Rect::from_center_size(rect.center(), Vec2::splat(16.0));
         self.icon.paint(ui.painter(), inside, colour);
-        response.on_hover_text(hint(name, self.keys))
+        with_tooltip(response, hint(name, self.keys))
+    }
+}
+
+/// Explain something while the pointer is over it, and no dialog over that. egui itself leaves the
+/// tooltip open as long as the pointer stays, whatever a key has opened in front of it.
+pub(crate) fn with_tooltip(response: Response, text: impl Into<WidgetText>) -> Response {
+    let layer = response.layer_id;
+    let is_covered = !response
+        .ctx
+        .memory(|memory| memory.allows_interaction(layer));
+    if is_covered {
+        response
+    } else {
+        response.on_hover_text(text)
     }
 }
 
@@ -140,7 +154,7 @@ pub(crate) fn switcher<Choice: Copy + PartialEq>(
             se: right,
         };
         let response = switch(ui, icon, name, choice == current, radius, theme);
-        if response.on_hover_text(hint(name, keys)).clicked() {
+        if with_tooltip(response, hint(name, keys)).clicked() {
             clicked = Some(choice);
         }
     }
