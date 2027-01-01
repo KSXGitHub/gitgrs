@@ -112,10 +112,17 @@ impl Plan {
             Err(error) => return Err(Notice::error(failure, &error)),
         };
         if let Some((_, rejection)) = report.rejected().next() {
-            return Err(Notice::error(failure, rejection));
+            let notice = Notice::error(failure, rejection);
+            let said = server_output(notice.title.clone(), notice.text.clone(), &report);
+            return said.map(Outcome::then).ok_or(notice);
         }
         self.follow()?;
-        Ok(describe(&report))
+        let said = server_output("Push Output".to_owned(), String::new(), &report);
+        Ok(Outcome {
+            message: format!("Pushed to {}.", report.remote_url),
+            sequel: said.map(|show| -> operation::Sequel { Box::new(show) }),
+            offer: None,
+        })
     }
 
     fn follow(&self) -> Result<(), Notice> {
@@ -133,15 +140,13 @@ impl Plan {
     }
 }
 
-fn describe(report: &PushReport) -> Outcome {
-    let messages = report.messages.to_str_lossy();
-    let output = OutputDialog::new("Push Output".to_owned(), String::new(), &messages);
-    let output = Some(output).filter(|output| !output.is_blank());
-    Outcome {
-        message: format!("Pushed to {}.", report.remote_url),
-        sequel: output.map(|output| -> operation::Sequel {
-            Box::new(move |env: &mut Env<'_>| env.emit(Effect::Show(Box::new(output))))
-        }),
-        offer: None,
-    }
+/// Show what the server said, if it said something.
+fn server_output(
+    title: String,
+    label: String,
+    report: &PushReport,
+) -> Option<impl FnOnce(&mut Env<'_>) + Send + use<>> {
+    let output = OutputDialog::new(title, label, &report.messages.to_str_lossy());
+    let output = Some(output).filter(|output| !output.is_blank())?;
+    Some(|env: &mut Env<'_>| env.emit(Effect::Show(Box::new(output))))
 }
