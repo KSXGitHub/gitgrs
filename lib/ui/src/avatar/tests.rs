@@ -63,7 +63,7 @@ fn a_picture_takes_the_place_of_the_initials() {
     let picture = png(600, 600, RED);
     fs::write(stage.home.join(format!("avatars/{key}")), picture).expect("write a copy");
     allow(&stage);
-    stage.wait_until("the picture", |stage| !stage.shows("AT"));
+    stage.wait_until("the picture", |stage| stage.find_all("AT").is_empty());
     stage.settled_picture("avatar");
     let [corner, middle] = [[264, 67], [288, 91]];
     assert_eq!(stage.pixel(middle), RED_PIXEL);
