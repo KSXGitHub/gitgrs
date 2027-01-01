@@ -39,8 +39,8 @@ def screen(directory: Path, size: str) -> Iterator[str]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
-    parser.add_argument("output", type=Path)
     parser.add_argument("arguments", nargs="*", help="what to give to gitgrs")
+    parser.add_argument("--output", type=Path, default=Path("target/screenshot.png"))
     parser.add_argument("--size", default="1366x960", help="of the screen, in pixels")
     parser.add_argument("--patience", type=float, default=3, help="seconds before the picture")
     options = parser.parse_args()
