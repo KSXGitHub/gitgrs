@@ -1,5 +1,7 @@
 use super::{go_back_and_forth, has_chunks, push_main, served, try_fetch};
-use crate::support::{HttpServer, Options, Script, follower, noise, session, session_with};
+use crate::support::{
+    HttpServer, Options, Refusal, Script, follower, noise, session, session_with,
+};
 use gitgrs_fixture::Fixture;
 use gitgrs_remote::{
     Credential, HostDecision, HostKeyRequest, PassphraseRequest, PasswordRequest, Prompt,
@@ -81,6 +83,7 @@ fn a_large_push_waits_for_the_password() {
     local.commit_file("noise", noise(3_000_000), "noise");
     assert_eq!(push_main(&local, &session), PushStatus::Updated);
     assert!(has_chunks(&server));
+    try_fetch(&local, &session).expect("fetch with the same password");
     assert_eq!(script.questions().len(), 2);
 }
 
@@ -247,5 +250,84 @@ fn a_credential_helper_is_told_that_its_password_is_wrong() {
             told("outdated"),
             told("right password"),
         ),
+    );
+}
+
+/// What a server with a password says to the right one.
+fn with_refusal(directory: &Fixture, refusal: Refusal) -> HttpServer {
+    let options = Options {
+        login: LOGIN,
+        refusal: Some(refusal),
+        ..Options::default()
+    };
+    HttpServer::with_options(directory.path(), options)
+}
+
+#[test]
+fn a_password_is_neither_kept_nor_dropped_after_a_failure() {
+    let directory = served();
+    for (status, content_type) in [
+        ("403 Forbidden", "text/plain"),
+        ("404 Not Found", "text/plain"),
+        ("500 Oops", "text/plain"),
+        ("200 OK", "text/html"),
+    ] {
+        let refusal = Refusal {
+            status,
+            content_type,
+            body: "",
+        };
+        let server = with_refusal(&directory, refusal);
+        for path in ["source.git", "moved/source.git"] {
+            let local = follower(&server.url(path));
+            let helper = Helper { repository: &local };
+            helper.knows("right password");
+            try_fetch(&local, &session()).expect_err("refused");
+            let asked = format!("get\nprotocol=http\nhost={}\n", server.address());
+            assert_eq!(helper.calls(), asked, "{status} {path}");
+        }
+    }
+}
+
+#[test]
+fn a_typed_password_is_not_remembered_after_a_failure() {
+    let directory = served();
+    let server = with_login(&directory);
+    let local = follower(&server.url("other.git"));
+    let login = ("user", "right password");
+    let script = Script::default().with_logins([login, login]);
+    let session = session_with(script.clone());
+    for _ in 0..2 {
+        let error = try_fetch(&local, &session).expect_err("there is no such repository");
+        assert!(matches!(error, RemoteError::RepositoryNotFound { .. }));
+    }
+    assert_eq!(script.questions(), ["password of anyone"; 2]);
+}
+
+#[test]
+fn a_password_is_kept_after_a_redirect_to_a_server_that_needs_none() {
+    let directory = served();
+    let new = HttpServer::start(directory.path());
+    let options = Options {
+        login: LOGIN,
+        new_address: new.url("").trim_end_matches('/').to_owned(),
+        ..Options::default()
+    };
+    let old = HttpServer::with_options(directory.path(), options);
+    let local = follower(&old.url("moved/source.git"));
+    let helper = Helper { repository: &local };
+    helper.knows("right password");
+    assert_eq!(try_fetch(&local, &session()).expect("fetch"), 1);
+    let asked = format!("protocol=http\nhost={}\n", old.address());
+    assert_eq!(
+        helper.calls(),
+        format!("get\n{asked}store\n{asked}username=user\npassword=right password\n"),
+    );
+    let requests = new.requests();
+    assert!(!requests.is_empty());
+    assert!(
+        requests
+            .iter()
+            .all(|request| !request.headers.contains_key("authorization")),
     );
 }

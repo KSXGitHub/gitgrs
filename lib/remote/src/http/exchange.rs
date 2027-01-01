@@ -10,7 +10,10 @@ use crate::{
 };
 use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 use gix::ThreadSafeRepository;
-use std::io::{self, BufRead, BufReader, ErrorKind, Read};
+use std::{
+    io::{self, BufRead, BufReader, ErrorKind, Read},
+    mem,
+};
 use ureq::{
     Agent, AsSendBody, Body, SendBody,
     http::{
@@ -43,6 +46,8 @@ pub(super) struct Exchange {
     passwords: Option<Passwords>,
     offer: Option<Offer>,
     accepted: bool,
+    /// What the servers took that redirected to the one of `target`.
+    left_behind: Vec<(Passwords, Offer)>,
 }
 
 /// A successful response.
@@ -79,6 +84,7 @@ impl Exchange {
             passwords: None,
             offer: None,
             accepted: false,
+            left_behind: Vec::new(),
         })
     }
 
@@ -93,7 +99,7 @@ impl Exchange {
         for _ in 0..MOST_REDIRECTS {
             let response = self.request(&Method::GET, &address, headers, ())?;
             let Some(location) = self.redirect_location(&response) else {
-                return answer(&address, response);
+                return self.finish(&address, response);
             };
             address = redirect::target(&address, &location)?;
             self.move_to(redirect::new_base(url, base, &address)?)?;
@@ -112,7 +118,7 @@ impl Exchange {
         body: &[u8],
     ) -> RemoteResult<Answer> {
         let response = self.request(&Method::POST, url, headers, body)?;
-        answer(url, response)
+        self.finish(url, response)
     }
 
     /// A request whose body is too long to be kept, and so can be sent once. An
@@ -148,8 +154,9 @@ impl Exchange {
     fn move_to(&mut self, base: String) -> RemoteResult<()> {
         let target = RemoteUrl::parse(&base)?;
         if target.origin() != self.target.origin() {
-            self.passwords = None;
-            self.offer = None;
+            let passwords = self.passwords.take();
+            let offer = self.offer.take();
+            self.left_behind.extend(passwords.zip(offer));
             self.accepted = false;
             self.settings.extra_headers.clear();
             self.target = target;
@@ -158,7 +165,8 @@ impl Exchange {
         Ok(())
     }
 
-    /// Send a request until the server takes one of the passwords.
+    /// Send a request with one password after another until the server asks for no
+    /// other.
     fn request(
         &mut self,
         method: &Method,
@@ -172,22 +180,25 @@ impl Exchange {
             let outcome = self.agent.run(request.map(|()| body));
             let response = outcome.map_err(|error| explain(&self.failures, url, error))?;
             if response.status() != StatusCode::UNAUTHORIZED {
-                self.accept_offer()?;
                 return Ok(response);
             }
             self.next_offer()?;
         }
     }
 
-    fn accept_offer(&mut self) -> RemoteResult<()> {
-        if self.accepted {
-            return Ok(());
+    /// The answer in a response, and keep the passwords that led to it. A failure
+    /// says nothing about them.
+    fn finish(&mut self, url: &str, response: Response<Body>) -> RemoteResult<Answer> {
+        let answer = answer(url, response)?;
+        for (passwords, offer) in mem::take(&mut self.left_behind) {
+            passwords.accept(&self.session, offer)?;
         }
-        if let (Some(passwords), Some(offer)) = (&self.passwords, &self.offer) {
+        if let (false, Some(passwords), Some(offer)) = (self.accepted, &self.passwords, &self.offer)
+        {
             passwords.accept(&self.session, offer.clone())?;
             self.accepted = true;
         }
-        Ok(())
+        Ok(answer)
     }
 
     fn next_offer(&mut self) -> RemoteResult<()> {
