@@ -152,6 +152,11 @@ pub enum ChangeError {
         cause: Box<Self>,
         unrestored: Vec<Unrestored>,
     },
+    #[display("{cause}; the stash was kept, and has all of the changes")]
+    StashKept {
+        #[error(source)]
+        cause: Box<Self>,
+    },
 }
 
 pub type ChangeResult<Value> = Result<Value, ChangeError>;
