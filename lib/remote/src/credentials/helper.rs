@@ -105,7 +105,6 @@ impl Helpers {
             protocol: asked.protocol,
             host: asked.host,
             path: asked.path,
-            quit: None,
             ..said
         }
     }

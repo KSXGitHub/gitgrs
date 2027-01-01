@@ -7,7 +7,10 @@ use std::{
     net::{TcpListener, TcpStream},
     path::{Path, PathBuf},
     process::{ChildStdout, Stdio},
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+    },
     thread,
     time::Duration,
 };
@@ -30,15 +33,32 @@ pub struct HttpServer {
 pub struct Options {
     /// What a request has to send as its user and password.
     pub login: Option<(&'static str, &'static str)>,
+    /// Whether anybody can see the refs without the user and password.
+    pub shows_refs: bool,
+    /// Whether the server closes a connection without a warning after a request
+    /// that lacks the user and password.
+    pub hangs_up: bool,
     /// Whether to know nothing of version 2 of the protocol.
     pub is_old: bool,
     /// What to encrypt the connections with.
     pub tls: Option<Arc<ServerConfig>>,
+    /// Whether a connection serves more than one request.
+    pub keeps_open: bool,
+    /// What every request gets in place of an answer.
+    pub refusal: Option<Refusal>,
+}
+
+#[derive(Clone, Copy)]
+pub struct Refusal {
+    pub status: &'static str,
+    pub content_type: &'static str,
+    pub body: &'static str,
 }
 
 struct State {
     directory: PathBuf,
     options: Options,
+    connections: AtomicUsize,
     requests: Mutex<Vec<Request>>,
 }
 
@@ -61,6 +81,7 @@ impl HttpServer {
         let state = Arc::new(State {
             directory: directory.to_owned(),
             options,
+            connections: AtomicUsize::new(0),
             requests: Mutex::default(),
         });
         let shared = Arc::clone(&state);
@@ -87,6 +108,11 @@ impl HttpServer {
         format!("127.0.0.1:{}", self.port)
     }
 
+    /// How many connections were opened so far.
+    pub fn connections(&self) -> usize {
+        self.state.connections.load(Ordering::SeqCst)
+    }
+
     /// What was asked for so far.
     pub fn requests(&self) -> Vec<Request> {
         self.state.requests.lock().expect("no panic").clone()
@@ -94,9 +120,10 @@ impl HttpServer {
 }
 
 impl State {
-    fn accept(&self, connection: TcpStream) -> io::Result<()> {
+    fn accept(&self, mut connection: TcpStream) -> io::Result<()> {
+        self.connections.fetch_add(1, Ordering::SeqCst);
         let Some(tls) = &self.options.tls else {
-            return self.serve(connection);
+            return self.serve(&mut connection);
         };
         let tls = ServerConnection::new(Arc::clone(tls)).map_err(io::Error::other)?;
         let mut connection = StreamOwned::new(tls, connection);
@@ -110,36 +137,69 @@ impl State {
         requests.push(request.clone());
     }
 
-    fn serve(&self, mut connection: impl Read + Write) -> io::Result<()> {
-        let mut input = BufReader::new(&mut connection);
-        let Some(request) = Request::read(&mut input)? else {
-            return Ok(());
-        };
-        self.note(&request);
+    fn serve(&self, connection: &mut (impl Read + Write)) -> io::Result<()> {
+        let mut input = BufReader::new(connection);
+        while let Some(request) = Request::read(&mut input)? {
+            self.note(&request);
+            self.answer(&request, &mut input)?;
+            if !self.options.keeps_open {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    fn answer(
+        &self,
+        request: &Request,
+        input: &mut BufReader<impl Read + Write>,
+    ) -> io::Result<()> {
         if request.target.starts_with("/silent/") {
             thread::sleep(Duration::from_secs(600));
         }
         if let Some(target) = request.target.strip_prefix("/moved") {
             return write!(
-                connection,
+                input.get_mut(),
                 "HTTP/1.1 301 Moved\r\nLocation: {target}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
             );
         }
-        let body = request.body(&mut input)?;
-        if !self.is_allowed(&request) {
+        let body = request.body(input)?;
+        let connection = input.get_mut();
+        if let Some(refusal) = self.options.refusal {
+            let Refusal {
+                status,
+                content_type,
+                body,
+            } = refusal;
+            return write!(
+                connection,
+                "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\n\
+                 Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len(),
+            );
+        }
+        if !self.is_allowed(request) {
+            let warning = if self.options.hangs_up {
+                ""
+            } else {
+                "Connection: close\r\n"
+            };
             return write!(
                 connection,
                 "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"test\"\r\n\
-                 Content-Length: 0\r\nConnection: close\r\n\r\n",
+                 Content-Length: 0\r\n{warning}\r\n",
             );
         }
-        self.run_backend(&request, &body, connection)
+        self.run_backend(request, &body, connection)
     }
 
     fn is_allowed(&self, request: &Request) -> bool {
         let Some((user, password)) = self.options.login else {
             return true;
         };
+        if self.options.shows_refs && request.method == "GET" {
+            return true;
+        }
         let expected = format!("Basic {}", encode_base64(&format!("{user}:{password}")));
         request.headers.get("authorization") == Some(&expected)
     }
@@ -187,7 +247,12 @@ impl State {
         let outcome = thread::scope(|scope| {
             // The program closes its input early where it refuses the request.
             scope.spawn(move || stdin.write_all(body).ok());
-            reply(BufReader::new(stdout), connection, stalls)
+            reply(
+                BufReader::new(stdout),
+                connection,
+                stalls,
+                self.options.keeps_open,
+            )
         });
         child.kill().ok();
         child.wait()?;
@@ -199,6 +264,7 @@ fn reply(
     mut output: BufReader<ChildStdout>,
     mut connection: impl Write,
     stalls: bool,
+    keeps_open: bool,
 ) -> io::Result<()> {
     let mut status = "200 OK".to_owned();
     let mut headers = String::new();
@@ -213,12 +279,13 @@ fn reply(
             },
         }
     }
-    write!(
-        connection,
-        "HTTP/1.1 {status}\r\n{headers}Connection: close\r\n\r\n",
-    )?;
     let mut body = Vec::new();
     output.read_to_end(&mut body)?;
+    let end = match keeps_open {
+        true => format!("Content-Length: {}", body.len()),
+        false => "Connection: close".to_owned(),
+    };
+    write!(connection, "HTTP/1.1 {status}\r\n{headers}{end}\r\n\r\n")?;
     if stalls && body.len() > LARGE_ANSWER {
         connection.write_all(&body[..body.len() / 2])?;
         connection.flush()?;

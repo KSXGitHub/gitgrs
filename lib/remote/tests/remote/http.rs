@@ -1,6 +1,9 @@
+mod password;
+mod refusal;
+
 use crate::support::{
-    Hooks, HttpServer, Options, Script, bare, encode_base64, environment, follower, open, origin,
-    ref_name, refs, session, session_with,
+    Hooks, HttpServer, Options, bare, encode_base64, environment, follower, noise, open, origin,
+    ref_name, refs, session,
 };
 use gitgrs_fixture::Fixture;
 use gitgrs_remote::{
@@ -11,12 +14,7 @@ use pretty_assertions::assert_eq;
 use rcgen::{CertifiedKey, generate_simple_self_signed};
 use rustls::{ServerConfig, crypto::ring, pki_types::PrivateKeyDer};
 use std::{
-    env,
-    fs::{self, Permissions},
-    iter,
-    net::TcpListener,
-    os::unix::fs::PermissionsExt,
-    path::PathBuf,
+    fs,
     sync::Arc,
     thread,
     time::{Duration, Instant},
@@ -36,14 +34,6 @@ fn served() -> Fixture {
         target.to_str().expect("a temporary path"),
     ]);
     directory
-}
-
-fn with_login(directory: &Fixture) -> HttpServer {
-    let options = Options {
-        login: Some(("user", "right password")),
-        ..Options::default()
-    };
-    HttpServer::with_options(directory.path(), options)
 }
 
 fn try_fetch(follower: &Fixture, session: &Session) -> RemoteResult<usize> {
@@ -96,6 +86,20 @@ fn fetching_and_pushing_work() {
 }
 
 #[test]
+fn one_connection_serves_every_request_of_an_operation() {
+    let directory = served();
+    let options = Options {
+        keeps_open: true,
+        ..Options::default()
+    };
+    let server = HttpServer::with_options(directory.path(), options);
+    let local = follower(&server.url("source.git"));
+    assert_eq!(try_fetch(&local, &session()).expect("fetch"), 1);
+    assert!(server.requests().len() > 1);
+    assert_eq!(server.connections(), 1);
+}
+
+#[test]
 fn a_server_without_version_two_works() {
     let directory = served();
     let options = Options {
@@ -126,6 +130,12 @@ fn a_hook_on_the_server_refuses_with_a_reason() {
     assert!(!refs(&local).contains("origin/new"));
 }
 
+fn has_chunks(server: &HttpServer) -> bool {
+    let requests = server.requests();
+    let mut headers = requests.iter().map(|request| &request.headers);
+    headers.any(|headers| headers.contains_key("transfer-encoding"))
+}
+
 /// A body of this size is not held in memory.
 #[test]
 fn a_large_push_is_sent_in_chunks() {
@@ -134,177 +144,10 @@ fn a_large_push_is_sent_in_chunks() {
     let local = follower(&server.url("source.git"));
     try_fetch(&local, &session()).expect("fetch");
     local.git(["reset", "--quiet", "--hard", "origin/main"]);
-    let noise = (0..400_000_u64)
-        .map(|index| index.wrapping_mul(0x9e37_79b9_7f4a_7c15))
-        .flat_map(u64::to_le_bytes)
-        .collect::<Vec<_>>();
-    local.commit_file("noise", noise, "noise");
+    local.commit_file("noise", noise(3_000_000), "noise");
     assert_eq!(push_main(&local, &session()), PushStatus::Updated);
     directory.git_in(&directory.join("source.git"), ["fsck", "--strict"]);
-    let is_chunked = server
-        .requests()
-        .iter()
-        .any(|request| request.headers.contains_key("transfer-encoding"));
-    assert!(is_chunked);
-}
-
-#[test]
-fn a_refused_password_is_asked_for_again_and_a_right_one_is_remembered() {
-    let directory = served();
-    let server = with_login(&directory);
-    let script = Script::default().with_logins([("user", "wrong"), ("user", "right password")]);
-    let session = session_with(script.clone());
-    let local = follower(&server.url("source.git"));
-    assert_eq!(try_fetch(&local, &session).expect("fetch"), 1);
-    let questions = ["password of anyone", "password of user again"];
-    assert_eq!(script.questions(), questions);
-    assert_eq!(try_fetch(&local, &session).expect("fetch again"), 0);
-    assert_eq!(script.questions(), questions);
-}
-
-#[test]
-fn a_question_names_the_user_that_was_refused_before_the_configured_one() {
-    let directory = served();
-    let server = with_login(&directory);
-    let logins = [
-        ("other", "wrong"),
-        ("", "wrong"),
-        ("user", "right password"),
-    ];
-    let script = Script::default().with_logins(logins);
-    let local = follower(&server.url("source.git"));
-    local.git(["config", "credential.username", "configured"]);
-    try_fetch(&local, &session_with(script.clone())).expect("fetch");
-    assert_eq!(
-        script.questions(),
-        [
-            "password of configured",
-            "password of other again",
-            "password of configured again",
-        ],
-    );
-}
-
-#[test]
-fn a_user_who_gives_no_password_cancels() {
-    let directory = served();
-    let server = with_login(&directory);
-    let local = follower(&server.url("source.git"));
-    assert!(matches!(
-        try_fetch(&local, &session()),
-        Err(RemoteError::AuthenticationCancelled { .. }),
-    ));
-    let script = Script::default().with_logins([("user", "wrong")]);
-    assert!(matches!(
-        try_fetch(&local, &session_with(script)),
-        Err(RemoteError::AuthenticationFailed { .. }),
-    ));
-}
-
-#[test]
-fn a_password_in_the_url_is_used_and_not_shown() {
-    let directory = served();
-    let server = with_login(&directory);
-    let url = format!(
-        "http://user:right%20password@{}/source.git",
-        server.address(),
-    );
-    go_back_and_forth(&url, &directory, &session());
-    let url = url.replace("right", "secret");
-    let error = try_fetch(&follower(&url), &session()).expect_err("it is wrong");
-    assert!(matches!(error, RemoteError::AuthenticationFailed { .. }));
-    assert!(!format!("{error} {error:?}").contains("secret"));
-}
-
-/// A credential helper that writes down what it is called with, and knows one
-/// password.
-struct Helper<'a> {
-    repository: &'a Fixture,
-}
-
-impl Helper<'_> {
-    fn knows(&self, password: &str) {
-        let log = self.log();
-        let helper = format!(
-            "!f() {{ echo \"$1\" >> '{log}'; cat >> '{log}'; \
-             test \"$1\" != get || printf 'username=user\\npassword={password}\\n'; }}; f",
-            log = log.display(),
-        );
-        self.repository
-            .git(["config", "credential.helper", &helper]);
-    }
-
-    fn log(&self) -> PathBuf {
-        self.repository.join("log")
-    }
-
-    /// What the helper was called with since the last time.
-    fn calls(&self) -> String {
-        let calls = fs::read_to_string(self.log()).expect("the helper ran");
-        fs::remove_file(self.log()).expect("remove the log");
-        calls
-    }
-}
-
-#[test]
-fn a_credential_helper_is_asked_first_and_told_the_outcome() {
-    let directory = served();
-    let server = with_login(&directory);
-    let local = follower(&server.url("source.git"));
-    let helper = Helper { repository: &local };
-    helper.knows("right password");
-    let script = Script::default();
-    let outcome = try_fetch(&local, &session_with(script.clone()));
-    assert_eq!(outcome.expect("fetch"), 1);
-    assert_eq!(script.questions(), [""; 0]);
-    let asked = format!("protocol=http\nhost={}\n", server.address());
-    let told = format!("{asked}username=user\npassword=right password\n");
-    let calls = helper.calls();
-    let (get, store) = calls.split_once("store\n").expect("it was told");
-    assert!(get.starts_with(&format!("get\n{asked}")), "{get}");
-    assert!(store.starts_with(&told), "{store}");
-}
-
-/// git would start `git credential-known`, which finds the program in the same way.
-#[test]
-fn a_credential_helper_can_be_the_name_of_a_program_on_the_path() {
-    let directory = served();
-    let server = with_login(&directory);
-    let local = follower(&server.url("source.git"));
-    local.git(["config", "credential.helper", "known --user=user"]);
-    let program = "#!/bin/sh\necho \"$1\" | sed -n 's/^--user=/username=/p'\n\
-                   echo 'password=right password'\n";
-    local.write("not a program/git-credential-known", program);
-    local.write("it's here/git-credential-known", program);
-    let executable = Permissions::from_mode(0o755);
-    fs::set_permissions(local.join("it's here/git-credential-known"), executable)
-        .expect("make it a program");
-    let mut session = session();
-    let usual = env::var_os("PATH").expect("tests run with a path");
-    let directories = [local.join("not a program"), local.join("it's here")]
-        .into_iter()
-        .chain(env::split_paths(&usual));
-    let path = env::join_paths(directories).expect("no colon");
-    session.environment = iter::once(("PATH", path)).collect();
-    assert_eq!(try_fetch(&local, &session).expect("fetch"), 1);
-}
-
-#[test]
-fn a_credential_helper_is_told_that_its_password_is_wrong() {
-    let directory = served();
-    let server = with_login(&directory);
-    let local = follower(&server.url("source.git"));
-    let helper = Helper { repository: &local };
-    helper.knows("outdated");
-    let script = Script::default().with_logins([("user", "right password")]);
-    try_fetch(&local, &session_with(script.clone())).expect("fetch");
-    assert_eq!(script.questions(), ["password of user again"]);
-    let calls = helper.calls();
-    let order = ["get\n", "erase\n", "store\n"].map(|call| calls.find(call));
-    assert!(
-        order.is_sorted() && order.iter().all(Option::is_some),
-        "{calls}",
-    );
+    assert!(has_chunks(&server));
 }
 
 #[test]
@@ -319,28 +162,6 @@ fn a_redirect_is_followed_for_the_first_request_and_kept() {
         .collect::<Vec<_>>();
     assert!(!posts.is_empty());
     assert!(posts.iter().all(|post| !post.target.starts_with("/moved")));
-}
-
-#[test]
-fn a_repository_that_is_not_there_is_named() {
-    let directory = served();
-    let server = HttpServer::start(directory.path());
-    let url = server.url("other.git");
-    assert!(matches!(
-        try_fetch(&follower(&url), &session()),
-        Err(RemoteError::RepositoryNotFound { url: named }) if named == url,
-    ));
-}
-
-#[test]
-fn a_port_without_a_server_refuses_the_connection() {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("bind to a free port");
-    let address = listener.local_addr().expect("the address").to_string();
-    drop(listener);
-    assert!(matches!(
-        try_fetch(&follower(&format!("http://{address}/source.git")), &session()),
-        Err(RemoteError::ConnectionRefused { address: named }) if named == address,
-    ));
 }
 
 #[test]

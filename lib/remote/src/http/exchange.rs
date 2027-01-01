@@ -25,6 +25,8 @@ const MOST_REDIRECTS: usize = 10;
 /// How much of an error page is shown.
 const MOST_ERROR_TEXT: u64 = 4096;
 
+const EMPTY_MESSAGE: &[u8] = b"0000";
+
 pub(super) type Headers = [(String, String)];
 
 /// Sends requests to one server, with whatever password it turns out to need.
@@ -113,12 +115,16 @@ impl Exchange {
         answer(url, response)
     }
 
-    /// A request whose body is too long to be kept, and so can be sent once.
+    /// A request whose body is too long to be kept, and so can be sent once. An
+    /// empty message goes ahead of it to find out which password the server takes.
     pub(super) fn streaming_post(
-        &self,
+        &mut self,
         url: &str,
         headers: &Headers,
     ) -> RemoteResult<StreamingPost> {
+        if !self.accepted {
+            self.post(url, headers, EMPTY_MESSAGE)?;
+        }
         Ok(StreamingPost {
             agent: self.agent.clone(),
             failures: self.failures.clone(),
@@ -252,6 +258,11 @@ fn answer(url: &str, response: Response<Body>) -> RemoteResult<Answer> {
     if !status.is_success() {
         return Err(refusal(url, response));
     }
+    // The URL of a web page, such as that of the owner of repositories.
+    if has_type(&response, "text/html") {
+        let url = repository_of(url);
+        return Err(RemoteError::RepositoryNotFound { url });
+    }
     let mut head = Vec::new();
     for (name, value) in response.headers() {
         head.extend_from_slice(name.as_str().as_bytes());
@@ -269,7 +280,6 @@ fn refusal(url: &str, response: Response<Body>) -> RemoteError {
     let status = response.status();
     let url = repository_of(url);
     match status {
-        StatusCode::UNAUTHORIZED => RemoteError::AuthenticationFailed { url },
         StatusCode::NOT_FOUND | StatusCode::GONE => RemoteError::RepositoryNotFound { url },
         _ => match (plain_text(response), status) {
             (Some(message), _) => RemoteError::Server { message },
@@ -293,12 +303,9 @@ fn repository_of(url: &str) -> String {
 
 /// What a server explains in words, rather than as a web page.
 fn plain_text(response: Response<Body>) -> Option<String> {
-    response
-        .headers()
-        .get(header::CONTENT_TYPE)
-        .map(HeaderValue::to_str)
-        .and_then(Result::ok)
-        .filter(|kind| kind.starts_with("text/plain"))?;
+    if !has_type(&response, "text/plain") {
+        return None;
+    }
     let mut text = Vec::new();
     response
         .into_body()
@@ -308,6 +315,14 @@ fn plain_text(response: Response<Body>) -> Option<String> {
         .ok()?;
     let text = String::from_utf8_lossy(&text).trim().to_owned();
     (!text.is_empty()).then_some(text)
+}
+
+fn has_type(response: &Response<Body>, content_type: &str) -> bool {
+    response
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .map(HeaderValue::as_bytes)
+        .is_some_and(|value| value.starts_with(content_type.as_bytes()))
 }
 
 /// What went wrong with a request: what the connector recorded, or else what the

@@ -1,0 +1,251 @@
+use super::{go_back_and_forth, has_chunks, push_main, served, try_fetch};
+use crate::support::{HttpServer, Options, Script, follower, noise, session, session_with};
+use gitgrs_fixture::Fixture;
+use gitgrs_remote::{
+    Credential, HostDecision, HostKeyRequest, PassphraseRequest, PasswordRequest, Prompt,
+    PushStatus, RemoteError, Secret,
+};
+use pretty_assertions::assert_eq;
+use std::{
+    env,
+    fs::{self, Permissions},
+    iter,
+    os::unix::fs::PermissionsExt,
+    path::PathBuf,
+    thread,
+    time::Duration,
+};
+
+const LOGIN: Option<(&str, &str)> = Some(("user", "right password"));
+
+fn with_login(directory: &Fixture) -> HttpServer {
+    let options = Options {
+        login: LOGIN,
+        ..Options::default()
+    };
+    HttpServer::with_options(directory.path(), options)
+}
+
+/// The user takes long enough to answer for a server to close the connection.
+struct Slow(Script);
+
+impl Prompt for Slow {
+    fn user_password(&self, request: &PasswordRequest) -> Option<Credential> {
+        thread::sleep(Duration::from_millis(200));
+        self.0.user_password(request)
+    }
+
+    fn passphrase(&self, request: &PassphraseRequest) -> Option<Secret> {
+        self.0.passphrase(request)
+    }
+
+    fn trust_host(&self, request: &HostKeyRequest) -> HostDecision {
+        self.0.trust_host(request)
+    }
+}
+
+#[test]
+fn a_connection_that_ended_while_the_user_typed_is_replaced() {
+    let directory = served();
+    let options = Options {
+        login: LOGIN,
+        hangs_up: true,
+        ..Options::default()
+    };
+    let server = HttpServer::with_options(directory.path(), options);
+    let prompt = Slow(Script::default().with_logins([("user", "right password")]));
+    let local = follower(&server.url("source.git"));
+    assert_eq!(try_fetch(&local, &session_with(prompt)).expect("fetch"), 1);
+}
+
+/// The body of the push could not be sent again after the question.
+#[test]
+fn a_large_push_waits_for_the_password() {
+    let directory = served();
+    let options = Options {
+        login: LOGIN,
+        shows_refs: true,
+        ..Options::default()
+    };
+    let server = HttpServer::with_options(directory.path(), options);
+    let script = Script::default().with_logins([("user", "wrong"), ("user", "right password")]);
+    let session = session_with(script.clone());
+    let local = follower(&server.url("source.git"));
+    local.git([
+        "fetch",
+        "--quiet",
+        directory.join("source.git").to_str().expect("a path"),
+        "main",
+    ]);
+    local.git(["reset", "--quiet", "--hard", "FETCH_HEAD"]);
+    local.commit_file("noise", noise(3_000_000), "noise");
+    assert_eq!(push_main(&local, &session), PushStatus::Updated);
+    assert!(has_chunks(&server));
+    assert_eq!(script.questions().len(), 2);
+}
+
+#[test]
+fn a_refused_password_is_asked_for_again_and_a_right_one_is_remembered() {
+    let directory = served();
+    let server = with_login(&directory);
+    let script = Script::default().with_logins([("user", "wrong"), ("user", "right password")]);
+    let session = session_with(script.clone());
+    let local = follower(&server.url("source.git"));
+    assert_eq!(try_fetch(&local, &session).expect("fetch"), 1);
+    let questions = ["password of anyone", "password of user again"];
+    assert_eq!(script.questions(), questions);
+    assert_eq!(try_fetch(&local, &session).expect("fetch again"), 0);
+    assert_eq!(script.questions(), questions);
+}
+
+#[test]
+fn a_question_names_the_user_that_was_refused_before_the_configured_one() {
+    let directory = served();
+    let server = with_login(&directory);
+    let logins = [
+        ("other", "wrong"),
+        ("", "wrong"),
+        ("user", "right password"),
+    ];
+    let script = Script::default().with_logins(logins);
+    let local = follower(&server.url("source.git"));
+    local.git(["config", "credential.username", "configured"]);
+    try_fetch(&local, &session_with(script.clone())).expect("fetch");
+    assert_eq!(
+        script.questions(),
+        [
+            "password of configured",
+            "password of other again",
+            "password of configured again",
+        ],
+    );
+}
+
+#[test]
+fn a_user_who_gives_no_password_cancels() {
+    let directory = served();
+    let server = with_login(&directory);
+    let local = follower(&server.url("source.git"));
+    assert!(matches!(
+        try_fetch(&local, &session()),
+        Err(RemoteError::AuthenticationCancelled { .. }),
+    ));
+    let script = Script::default().with_logins([("user", "wrong")]);
+    assert!(matches!(
+        try_fetch(&local, &session_with(script)),
+        Err(RemoteError::AuthenticationFailed { .. }),
+    ));
+}
+
+#[test]
+fn a_password_in_the_url_is_used_and_not_shown() {
+    let directory = served();
+    let server = with_login(&directory);
+    let url = format!(
+        "http://user:right%20password@{}/source.git",
+        server.address(),
+    );
+    go_back_and_forth(&url, &directory, &session());
+    let url = url.replace("right", "secret");
+    let error = try_fetch(&follower(&url), &session()).expect_err("it is wrong");
+    assert!(matches!(error, RemoteError::AuthenticationFailed { .. }));
+    assert!(!format!("{error} {error:?}").contains("secret"));
+}
+
+/// A credential helper that writes down what it is called with, and knows one
+/// password.
+struct Helper<'a> {
+    repository: &'a Fixture,
+}
+
+impl Helper<'_> {
+    fn knows(&self, password: &str) {
+        let log = self.log();
+        let helper = format!(
+            "!f() {{ echo \"$1\" >> '{log}'; cat >> '{log}'; \
+             test \"$1\" != get || printf 'username=user\\npassword={password}\\nquit=1\\n'; \
+             }}; f",
+            log = log.display(),
+        );
+        self.repository
+            .git(["config", "credential.helper", &helper]);
+    }
+
+    fn log(&self) -> PathBuf {
+        self.repository.join("log")
+    }
+
+    /// What the helper was called with, without the blank lines.
+    fn calls(&self) -> String {
+        let calls = fs::read_to_string(self.log()).expect("the helper ran");
+        calls.replace("\n\n", "\n")
+    }
+}
+
+#[test]
+fn a_credential_helper_is_asked_first_and_told_the_outcome() {
+    let directory = served();
+    let server = with_login(&directory);
+    let local = follower(&server.url("source.git"));
+    let helper = Helper { repository: &local };
+    helper.knows("right password");
+    local.git(["config", "credential.useHttpPath", "true"]);
+    let script = Script::default();
+    let outcome = try_fetch(&local, &session_with(script.clone()));
+    assert_eq!(outcome.expect("fetch"), 1);
+    assert_eq!(script.questions(), [""; 0]);
+    let asked = format!(
+        "path=source.git\nprotocol=http\nhost={}\n",
+        server.address(),
+    );
+    assert_eq!(
+        helper.calls(),
+        format!("get\n{asked}store\n{asked}username=user\npassword=right password\n"),
+    );
+}
+
+/// git would start `git credential-known`, which finds the program in the same way.
+#[test]
+fn a_credential_helper_can_be_the_name_of_a_program_on_the_path() {
+    let directory = served();
+    let server = with_login(&directory);
+    let local = follower(&server.url("source.git"));
+    local.git(["config", "credential.helper", "known --user=user"]);
+    let program = "#!/bin/sh\necho \"$1\" | sed -n 's/^--user=/username=/p'\n\
+                   echo 'password=right password'\n";
+    local.write("not a program/git-credential-known", program);
+    local.write("it's here/git-credential-known", program);
+    let executable = Permissions::from_mode(0o755);
+    fs::set_permissions(local.join("it's here/git-credential-known"), executable)
+        .expect("make it a program");
+    let mut session = session();
+    let usual = env::var_os("PATH").expect("tests run with a path");
+    let directories = [local.join("not a program"), local.join("it's here")]
+        .into_iter()
+        .chain(env::split_paths(&usual));
+    let path = env::join_paths(directories).expect("no colon");
+    session.environment = iter::once(("PATH", path)).collect();
+    assert_eq!(try_fetch(&local, &session).expect("fetch"), 1);
+}
+
+#[test]
+fn a_credential_helper_is_told_that_its_password_is_wrong() {
+    let directory = served();
+    let server = with_login(&directory);
+    let local = follower(&server.url("source.git"));
+    let helper = Helper { repository: &local };
+    helper.knows("outdated");
+    let script = Script::default().with_logins([("user", "right password")]);
+    try_fetch(&local, &session_with(script.clone())).expect("fetch");
+    assert_eq!(script.questions(), ["password of user again"]);
+    let asked = format!("protocol=http\nhost={}\n", server.address());
+    let told = |password| format!("{asked}username=user\npassword={password}\n");
+    assert_eq!(
+        helper.calls(),
+        format!(
+            "get\n{asked}erase\n{}store\n{}",
+            told("outdated"),
+            told("right password"),
+        ),
+    );
+}
