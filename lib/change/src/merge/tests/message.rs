@@ -122,6 +122,21 @@ fn a_name_that_is_not_utf_8_is_written_as_git_writes_it() {
 }
 
 #[test]
+fn a_name_keeps_its_bytes_in_a_commit_of_another_encoding() {
+    let fixture = diverged();
+    let theirs = OsStr::from_bytes(THEIRS);
+    fixture.git([OsStr::new("update-ref"), theirs, OsStr::new("theirs")]);
+    fixture.git(["config", "i18n.commitEncoding", "ISO-8859-1"]);
+    let (reference, _) = merge_both(&fixture);
+    let [text, entry] = words(&fixture);
+    assert!(text.contains_str(b"'th\xE9'"));
+    assert_eq!([text, entry], words(&reference));
+    for fixture in [&fixture, &reference] {
+        assert_eq!(fixture.git(["log", "-1", "--format=%e"]), "ISO-8859-1");
+    }
+}
+
+#[test]
 fn a_commit_that_ends_a_merge_has_such_a_name_too() {
     let fixture = new_fixture();
     let path = "line\nbreak";
