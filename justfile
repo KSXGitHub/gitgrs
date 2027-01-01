@@ -39,9 +39,57 @@ lint:
 test *args:
   cargo test --workspace --all-targets {{locked}} {{args}}
 
+# Run the perfectionist lints
+dylint:
+  RUSTFLAGS='-D warnings' cargo dylint --all -- --workspace --all-targets {{locked}}
+
+# Install the pinned Creusot release, its nightly and its solvers
+install-creusot *args:
+  {{python}} tools/install_creusot.py {{args}}
+
+# Prove the verified crates
+verify *args:
+  {{python}} tools/verify_creusot.py {{args}}
+
+# Report what the tests ran, per file
+coverage:
+  #!/usr/bin/env bash
+  set -euo pipefail
+  export CARGO_TARGET_DIR="$PWD/target/coverage"
+  cargo llvm-cov clean --workspace
+  cargo llvm-cov --workspace --all-targets --no-report {{locked}}
+  cargo llvm-cov report --lcov --output-path target/coverage/lcov.info
+  cargo llvm-cov report --text --output-dir target/coverage
+  cargo llvm-cov report --summary-only
+
+# Print the lines no test ran, among those a range of commits adds
+coverage-holes *range:
+  {{python}} tools/coverage_holes.py target/coverage/lcov.info {{range}}
+
+# Mutate the lines a range of commits changes, and list what no test notices
+mutants *range:
+  #!/usr/bin/env bash
+  set -euo pipefail
+  if [ -n "{{range}}" ]; then
+    diff=$(mktemp)
+    trap 'rm -f "$diff"' EXIT
+    git diff "{{range}}" -- '*.rs' > "$diff"
+    cargo mutants --workspace --in-diff "$diff"
+  else
+    cargo mutants --workspace
+  fi
+
 # Build the standalone release binary
 build-release:
   cargo build --release --package gitgrs --target {{release_target}} {{locked}}
+
+# Check that the release binary asks the dynamic loader for nothing
+check-standalone: build-release
+  {{python}} tools/check_standalone.py target/{{release_target}}/release/gitgrs
+
+# Write a version into Cargo.toml and Cargo.lock
+version new:
+  {{python}} tools/set_version.py '{{new}}'
 
 # Check the types, the lints and the formatting of the Python
 check-python:
