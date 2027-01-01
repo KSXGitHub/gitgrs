@@ -41,6 +41,15 @@ impl Observer {
         cookie.unwrap().check().unwrap();
     }
 
+    /// Wait until the clipboard has a text.
+    fn wait_for_copy(&self) {
+        let clipboard = self.atom("CLIPBOARD");
+        eventually("text in the clipboard", || {
+            let cookie = self.connection.get_selection_owner(clipboard).unwrap();
+            (cookie.reply().unwrap().owner != NONE).then_some(())
+        });
+    }
+
     fn next_request(&self) -> SelectionRequestEvent {
         self.wait_for("request for the text", |event| match event {
             XEvent::SelectionRequest(request) => Some(*request),
@@ -144,7 +153,7 @@ fn a_copied_text_is_pasted_in_another_window() {
     observer.press_with(KEY_CONTROL, KEY_A);
     observer.press_with(KEY_CONTROL, KEY_C);
     source.events_until("the copy", |event| *event == Event::Copy);
-    source.settle();
+    observer.wait_for_copy();
     let target = TestWindow::open(&server, &observer, "Target");
     observer.press_with(KEY_CONTROL, KEY_V);
     target.wait_for("the text", |report| report.text == "một\nhai");
@@ -178,7 +187,7 @@ fn a_text_that_is_copied_elsewhere_replaces_the_own_one() {
     let observer = Observer::new(&server);
     let window = TestWindow::open(&server, &observer, "Source");
     window.order(|ui, _| ui.ctx().copy_text("old".to_owned()));
-    window.settle();
+    observer.wait_for_copy();
     observer.own(observer.hidden_window(), "CLIPBOARD");
     observer.press_with(KEY_CONTROL, KEY_V);
     let request = observer.next_request();
@@ -195,7 +204,7 @@ fn a_program_may_ask_for_several_forms_at_once() {
     let observer = Observer::new(&server);
     let window = TestWindow::open(&server, &observer, "Source");
     window.order(|ui, _| ui.ctx().copy_text("text".to_owned()));
-    window.settle();
+    observer.wait_for_copy();
     let reader = observer.hidden_window();
     let [text, png, first, second] =
         ["UTF8_STRING", "image/png", "TEST_FIRST", "TEST_SECOND"].map(|name| observer.atom(name));
@@ -222,7 +231,7 @@ fn a_large_text_goes_from_one_window_to_another() {
     let observer = Observer::new(&server);
     let source = TestWindow::open(&server, &observer, "Source");
     source.order(|ui, _| ui.ctx().copy_text(large_text()));
-    source.settle();
+    observer.wait_for_copy();
     let target = TestWindow::open(&server, &observer, "Target");
     target.without_field();
     observer.press_with(KEY_CONTROL, KEY_V);
@@ -243,7 +252,7 @@ fn other_programs_read_the_text_in_the_form_that_they_know() {
     let observer = Observer::new(&server);
     let window = TestWindow::open(&server, &observer, "Source");
     window.order(|ui, _| ui.ctx().copy_text("café ế".to_owned()));
-    window.settle();
+    observer.wait_for_copy();
     let reader = observer.hidden_window();
     let convert = |target| observer.convert(reader, "CLIPBOARD", target);
 
@@ -278,7 +287,7 @@ fn a_program_from_before_icccm_gets_the_text() {
     let observer = Observer::new(&server);
     let window = TestWindow::open(&server, &observer, "Source");
     window.order(|ui, _| ui.ctx().copy_text("text".to_owned()));
-    window.settle();
+    observer.wait_for_copy();
     let reader = observer.hidden_window();
     let target = observer.atom("UTF8_STRING");
     let selection = observer.atom("CLIPBOARD");
@@ -304,7 +313,7 @@ fn a_reader_gets_a_large_text_in_parts() {
     let observer = Observer::new(&server);
     let window = TestWindow::open(&server, &observer, "Source");
     window.order(|ui, _| ui.ctx().copy_text(large_text()));
-    window.settle();
+    observer.wait_for_copy();
     let reader = observer.hidden_window();
     observer.watch(reader, EventMask::PROPERTY_CHANGE);
     let (kind, _) = observer
@@ -475,7 +484,7 @@ fn a_closing_window_gives_its_text_to_the_clipboard_manager() {
     observer.own(manager, "CLIPBOARD_MANAGER");
     let window = TestWindow::open(&server, &observer, "Source");
     window.order(|ui, _| ui.ctx().copy_text("to keep".to_owned()));
-    window.settle();
+    observer.wait_for_copy();
     window.order(|_, window| window.close());
     let request = observer.next_request();
     assert_eq!(request.target, observer.atom("SAVE_TARGETS"));
