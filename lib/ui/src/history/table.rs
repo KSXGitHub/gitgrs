@@ -53,6 +53,10 @@ pub(crate) enum Target<'frame> {
     Label(&'frame Label),
 }
 
+fn is_date(column: Column) -> bool {
+    matches!(column, Column::AuthorDate | Column::CommitterDate)
+}
+
 fn text(column: Column, commit: &CommitSummary, now: i64) -> String {
     match column {
         Column::Id => commit.id.to_string().chars().take(10).collect(),
@@ -98,9 +102,7 @@ impl CommitTable {
         } else {
             rect
         };
-        let is_date =
-            |column: &Column| matches!(column, Column::AuthorDate | Column::CommitterDate);
-        if contents.columns.iter().any(is_date) {
+        if contents.columns.iter().copied().any(is_date) {
             ui.ctx().request_repaint_after_secs(DATE_PRECISION);
         }
         let list = List {
@@ -135,9 +137,7 @@ impl CommitTable {
                     );
                     contents.paint_subject(ui, rest, entry, commit);
                 } else {
-                    let colour = contents.ink(entry, contents.theme.ink.dim);
-                    let text = text(*column, commit, contents.now);
-                    line(ui.painter(), cell, &text, font(*column), colour);
+                    contents.paint_text(ui, cell, entry, *column, commit);
                 }
             }
         })
@@ -193,6 +193,19 @@ impl Contents<'_> {
             menu(Target::Label(label), &response);
         }
         cell.with_min_x(left + 2.0)
+    }
+
+    fn paint_text(
+        &self,
+        ui: &Ui,
+        cell: Rect,
+        entry: &Entry,
+        column: Column,
+        commit: &CommitSummary,
+    ) {
+        let colour = self.ink(entry, self.theme.ink.dim);
+        let text = text(column, commit, self.now);
+        line(ui.painter(), cell, &text, font(column), colour);
     }
 
     fn paint_subject(&self, ui: &Ui, cell: Rect, entry: &Entry, commit: &CommitSummary) {

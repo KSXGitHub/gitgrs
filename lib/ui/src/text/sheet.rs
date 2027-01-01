@@ -78,7 +78,8 @@ impl Sheet<'_> {
             let shown = self.shown_bytes(line);
             let underlined = style.underlined.iter();
             underlined
-                .filter(|part| part.start < shown.end && part.end > shown.start)
+                .filter(|part| part.start < shown.end)
+                .filter(|part| part.end > shown.start)
                 .for_each(|part| self.underline(top, line, part, style.ink));
         }
         if let Some(remark) = style.remark.as_ref().filter(|_| line.is_last) {
