@@ -215,6 +215,27 @@ fn a_running_commit_can_be_cancelled() {
 }
 
 #[test]
+fn what_goes_wrong_after_cancelling_is_said() {
+    let fixture = fixture();
+    // It stands for a program that signs and does not hear of the end.
+    fixture.hook(
+        "sign",
+        r#"while [ ! -e "${0%/*}/go" ]; do sleep 0.01; done; exit 1"#,
+    );
+    let program = fixture.join(".git/hooks/sign").display().to_string();
+    fixture.git(["config", "gpg.program", &program]);
+    let mut stage = dialog(&fixture);
+    stage.write("Signed");
+    stage.click("Add signature");
+    submit(&mut stage);
+    stage.wait_for("Committing…");
+    stage.key(Modifiers::NONE, Key::Escape);
+    stage.frame();
+    fixture.write(".git/hooks/go", "");
+    stage.wait_for("The commit could not be signed");
+}
+
+#[test]
 fn a_cancelled_message_is_offered_again() {
     let fixture = fixture();
     let mut stage = dialog(&fixture);

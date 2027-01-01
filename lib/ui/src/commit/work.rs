@@ -1,6 +1,6 @@
 use crate::{env::Env, notice::Notice, operation::Outcome};
 use egui::{Spinner, Ui};
-use gitgrs_change::{ChangeError, ChangeResult};
+use gitgrs_change::ChangeResult;
 use gitgrs_git::Repository;
 use gitgrs_worker::{Cancel, JobFailure, Task};
 use std::collections::VecDeque;
@@ -32,7 +32,8 @@ struct Running {
     is_harmless: bool,
     /// When it was first seen to run.
     since: Option<f64>,
-    task: Task<Outcome, Notice>,
+    /// It has no outcome if it was cancelled.
+    task: Task<Option<Outcome>, Notice>,
 }
 
 impl Change {
@@ -75,9 +76,10 @@ impl Work {
             return;
         };
         let Change { run, failure, .. } = change;
-        let job = move |cancel: &Cancel, _: &_| {
-            let result = run(&repository, cancel);
-            result.map_err(|error: ChangeError| Notice::error(failure, &error))
+        let job = move |cancel: &Cancel, _: &_| match run(&repository, cancel) {
+            Ok(outcome) => Ok(Some(outcome)),
+            Err(error) if error.is_cancellation() => Ok(None),
+            Err(error) => Err(Notice::error(failure, &error)),
         };
         self.running = Some(Running {
             title: change.title,
@@ -99,19 +101,22 @@ impl Work {
         let has_changed = !running.is_harmless;
         self.running = None;
         let notice = match result {
-            Ok(outcome) => {
+            Ok(Some(outcome)) => {
                 if let Some(sequel) = outcome.sequel {
                     sequel(env);
                 }
                 self.start_next(env);
                 return has_changed;
             }
-            Err(JobFailure::Failed(notice)) => notice,
-            Err(failure) => Notice::error("Something in gitgrs went wrong", &failure),
+            Ok(None) => None,
+            // It never began.
+            Err(JobFailure::Abandoned) if is_cancelled => None,
+            Err(JobFailure::Failed(notice)) => Some(notice),
+            Err(failure) => Some(Notice::error("Something in gitgrs went wrong", &failure)),
         };
         // What was to follow relied on this one.
         self.waiting.clear();
-        if !is_cancelled {
+        if let Some(notice) = notice {
             env.report(notice);
         }
         has_changed
@@ -136,3 +141,6 @@ impl Work {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
