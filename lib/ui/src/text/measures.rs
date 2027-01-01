@@ -142,7 +142,6 @@ impl Measures {
         }
     }
 
-    /// What a line shows.
     pub(super) fn part(&self, line: u64) -> Option<Part> {
         match &self.wrapped {
             Some(wrapped) => wrapped.part(line),

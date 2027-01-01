@@ -180,7 +180,6 @@ pub struct DiffPreferences {
     pub text: DiffText,
     pub mode: TextDiffMode,
     pub ignore_whitespace: bool,
-    /// Mark what changed within a line.
     pub mark_within_lines: bool,
     /// Show the lines between the changes as well.
     pub show_whole_file: bool,

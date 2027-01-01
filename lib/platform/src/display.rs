@@ -84,7 +84,6 @@ impl Display {
         self.last_input.set(time);
     }
 
-    /// Ask the window manager for something about a window.
     pub(crate) fn ask_window_manager(
         &self,
         window: Window,

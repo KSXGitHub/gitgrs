@@ -47,12 +47,10 @@ pub(crate) struct Picks {
 /// The last drag over the lines of a file, which stays for a click that extends it.
 struct Drag {
     column: usize,
-    /// The row that it started at.
     start: RowIndex,
     last: RowIndex,
     /// Whether it selects lines, rather than the opposite.
     is_adding: bool,
-    /// What was selected before.
     before: Selection,
 }
 

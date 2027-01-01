@@ -45,7 +45,6 @@ pub(crate) trait Form {
     fn submit(&mut self, env: &mut Env<'_>) -> Option<Task<Outcome, Notice>>;
 }
 
-/// The dialog around a [`Form`].
 pub(crate) struct FormDialog<Fields> {
     fields: Fields,
     is_new: bool,

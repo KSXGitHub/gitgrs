@@ -76,7 +76,6 @@ pub(crate) fn commit_id(hex: &str) -> CommitId {
         .into()
 }
 
-/// The commit that a revision names.
 pub(crate) fn revision(fixture: &Fixture, name: &str) -> CommitId {
     commit_id(&fixture.git(["rev-parse", "--verify", name]))
 }

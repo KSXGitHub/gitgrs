@@ -12,12 +12,10 @@ use egui::{
     vec2,
 };
 
-/// A round button with an icon.
 pub(crate) fn icon_button(ui: &mut Ui, icon: Icon, name: &str, theme: &Theme) -> Response {
     sized_icon_button(ui, icon, name, vec2(24.0, 24.0), theme)
 }
 
-/// A button of the header bar.
 pub(crate) fn header_button(ui: &mut Ui, icon: Icon, name: &str, theme: &Theme) -> Response {
     sized_icon_button(ui, icon, name, HEADER_BUTTON, theme)
 }

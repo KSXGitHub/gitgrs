@@ -83,7 +83,6 @@ pub(crate) struct Env<'frame> {
     pub(crate) spawner: &'frame Spawner,
     /// Runs what takes long and nobody waits for.
     pub(crate) background: &'frame Spawner,
-    /// Asks the user for what a server wants to know.
     pub(crate) credentials: &'frame Credentials,
     pub(crate) window: WindowInfo,
     /// Whether a dialog is open, so that the keys are not for what is under it.

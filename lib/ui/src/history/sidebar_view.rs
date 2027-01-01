@@ -16,7 +16,6 @@ const INDENT: f32 = 12.0;
 /// What is left of the label of a row that is under no header.
 const MARGIN: f32 = 24.0;
 
-/// What the sidebar shows.
 pub(crate) struct Sidebar<'frame> {
     pub(crate) rows: &'frame [Row],
     pub(crate) selected: &'frame RowKey,

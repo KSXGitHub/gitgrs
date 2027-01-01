@@ -29,7 +29,6 @@ struct CloneForm {
     is_bare: bool,
     /// Where the clone goes, once the URL says what it is called.
     target: Option<PathBuf>,
-    /// The target as it is shown.
     shown_target: String,
     /// What the user has chosen in the dialog for a directory.
     chosen: (Sender<PathBuf>, Receiver<PathBuf>),

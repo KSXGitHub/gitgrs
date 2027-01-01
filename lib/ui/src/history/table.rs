@@ -33,7 +33,6 @@ pub(crate) struct CommitTable {
     widths: Widths,
 }
 
-/// What the table shows.
 pub(crate) struct Contents<'frame> {
     pub(crate) history: &'frame History,
     pub(crate) columns: &'frame [Column],

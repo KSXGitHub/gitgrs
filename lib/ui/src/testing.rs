@@ -106,7 +106,6 @@ pub(crate) struct Screen {
 }
 
 impl Stage {
-    /// Open the repository of a fixture.
     pub(crate) fn open(fixture: &Fixture) -> Self {
         Self::start(Start {
             repository: Some(fixture.path().to_owned()),
@@ -142,7 +141,6 @@ impl Stage {
         self.home.join("home")
     }
 
-    /// Install a dictionary with these words.
     pub(crate) fn add_dictionary(&self, language: &str, words: &str) {
         let rules = "SET UTF-8\nTRY esianrtolcdugmphbyfvkw\nSFX S Y 1\nSFX S 0 s .\n";
         self.home
@@ -318,7 +316,6 @@ impl Stage {
         self.frame();
     }
 
-    /// Draw one frame.
     pub(crate) fn frame(&mut self) {
         let mut input = RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.screen.size)),
@@ -566,7 +563,6 @@ impl Stage {
     }
 }
 
-/// The texts in a shape.
 fn texts(shape: &ClippedShape) -> Vec<Shown> {
     fn collect(shape: &Shape, clip: Rect, texts: &mut Vec<Shown>) {
         match shape {

@@ -344,7 +344,6 @@ pub(crate) fn staged_entry<'state>(state: &'state State, path: &BStr) -> Option<
     state.entry_by_path_and_stage(path, Stage::Unconflicted)
 }
 
-/// The entries below a directory.
 pub(crate) fn entries_below<'state>(state: &'state State, directory: &RepoPath) -> &'state [Entry] {
     let mut prefix = directory.as_bstr().to_owned();
     prefix.push(b'/');

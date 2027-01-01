@@ -53,7 +53,6 @@ fn restoration(index: &State, path: &RepoPath) -> ChangeResult<Step> {
     })
 }
 
-/// The file that the index holds at a path.
 pub(crate) fn staged_content(index: &State, path: &RepoPath) -> ChangeResult<Option<Content>> {
     let Some(entry) = staged_entry(index, path.as_bstr()) else {
         return match index.entry_range(path.as_bstr()) {

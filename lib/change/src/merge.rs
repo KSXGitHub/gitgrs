@@ -12,7 +12,6 @@ use gitgrs_git::{CommitId, RefKind, RefName, Repository};
 use gitgrs_worker::Cancel;
 use gix::glob::wildmatch;
 
-/// What to merge.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum MergeSource {
     Ref(RefName),

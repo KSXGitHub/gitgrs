@@ -408,7 +408,6 @@ impl App {
 }
 
 impl Screen {
-    /// The repository that is open.
     fn opened(&self) -> Option<&Opened> {
         match self {
             Self::Projects => None,

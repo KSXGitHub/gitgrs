@@ -56,7 +56,6 @@ pub(crate) struct Wait<'stop> {
     pub(crate) stop: Option<&'stop PipeReader>,
 }
 
-/// A connection to a message bus.
 pub(crate) struct Connection {
     stream: UnixStream,
     /// What has arrived and is not a whole message yet.

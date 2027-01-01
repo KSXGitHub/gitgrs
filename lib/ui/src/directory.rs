@@ -239,7 +239,6 @@ impl DirectoryDialog {
         }
     }
 
-    /// Say why the list is empty.
     fn explain_empty_list(&self, ui: &Ui, rect: Rect, env: &Env<'_>) {
         let text = match &self.listing.problem {
             // The note under the list says so.

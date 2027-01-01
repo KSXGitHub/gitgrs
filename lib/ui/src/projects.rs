@@ -402,7 +402,6 @@ const MENU: [&[(&str, RowAction)]; 3] = [
     ],
 ];
 
-/// Show the menu of a row.
 fn row_menu(row: &Response) -> Option<RowAction> {
     let mut chosen = None;
     context_menu(row, |ui| {

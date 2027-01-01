@@ -128,7 +128,6 @@ pub(crate) struct Advance<'run> {
     pub(crate) is_merge: bool,
 }
 
-/// A commit to add to a place.
 pub(crate) struct Addition {
     pub(crate) tree: TreeId,
     /// The second parent of a merge.

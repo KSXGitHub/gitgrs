@@ -54,7 +54,6 @@ impl History {
         })
     }
 
-    /// The graph of some rows.
     #[must_use]
     pub fn graph(&self, rows: Range<CommitRow>) -> Vec<GraphRow> {
         let rows = rows.start.0..rows.end.0;

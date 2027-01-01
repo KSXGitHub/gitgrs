@@ -17,7 +17,6 @@ use gitgrs_settings::TextDiffMode;
 use gitgrs_worker::{JobResult, Task};
 use std::{collections::BTreeSet, sync::Arc};
 
-/// A file of a diff.
 pub(crate) struct FileBlock {
     pub(crate) change: Arc<FileChange>,
     pub(crate) extent: Option<Extent>,

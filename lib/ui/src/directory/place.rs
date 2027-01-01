@@ -127,7 +127,6 @@ impl Place {
     }
 }
 
-/// What both texts start with.
 fn common_start<'text>(one: &'text str, other: &str) -> &'text str {
     let letters = one.char_indices().zip(other.chars());
     let mut different = letters.filter(|((_, one), other)| one != other);
