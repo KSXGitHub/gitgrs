@@ -8,8 +8,9 @@ use crate::{
     env::Env, user::User,
 };
 use egui::{
-    Color32, Context, Event, Key, Modifiers, MouseWheelUnit, OutputCommand, PointerButton, Pos2,
-    RawInput, Rect, Shape, TouchPhase, Vec2, ViewportInfo, epaint::ClippedShape, pos2, vec2,
+    Color32, Context, CursorIcon, Event, Key, Modifiers, MouseWheelUnit, OutputCommand,
+    PointerButton, Pos2, RawInput, Rect, Shape, TouchPhase, Vec2, ViewportInfo,
+    epaint::ClippedShape, pos2, vec2,
 };
 use gitgrs_avatar::Avatars;
 use gitgrs_fixture::Fixture;
@@ -103,6 +104,8 @@ pub(crate) struct Screen {
     /// How much of it the window covers.
     pub(crate) size: Vec2,
     lines: Vec<Line>,
+    /// What the pointer on it looks like.
+    pub(crate) cursor: CursorIcon,
 }
 
 impl Stage {
@@ -204,6 +207,7 @@ impl Stage {
                 },
                 size: vec2(WIDTH.into(), HEIGHT.into()),
                 lines: Vec::new(),
+                cursor: CursorIcon::default(),
             },
             clock: Clock::start(),
             events: Vec::new(),
@@ -340,6 +344,7 @@ impl Stage {
             commands.extend(self.app.frame(ui, info));
         });
         self.commands.extend(commands);
+        self.screen.cursor = output.platform_output.cursor_icon;
         for command in output.platform_output.commands {
             if let OutputCommand::CopyText(text) = command {
                 self.copied = Some(text);
