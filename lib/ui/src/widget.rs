@@ -3,8 +3,8 @@ use crate::{
     theme::{HEADER_BUTTON, Theme},
 };
 use egui::{
-    Color32, CornerRadius, Event, FontId, Id, Painter, Popup, Rect, Response, Role, Sense, Stroke,
-    StrokeKind, TextEdit, Ui, UiBuilder, Vec2, WidgetInfo, pos2,
+    Color32, CornerRadius, Event, FontId, Id, Key, Modifiers, Painter, Popup, Rect, Response, Role,
+    Sense, Stroke, StrokeKind, TextEdit, Ui, UiBuilder, Vec2, WidgetInfo, pos2,
     text::{CCursor, CCursorRange},
     vec2,
 };
@@ -204,16 +204,53 @@ pub(crate) fn elided(
     painter.layout_job(job)
 }
 
+/// Kept while a menu that the keyboard has opened has the focus of what it belongs to.
+#[derive(Clone, Default)]
+struct HasLentFocus;
+
+/// Whether the key for the menu of something has been pressed.
+pub(crate) fn is_menu_wanted(ui: &Ui) -> bool {
+    ui.input_mut(|input| {
+        input.consume_key(Modifiers::NONE, Key::Menu)
+            || input.consume_key(Modifiers::SHIFT, Key::F10)
+    })
+}
+
+/// Open the menu of something for the keyboard, if it has one. `owner` has the focus.
+pub(crate) fn open_context_menu(ui: &Ui, owner: Id, response: &Response) {
+    Popup::open_id(ui.ctx(), Popup::default_response_id(response));
+    ui.memory_mut(|memory| memory.surrender_focus(owner));
+    ui.data_mut(|data| data.insert_temp(owner, HasLentFocus));
+}
+
+/// Have the focus again once a menu has closed that the keyboard had opened.
+pub(crate) fn take_focus_back(ui: &Ui, owner: Id) {
+    let has_lent = ui.data(|data| data.get_temp::<HasLentFocus>(owner).is_some());
+    if has_lent && !Popup::is_any_open(ui.ctx()) {
+        ui.data_mut(|data| data.remove_temp::<HasLentFocus>(owner));
+        ui.memory_mut(|memory| memory.request_focus(owner));
+    }
+}
+
 /// Show the menu of something that was clicked with the secondary button, or under it if the
 /// keyboard has opened the menu.
 pub(crate) fn context_menu(response: &Response, add_contents: impl FnOnce(&mut Ui)) {
+    context_menu_under(response, response.rect, add_contents);
+}
+
+/// Show the menu of something like [`context_menu`], but under a part of it.
+pub(crate) fn context_menu_under(
+    response: &Response,
+    part: Rect,
+    add_contents: impl FnOnce(&mut Ui),
+) {
     let (context, id) = (&response.ctx, Popup::default_response_id(response));
     let is_by_key = Popup::is_id_open(context, id) && Popup::position_of_id(context, id).is_none();
     if !is_by_key {
         Popup::context_menu(response).show(add_contents);
         return;
     }
-    Popup::context_menu(response).anchor(response).show(|ui| {
+    Popup::context_menu(response).anchor(part).show(|ui| {
         let first = ui.next_auto_id();
         add_contents(ui);
         if ui.memory(|memory| memory.focused().is_none()) {
@@ -248,6 +285,9 @@ pub(crate) fn put_cursor_at_end(ui: &Ui, field: Id, text: &str) {
     state.cursor.set_char_range(Some(CCursorRange::one(end)));
     state.store(ui.ctx(), field);
 }
+
+/// How far to the right of itself a text is drawn again to look bold, as there is no bold font.
+pub(crate) const BOLDNESS: f32 = 0.6;
 
 /// Cut the middle out of a text that is wider than `width`.
 pub(crate) fn elide_middle(painter: &Painter, text: &str, font: &FontId, width: f32) -> String {

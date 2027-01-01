@@ -473,3 +473,18 @@ fn what_a_hook_stages_is_committed() {
     let files = fixture.git(["ls-tree", "--name-only", "HEAD"]);
     assert_eq!(files, "hooked\nnew\nold");
 }
+
+#[test]
+fn a_new_line_is_indented_like_the_one_before_it() {
+    let fixture = fixture();
+    let mut stage = dialog(&fixture);
+    stage.write("Subject");
+    stage.key(Modifiers::NONE, Key::Enter);
+    stage.key(Modifiers::NONE, Key::Enter);
+    stage.write("  one");
+    stage.key(Modifiers::NONE, Key::Enter);
+    stage.write("two");
+    submit(&mut stage);
+    wait_to_close(&mut stage);
+    assert_eq!(log(&fixture, "%B"), "Subject\n\n  one\n  two");
+}

@@ -222,3 +222,32 @@ fn a_message_of_a_megabyte_is_checked_where_it_is_seen() {
     stage.write("teh ");
     wait_for_waves(&mut stage, 2);
 }
+
+#[test]
+fn the_keyboard_opens_the_menu_at_the_cursor() {
+    for (modifiers, key) in [(Modifiers::NONE, Key::Menu), (Modifiers::SHIFT, Key::F10)] {
+        let fixture = fixture();
+        let mut stage = dialog(&fixture);
+        stage.write("Ä comit to add ");
+        wait_for_waves(&mut stage, 2);
+        for _ in 0..10 {
+            stage.key(Modifiers::NONE, Key::ArrowLeft);
+        }
+        stage.key(modifiers, key);
+        stage.wait_for("Add to dictionary");
+        stage.wait_until("the suggestion", |stage| stage.texts().contains(&"commit"));
+        stage.settled_picture("spelling-menu-by-key");
+        let distance = stage.find("commit").min - stage.find("Ä comit").min;
+        assert!((20.0..60.0).contains(&distance.x), "{distance:?}");
+        assert!((10.0..50.0).contains(&distance.y), "{distance:?}");
+        stage.key(Modifiers::NONE, Key::Escape);
+        stage.wait_until("the menu to close", |stage| {
+            !stage.shows("Add to dictionary")
+        });
+        assert!(stage.shows("Add signature"), "the dialog stays");
+        // The field has the keyboard again.
+        stage.write("x");
+        stage.wait_until("the letter", |stage| message(stage).contains('x'));
+        assert_eq!(message(&stage).trim(), "Ä comxit to add");
+    }
+}

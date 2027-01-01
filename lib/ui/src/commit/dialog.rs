@@ -18,6 +18,7 @@ use basis::Basis;
 use draft::{Draft, amendment};
 use editor::Editor;
 use egui::{Checkbox, Frame, Key, Label, Margin, Modifiers, RichText, ScrollArea, Spinner, Ui};
+use extent::Extent;
 use gitgrs_change::{CommitRequest, Committed, HookOutcome, Position, Signing, tidy_message};
 use gitgrs_git::{CommitId, Repository};
 use gitgrs_settings::MessageLimits;
@@ -30,9 +31,9 @@ mod author;
 mod basis;
 mod draft;
 mod editor;
+mod extent;
 mod recall;
 
-const WIDTH: f32 = 680.0;
 /// How high the output of a hook gets before it scrolls.
 const PROBLEM_HEIGHT: f32 = 110.0;
 
@@ -55,6 +56,7 @@ pub(super) struct CommitDialog {
     recall: Recall,
     committing: Option<Task<Option<Committed>, Refusal>>,
     problem: Option<Notice>,
+    extent: Extent,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -94,6 +96,7 @@ impl CommitDialog {
             amending: Amending::default(),
             recall: Recall::new(env.files.messages.get().texts()),
             committing: None,
+            extent: Extent::default(),
             setting,
         }
     }
@@ -356,7 +359,7 @@ impl Dialog for CommitDialog {
     }
 
     fn show(&mut self, ui: &mut Ui, env: &mut Env<'_>) -> Step {
-        ui.set_width(WIDTH);
+        let message_height = self.extent.begin(ui, env);
         if self.poll(env) {
             self.remember(env);
             return Step::Close;
@@ -368,13 +371,14 @@ impl Dialog for CommitDialog {
         ui.add_enabled_ui(is_idle, |ui| {
             self.author.show(ui, env);
             self.show_problem(ui, env.theme);
-            self.editor.show(ui, env);
+            self.editor.show(ui, message_height, env);
             if !self.files.is_empty() {
                 ui.scope(|ui| self.files.show(ui, env.theme));
             }
         });
         ui.add_enabled_ui(self.committing.is_none(), |ui| self.show_options(ui, env));
         let clicked = self.show_bottom(ui, env);
+        self.extent.end(ui, message_height, env);
         let is_entered = is_entered && self.can_commit();
         match clicked.or(is_entered.then_some(Choice::Confirm)) {
             None => {}

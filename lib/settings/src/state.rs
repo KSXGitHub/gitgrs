@@ -36,9 +36,23 @@ impl Default for WindowState {
 }
 
 /// What the dialog for a commit was last told.
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct CommitState {
     pub sign_off: bool,
     pub sign: bool,
+    /// The size of the dialog, in points.
+    pub width: f32,
+    pub height: f32,
+}
+
+impl Default for CommitState {
+    fn default() -> Self {
+        Self {
+            sign_off: false,
+            sign: false,
+            width: 900.0,
+            height: 600.0,
+        }
+    }
 }
