@@ -183,7 +183,7 @@ impl Form for AuthorForm {
         let details = self.edited().cloned().unwrap_or_default();
         let repository = self.local.as_ref().map(|local| local.repository.clone());
         let user = Arc::clone(&self.user);
-        Some(env.spawner.spawn(move |_, _| {
+        Some(env.spawner.spawn_writing(move |_, _| {
             let values = details.values();
             let saved = match &repository {
                 Some(repository) => set_config_values(repository, ConfigFile::Local, &values),
