@@ -27,6 +27,7 @@ use std::{
 };
 use windows::{Desktop, Problem, Windows};
 
+mod appimage;
 mod arguments;
 mod edge;
 mod file_uri;
@@ -41,6 +42,7 @@ mod windows;
 static ALLOCATOR: MiMalloc = MiMalloc;
 
 fn main() -> ExitCode {
+    appimage::forget();
     let arguments = match Arguments::try_parse() {
         Ok(arguments) => arguments,
         Err(answer) => {
