@@ -311,6 +311,16 @@ fn a_window_has_icons_and_cannot_become_too_small_to_use() {
     assert!(options.size.x >= options.min_size.x && options.size.y >= options.min_size.y);
 }
 
+/// Without that, a desktop shows the window without the name and the icon of its launcher.
+#[test]
+fn the_launcher_names_the_window_that_it_opens() {
+    let launcher = include_str!("../../../../assets/gitgrs.desktop");
+    let directory = tempdir().unwrap();
+    let (files, _) = Files::in_directory(directory.path());
+    let class = format!("StartupWMClass={}", options(&files).app_id);
+    assert!(launcher.lines().any(|line| line == class));
+}
+
 #[test]
 fn the_zoom_is_kept_and_does_not_change_the_size() {
     let mut desk = Desk::open(None, &[]);

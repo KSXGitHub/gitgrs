@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=gitgrs
+GenericName=Git Repository Viewer
+Comment=Show the history of git repositories, and change it
+Keywords=git;version control;VCS;history;commit;diff;branch;
+Categories=Development;RevisionControl;
+Exec=gitgrs %F
+Icon=gitgrs
+StartupWMClass=gitgrs
+StartupNotify=false
+Terminal=false
