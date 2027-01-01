@@ -93,7 +93,7 @@ impl LineRange {
         size(result.0) == if length@ < size(self) { length@ } else { size(self) }))]
     #[cfg_attr(creusot, ensures(size(result.0) + size(result.1) == size(self)))]
     #[must_use]
-    pub fn cut(self, length: u32) -> (Self, Self) {
+    pub(crate) fn cut(self, length: u32) -> (Self, Self) {
         let middle = self.start.plus(length.min(self.len()));
         let head = Self {
             end: middle,
