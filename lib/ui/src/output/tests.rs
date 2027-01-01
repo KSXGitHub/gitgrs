@@ -2,6 +2,7 @@ use super::{OutputDialog, Paint, spans};
 use crate::{WindowCommand, env::Effect, testing::Stage};
 use egui::{Color32, Key, Modifiers};
 use pretty_assertions::assert_eq;
+use std::time::{Duration, Instant};
 
 const RED: Color32 = Color32::from_rgb(200, 0, 0);
 const BLUE: Color32 = Color32::from_rgb(0, 0, 200);
@@ -54,4 +55,14 @@ fn a_link_in_the_output_opens() {
     let expected = WindowCommand::OpenUri("https://example.com/new/1".to_owned());
     assert_eq!(stage.commands, [expected]);
     stage.settled_picture("output-link");
+}
+
+/// A server may send such a line.
+#[test]
+fn a_line_with_many_colours_does_not_hold_up_the_window() {
+    let mut stage = shown(&"\u{1b}[31;4ma\u{1b}[32mb".repeat(50_000));
+    let start = Instant::now();
+    stage.frame();
+    let time = start.elapsed();
+    assert!(time < Duration::from_secs(3), "{time:?}");
 }

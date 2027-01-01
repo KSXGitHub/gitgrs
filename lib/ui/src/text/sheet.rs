@@ -1,6 +1,6 @@
 use super::{
     Grid, RowStyle,
-    cells::{column_of, end_column},
+    cells::{byte_at, column_of, end_column},
     measures::Part,
 };
 use crate::theme::Theme;
@@ -74,8 +74,12 @@ impl Sheet<'_> {
         let shown = self.shown_columns();
         self.grid
             .paint(&self.painter, origin, line.text, shown, &spans, style.ink);
-        for part in &style.underlined {
-            self.underline(top, line, part, style.ink);
+        if !style.underlined.is_empty() {
+            let shown = self.shown_bytes(line);
+            let underlined = style.underlined.iter();
+            underlined
+                .filter(|part| part.start < shown.end && part.end > shown.start)
+                .for_each(|part| self.underline(top, line, part, style.ink));
         }
         if let Some(remark) = style.remark.as_ref().filter(|_| line.is_last) {
             self.remark(top, line, remark);
@@ -92,6 +96,20 @@ impl Sheet<'_> {
         let first = self.scrolled / self.grid.cell.x;
         let last = (self.painter.clip_rect().right() - self.left) / self.grid.cell.x;
         first as usize..last.ceil() as usize
+    }
+
+    /// The bytes of the row that are on screen.
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a line that wide ends elsewhere"
+    )]
+    fn shown_bytes(&self, line: &Line<'_>) -> Range<usize> {
+        let columns = self.shown_columns();
+        let byte = |column: usize| {
+            let byte = byte_at(line.text, self.grid.tab, column as f32);
+            line.start.saturating_add(byte)
+        };
+        byte(columns.start)..byte(columns.end)
     }
 
     /// Put a colour behind some bytes of the row.
