@@ -121,6 +121,12 @@ fn a_busy_lane_is_never_parked() {
 }
 
 #[test]
+fn the_patience_with_a_lane_starts_again_at_its_own_commit() {
+    let rows = rows(&[&[2], &[3], &[5], &[4], &[], &[]], Some(2));
+    assert!(rows.iter().all(|row| row.parked.is_empty()), "{rows:?}");
+}
+
+#[test]
 fn colours_start_over_after_the_last() {
     let mut lanes = Lanes::default();
     for node in 0..=u32::from(COLOURS) {
