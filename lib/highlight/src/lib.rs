@@ -20,9 +20,3 @@ mod language;
 mod languages;
 mod scheme;
 mod syntax;
-
-/// Who wrote the syntaxes and the colour schemes, and under which licences, in markdown.
-#[must_use]
-pub fn acknowledgements() -> String {
-    two_face::acknowledgement::listing().to_md()
-}

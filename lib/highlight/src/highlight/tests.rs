@@ -117,11 +117,3 @@ fn the_first_lines_do_not_wait_for_the_last_one() {
     });
     assert_eq!(sent.get(), 3);
 }
-
-#[test]
-fn whoever_wrote_the_syntaxes_is_named_with_the_licence() {
-    let text = crate::acknowledgements();
-    for expected in ["Permission is hereby granted", "Copyright"] {
-        assert!(text.contains(expected), "{expected} is not in {text:.200}");
-    }
-}

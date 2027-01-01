@@ -128,7 +128,7 @@ publish-release ref:
 version new:
   {{python}} tools/set_version.py '{{new}}'
 
-# Collect the licences of the crates in the binary, after a change of the dependencies
+# Collect the licences that the About window shows, after a change of the dependencies
 licences:
   {{python}} tools/collect_licences.py {{release_target}}
 
