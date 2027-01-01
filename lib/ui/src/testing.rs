@@ -519,6 +519,8 @@ impl Stage {
 
     /// Move the pointer to a text, and leave it there.
     pub(crate) fn hover(&mut self, text: &str) {
+        // egui shows no tooltip if the pointer moves right after a click.
+        self.clock.skipped += 1.0;
         self.point_at(text);
     }
 
