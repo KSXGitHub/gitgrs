@@ -69,6 +69,13 @@ impl Screen for Desktop {
     }
 }
 
+/// What a window has to tell the user at first.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct Problem {
+    pub(crate) title: String,
+    pub(crate) text: String,
+}
+
 type WindowId = u64;
 
 enum News<Handle> {
@@ -86,8 +93,7 @@ enum News<Handle> {
 pub(crate) struct Seat<Handle> {
     id: WindowId,
     pub(crate) files: Arc<Files>,
-    /// What the window has to tell the user at first.
-    pub(crate) problems: Vec<String>,
+    pub(crate) problems: Vec<Problem>,
     news: Sender<(WindowId, News<Handle>)>,
     is_quitting: Arc<AtomicBool>,
 }
@@ -132,7 +138,7 @@ struct OpenWindow<Handle> {
 pub(crate) struct Windows<Sys: Screen> {
     files: Arc<Files>,
     /// For the first window to tell.
-    problems: Vec<String>,
+    problems: Vec<Problem>,
     sender: Sender<(WindowId, News<Sys::Handle>)>,
     news: Receiver<(WindowId, News<Sys::Handle>)>,
     is_quitting: Arc<AtomicBool>,
@@ -141,7 +147,7 @@ pub(crate) struct Windows<Sys: Screen> {
 }
 
 impl<Sys: Screen> Windows<Sys> {
-    pub(crate) fn new(files: Arc<Files>, problems: Vec<String>) -> Self {
+    pub(crate) fn new(files: Arc<Files>, problems: Vec<Problem>) -> Self {
         let (sender, news) = unbounded();
         Self {
             files,

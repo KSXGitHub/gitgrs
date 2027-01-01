@@ -1,4 +1,8 @@
-use egui::{Context, FontData, FontDefinitions, FontFamily};
+use derive_more::{Display, Error, From};
+use egui::{
+    Context, FontData, FontDefinitions, FontFamily, FontId,
+    epaint::{self, text::TextOptions},
+};
 use gitgrs_platform::{
     WindowState,
     fonts::{FontDescription, FontError, FontWeight, InstalledFonts},
@@ -12,6 +16,16 @@ pub(crate) struct Fonts {
     wanted: Choice,
     loaded: Choice,
     loading: Option<Task<Loaded, Infallible>>,
+    listing: Option<Task<Vec<String>, Infallible>>,
+}
+
+/// What the app has to know about fonts.
+#[derive(Debug, Eq, PartialEq)]
+pub(crate) enum FontNews {
+    /// The installed families of a fixed width.
+    Families(Vec<String>),
+    /// Why the font that the user prefers is not in use, or that it is.
+    Judged(Option<String>),
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -27,7 +41,7 @@ struct Loaded {
     choice: Choice,
     definitions: FontDefinitions,
     /// Why the font that the user prefers is not among them.
-    failure: Option<FontError>,
+    failure: Option<Unusable>,
 }
 
 impl Fonts {
@@ -41,24 +55,71 @@ impl Fonts {
         self.wanted.text = text;
     }
 
+    /// Find out which families of a fixed width are installed.
+    pub(crate) fn list(&mut self, spawner: &Spawner) {
+        let job = |_: &_, _: &_| Ok(InstalledFonts::of_system().monospace_families());
+        self.listing = Some(spawner.spawn(job));
+    }
+
     /// Load what is wanted, and use what has been loaded.
-    pub(crate) fn poll(&mut self, context: &Context, spawner: &Spawner) -> Option<FontError> {
-        let result = self.loading.as_mut().and_then(Task::poll);
-        let failure = result.and_then(|result| {
+    pub(crate) fn poll(&mut self, context: &Context, spawner: &Spawner) -> Vec<FontNews> {
+        let mut news = Vec::new();
+        if let Some(listed) = self.listing.as_mut().and_then(Task::poll) {
+            self.listing = None;
+            news.extend(listed.ok().map(FontNews::Families));
+        }
+        if let Some(result) = self.loading.as_mut().and_then(Task::poll) {
             self.loading = None;
-            let loaded = result.ok()?;
-            self.loaded = loaded.choice;
-            context.set_fonts(loaded.definitions);
-            context.request_repaint();
-            loaded.failure
-        });
+            if let Ok(loaded) = result {
+                self.loaded = loaded.choice;
+                context.set_fonts(loaded.definitions);
+                context.request_repaint();
+                let problem = loaded.failure.map(|failure| failure.to_string());
+                news.push(FontNews::Judged(problem));
+            }
+        }
         if self.loading.is_none() && self.loaded != self.wanted {
             let choice = self.wanted.clone();
             let job = move || load(choice, &InstalledFonts::of_system());
             self.loading = Some(spawner.spawn(move |_, _| Ok(job())));
         }
-        failure
+        news
     }
+}
+
+/// Why the font that the user prefers is not in use.
+#[derive(Debug, Display, Error, From)]
+enum Unusable {
+    Font(FontError),
+    #[display("The letters of {_0} are not all of the same width.")]
+    #[from(skip)]
+    #[error(ignore)]
+    Uneven(String),
+}
+
+/// Load a font for the contents of files, which are laid out in cells of one width.
+fn load_even(family: &str, installed: &InstalledFonts) -> Result<FontData, Unusable> {
+    let font = installed.load(family, FontWeight::REGULAR)?;
+    if has_even_width(&font) {
+        Ok(font)
+    } else {
+        Err(Unusable::Uneven(family.to_owned()))
+    }
+}
+
+fn has_even_width(font: &FontData) -> bool {
+    let mut definitions = FontDefinitions::empty();
+    put_first(
+        &mut definitions,
+        FontFamily::Monospace,
+        "text",
+        font.clone(),
+    );
+    let mut fonts = epaint::text::Fonts::new(TextOptions::default(), definitions);
+    let mut fonts = fonts.with_pixels_per_point(1.0);
+    let id = FontId::monospace(100.0);
+    let [narrow, wide] = ['i', 'M'].map(|letter| fonts.glyph_width(&id, letter));
+    (narrow - wide).abs() < 1.0
 }
 
 fn load(choice: Choice, installed: &InstalledFonts) -> Loaded {
@@ -67,7 +128,7 @@ fn load(choice: Choice, installed: &InstalledFonts) -> Loaded {
         installed.load(&font.family, font.weight).ok()
     };
     let preferred = choice.text.as_deref();
-    let preferred = preferred.map(|family| installed.load(family, FontWeight::REGULAR));
+    let preferred = preferred.map(|family| load_even(family, installed));
     let (preferred, failure) = match preferred {
         Some(Ok(font)) => (Some(font), None),
         Some(Err(failure)) => (None, Some(failure)),

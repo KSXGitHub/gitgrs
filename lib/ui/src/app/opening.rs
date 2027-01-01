@@ -4,7 +4,7 @@ use crate::{
     header::{Header, Place},
     notice::Notice,
     repository::{Opened, now},
-    workspace::Workspace,
+    workspace::{StartSelection, Workspace},
 };
 use egui::{Align, Layout, Rect, RichText, Spinner, Ui, UiBuilder, vec2};
 use gitgrs_git::{GitError, Repository};
@@ -27,7 +27,7 @@ pub(super) struct Opening {
     path: PathBuf,
     /// When the first frame without a result was drawn.
     since: Option<f64>,
-    task: Task<Option<Opened>, GitError>,
+    task: Task<Option<(Opened, StartSelection)>, GitError>,
     is_cancelled: bool,
 }
 
@@ -43,13 +43,17 @@ impl Openings {
     pub(super) fn start(&mut self, path: PathBuf, opened: Option<&Opened>, env: &Env<'_>) {
         let before = opened.map(|opened| opened.repository.location().git_dir);
         let from = path.clone();
+        // A repository that is opened later starts as the preferences say.
+        let selection = mem::take(&mut self.start.selection);
         // On a thread of its own, because a server that is gone can take minutes to fail.
         let task = env.spawner.spawn_waiting(move |_, _| {
             let repository = Repository::discover(&from)?;
             if Some(repository.location().git_dir) == before {
                 return Ok(None);
             }
-            Opened::read(repository).map(Some)
+            let opened = Opened::read(repository)?;
+            let selection = selection.resolve(&opened);
+            Ok(Some((opened, selection)))
         });
         self.current = Some(Opening {
             path,
@@ -73,7 +77,7 @@ impl Openings {
         let path = mem::take(&mut opening.path);
         self.current = None;
         match result {
-            Ok(opened) => opened.map(|opened| self.show(opened, env)),
+            Ok(opened) => opened.map(|(opened, selection)| self.show(opened, &selection, env)),
             Err(failure) => {
                 let place = env.user.abbreviate(&path);
                 let title = match failure {
@@ -86,19 +90,19 @@ impl Openings {
         }
     }
 
-    fn show(&mut self, opened: Opened, env: &mut Env<'_>) -> Workspace {
+    fn show(&mut self, opened: Opened, selection: &StartSelection, env: &mut Env<'_>) -> Workspace {
         let root = opened.repository.location().root().to_owned();
         env.files
             .projects
             .update(move |projects| projects.touch(&root, now()));
-        // A repository that is opened later starts as the preferences say.
-        let Start {
-            activity,
-            selection,
-            ..
-        } = mem::take(&mut self.start);
+        let activity = self.start.activity.take();
         let activity = activity.unwrap_or(env.preferences.interface.start_with);
-        Workspace::new(opened, activity, &selection, env)
+        Workspace::new(opened, activity, selection, env)
+    }
+
+    /// Whether a repository is being opened, or about to be.
+    pub(super) fn is_busy(&self) -> bool {
+        self.start.repository.is_some() || self.current.is_some()
     }
 
     pub(super) fn progress(&mut self) -> Option<&mut Opening> {

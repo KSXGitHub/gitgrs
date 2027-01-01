@@ -1,9 +1,6 @@
-use super::{Choice, Fonts, load};
+use super::{Choice, FontNews, Fonts, load};
 use egui::{Context, FontData, FontDefinitions, FontFamily};
-use gitgrs_platform::{
-    WindowState,
-    fonts::{FontError, InstalledFonts},
-};
+use gitgrs_platform::{WindowState, fonts::InstalledFonts};
 use gitgrs_worker::{Spawner, Waker};
 use pretty_assertions::assert_eq;
 use std::{
@@ -67,25 +64,27 @@ fn the_fonts_of_the_desktop_come_before_the_others() {
 #[test]
 fn the_font_that_the_user_prefers_replaces_the_one_of_the_desktop() {
     let (_directory, installed) = installed();
-    let choice = |text| Choice {
-        interface: None,
-        monospace: some("Hack 10"),
-        text: some(text),
+    let text = |desktop, preferred| {
+        let choice = Choice {
+            interface: None,
+            monospace: some(desktop),
+            text: some(preferred),
+        };
+        let loaded = load(choice, &installed);
+        let bytes = loaded.definitions.font_data["text"].bytes().to_vec();
+        let problem = loaded.failure.map(|failure| failure.to_string());
+        (bytes, problem)
     };
-    let ubuntu = load(choice("Ubuntu"), &installed);
-    assert!(ubuntu.failure.is_none());
-    let usual = bundled("Ubuntu-Light");
-    let found = &ubuntu.definitions.font_data["text"];
-    assert!(found.bytes() == usual.bytes());
-    let absent = load(choice("Comic"), &installed);
-    assert!(
-        matches!(&absent.failure, Some(FontError::NotInstalled { family }) if family == "Comic"),
-        "{:?}",
-        absent.failure,
-    );
-    let usual = bundled("Hack");
-    let found = &absent.definitions.font_data["text"];
-    assert!(found.bytes() == usual.bytes());
+    let [hack, ubuntu] = ["Hack", "Ubuntu-Light"].map(|name| bundled(name).bytes().to_vec());
+    assert!(text("Ubuntu Light 10", "Hack") == (hack.clone(), None));
+    let (bytes, problem) = text("Ubuntu Light 10", "Comic");
+    assert!(bytes == ubuntu);
+    assert_eq!(problem.as_deref(), Some("The font Comic is not installed."));
+    // The letters would not be where a click looks for them.
+    let (bytes, problem) = text("Hack 10", "Ubuntu");
+    assert!(bytes == hack);
+    let expected = "The letters of Ubuntu are not all of the same width.";
+    assert_eq!(problem.as_deref(), Some(expected));
 }
 
 #[test]
@@ -103,14 +102,14 @@ fn a_desktop_without_fonts_leaves_the_usual_ones() {
     );
 }
 
-/// Wait until the fonts have been loaded, and return what went wrong.
-fn settle(fonts: &mut Fonts, context: &Context, spawner: &Spawner) -> Option<FontError> {
+/// Wait until nothing is being loaded, and return what there is to know.
+fn settle(fonts: &mut Fonts, context: &Context, spawner: &Spawner) -> Vec<FontNews> {
     let start = Instant::now();
-    let mut failure = None;
+    let mut news = Vec::new();
     loop {
-        failure = failure.or(fonts.poll(context, spawner));
-        if fonts.loading.is_none() {
-            return failure;
+        news.extend(fonts.poll(context, spawner));
+        if fonts.loading.is_none() && fonts.listing.is_none() {
+            return news;
         }
         assert!(
             start.elapsed() < Duration::from_secs(20),
@@ -125,7 +124,7 @@ fn a_font_is_loaded_once_and_again_when_another_is_wanted() {
     let context = Context::default();
     let spawner = Spawner::new(NonZeroUsize::MIN, Waker::new(|| {})).unwrap();
     let mut fonts = Fonts::default();
-    assert!(settle(&mut fonts, &context, &spawner).is_none());
+    assert_eq!(settle(&mut fonts, &context, &spawner), []);
     assert_eq!(fonts.loaded, Choice::default());
     fonts.follow(&WindowState {
         interface_font: some("gitgrs has no such font 11"),
@@ -133,14 +132,28 @@ fn a_font_is_loaded_once_and_again_when_another_is_wanted() {
         ..WindowState::default()
     });
     fonts.prefer(some("gitgrs has no such font either"));
+    let news = settle(&mut fonts, &context, &spawner);
+    let problem = "The font gitgrs has no such font either is not installed.";
+    assert_eq!(news, [FontNews::Judged(some(problem))]);
     let wanted = Choice {
         interface: some("gitgrs has no such font 11"),
         monospace: some("gitgrs has no such font 10"),
         text: some("gitgrs has no such font either"),
     };
-    let failure = settle(&mut fonts, &context, &spawner).expect("there is none");
-    assert!(failure.to_string().contains("either"), "{failure}");
     assert_eq!(fonts.loaded, wanted);
-    assert!(fonts.poll(&context, &spawner).is_none());
-    assert!(fonts.loading.is_none(), "it loads the same fonts again");
+    assert_eq!(settle(&mut fonts, &context, &spawner), []);
+    fonts.prefer(None);
+    let news = settle(&mut fonts, &context, &spawner);
+    assert_eq!(news, [FontNews::Judged(None)]);
+}
+
+#[test]
+fn the_installed_families_are_listed_on_demand() {
+    let context = Context::default();
+    let spawner = Spawner::new(NonZeroUsize::MIN, Waker::new(|| {})).unwrap();
+    let mut fonts = Fonts::default();
+    fonts.list(&spawner);
+    let families = InstalledFonts::of_system().monospace_families();
+    let news = settle(&mut fonts, &context, &spawner);
+    assert_eq!(news, [FontNews::Families(families)]);
 }

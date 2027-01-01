@@ -46,6 +46,7 @@ mod shortcuts;
 mod split;
 mod syntax;
 mod text;
+mod text_font;
 mod theme;
 mod user;
 mod widget;

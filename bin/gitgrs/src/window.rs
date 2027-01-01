@@ -2,8 +2,8 @@
 
 use crate::{
     edge,
-    font::Fonts,
-    windows::{Seat, WindowError},
+    font::{FontNews, Fonts},
+    windows::{Problem, Seat, WindowError},
 };
 use egui::{ColorImage, Context, OpenUrl, Ui, vec2};
 use gitgrs_picture::{Bitmap, Format};
@@ -23,6 +23,10 @@ use std::{
 const ICON: &[u8] = include_bytes!("../../../assets/gitgrs.svg");
 /// The side of the smallest icon, in pixels.
 const SMALLEST_ICON: u32 = 16;
+
+/// A file could ask for a zoom at which nothing can be read or clicked.
+const LEAST_ZOOM: f32 = 0.5;
+const MOST_ZOOM: f32 = 4.0;
 
 /// Show a window on the display of the user, and return when it has closed.
 pub(crate) fn show(start: Start, seat: Seat<WindowHandle>) -> Result<(), WindowError> {
@@ -74,6 +78,7 @@ struct Size {
     width: f32,
     height: f32,
     is_maximized: bool,
+    zoom: f32,
 }
 
 impl<Handle> AppWindow<Handle> {
@@ -84,12 +89,13 @@ impl<Handle> AppWindow<Handle> {
         environment: &Environment,
     ) -> Result<Self, WindowError> {
         let last = seat.files.window.get();
+        context.set_zoom_factor(last.zoom.clamp(LEAST_ZOOM, MOST_ZOOM));
         let waker = context.clone();
         let waker = Waker::new(move || waker.request_repaint());
+        let repository = start.repository.clone();
         let mut app = App::new(context, Arc::clone(&seat.files), start)?;
-        if !seat.problems.is_empty() {
-            let text = seat.problems.join("\n");
-            app.report("Some settings could not be read", &text);
+        for Problem { title, text } in &seat.problems {
+            app.report(title, text);
         }
         Ok(Self {
             app,
@@ -98,11 +104,12 @@ impl<Handle> AppWindow<Handle> {
             fonts: Fonts::default(),
             portal: Portal::new(environment),
             opening: Vec::new(),
-            repository: None,
+            repository,
             size: Size {
                 width: last.width,
                 height: last.height,
                 is_maximized: last.is_maximized,
+                zoom: context.zoom_factor(),
             },
         })
     }
@@ -124,6 +131,7 @@ impl<Handle> AppWindow<Handle> {
             WindowCommand::OpenFile(path) => self.ask(move |portal| portal.open_file(&path)),
             WindowCommand::ShowFile(path) => self.ask(move |portal| show_file(portal, &path)),
             WindowCommand::SetPrimarySelection(text) => window.set_primary_selection(text),
+            WindowCommand::ListTextFonts => self.fonts.list(&self.spawner),
             WindowCommand::UseTextFont(family) => self.fonts.prefer(family),
         }
     }
@@ -150,10 +158,11 @@ impl<Handle> AppWindow<Handle> {
         }
     }
 
-    fn remember(&mut self, window: &Window) {
+    fn remember(&mut self, context: &Context, window: &Window) {
+        self.size.zoom = context.zoom_factor();
         self.size.is_maximized = window.is_maximized();
         if !window.is_maximized() {
-            (self.size.width, self.size.height) = window.size().into();
+            (self.size.width, self.size.height) = (window.size() * self.size.zoom).into();
         }
     }
 }
@@ -181,10 +190,13 @@ fn info(window: &Window) -> WindowInfo {
 
 impl<Handle> PlatformApp for AppWindow<Handle> {
     fn frame(&mut self, ui: &mut Ui, window: &mut Window) {
-        self.remember(window);
+        self.remember(ui.ctx(), window);
         self.fonts.follow(window.state());
-        if let Some(failure) = self.fonts.poll(ui.ctx(), &self.spawner) {
-            self.app.report("The font cannot be used", &failure);
+        for news in self.fonts.poll(ui.ctx(), &self.spawner) {
+            match news {
+                FontNews::Families(families) => self.app.offer_text_fonts(ui.ctx(), families),
+                FontNews::Judged(problem) => self.app.judge_text_font(ui.ctx(), problem),
+            }
         }
         self.poll_openings();
         for command in self.app.frame(ui, info(window)) {
@@ -192,7 +204,8 @@ impl<Handle> PlatformApp for AppWindow<Handle> {
         }
         edge::react(ui, window);
         let repository = self.app.repository();
-        if self.repository != repository {
+        // Until then, the window counts as one of the repository that it is about to show.
+        if !self.app.is_opening() && self.repository != repository {
             self.seat.shows(repository.clone());
             self.repository = repository;
         }
@@ -218,6 +231,7 @@ impl<Handle> Drop for AppWindow<Handle> {
         self.seat.files.window.update(move |window| {
             (window.width, window.height) = (size.width, size.height);
             window.is_maximized = size.is_maximized;
+            window.zoom = size.zoom;
         });
     }
 }

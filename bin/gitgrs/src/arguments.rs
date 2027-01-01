@@ -1,5 +1,5 @@
 use bstr::BString;
-use clap::{ArgAction, Parser, ValueEnum};
+use clap::{ArgAction, Parser};
 use gitgrs_settings::Activity;
 use gitgrs_ui::StartSelection;
 use std::{ffi::OsString, os::unix::ffi::OsStringExt};
@@ -15,9 +15,9 @@ pub(crate) struct Arguments {
     #[arg(value_name = "REPOSITORY")]
     pub(crate) repositories: Vec<OsString>,
 
-    /// What to show first
+    /// What to show first: history or commit
     #[arg(long, value_name = "NAME")]
-    activity: Option<ActivityName>,
+    activity: Option<String>,
 
     /// Show the changes to commit first, as --activity commit does
     #[arg(long, short, conflicts_with = "activity")]
@@ -39,9 +39,8 @@ pub(crate) struct Arguments {
     version: Option<bool>,
 }
 
-/// What the history starts with.
+/// What the history starts with. The first of these wins.
 #[derive(clap::Args, Debug)]
-#[group(multiple = false)]
 struct Selection {
     /// Start with the history of every ref
     #[arg(long, short)]
@@ -64,22 +63,19 @@ struct Selection {
     select_reference: Option<OsString>,
 }
 
-#[derive(Clone, Copy, Debug, ValueEnum)]
-enum ActivityName {
-    History,
-    Commit,
-}
-
 impl Arguments {
     /// What to show first, unless that is up to the preferences.
     pub(crate) fn activity(&self) -> Option<Activity> {
         if self.commit {
             return Some(Activity::Commit);
         }
-        self.activity.map(|activity| match activity {
-            ActivityName::History => Activity::History,
-            ActivityName::Commit => Activity::Commit,
-        })
+        activity_named(self.activity.as_deref()?)
+    }
+
+    /// A name that stands for nothing that could be shown first.
+    pub(crate) fn unknown_activity(&self) -> Option<&str> {
+        let name = self.activity.as_deref()?;
+        (!name.is_empty() && activity_named(name).is_none()).then_some(name)
     }
 
     pub(crate) fn selection(&self) -> StartSelection {
@@ -95,6 +91,14 @@ impl Arguments {
         let mut chosen = chosen.into_iter().filter(|(is_chosen, _)| *is_chosen);
         let chosen = chosen.next().map(|(_, selection)| selection);
         chosen.or(named).unwrap_or_default()
+    }
+}
+
+fn activity_named(name: &str) -> Option<Activity> {
+    match name {
+        "history" => Some(Activity::History),
+        "commit" => Some(Activity::Commit),
+        _ => None,
     }
 }
 

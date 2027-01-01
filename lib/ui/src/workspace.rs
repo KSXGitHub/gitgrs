@@ -6,7 +6,7 @@ use crate::{
     notice::Notice,
     repository::{Heading, Opened},
 };
-use bstr::BString;
+use bstr::{BString, ByteSlice};
 use egui::{Rect, Ui};
 use gitgrs_git::{GitError, Head, RefName, RefSnapshot};
 use gitgrs_settings::{Activity, DefaultSelection};
@@ -65,6 +65,18 @@ pub enum StartSelection {
 }
 
 impl StartSelection {
+    /// The same selection, but with the main branch of a remote in place of the name of the
+    /// remote. It reads a file, so that only a job may call it.
+    pub(crate) fn resolve(self, opened: &Opened) -> Self {
+        match self {
+            Self::Ref(name) if find_ref(&opened.snapshot, &name).is_none() => {
+                let head = opened.repository.remote_head(name.as_bstr());
+                Self::Ref(head.map(|head| head.as_bstr().to_owned()).unwrap_or(name))
+            }
+            other => other,
+        }
+    }
+
     fn row(&self, snapshot: &RefSnapshot, preferred: DefaultSelection) -> RowKey {
         match self {
             Self::AllCommits => RowKey::AllCommits,
@@ -94,6 +106,9 @@ fn current_branch(snapshot: &RefSnapshot) -> RowKey {
 
 /// The ref that git would take a short name for.
 fn find_ref(snapshot: &RefSnapshot, short: &BString) -> Option<RowKey> {
+    if short == "HEAD" {
+        return Some(current_branch(snapshot));
+    }
     let prefixes = ["", "refs/", "refs/tags/", "refs/heads/", "refs/remotes/"];
     let names = prefixes
         .into_iter()

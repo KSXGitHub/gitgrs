@@ -1,4 +1,4 @@
-use crate::testing::Stage;
+use crate::{WindowCommand, testing::Stage};
 use egui::{Key, Modifiers, pos2};
 use gitgrs_settings::{Activity, Column, DefaultSelection, Preferences, TextDiffMode, ThemeChoice};
 use pretty_assertions::assert_eq;
@@ -110,6 +110,38 @@ fn a_date_format_is_tried_before_it_is_kept() {
     stage.write("year %Y");
     stage.wait_for("It is now year 2");
     assert_eq!(preferences(&stage).commit.date_format, "year %Y");
+}
+
+#[test]
+fn the_font_is_chosen_from_the_installed_ones() {
+    let mut stage = shown("Interface");
+    assert!(stage.commands.contains(&WindowCommand::ListTextFonts));
+    stage.scroll(-250.0);
+    stage.click("Use another font than the desktop does for text of a fixed width");
+    let families = ["Hack", "Some Mono"].map(str::to_owned).to_vec();
+    stage.app.offer_text_fonts(&stage.context, families);
+    stage.wait_for("Choose a font");
+    stage.click("Choose a font");
+    stage.wait_for("Some Mono");
+    stage.settled_picture("font-list");
+    stage.click("Some Mono");
+    let chosen = preferences(&stage).interface.monospace_font.clone();
+    assert_eq!(chosen.as_deref(), Some("Some Mono"));
+    let problem = Some("It is broken.".to_owned());
+    stage.app.judge_text_font(&stage.context, problem);
+    stage.wait_for("It is broken.");
+    stage.settled_picture("font-problem");
+    stage.app.judge_text_font(&stage.context, None);
+    stage.frame();
+    assert!(!stage.shows("It is broken."));
+}
+
+#[test]
+fn the_markup_of_a_message_can_be_turned_off() {
+    let mut stage = shown("Commit");
+    stage.settled_picture("preferences-commit");
+    stage.click("Show markup");
+    assert!(!preferences(&stage).commit.show_markup);
 }
 
 #[test]

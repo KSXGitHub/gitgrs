@@ -96,6 +96,29 @@ fn a_new_repository_is_named() {
     assert!(path.join(".git/HEAD").exists());
 }
 
+#[test]
+fn a_mistake_in_the_options_is_a_failure_and_the_help_is_none() {
+    let home = Fixture::empty_directory();
+    for (arguments, code) in [
+        (&["--nonsense"][..], 1),
+        (&["--commit", "--activity", "history"], 1),
+        (&["--help"], 0),
+        (&["--version"], 0),
+    ] {
+        let output = gitgrs(home.path()).with_args(arguments).output().unwrap();
+        assert_eq!(output.status.code(), Some(code), "{arguments:?}");
+        assert_eq!(output.stderr.is_empty(), code == 0, "{arguments:?}");
+    }
+}
+
+#[test]
+fn an_unknown_activity_is_named() {
+    let home = Fixture::empty_directory();
+    let (_, _, stderr) = run(gitgrs(home.path()).with_args(["--activity", "dance"]));
+    let expected = "gitgrs: There is no activity called dance\n";
+    assert!(stderr.starts_with(expected), "{stderr}");
+}
+
 /// A program that prints to a pipe that nobody reads would otherwise panic.
 #[test]
 fn nobody_has_to_read_what_it_prints() {
