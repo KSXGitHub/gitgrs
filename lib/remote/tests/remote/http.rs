@@ -15,6 +15,7 @@ use rcgen::{CertifiedKey, generate_simple_self_signed};
 use rustls::{ServerConfig, crypto::ring, pki_types::PrivateKeyDer};
 use std::{
     fs,
+    path::Path,
     sync::Arc,
     thread,
     time::{Duration, Instant},
@@ -42,7 +43,7 @@ fn try_fetch(follower: &Fixture, session: &Session) -> RemoteResult<usize> {
 }
 
 /// Push the branch `main`.
-fn push_to(local: &Fixture, destination: &str, session: &Session) -> PushReport {
+fn try_push(local: &Fixture, destination: &str, session: &Session) -> RemoteResult<PushReport> {
     let spec = PushSpec {
         source: Some(PushSource::Ref(ref_name("refs/heads/main"))),
         destination: ref_name(destination),
@@ -50,11 +51,11 @@ fn push_to(local: &Fixture, destination: &str, session: &Session) -> PushReport 
         expected: None,
     };
     let options = PushOptions::default();
-    push(&open(local), &origin(), &[spec], &options, session).expect("push")
+    push(&open(local), &origin(), &[spec], &options, session)
 }
 
 fn push_main(local: &Fixture, session: &Session) -> PushStatus {
-    let report = push_to(local, "refs/heads/main", session);
+    let report = try_push(local, "refs/heads/main", session).expect("push");
     let [pushed] = report.refs.as_slice() else {
         panic!("one ref was pushed");
     };
@@ -118,7 +119,7 @@ fn a_hook_on_the_server_refuses_with_a_reason() {
     let server = HttpServer::start(directory.path());
     let local = follower(&server.url("source.git"));
     local.commit_file("other", "2", "two");
-    let report = push_to(&local, "refs/heads/new", &session());
+    let report = try_push(&local, "refs/heads/new", &session()).expect("push");
     let declined = Rejection::Remote("pre-receive hook declined".to_owned());
     let statuses = report.refs.iter().map(|pushed| &pushed.status);
     assert_eq!(
@@ -254,6 +255,14 @@ fn a_certificate_has_to_be_trusted() {
     let file = file.to_str().expect("a temporary path");
     local.git(["config", "http.sslCAInfo", file]);
     assert_eq!(try_fetch(&local, &session()).expect("fetch"), 1);
+    local.git(["config", "http.sslCAInfo", "/missing.pem"]);
+    let error = try_fetch(&local, &session()).expect_err("there is no such file");
+    assert!(
+        matches!(&error, RemoteError::File { path, .. } if path == Path::new("/missing.pem")),
+        "{error:?}",
+    );
+    let by_variable = session_in([("GIT_SSL_CAINFO", file.to_owned())]);
+    assert_eq!(try_fetch(&local, &by_variable).expect("fetch"), 0);
     local.git(["config", "--unset", "http.sslCAInfo"]);
     local.git(["config", "http.sslVerify", "false"]);
     assert_eq!(try_fetch(&local, &session()).expect("fetch"), 0);

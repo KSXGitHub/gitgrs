@@ -1,4 +1,4 @@
-use super::{go_back_and_forth, has_chunks, push_main, served, try_fetch};
+use super::{go_back_and_forth, has_chunks, push_main, served, try_fetch, try_push};
 use crate::support::{
     HttpServer, Options, Refusal, Script, follower, noise, session, session_with,
 };
@@ -99,6 +99,42 @@ fn a_refused_password_is_asked_for_again_and_a_right_one_is_remembered() {
     assert_eq!(script.questions(), questions);
     assert_eq!(try_fetch(&local, &session).expect("fetch again"), 0);
     assert_eq!(script.questions(), questions);
+}
+
+#[test]
+fn a_remembered_password_that_has_changed_is_asked_for_again() {
+    let directory = served();
+    let server = with_login(&directory);
+    let script = Script::default().with_logins([("user", "right password"), ("user", "new")]);
+    let session = session_with(script.clone());
+    let local = follower(&server.url("source.git"));
+    try_fetch(&local, &session).expect("fetch");
+    server.change_login(("user", "new"));
+    try_fetch(&local, &session).expect("fetch with the new password");
+    try_fetch(&local, &session).expect("fetch again");
+    assert_eq!(
+        script.questions(),
+        ["password of anyone", "password of user again"],
+    );
+}
+
+/// The push finds out before it sends the objects.
+#[test]
+fn a_user_who_gives_no_password_cancels_a_large_push() {
+    let directory = served();
+    let options = Options {
+        login: LOGIN,
+        shows_refs: true,
+        ..Options::default()
+    };
+    let server = HttpServer::with_options(directory.path(), options);
+    let local = follower(&server.url("source.git"));
+    local.commit_file("noise", noise(3_000_000), "noise");
+    let error = try_push(&local, "refs/heads/topic", &session()).expect_err("no password");
+    assert!(
+        matches!(error, RemoteError::AuthenticationCancelled { .. }),
+        "{error:?}",
+    );
 }
 
 #[test]
@@ -229,6 +265,34 @@ fn a_credential_helper_can_be_the_name_of_a_program_on_the_path() {
     let path = env::join_paths(directories).expect("no colon");
     session.environment = iter::once(("PATH", path)).collect();
     assert_eq!(try_fetch(&local, &session).expect("fetch"), 1);
+}
+
+#[test]
+fn a_credential_helper_that_fails_is_passed_over() {
+    let directory = served();
+    let server = with_login(&directory);
+    let local = follower(&server.url("source.git"));
+    local.git(["config", "credential.helper", "!false"]);
+    let knows = r"!printf 'username=user\npassword=right password\n' #";
+    local.git(["config", "--add", "credential.helper", knows]);
+    assert_eq!(try_fetch(&local, &session()).expect("fetch"), 1);
+}
+
+#[test]
+fn a_credential_helper_can_forbid_every_further_question() {
+    let directory = served();
+    let server = with_login(&directory);
+    let local = follower(&server.url("source.git"));
+    local.git(["config", "credential.helper", "!echo quit=1 #"]);
+    let knows = r"!printf 'username=user\npassword=right password\n' #";
+    local.git(["config", "--add", "credential.helper", knows]);
+    let script = Script::default().with_logins([("user", "right password")]);
+    let outcome = try_fetch(&local, &session_with(script.clone()));
+    assert!(
+        matches!(outcome, Err(RemoteError::AuthenticationCancelled { .. })),
+        "{outcome:?}",
+    );
+    assert_eq!(script.questions(), [""; 0]);
 }
 
 #[test]

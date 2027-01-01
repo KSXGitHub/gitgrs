@@ -76,6 +76,27 @@ fn a_web_page_is_no_repository() {
 }
 
 #[test]
+fn a_server_that_redirects_for_ever_is_an_error() {
+    let directory = served();
+    let options = Options {
+        new_address: "/moved".to_owned(),
+        ..Options::default()
+    };
+    let server = HttpServer::with_options(directory.path(), options);
+    let error = try_fetch(&follower(&server.url("moved/source.git")), &session());
+    assert!(
+        matches!(
+            error,
+            Err(RemoteError::Redirect {
+                reason: "there are too many redirects",
+                ..
+            }),
+        ),
+        "{error:?}",
+    );
+}
+
+#[test]
 fn a_repository_that_is_not_there_is_named() {
     let directory = served();
     let server = HttpServer::start(directory.path());

@@ -118,17 +118,18 @@ impl Passwords {
     }
 
     fn offer_of_helpers(&self, session: &Session) -> RemoteResult<Option<Offer>> {
-        let answer = self.helpers.ask(&session.cancel)?;
-        Ok(answer.map(
-            |HelperAnswer {
-                 credential,
-                 receipt,
-             }| Offer {
+        match self.helpers.ask(&session.cancel)? {
+            HelperAnswer::Credential {
+                credential,
+                receipt,
+            } => Ok(Some(Offer {
                 credential,
                 source: Source::Helpers,
                 receipt: Some(receipt),
-            },
-        ))
+            })),
+            HelperAnswer::Nothing => Ok(None),
+            HelperAnswer::Quit => Err(gave_up(&self.url, self.refused_user.is_some())),
+        }
     }
 
     fn offer_of_memory(&self, session: &Session) -> Option<Offer> {
@@ -166,7 +167,7 @@ impl Passwords {
     }
 }
 
-/// What happened when the user gave no answer, after a server that had refused
+/// What happened when the user or a helper gave up, after a server that had refused
 /// some credential or none.
 pub(crate) fn gave_up(url: &RemoteUrl, refused: bool) -> RemoteError {
     let url = url.to_string();
