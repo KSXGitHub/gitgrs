@@ -1,9 +1,9 @@
-use super::{Address, Socket, resolve};
-use crate::RemoteError;
+use super::{Address, Attributed, Socket, resolve};
+use crate::{RemoteError, session::FailureSlot};
 use gitgrs_worker::Cancel;
 use pretty_assertions::assert_eq;
 use std::{
-    io::{ErrorKind, Read, Write},
+    io::{self, ErrorKind, Read, Write},
     net::{TcpListener, TcpStream},
     thread,
     time::{Duration, Instant},
@@ -64,6 +64,40 @@ fn a_broken_connection_is_an_error_at_once() {
     let limit = Duration::from_secs(5);
     let error = socket.read_within(limit, &mut [0]).expect_err("a reset");
     assert_eq!(error.kind(), ErrorKind::ConnectionReset);
+}
+
+/// Fails with an error of this kind.
+struct Failing(ErrorKind);
+
+impl Read for Failing {
+    fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+        Err(self.0.into())
+    }
+}
+
+#[test]
+fn a_server_is_named_if_it_stopped_answering_and_for_nothing_else() {
+    for (kind, is_named) in [
+        (ErrorKind::TimedOut, true),
+        (ErrorKind::ConnectionReset, false),
+    ] {
+        let failures = FailureSlot::default();
+        let mut stream = Attributed {
+            stream: Failing(kind),
+            address: Address {
+                host: "host".to_owned(),
+                port: 1,
+            },
+            failures: failures.clone(),
+        };
+        let error = stream.read(&mut [0]).expect_err("it fails");
+        assert_eq!(error.kind() != kind, is_named);
+        let reason = failures.take().map(|reason| reason.to_string());
+        assert_eq!(
+            reason,
+            is_named.then(|| "host:1 stopped answering".to_owned()),
+        );
+    }
 }
 
 #[test]

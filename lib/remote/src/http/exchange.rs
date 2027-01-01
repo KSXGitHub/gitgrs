@@ -7,6 +7,7 @@ use crate::{
     RemoteError, RemoteResult, RemoteUrl, Session,
     credentials::{Credential, Offer, Passwords},
     session::FailureSlot,
+    socket::Attributed,
 };
 use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 use gix::ThreadSafeRepository;
@@ -199,7 +200,7 @@ impl Exchange {
     /// The answer in a response, and keep the passwords that led to it. A failure
     /// says nothing about them.
     fn finish(&mut self, url: &str, response: Response<Body>) -> RemoteResult<Answer> {
-        let answer = answer(url, response)?;
+        let answer = answer(&self.failures, url, response)?;
         for login in self.left_behind.iter_mut().chain(&mut self.login) {
             login.accept(&self.session)?;
         }
@@ -262,7 +263,7 @@ impl StreamingPost {
             .agent
             .run(self.request.map(|()| body))
             .map_err(|error| explain(&self.failures, &self.url, error))?;
-        answer(&self.url, response)
+        answer(&self.failures, &self.url, response)
     }
 }
 
@@ -275,7 +276,7 @@ fn basic(credential: &Credential) -> String {
 }
 
 /// The response, unless it reports an error.
-fn answer(url: &str, response: Response<Body>) -> RemoteResult<Answer> {
+fn answer(failures: &FailureSlot, url: &str, response: Response<Body>) -> RemoteResult<Answer> {
     let status = response.status();
     if !status.is_success() {
         return Err(refusal(url, response));
@@ -294,7 +295,11 @@ fn answer(url: &str, response: Response<Body>) -> RemoteResult<Answer> {
     }
     Ok(Answer {
         head,
-        body: Box::new(BufReader::new(response.into_body().into_reader())),
+        body: Box::new(BufReader::new(Attributed {
+            stream: response.into_body().into_reader(),
+            address: RemoteUrl::parse(url)?.address(),
+            failures: failures.clone(),
+        })),
     })
 }
 
@@ -382,3 +387,6 @@ fn explain(failures: &FailureSlot, url: &str, error: ureq::Error) -> RemoteError
         },
     }
 }
+
+#[cfg(test)]
+mod tests;
