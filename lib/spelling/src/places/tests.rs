@@ -158,3 +158,11 @@ fn a_bare_environment_has_the_usual_places() {
     assert_eq!(places.directories(), paths(&expected));
     assert_eq!(places.locale, None);
 }
+
+#[test]
+fn this_computer_has_the_usual_places() {
+    let places = Places::of_user();
+    for usual in paths(&["/usr/share/hunspell", "/usr/share/myspell"]) {
+        assert!(places.directories().contains(&usual), "{places:?}");
+    }
+}

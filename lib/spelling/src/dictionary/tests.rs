@@ -1,7 +1,7 @@
-use super::{Dictionary, UnusableDictionary};
+use super::{Dictionary, MOST_BYTES, UnusableDictionary, read};
 use crate::{Installed, Places};
 use pretty_assertions::assert_eq;
-use std::fs;
+use std::fs::{self, File};
 use tempfile::TempDir;
 
 const RULES: &str = "SET UTF-8\nTRY esianrtolcdugmphbyfvkw\nSFX S Y 1\nSFX S 0 s .\n";
@@ -58,6 +58,31 @@ fn what_is_too_long_for_a_word_is_left_alone() {
     let long = "x".repeat(1 << 20);
     assert!(dictionary.knows(&long));
     assert_eq!(dictionary.suggest(&long, 5), [""; 0]);
+}
+
+#[test]
+fn a_word_of_a_hundred_letters_is_still_looked_up() {
+    let (most, more) = ("x".repeat(100), "x".repeat(101));
+    let words = format!("2\n{}y\n{most}y\n", "x".repeat(99));
+    let dictionary = load(RULES.as_bytes(), words.as_bytes()).expect("load the dictionary");
+    assert!(!dictionary.knows(&most));
+    assert!(dictionary.knows(&more));
+    assert!(!dictionary.suggest(&most, 5).is_empty());
+    assert_eq!(dictionary.suggest(&more, 5), [""; 0]);
+}
+
+/// The files are holes, which take no space on the disk.
+#[test]
+fn a_file_that_is_too_large_is_refused() {
+    let directory = TempDir::new().expect("make a directory");
+    let path = directory.path().join("xx.dic");
+    let file = File::create(&path).expect("make a file");
+    file.set_len(MOST_BYTES).expect("make it large");
+    let content = read(&path).expect("read the file");
+    assert_eq!(content.len() as u64, MOST_BYTES);
+    file.set_len(MOST_BYTES + 2).expect("make it larger");
+    let error = read(&path).expect_err("refuse the file");
+    assert!(matches!(error, UnusableDictionary::TooLarge(_)), "{error}");
 }
 
 #[test]

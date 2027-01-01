@@ -1,4 +1,4 @@
-use super::CustomActions;
+use super::{CustomActions, Scope};
 use crate::{Check, InputHistory, Level, Template};
 use gitgrs_fixture::Fixture;
 use gitgrs_git::Repository;
@@ -94,4 +94,31 @@ fn a_command_that_cannot_be_split_is_named() {
     let actions = read("[gitg.actions.global \"a\"]\nname = First\ncommand = echo 'a\n");
     assert_eq!(actions.broken, ["First"]);
     assert!(actions.global.is_empty());
+}
+
+#[test]
+fn every_menu_has_its_own_actions() {
+    let scopes = [Scope::Global, Scope::Reference, Scope::Commits];
+    let config = scopes.map(|scope| format!("[gitg.actions.{scope} \"a\"]\nname = {scope}\n"));
+    let actions = read(&config.concat());
+    for scope in scopes {
+        let names = actions.of(scope).iter().map(|action| &action.item.name);
+        let names: Vec<&String> = names.collect();
+        assert_eq!(names, [&scope.to_string()]);
+    }
+}
+
+#[test]
+fn a_question_has_the_level_that_is_named() {
+    for (name, expected) in [
+        ("info", Level::Info),
+        ("warning", Level::Warning),
+        ("ERROR", Level::Error),
+        ("question", Level::Question),
+        ("unknown", Level::Question),
+    ] {
+        let action = "[gitg.actions.global \"a\"]\nname = First\nquestion-level";
+        let actions = read(&format!("{action} = {name}\n"));
+        assert_eq!(actions.global[0].question.level, expected, "{name}");
+    }
 }

@@ -15,6 +15,7 @@ fn a_script_is_what_a_shell_is_told_to_run() {
         ("env A=1 bash --norc -c script", Some(5)),
         ("bash -euo pipefail -c script", Some(4)),
         ("bash -c -e script name", Some(3)),
+        ("bash --rcfile file", None),
         ("bash script.sh -c", None),
         ("git log -c", None),
         ("bash -c", None),
@@ -38,6 +39,8 @@ fn placeholders_become_quoted_variables() {
         (r#"echo "a $name b""#, r#"echo "a ""$name"" b""#),
         ("echo 'a ${remote-name}'", r#"echo 'a '"$remote_name"''"#),
         (r#"echo \"$name"#, r#"echo \""$name""#),
+        ("echo 'a' $name", r#"echo 'a' "$name""#),
+        (r#"echo "a" $name"#, r#"echo "a" "$name""#),
         ("$question true $HOME", " true $HOME"),
         ("echo ${name##*/}", "echo ${name##*/}"),
     ] {

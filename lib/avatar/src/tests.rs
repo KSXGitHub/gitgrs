@@ -1,4 +1,4 @@
-use crate::{AvatarKey, Avatars, FRESH, FetchError};
+use crate::{AvatarKey, Avatars, FetchError};
 use gitgrs_fixture::Fixture;
 use pretty_assertions::assert_eq;
 use std::{
@@ -47,8 +47,8 @@ fn find(avatars: &Avatars) -> Option<Vec<u8>> {
     found.picture
 }
 
-fn grow_old(file: &Path) {
-    let then = SystemTime::now() - FRESH - Duration::from_secs(1);
+fn grow_old(file: &Path, age: Duration) {
+    let then = SystemTime::now() - age;
     let file = File::options().write(true).open(file).expect("open it");
     file.set_modified(then).expect("change the time");
 }
@@ -88,11 +88,23 @@ fn a_person_without_a_picture_is_remembered() {
 }
 
 #[test]
+fn a_copy_is_good_for_a_week() {
+    let cache = Fixture::empty_directory();
+    let file = cache.join(key().to_string());
+    fs::write(&file, "copy").expect("write a copy");
+    grow_old(&file, Duration::from_hours(7 * 24 - 1));
+    let (server, requests) = serve(vec![answer("200 OK", "new")]);
+    let avatars = Avatars::new(server, cache.path().to_owned());
+    assert_eq!(find(&avatars).as_deref(), Some(b"copy".as_slice()));
+    assert!(requests.try_recv().is_err());
+}
+
+#[test]
 fn an_old_copy_is_replaced_if_the_server_answers() {
     let cache = Fixture::empty_directory();
     let file = cache.join(key().to_string());
     fs::write(&file, "old").expect("write a copy");
-    grow_old(&file);
+    grow_old(&file, Duration::from_hours(7 * 24 + 1));
     let answers = vec![answer("500 Oops", ""), answer("200 OK", "new")];
     let (server, _requests) = serve(answers);
     let avatars = Avatars::new(server, cache.path().to_owned());
