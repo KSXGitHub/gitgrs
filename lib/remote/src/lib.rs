@@ -2,8 +2,8 @@
 //!
 //! Every function blocks until its [`Session`] is cancelled or the operation is
 //! done, so a program with a window calls it from a `gitgrs_worker` job. None of
-//! them starts `git` or `ssh`. The programs that one may start are the
-//! credential helpers that the user configured, and the hooks, which a
+//! them needs `git` or `ssh`. The programs that one may start are the credential
+//! helpers and the SSH command that the user configured, and the hooks, which a
 //! [`HookRunner`] runs.
 
 pub use clone::{CloneOptions, CloneReport, SubmoduleFailure, clone};

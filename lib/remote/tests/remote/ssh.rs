@@ -1,3 +1,4 @@
+mod command;
 mod host_key;
 
 use crate::support::{

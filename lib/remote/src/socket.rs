@@ -74,31 +74,8 @@ impl Socket {
         restored.is_ok() && received.is_err_and(|error| error.kind() == ErrorKind::WouldBlock)
     }
 
-    /// Repeat `transfer` for as long as it reports that its short time is up.
-    fn patiently<Output>(
-        &mut self,
-        limit: Duration,
-        mut transfer: impl FnMut(&mut TcpStream) -> io::Result<Output>,
-    ) -> io::Result<Output> {
-        let start = Instant::now();
-        loop {
-            match transfer(&mut self.stream) {
-                Err(error) if is_short_wait(&error) => {
-                    if self.cancel.is_cancelled() {
-                        return Err(io::Error::new(ErrorKind::ConnectionAborted, "cancelled"));
-                    }
-                    if start.elapsed() >= limit {
-                        return Err(io::Error::from(ErrorKind::TimedOut));
-                    }
-                }
-                Err(error) if error.kind() == ErrorKind::Interrupted => (),
-                outcome => return outcome,
-            }
-        }
-    }
-
     pub(crate) fn read_within(&mut self, limit: Duration, buffer: &mut [u8]) -> io::Result<usize> {
-        self.patiently(limit, |stream| stream.read(buffer))
+        patiently(&self.cancel, limit, || self.stream.read(buffer))
     }
 }
 
@@ -110,11 +87,35 @@ impl Read for Socket {
 
 impl Write for Socket {
     fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
-        self.patiently(SILENCE_LIMIT, |stream| stream.write(buffer))
+        patiently(&self.cancel, SILENCE_LIMIT, || self.stream.write(buffer))
     }
 
     fn flush(&mut self) -> io::Result<()> {
         self.stream.flush()
+    }
+}
+
+/// Repeat a transfer through a stream, which gives up after [`POLL_INTERVAL`],
+/// until something happens.
+pub(crate) fn patiently<Output>(
+    cancel: &Cancel,
+    limit: Duration,
+    mut transfer: impl FnMut() -> io::Result<Output>,
+) -> io::Result<Output> {
+    let start = Instant::now();
+    loop {
+        match transfer() {
+            Err(error) if is_short_wait(&error) => {
+                if cancel.is_cancelled() {
+                    return Err(io::Error::new(ErrorKind::ConnectionAborted, "cancelled"));
+                }
+                if start.elapsed() >= limit {
+                    return Err(io::Error::from(ErrorKind::TimedOut));
+                }
+            }
+            Err(error) if error.kind() == ErrorKind::Interrupted => (),
+            outcome => return outcome,
+        }
     }
 }
 

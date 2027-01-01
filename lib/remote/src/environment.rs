@@ -20,6 +20,10 @@ impl Environment {
         env::vars_os().collect()
     }
 
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (&OsString, &OsString)> {
+        self.0.iter()
+    }
+
     /// The value of a variable, unless it is unset or empty.
     pub(crate) fn get(&self, name: &str) -> Option<&OsStr> {
         self.0

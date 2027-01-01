@@ -1,22 +1,16 @@
 use super::{
+    conversation::{Speaker, is_about_missing_repository},
     host_key::library_error,
     login::Connection,
     runner::{Either, Runner, either},
 };
 use crate::{
     RemoteError, RemoteResult, RemoteUrl,
-    session::FailureSlot,
     socket::{Address, SILENCE_LIMIT},
 };
 use bstr::ByteSlice;
 use russh::{ChannelMsg, ChannelReadHalf, ChannelWriteHalf, client::Msg};
-use std::{
-    collections::VecDeque,
-    io::{self, Read, Write},
-    pin::pin,
-    sync::{Arc, Mutex, PoisonError},
-    time::Duration,
-};
+use std::{collections::VecDeque, io::Read, pin::pin, time::Duration};
 
 /// How much is collected before it is sent.
 const PACKET_SIZE: usize = 32 * 1024;
@@ -39,7 +33,6 @@ pub(super) struct Program {
     input: ChannelWriteHalf<Msg>,
     unsent: Vec<u8>,
     received: Received,
-    failures: FailureSlot,
 }
 
 /// What the program sent.
@@ -82,7 +75,6 @@ impl Received {
 pub(super) struct Place {
     pub address: Address,
     pub url: RemoteUrl,
-    pub failures: FailureSlot,
 }
 
 impl Program {
@@ -92,13 +84,9 @@ impl Program {
         connections: Vec<Connection>,
         place: Place,
         command: &[u8],
-        variables: &[(&str, &str)],
+        variable: Option<(&str, &str)>,
     ) -> RemoteResult<Self> {
-        let Place {
-            address,
-            url,
-            failures,
-        } = place;
+        let Place { address, url } = place;
         let Some(connection) = connections.last() else {
             return Err(RemoteError::Ssh {
                 reason: "there is no connection".to_owned(),
@@ -107,8 +95,8 @@ impl Program {
         let channel = runner
             .wait(&address.to_string(), SILENCE_LIMIT, async {
                 let channel = connection.channel_open_session().await?;
-                for (name, value) in variables {
-                    channel.set_env(false, *name, *value).await?;
+                if let Some((name, value)) = variable {
+                    channel.set_env(false, name, value).await?;
                 }
                 channel.exec(true, command).await?;
                 Ok(channel)
@@ -124,7 +112,6 @@ impl Program {
             input,
             unsent: Vec::new(),
             received: Received::default(),
-            failures,
         };
         while !program.received.has_started && !program.received.is_over {
             program.receive(SILENCE_LIMIT)?;
@@ -145,18 +132,6 @@ impl Program {
         Ok(())
     }
 
-    fn read(&mut self, buffer: &mut [u8]) -> RemoteResult<usize> {
-        self.send()?;
-        while self.received.unread.is_empty() && !self.received.output_ended {
-            self.receive(SILENCE_LIMIT)?;
-        }
-        if self.received.unread.is_empty() {
-            self.check_exit()?;
-        }
-        // This source never fails.
-        Ok(self.received.unread.read(buffer).unwrap_or_default())
-    }
-
     /// Fail if the program did, which the other side reports after the output.
     fn check_exit(&mut self) -> RemoteResult<()> {
         while !self.received.is_over {
@@ -175,18 +150,32 @@ impl Program {
             _ => Err(explain_complaint(&self.url, complaint)),
         }
     }
+}
+
+impl Speaker for Program {
+    fn read(&mut self, buffer: &mut [u8]) -> RemoteResult<usize> {
+        self.flush()?;
+        while self.received.unread.is_empty() && !self.received.output_ended {
+            self.receive(SILENCE_LIMIT)?;
+        }
+        if self.received.unread.is_empty() {
+            self.check_exit()?;
+        }
+        // This source never fails.
+        Ok(self.received.unread.read(buffer).unwrap_or_default())
+    }
 
     fn write(&mut self, bytes: &[u8]) -> RemoteResult<()> {
         self.unsent.extend_from_slice(bytes);
         if self.unsent.len() < PACKET_SIZE {
             return Ok(());
         }
-        self.send()
+        self.flush()
     }
 
-    /// Send what was written. What the program writes in the meantime is taken
-    /// in, because a program that cannot write may stop reading.
-    fn send(&mut self) -> RemoteResult<()> {
+    /// What the program writes in the meantime is taken in, because a program that
+    /// cannot write may stop reading.
+    fn flush(&mut self) -> RemoteResult<()> {
         if self.unsent.is_empty() {
             return Ok(());
         }
@@ -214,13 +203,7 @@ impl Program {
 
 /// What a server means by a message on the standard error of a program.
 fn explain_complaint(url: &RemoteUrl, complaint: &str) -> RemoteError {
-    const MISSING: [&str; 3] = [
-        "does not appear to be a git repository",
-        "repository not found",
-        "could not be found",
-    ];
-    let lower_case = complaint.to_lowercase();
-    if MISSING.iter().any(|phrase| lower_case.contains(phrase)) {
+    if is_about_missing_repository(complaint) {
         return RemoteError::RepositoryNotFound {
             url: url.to_string(),
         };
@@ -231,41 +214,5 @@ fn explain_complaint(url: &RemoteUrl, complaint: &str) -> RemoteError {
         } else {
             complaint.to_owned()
         },
-    }
-}
-
-/// One half of the connection to a program. The protocol library takes the
-/// halves apart.
-#[derive(Clone)]
-pub(super) struct Half(Arc<Mutex<Program>>);
-
-impl Half {
-    pub(super) fn new(program: Program) -> Self {
-        Self(Arc::new(Mutex::new(program)))
-    }
-
-    fn with<Output>(
-        &self,
-        access: impl FnOnce(&mut Program) -> RemoteResult<Output>,
-    ) -> io::Result<Output> {
-        let mut program = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        access(&mut program).map_err(|error| program.failures.record(error))
-    }
-}
-
-impl Read for Half {
-    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
-        self.with(|program| program.read(buffer))
-    }
-}
-
-impl Write for Half {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        self.with(|program| program.write(bytes))
-            .map(|()| bytes.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        self.with(Program::send)
     }
 }
