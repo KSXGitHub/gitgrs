@@ -48,6 +48,40 @@ pub fn is_between_characters(text: Seq<u8>, at: Int) -> bool {
     pearlite! { at == 0 || at == text.len() || text[at]@ < 128 || text[at]@ >= 192 }
 }
 
+/// Whether two texts have no more than `count` bytes in common before a place that is between
+/// characters in both.
+#[logic(open(crate))]
+pub fn is_longest_start(old: Seq<u8>, new: Seq<u8>, count: Int) -> bool {
+    pearlite! {
+        forall<other: Int> begin_alike(old, new, other)
+            && is_between_characters(old, other) && is_between_characters(new, other)
+            ==> other <= count
+    }
+}
+
+/// Whether two texts have no more than `count` bytes in common after a place that is between
+/// characters in both, out of the last `most`.
+#[logic(open(crate))]
+pub fn is_longest_end(old: Seq<u8>, new: Seq<u8>, most: Int, count: Int) -> bool {
+    pearlite! {
+        forall<other: Int> other <= most && end_alike(old, new, other)
+            && is_between_characters(old, old.len() - other)
+            && is_between_characters(new, new.len() - other)
+            ==> other <= count
+    }
+}
+
+/// Whether nothing that both texts share is left at the start of their parts, nor at the end.
+#[logic(open(crate))]
+pub fn are_smallest(texts: (Seq<u8>, Seq<u8>), parts: (Range<usize>, Range<usize>)) -> bool {
+    pearlite! {
+        let (old, new) = texts;
+        let start = parts.0.start@;
+        is_longest_start(old, new, start) && is_longest_end(
+            old, new, least(old.len(), new.len()) - start, old.len() - parts.0.end@)
+    }
+}
+
 /// Whether `part` is a part of `text` that starts and ends between characters.
 #[logic(open(crate))]
 pub fn is_part(part: Range<usize>, text: Seq<u8>) -> bool {
