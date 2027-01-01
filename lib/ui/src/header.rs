@@ -20,10 +20,18 @@ const ACTIVITIES: [(Activity, Icon, &str); 2] = [
 pub(crate) struct Header<'text> {
     pub(crate) title: &'text str,
     pub(crate) subtitle: &'text str,
-    /// The activity of the open repository. Nothing for the list of projects.
-    pub(crate) activity: Option<Activity>,
+    pub(crate) place: Place,
     /// Whether the search bar is there, or nothing where there is nothing to search.
     pub(crate) is_searching: Option<bool>,
+}
+
+/// What is under the header bar.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Place {
+    Projects,
+    /// It only has a history.
+    BareRepository,
+    Activity(Activity),
 }
 
 /// What the user did to the header bar.
@@ -64,7 +72,7 @@ impl Header<'_> {
         let inner = rect.shrink2(vec2(10.0, 0.0));
         let layout = Layout::left_to_right(Align::Center);
         let mut left = ui.new_child(UiBuilder::new().max_rect(inner).layout(layout));
-        if self.activity.is_some() {
+        if self.place != Place::Projects {
             let back = header_button(&mut left, Icon::Back, "Projects", env.theme);
             action.goes_back = back.clicked();
         }
@@ -73,7 +81,7 @@ impl Header<'_> {
         let mut right = ui.new_child(UiBuilder::new().max_rect(inner).layout(layout));
         window_buttons(&mut right, env);
         extra(&mut right, env, Side::End);
-        if let Some(activity) = self.activity {
+        if let Place::Activity(activity) = self.place {
             right.scope(|ui| {
                 ui.set_width(84.0);
                 let layout = Layout::left_to_right(Align::Center);

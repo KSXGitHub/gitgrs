@@ -76,7 +76,7 @@ fn switch_screen(ui: &Ui, workspace: &mut Workspace, env: &mut Env<'_>) {
         (Key::Num2, Activity::Commit),
     ] {
         if pressed(ui, Modifiers::ALT, key) {
-            workspace.activity = activity;
+            workspace.show_activity(activity);
         }
     }
 }

@@ -258,14 +258,6 @@ fn a_clean_repository_says_so() {
     }
 }
 
-#[test]
-fn a_bare_repository_has_nothing_to_commit() {
-    let fixture = Fixture::empty_directory();
-    fixture.git(["init", "--quiet", "--bare"]);
-    let mut stage = Stage::open_to_commit(&fixture);
-    stage.wait_for("This repository is bare");
-}
-
 /// `main` and `side` disagree on `a`.
 pub(super) fn conflicting() -> Fixture {
     let fixture = Fixture::new();

@@ -1,6 +1,6 @@
 pub(crate) mod links;
 
-use crate::notice::Notice;
+use crate::{notice::Notice, user::User};
 use bstr::{BString, ByteSlice};
 use gitgrs_custom_action::CustomActions;
 use gitgrs_git::{
@@ -9,10 +9,7 @@ use gitgrs_git::{
 };
 use gitgrs_text::ZonedDateTime;
 use links::MessageLinks;
-use std::{
-    path::{Path, PathBuf},
-    sync::Arc,
-};
+use std::{path::Path, sync::Arc};
 
 /// A repository as it was when it was last read.
 #[derive(Debug)]
@@ -112,13 +109,13 @@ impl Opened {
         }
     }
 
-    pub(crate) fn heading(&self) -> Heading {
+    pub(crate) fn heading(&self, user: &User) -> Heading {
         let location = self.repository.location();
         let name = location.name();
         let parent = location.work_dir.as_deref().and_then(Path::parent);
         Heading {
             title: match parent {
-                Some(parent) => format!("{name} ({})", abbreviate_home(parent)),
+                Some(parent) => format!("{name} ({})", user.abbreviate(parent)),
                 None => name.clone(),
             },
             branch: match &self.snapshot.head {
@@ -183,16 +180,4 @@ impl RepositorySettings {
             mainline: names.map(RefName::new).filter_map(Result::ok).collect(),
         }
     }
-}
-
-/// The path with the home directory as `~`.
-pub(crate) fn abbreviate_home(path: &Path) -> String {
-    let home = std::env::home_dir();
-    let below = home.as_ref().and_then(|home| path.strip_prefix(home).ok());
-    let path = match below {
-        Some(below) if below.as_os_str().is_empty() => PathBuf::from("~"),
-        Some(below) => Path::new("~").join(below),
-        None => path.to_owned(),
-    };
-    path.to_string_lossy().into_owned()
 }

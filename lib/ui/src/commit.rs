@@ -55,8 +55,6 @@ pub(crate) struct CommitView {
     work: Work,
     confirmed: (Sender<Change>, Receiver<Change>),
     skips_hooks: bool,
-    /// Whether the repository has no files of its own.
-    is_bare: bool,
 }
 
 /// Finds out what has changed.
@@ -67,8 +65,6 @@ struct Reader {
     has_read: bool,
     /// Whether something may have happened since the last job started.
     is_outdated: bool,
-    /// Whether the window had the focus in the last frame.
-    was_focused: bool,
 }
 
 /// What is shown about the chosen files.
@@ -83,10 +79,6 @@ enum Detail {
     },
     Move(Section, Box<MoveView>),
     DirtySubmodule(Box<DirtyView>),
-}
-
-fn is_bare(opened: &Opened) -> bool {
-    opened.repository.location().work_dir.is_none()
 }
 
 /// What a diff can show of some files.
@@ -105,7 +97,6 @@ fn offers(chosen: &[&Item]) -> Vec<Offer> {
 impl CommitView {
     pub(crate) fn new(opened: Arc<Opened>) -> Self {
         Self {
-            is_bare: is_bare(&opened),
             opened,
             reader: Reader {
                 is_outdated: true,
@@ -122,7 +113,6 @@ impl CommitView {
 
     /// Show the repository as it is now.
     pub(crate) fn update(&mut self, opened: Arc<Opened>) {
-        self.is_bare = is_bare(&opened);
         self.opened = opened;
         self.refresh();
     }
@@ -145,10 +135,6 @@ impl CommitView {
             }
         }
         let reader = &mut self.reader;
-        let has_returned = env.window.is_focused && !reader.was_focused;
-        reader.was_focused = env.window.is_focused;
-        // Other programs change files while the window is in the background.
-        reader.is_outdated |= has_returned;
         // A job that is already reading goes on, because a steady stream of changes would
         // otherwise keep every one from finishing.
         if reader.job.is_none() && mem::take(&mut reader.is_outdated) {
@@ -249,10 +235,6 @@ impl CommitView {
 
     /// Draw the activity in `rect`.
     pub(crate) fn show(&mut self, ui: &mut Ui, rect: Rect, env: &mut Env<'_>) {
-        if self.is_bare {
-            let text = "This repository is bare, so there are no files to commit";
-            return say(ui, rect, text, env);
-        }
         self.poll(env);
         let mut sizes = *env.files.window.get();
         let before = sizes;

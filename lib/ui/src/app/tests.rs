@@ -209,3 +209,24 @@ fn a_window_has_a_border_unless_it_is_maximised() {
     stage.frame();
     assert_eq!(stage.pixel(edge), stage.pixel(inside));
 }
+
+#[test]
+fn a_bare_repository_has_only_a_history() {
+    let fixture = Fixture::new();
+    fixture.commit_file("file", "1", "Begin");
+    let bare = Fixture::empty_directory();
+    let source = fixture.path().display().to_string();
+    bare.git(["clone", "--quiet", "--bare", &source, "."]);
+    let button = [1150, 14];
+    let between = [900, 14];
+    let mut stage = Stage::open(&fixture);
+    stage.wait_for("Begin");
+    assert_ne!(stage.pixel(button), stage.pixel(between));
+    let mut stage = Stage::open_to_commit(&bare);
+    stage.wait_for("Begin");
+    stage.settled_picture("bare");
+    assert_eq!(stage.pixel(button), stage.pixel(between));
+    stage.key(Modifiers::ALT, Key::Num2);
+    stage.frame();
+    assert!(stage.shows("Begin"));
+}

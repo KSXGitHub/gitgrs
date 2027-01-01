@@ -18,11 +18,12 @@ use std::sync::Arc;
 pub(crate) struct Workspace {
     opened: Arc<Opened>,
     pub(crate) heading: Heading,
-    pub(crate) activity: Activity,
+    activity: Activity,
     pub(crate) history: HistoryView,
     commit: CommitView,
     refresh: Option<Refresh>,
     watching: Watching,
+    was_focused: bool,
 }
 
 /// Reading the repository again.
@@ -104,6 +105,19 @@ fn find_ref(snapshot: &RefSnapshot, short: &BString) -> Option<RowKey> {
     known.next().map(RowKey::Ref)
 }
 
+fn is_bare(opened: &Opened) -> bool {
+    opened.repository.location().work_dir.is_none()
+}
+
+/// The activity, unless it needs the working directory that a bare repository lacks.
+fn possible(activity: Activity, opened: &Opened) -> Activity {
+    if is_bare(opened) {
+        Activity::History
+    } else {
+        activity
+    }
+}
+
 impl Workspace {
     pub(crate) fn new(
         opened: Opened,
@@ -114,7 +128,7 @@ impl Workspace {
         let opened = Arc::new(opened);
         let preferred = env.preferences.history.default_selection;
         let row = start.row(&opened.snapshot, preferred);
-        let heading = opened.heading();
+        let heading = opened.heading(env.user);
         env.command(WindowCommand::SetTitle(heading.window.clone()));
         if let StartSelection::Ref(name) = start
             && row == RowKey::default()
@@ -129,12 +143,13 @@ impl Workspace {
             env.report(notice);
         }
         Self {
-            activity,
+            activity: possible(activity, &opened),
             heading,
             history: HistoryView::new(Arc::clone(&opened), row, env),
             commit: CommitView::new(Arc::clone(&opened)),
             refresh: None,
             watching: Watching::Off,
+            was_focused: env.window.is_focused,
             opened,
         }
     }
@@ -164,6 +179,12 @@ impl Workspace {
 
     pub(crate) fn poll(&mut self, env: &mut Env<'_>) {
         self.watch(env);
+        let has_returned = env.window.is_focused && !self.was_focused;
+        self.was_focused = env.window.is_focused;
+        if has_returned {
+            // Other programs change things while the window is in the background.
+            self.read_again(env, Reason::Noticed);
+        }
         let Some(refresh) = &mut self.refresh else {
             return;
         };
@@ -179,7 +200,8 @@ impl Workspace {
             Ok(opened) => {
                 if reason == Reason::AskedFor || opened.differs_from(&self.opened) {
                     self.opened = Arc::new(opened);
-                    self.heading = self.opened.heading();
+                    self.activity = possible(self.activity, &self.opened);
+                    self.heading = self.opened.heading(env.user);
                     self.history.update(Arc::clone(&self.opened), env);
                     self.commit.update(Arc::clone(&self.opened));
                 } else {
@@ -188,6 +210,19 @@ impl Workspace {
             }
             Err(error) => env.report(Notice::error("The repository could not be read", &error)),
         }
+    }
+
+    pub(crate) fn activity(&self) -> Activity {
+        self.activity
+    }
+
+    /// Whether there are files that could be committed.
+    pub(crate) fn can_commit(&self) -> bool {
+        !is_bare(&self.opened)
+    }
+
+    pub(crate) fn show_activity(&mut self, activity: Activity) {
+        self.activity = possible(activity, &self.opened);
     }
 
     pub(crate) fn opened(&self) -> &Arc<Opened> {
