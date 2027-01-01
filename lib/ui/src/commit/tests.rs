@@ -319,3 +319,26 @@ fn a_repository_inside_is_listed_and_cannot_be_deleted() {
     stage.key(Modifiers::COMMAND, Key::S);
     wait_for_status(&mut stage, &fixture, &["A  inner"]);
 }
+
+/// The file was chosen, and the rest was not.
+#[test]
+fn nothing_is_staged_instead_of_a_file_that_is_gone() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    stage.click("a");
+    stage.wait_for("six");
+    fixture.git(["checkout", "--quiet", "--", "a"]);
+    stage.key(Modifiers::NONE, Key::F5);
+    stage.wait_for("Unstaged (2)");
+    let before = status(&fixture);
+    stage.picture("gone");
+    stage.key(Modifiers::COMMAND, Key::S);
+    // Whatever that started is over before this is.
+    stage.click("c");
+    stage.frame();
+    stage.key(Modifiers::COMMAND, Key::S);
+    stage.wait_for("Staged (2)");
+    let after = ["MM b", "D  c", "?? d"];
+    assert_eq!(before, ["MM b", " D c", "?? d"]);
+    assert_eq!(status(&fixture), after);
+}

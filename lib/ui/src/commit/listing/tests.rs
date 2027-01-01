@@ -157,18 +157,54 @@ fn a_reload_keeps_a_header_while_there_is_something_under_it() {
     assert_eq!(chosen(&listing), ["a", "b"]);
 }
 
+/// Otherwise the next key would stage or discard files that nobody has chosen.
 #[test]
-fn a_selection_that_is_gone_falls_back_to_a_header() {
-    for (section, expected) in [
-        (Section::Staged, Section::Staged),
-        (Section::Untracked, Section::Unstaged),
+fn nothing_is_selected_once_the_selection_is_gone() {
+    let header = Row::Header;
+    let item = Row::Item;
+    for (section, path, after, cursor) in [
+        (
+            Section::Staged,
+            "s",
+            files(&["t"], &["a"], &[]),
+            Some(item(Section::Staged, 0)),
+        ),
+        (
+            Section::Unstaged,
+            "b",
+            files(&["s"], &["a", "c"], &[]),
+            Some(item(Section::Unstaged, 1)),
+        ),
+        (
+            Section::Unstaged,
+            "c",
+            files(&["s"], &["a", "b"], &[]),
+            Some(item(Section::Unstaged, 1)),
+        ),
+        (
+            Section::Unstaged,
+            "a",
+            files(&["s"], &[], &["u"]),
+            Some(header(Section::Unstaged)),
+        ),
+        (Section::Untracked, "u", files(&["s"], &["a"], &[]), None),
     ] {
-        let mut listing = listing(&["x"], &[], &["x"]);
-        select(&mut listing, section, "x", Manner::Replace);
-        listing.update(files(&["s"], &["a"], &[]));
-        assert!(listing.choice.is_whole);
-        assert_eq!(listing.choice.section, expected);
+        let mut listing = listing(&["s"], &["a", "b", "c"], &["u"]);
+        select(&mut listing, section, path, Manner::Replace);
+        listing.update(after);
+        assert_eq!(chosen(&listing), [""; 0], "{path}");
+        assert_eq!(listing.choice.cursor, cursor, "{path}");
     }
+}
+
+#[test]
+fn a_header_stays_selected_when_nothing_is_left_under_it() {
+    let mut listing = listing(&["s"], &["a"], &[]);
+    listing.update(files(&["s"], &[], &[]));
+    assert_eq!(chosen(&listing), [""; 0]);
+    assert!(listing.choice.is_selected(Row::Header(Section::Unstaged)));
+    listing.update(files(&["s"], &["b"], &[]));
+    assert_eq!(chosen(&listing), ["b"]);
 }
 
 #[test]

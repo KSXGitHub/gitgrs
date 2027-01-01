@@ -38,6 +38,15 @@ impl Choice {
         }
     }
 
+    /// Nothing, while the keyboard is at `cursor`.
+    pub(super) fn nothing(section: Section, cursor: Option<Row>) -> Self {
+        Self {
+            section,
+            cursor,
+            ..Self::default()
+        }
+    }
+
     /// Some items of a section, of which the keyboard is at `cursor`.
     pub(super) fn of(section: Section, items: Vec<usize>, cursor: Option<usize>) -> Self {
         let cursor = cursor
