@@ -37,7 +37,8 @@ pub struct PushOptions {
 /// that follow them.
 ///
 /// A remote may have several URLs for pushing. There is one attempt for each of
-/// them, and one that fails does not keep the others from being made.
+/// them, and one that fails does not keep the others from being made. A push that
+/// is cancelled after the first of them ends with the attempt that was cancelled.
 ///
 /// A ref that cannot be updated is not an error: [`PushReport::refs`] says so for
 /// each one.
@@ -58,17 +59,22 @@ pub fn push(
         options,
         session: &session.for_operation(),
     };
-    let attempts = configured.urls(Direction::Push).cloned().map(|url| {
+    let mut attempts = Vec::new();
+    for url in configured.urls(Direction::Push).cloned() {
         let remote_url = RemoteUrl::from(url);
-        match push.to(&remote_url) {
-            Err(RemoteError::Cancelled) => Err(RemoteError::Cancelled),
-            outcome => Ok(PushAttempt {
-                remote_url,
-                outcome,
-            }),
+        let outcome = push.to(&remote_url);
+        let is_cancelled = matches!(outcome, Err(RemoteError::Cancelled));
+        if is_cancelled && attempts.is_empty() {
+            return Err(RemoteError::Cancelled);
         }
-    });
-    let attempts = attempts.collect::<RemoteResult<Vec<_>>>()?;
+        attempts.push(PushAttempt {
+            remote_url,
+            outcome,
+        });
+        if is_cancelled {
+            break;
+        }
+    }
     if attempts.is_empty() {
         return Err(RemoteError::UnknownRemote {
             name: remote.clone(),
