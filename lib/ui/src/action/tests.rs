@@ -392,3 +392,19 @@ fn a_stash_is_popped() {
     assert_eq!(fixture.read("one.txt"), b"stashed\n");
     assert_eq!(fixture.git(["stash", "list"]), "");
 }
+
+#[test]
+fn an_item_that_cannot_be_chosen_says_why() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    stage.secondary_click_at(in_sidebar(&stage, "main"));
+    for (item, reason) in [
+        ("Checkout", "This branch is checked out already"),
+        ("Delete…", "Check out another one first"),
+        ("Push “main”…", "This repository has no remote yet"),
+    ] {
+        stage.wait_for(item);
+        stage.hover(item);
+        stage.wait_for(reason);
+    }
+}

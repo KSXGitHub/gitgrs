@@ -324,6 +324,13 @@ fn a_clean_repository_says_so() {
     for text in ["No staged files", "No unstaged files", "No untracked files"] {
         assert!(stage.shows(text), "{text}");
     }
+    for (button, reason) in [
+        ("Stash", "No file that git tracks has changed"),
+        ("Unstage selection", "Select lines of the changes first"),
+    ] {
+        stage.hover(button);
+        stage.wait_for(reason);
+    }
 }
 
 /// `main` and `side` disagree on `a`.

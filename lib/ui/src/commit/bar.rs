@@ -56,11 +56,12 @@ impl BarState<'_> {
                 "Skip commit hooks"
             };
             ui.checkbox(self.skips_hooks, hooks);
-            if ui
-                .add_enabled(self.can_stash && is_idle, Button::new("Stash"))
-                .clicked()
-            {
+            let stash = ui.add_enabled(self.can_stash && is_idle, Button::new("Stash"));
+            if stash.clicked() {
                 action = Some(BarAction::Stash);
+            }
+            if !self.can_stash {
+                stash.on_disabled_hover_text("No file that git tracks has changed");
             }
             show_staging_options(ui, env);
             self.work.show(ui);
@@ -71,7 +72,7 @@ impl BarState<'_> {
                     action = Some(BarAction::Commit);
                 }
                 ui.add_enabled_ui(self.has_picks && is_idle, |ui| {
-                    let clicked = show_line_actions(ui, self.section, is_narrow);
+                    let clicked = show_line_actions(ui, self.section, self.has_picks, is_narrow);
                     action = action.or(clicked.map(BarAction::Lines));
                 });
             });
@@ -80,11 +81,21 @@ impl BarState<'_> {
     }
 }
 
-fn show_line_actions(ui: &mut Ui, section: Section, is_narrow: bool) -> Option<LineAction> {
+fn show_line_actions(
+    ui: &mut Ui,
+    section: Section,
+    has_picks: bool,
+    is_narrow: bool,
+) -> Option<LineAction> {
     let object = if is_narrow { "" } else { " selection" };
     let actions = line_actions(section).iter();
     actions.fold(None, |clicked, (action, verb)| {
         let button = ui.button(format!("{verb}{object}"));
+        let button = if has_picks {
+            button
+        } else {
+            button.on_disabled_hover_text("Select lines of the changes first")
+        };
         clicked.or(button.clicked().then_some(*action))
     })
 }
