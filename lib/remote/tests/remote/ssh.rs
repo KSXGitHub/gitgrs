@@ -2,6 +2,7 @@ mod command;
 mod complaint;
 mod host_key;
 mod password;
+mod unattended;
 
 use crate::support::{
     Hooks, Runs, Script, SshOptions, SshServer, bare, environment, follower, new_key, noise, open,
