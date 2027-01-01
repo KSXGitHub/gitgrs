@@ -11,11 +11,12 @@ use crate::{
 };
 use advertisement::Advertisement;
 use gitgrs_git::{RemoteName, Repository};
-use gix::{Remote, bstr::BString, remote::Direction};
+use gix::{Remote, bstr::BString};
 use gix_transport::client::{MessageKind, WriteMode, blocking_io::Transport};
 use messages::add_line;
 use plan::{Plan, Planned};
 use std::sync::Arc;
+use urls::urls_of;
 
 mod advertisement;
 mod command;
@@ -25,6 +26,7 @@ mod report_status;
 mod send;
 mod status;
 mod tracking;
+mod urls;
 
 #[derive(Clone, Default)]
 pub struct PushOptions {
@@ -63,8 +65,7 @@ pub fn push(
         session: &session.for_operation(),
     };
     let mut attempts = Vec::new();
-    for url in configured.urls(Direction::Push).cloned() {
-        let remote_url = RemoteUrl::from(url);
+    for remote_url in urls_of(&configured, remote)? {
         let outcome = push.to(&remote_url);
         let is_cancelled = matches!(outcome, Err(RemoteError::Cancelled));
         if is_cancelled && attempts.is_empty() {
