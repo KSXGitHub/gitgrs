@@ -1,5 +1,8 @@
-use crate::{env::Env, widget::inside};
-use egui::{Event, Id, Rect, TextEdit, Ui, vec2};
+use crate::{
+    env::Env,
+    widget::{inside, put_cursor_at_end, typed_text},
+};
+use egui::{Id, Rect, TextEdit, Ui, vec2};
 use gitgrs_text::Needle;
 
 pub(super) const HEIGHT: f32 = 46.0;
@@ -66,20 +69,8 @@ impl Finder {
 
     /// Start a search with what is typed while no field has the focus.
     pub(super) fn react_to_typing(&mut self, ui: &Ui) {
-        if ui.ctx().text_edit_focused() {
-            return;
-        }
-        let typed: String = ui.input_mut(|input| {
-            let events = input
-                .events
-                .extract_if(.., |event| matches!(event, Event::Text(_)));
-            let texts = events.filter_map(|event| match event {
-                Event::Text(text) => Some(text),
-                _ => None,
-            });
-            texts.collect()
-        });
-        if !typed.trim().is_empty() {
+        let typed = typed_text(ui);
+        if !typed.is_empty() {
             self.open(&typed);
         }
     }
@@ -95,7 +86,7 @@ impl Finder {
         let field = inside(ui, middle).add(field);
         if std::mem::take(&mut self.wants_focus) {
             field.request_focus();
-            crate::widget::put_cursor_at_end(ui, Self::field(), &self.text);
+            put_cursor_at_end(ui, Self::field(), &self.text);
         }
         if field.changed() {
             self.edited();

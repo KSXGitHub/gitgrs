@@ -1,7 +1,7 @@
 //! What the menus offer, and what becomes of it.
 
 pub(crate) use branch::set_config;
-pub(crate) use menu::{commit_menu, sidebar_menu};
+pub(crate) use menu::{activate, commit_menu, sidebar_menu};
 
 use crate::{
     custom::{self, Subject},

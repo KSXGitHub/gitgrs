@@ -79,6 +79,19 @@ pub(super) fn merge_sources(opened: &Opened, into: &Ref) -> Sources {
     sources
 }
 
+/// What a double click on a row of the sidebar does.
+pub(crate) fn activate(row: &RowKey, opened: &Opened) -> Option<Action> {
+    let RowKey::Ref(name) = row else {
+        return None;
+    };
+    if let Some(branch) = name.branch() {
+        let is_head = opened.snapshot.head.branch() == Some(&branch);
+        return (!is_head).then_some(Action::Checkout(CheckoutTarget::Branch(branch)));
+    }
+    let is_remote = name.kind() == RefKind::RemoteBranch;
+    is_remote.then(|| Action::CheckoutRemote(name.clone()))
+}
+
 /// The menu of a row in the sidebar.
 pub(crate) fn sidebar_menu(
     response: &Response,

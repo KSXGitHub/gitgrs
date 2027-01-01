@@ -3,8 +3,8 @@ use crate::{
     theme::{HEADER_BUTTON, Theme},
 };
 use egui::{
-    Color32, CornerRadius, FontId, Id, Painter, Rect, Response, Role, Sense, Stroke, StrokeKind,
-    TextEdit, Ui, UiBuilder, Vec2, WidgetInfo, pos2,
+    Color32, CornerRadius, Event, FontId, Id, Painter, Popup, Rect, Response, Role, Sense, Stroke,
+    StrokeKind, TextEdit, Ui, UiBuilder, Vec2, WidgetInfo, pos2,
     text::{CCursor, CCursorRange},
     vec2,
 };
@@ -202,6 +202,25 @@ pub(crate) fn elided(
     let mut job = egui::text::LayoutJob::simple_singleline(text.to_owned(), font, colour);
     job.wrap = egui::text::TextWrapping::truncate_at_width(width.max(0.0));
     painter.layout_job(job)
+}
+
+/// Take what is typed while no field has the focus, unless it is only a space.
+pub(crate) fn typed_text(ui: &Ui) -> String {
+    if ui.ctx().text_edit_focused() || Popup::is_any_open(ui.ctx()) {
+        return String::new();
+    }
+    ui.input_mut(|input| {
+        let is_typed = |event: &mut Event| match event {
+            Event::Text(text) => !text.trim().is_empty(),
+            _ => false,
+        };
+        let events = input.events.extract_if(.., is_typed);
+        let texts = events.filter_map(|event| match event {
+            Event::Text(text) => Some(text),
+            _ => None,
+        });
+        texts.collect()
+    })
 }
 
 /// Move the cursor of a field behind a text that the user has not typed.

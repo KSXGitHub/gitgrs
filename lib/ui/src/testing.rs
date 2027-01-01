@@ -407,6 +407,11 @@ impl Stage {
         self.click_at(pos2(rect.right() + 90.0, rect.center().y));
     }
 
+    /// Move the pointer to a text, and leave it there.
+    pub(crate) fn hover(&mut self, text: &str) {
+        self.send(Event::PointerMoved(self.find(text).center()));
+    }
+
     pub(crate) fn secondary_click(&mut self, text: &str) {
         self.press(self.find(text).center(), PointerButton::Secondary);
     }

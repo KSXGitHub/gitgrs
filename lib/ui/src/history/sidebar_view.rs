@@ -6,12 +6,12 @@ use crate::{
     theme::{SMALL_TEXT_SIZE, TEXT_SIZE, Theme},
     widget::{elide_middle, elided, inside},
 };
-use egui::{Align2, CornerRadius, FontId, Id, Rect, Response, Ui, pos2, vec2};
+use egui::{Align2, Color32, CornerRadius, FontId, Id, Painter, Rect, Response, Ui, pos2, vec2};
 use gitgrs_git::{Divergence, RefName};
 use gitgrs_viewport::Rows;
 use std::collections::HashMap;
 
-const HEIGHT: u32 = 36;
+pub(super) const HEIGHT: u32 = 36;
 const INDENT: f32 = 12.0;
 /// What is left of the label of a row that is under no header.
 const MARGIN: f32 = 24.0;
@@ -103,23 +103,16 @@ impl Sidebar<'_> {
         if let Some(fill) = fill {
             painter.rect_filled(rect, radius, fill);
         }
-        let mut left = rect.left() + MARGIN + INDENT * f32::from(row.depth);
-        if let Some(is_open) = row.is_open {
-            let icon = if is_open { Icon::Open } else { Icon::Closed };
-            let arrow = Rect::from_center_size(pos2(left + 2.0, rect.center().y), vec2(14.0, 14.0));
-            icon.paint(&painter, arrow, ink);
-            left += 22.0;
-        }
-        if row.is_marked {
-            let mark = Rect::from_center_size(pos2(left + 8.0, rect.center().y), vec2(12.0, 12.0));
-            Icon::Check.paint(&painter, mark, ink);
-            left += 22.0;
-        }
+        let left = paint_icons(&painter, rect, row, ink);
         let right = self.paint_divergence(ui, entry, row);
         let font = FontId::proportional(TEXT_SIZE);
         let label = elide_middle(&painter, &row.label, &font, right - left);
+        let whole = (label != row.label).then_some(&row.label);
         let position = pos2(left, rect.center().y);
         painter.text(position, Align2::LEFT_CENTER, label, font, ink);
+        if let Some(hint) = row.hint.as_ref().or(whole) {
+            entry.response.clone().on_hover_text(hint);
+        }
     }
 
     /// Say at the right how far a branch is from its upstream. Returns what is left of that.
@@ -146,4 +139,21 @@ impl Sidebar<'_> {
         ui.painter().galley(corner, galley, colour);
         corner.x - 8.0
     }
+}
+
+/// Draw the arrow of a header and the mark of what is checked out. Returns where the label begins.
+fn paint_icons(painter: &Painter, rect: Rect, row: &Row, ink: Color32) -> f32 {
+    let mut left = rect.left() + MARGIN + INDENT * f32::from(row.depth);
+    if let Some(is_open) = row.is_open {
+        let icon = if is_open { Icon::Open } else { Icon::Closed };
+        let arrow = Rect::from_center_size(pos2(left + 2.0, rect.center().y), vec2(14.0, 14.0));
+        icon.paint(painter, arrow, ink);
+        left += 22.0;
+    }
+    if row.is_marked {
+        let mark = Rect::from_center_size(pos2(left + 8.0, rect.center().y), vec2(12.0, 12.0));
+        Icon::Check.paint(painter, mark, ink);
+        left += 22.0;
+    }
+    left
 }

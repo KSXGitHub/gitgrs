@@ -41,16 +41,14 @@ struct Screen {
 }
 
 impl DiffView {
-    /// Go from change to change, and hide or show the unchanged lines. What is before the first
-    /// change is left to somebody else.
+    /// Go from change to change, and fold or unfold everything. What is before the first change is
+    /// left to somebody else.
     pub(crate) fn react_to_keys(&mut self, ui: &Ui) {
         let pressed = |modifiers, key| ui.input_mut(|input| input.consume_key(modifiers, key));
         let command_shift = Modifiers::COMMAND | Modifiers::SHIFT;
         for (key, is_open) in [(Key::Minus, false), (Key::Plus, true), (Key::Equals, true)] {
             if pressed(command_shift, key) {
-                self.files
-                    .iter_mut()
-                    .for_each(|file| file.open_folds(is_open));
+                self.fold_all(is_open);
             }
         }
         let command_alt = Modifiers::COMMAND | Modifiers::ALT;
@@ -62,6 +60,16 @@ impl DiffView {
             self.steps.push_back(Step::Next);
         } else if self.can_go_back() && pressed(Modifiers::ALT, Key::ArrowUp) {
             self.steps.push_back(Step::Previous);
+        }
+    }
+
+    /// Hide or show the unchanged lines if the whole files are shown, and every file otherwise.
+    fn fold_all(&mut self, is_open: bool) {
+        if self.options.context.is_none() {
+            let files = self.files.iter_mut();
+            files.for_each(|file| file.open_folds(is_open));
+        } else {
+            self.open_all(is_open);
         }
     }
 
