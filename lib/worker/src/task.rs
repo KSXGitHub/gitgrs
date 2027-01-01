@@ -14,13 +14,16 @@ pub enum JobFailure<Failure> {
 
 pub type JobResult<Value, Failure> = Result<Value, JobFailure<Failure>>;
 
-/// A job that gives one answer. Dropping it cancels the job.
+/// A job that gives one answer. Dropping it cancels the job, unless it is to [outlive] that.
+///
+/// [outlive]: Self::outlive
 #[derive(Debug)]
 pub struct Task<Value, Failure> {
     answer: Receiver<JobResult<Value, Failure>>,
     cancel: Cancel,
     progress: Progress,
     is_finished: bool,
+    outlives: bool,
 }
 
 impl<Value, Failure> Task<Value, Failure> {
@@ -31,8 +34,16 @@ impl<Value, Failure> Task<Value, Failure> {
             cancel: Cancel::default(),
             progress: Progress::default(),
             is_finished: false,
+            outlives: false,
         };
         (sender, task)
+    }
+
+    /// Let the job go on after this is dropped. Then [`Self::cancel`] alone cancels it.
+    #[must_use]
+    pub fn outlive(mut self) -> Self {
+        self.outlives = true;
+        self
     }
 
     /// The answer, the first time this is called after it arrived.
@@ -77,7 +88,9 @@ impl<Value, Failure> Task<Value, Failure> {
 
 impl<Value, Failure> Drop for Task<Value, Failure> {
     fn drop(&mut self) {
-        self.cancel.cancel();
+        if !self.outlives {
+            self.cancel.cancel();
+        }
     }
 }
 
