@@ -19,8 +19,13 @@ fn fixture() -> Fixture {
 }
 
 fn opened(fixture: &Fixture) -> Stage {
+    opened_at(fixture, "Add the first file")
+}
+
+/// Open a repository, and wait for a commit.
+fn opened_at(fixture: &Fixture, subject: &str) -> Stage {
     let mut stage = Stage::open(fixture);
-    stage.wait_for("Add the first file");
+    stage.wait_for(subject);
     stage
 }
 
@@ -468,6 +473,21 @@ fn a_line_that_goes_on_for_long_is_cut_off() {
         preferences.history.collapse_patience = Bounded::new(0);
     });
     stage.wait_until("an arrow", |stage| arrows(stage) > 0);
+}
+
+#[test]
+fn an_empty_group_says_so() {
+    let fixture = Fixture::new();
+    fixture.commit("Begin");
+    let mut stage = opened_at(&fixture, "Begin");
+    for (group, remark) in [
+        ("Tags", "There are no tags"),
+        ("Stash", "Nothing is stashed"),
+        ("Remotes", "There are no branches of a remote"),
+    ] {
+        stage.click(group);
+        stage.wait_for(remark);
+    }
 }
 
 /// Two branches can have the same newest commit, which then stays selected.

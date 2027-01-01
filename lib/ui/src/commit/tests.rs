@@ -1,4 +1,4 @@
-use crate::testing::Stage;
+use crate::{notice::Notice, operation, testing::Stage};
 use egui::{Key, Modifiers, vec2};
 use gitgrs_fixture::Fixture;
 use pretty_assertions::assert_eq;
@@ -391,4 +391,20 @@ fn the_buttons_have_room_in_a_small_window() {
     for (left, right) in pairs {
         assert!(left.right() + 8.0 < right.left(), "{places:?}");
     }
+}
+
+/// What was done is told at the bottom too.
+#[test]
+fn a_message_covers_no_button() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    stage.act(|env| {
+        operation::start("Something", env, |_, _| {
+            Err(Notice::error("It went wrong", &"for\na\nlong\nreason"))
+        });
+    });
+    stage.wait_for("It went wrong");
+    stage.picture("message-above");
+    let bottom = stage.find("reason").bottom();
+    assert!(bottom + 12.0 < stage.find("Stash").top() - 8.0);
 }

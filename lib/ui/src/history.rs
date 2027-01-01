@@ -461,6 +461,8 @@ impl HistoryView {
             paint_remark(ui, rect, "There are no commits yet", env.theme);
         } else if is_empty && self.filter.is_active() {
             paint_remark(ui, rect, "No commit passes the filter", env.theme);
+        } else if is_empty && let RowKey::Section(section) = self.refs.selected() {
+            paint_remark(ui, rect, section.says_it_is_empty(), env.theme);
         }
     }
 }

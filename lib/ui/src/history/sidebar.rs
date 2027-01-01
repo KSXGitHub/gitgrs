@@ -27,6 +27,18 @@ pub(crate) enum Section {
     Stashes,
 }
 
+impl Section {
+    /// What to say in the place of its commits if there are none.
+    pub(crate) fn says_it_is_empty(self) -> &'static str {
+        match self {
+            Self::Branches => "There are no branches",
+            Self::Remotes => "There are no branches of a remote",
+            Self::Tags => "There are no tags",
+            Self::Stashes => "Nothing is stashed",
+        }
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct Row {
     pub(crate) key: RowKey,
