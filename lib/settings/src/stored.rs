@@ -1,15 +1,22 @@
 use derive_more::{Display, Error};
 use gitgrs_host::{
-    FsCanonicalize, FsCopy, FsCreateDirAll, FsLock, FsReadToString, FsRemoveFile, FsRename,
-    FsSyncAll, Host,
+    FsCanonicalize, FsCopy, FsLock, FsOpen, FsReadToString, FsRemoveFile, FsRename, FsSyncAll, Host,
 };
 use serde::{Serialize, de::DeserializeOwned};
 use std::{
+    fs::{DirBuilder, OpenOptions, Permissions},
     io::{self, ErrorKind, Write},
     iter::once,
+    os::unix::fs::{DirBuilderExt, OpenOptionsExt},
     path::{Path, PathBuf},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
+
+/// The mode of a new directory, which the XDG Base Directory Specification sets.
+const PRIVATE_DIRECTORY: u32 = 0o700;
+
+/// The mode of a new file, which may hold a commit message that nobody else has seen yet.
+const PRIVATE_FILE: u32 = 0o600;
 
 /// A value that lives in a file.
 ///
@@ -97,8 +104,8 @@ impl<Value: Clone + Default + DeserializeOwned + Serialize> Stored<Value> {
     where
         Sys: FsCanonicalize
             + FsCopy
-            + FsCreateDirAll
             + FsLock
+            + FsOpen
             + FsReadToString
             + FsRemoveFile
             + FsRename
@@ -110,10 +117,13 @@ impl<Value: Clone + Default + DeserializeOwned + Serialize> Stored<Value> {
             return Ok(());
         }
         if let Some(directory) = self.file.parent() {
-            Sys::create_dir_all(directory).map_err(error)?;
+            let mut builder = DirBuilder::new();
+            builder.recursive(true).mode(PRIVATE_DIRECTORY);
+            builder.create(directory).map_err(error)?;
         }
         // Held until the end, so that no other process reads before this one has written.
-        let lock = Sys::create(&self.file.with_added_extension("lock")).map_err(error)?;
+        let lock = self.file.with_added_extension("lock");
+        let lock = Sys::open(private_file().truncate(false), &lock).map_err(error)?;
         Sys::lock(&lock).map_err(error)?;
         let old = read::<Sys, Value>(&self.file);
         let is_broken = old.is_err();
@@ -149,12 +159,13 @@ where
 /// Write the file whole or not at all. Of a broken file, a copy is made first.
 fn replace<Sys>(file: &Path, text: &str, is_broken: bool) -> io::Result<()>
 where
-    Sys: FsCanonicalize + FsCopy + FsRemoveFile + FsRename + FsSyncAll,
+    Sys: FsCanonicalize + FsCopy + FsOpen + FsRemoveFile + FsRename + FsSyncAll,
 {
     // A file that is a link, into a repository of dotfiles say, stays one.
     let target = Sys::canonicalize(file).unwrap_or_else(|_| file.to_owned());
+    let permissions = target.metadata().map(|metadata| metadata.permissions());
     let temporary = target.with_added_extension("new");
-    let replaced = write::<Sys>(&temporary, text)
+    let replaced = write::<Sys>(&temporary, text, permissions.ok())
         // Not earlier, or each try that fails would leave one more copy behind.
         .and_then(|()| match is_broken {
             true => copy_broken::<Sys>(file),
@@ -168,10 +179,24 @@ where
     replaced
 }
 
-fn write<Sys: FsSyncAll>(file: &Path, text: &str) -> io::Result<()> {
-    let mut output = Sys::create(file)?;
+/// Without permissions to take over, the file is for the user alone.
+fn write<Sys>(file: &Path, text: &str, permissions: Option<Permissions>) -> io::Result<()>
+where
+    Sys: FsOpen + FsSyncAll,
+{
+    let mut output = Sys::open(private_file().truncate(true), file)?;
+    if let Some(permissions) = permissions {
+        output.set_permissions(permissions)?;
+    }
     output.write_all(text.as_bytes())?;
     Sys::sync_all(&output)
+}
+
+/// Write to a file, which is for the user alone if it is new.
+fn private_file() -> OpenOptions {
+    let mut options = OpenOptions::new();
+    options.write(true).create(true).mode(PRIVATE_FILE);
+    options
 }
 
 /// Copy a broken file to the first name that no earlier copy has.

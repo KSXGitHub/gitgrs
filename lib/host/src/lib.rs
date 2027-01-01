@@ -6,8 +6,8 @@
 
 pub use clock::Clock;
 pub use file_system::{
-    FsCanonicalize, FsCopy, FsCreate, FsCreateDir, FsCreateDirAll, FsLock, FsOpen, FsReadToString,
-    FsRemoveDir, FsRemoveFile, FsRename, FsSymlink, FsSyncAll,
+    FsCanonicalize, FsCopy, FsCreateDir, FsLock, FsOpen, FsReadToString, FsRemoveDir, FsRemoveFile,
+    FsRename, FsSymlink, FsSyncAll,
 };
 pub use process::{EnvVar, HomeDir};
 pub use stream::IoCopy;

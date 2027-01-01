@@ -1,10 +1,10 @@
 use crate::stored::{StoreError, Stored};
-use gitgrs_host::{FsCopy, FsCreate, FsLock, FsRename, FsSyncAll, delegate_to_host};
+use gitgrs_host::{FsCopy, FsLock, FsOpen, FsRename, FsSyncAll, Host, delegate_to_host};
 use pretty_assertions::assert_eq;
 use std::{
     collections::BTreeMap,
-    fs::{self, File},
-    io::{self, ErrorKind, Write},
+    fs::{self, File, OpenOptions},
+    io::{self, ErrorKind},
     path::Path,
 };
 use tempfile::TempDir;
@@ -38,37 +38,13 @@ fn assert_untouched(result: Result<(), StoreError>, directory: &TempDir, content
 #[test]
 fn a_full_disk_leaves_the_file_alone() {
     struct FullDisk;
-    struct FullFile(File);
-    impl Write for FullFile {
-        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-            match bytes {
-                [first, _, ..] => self.0.write(&[*first]),
-                _ => Err(ErrorKind::StorageFull.into()),
-            }
-        }
-
-        fn flush(&mut self) -> io::Result<()> {
-            Ok(())
-        }
-    }
     delegate_to_host!(
-        FullDisk: FsCanonicalize, FsCopy, FsCreateDirAll, FsReadToString, FsRemoveFile, FsRename,
+        FullDisk: FsCanonicalize, FsCopy, FsLock, FsReadToString, FsRemoveFile, FsRename, FsSyncAll,
     );
-    impl FsCreate for FullDisk {
-        type File = FullFile;
-
-        fn create(path: &Path) -> io::Result<FullFile> {
-            File::create(path).map(FullFile)
-        }
-    }
-    impl FsLock for FullDisk {
-        fn lock(_: &FullFile) -> io::Result<()> {
-            Ok(())
-        }
-    }
-    impl FsSyncAll for FullDisk {
-        fn sync_all(_: &FullFile) -> io::Result<()> {
-            Ok(())
+    impl FsOpen for FullDisk {
+        fn open(options: &OpenOptions, path: &Path) -> io::Result<File> {
+            Host::open(options, path)?;
+            options.open("/dev/full")
         }
     }
     let (directory, stored) = changed(BEFORE);
@@ -83,8 +59,7 @@ fn a_full_disk_leaves_the_file_alone() {
 fn a_file_that_did_not_reach_the_disk_does_not_replace_the_old_one() {
     struct LateFailure;
     delegate_to_host!(
-        LateFailure: FsCanonicalize, FsCopy, FsCreate, FsCreateDirAll, FsLock, FsReadToString,
-        FsRemoveFile, FsRename,
+        LateFailure: FsCanonicalize, FsCopy, FsLock, FsOpen, FsReadToString, FsRemoveFile, FsRename,
     );
     impl FsSyncAll for LateFailure {
         fn sync_all(_: &File) -> io::Result<()> {
@@ -99,8 +74,8 @@ fn a_file_that_did_not_reach_the_disk_does_not_replace_the_old_one() {
 fn a_file_that_cannot_be_replaced_is_left_alone() {
     struct RenamesNothing;
     delegate_to_host!(
-        RenamesNothing: FsCanonicalize, FsCopy, FsCreate, FsCreateDirAll, FsLock,
-        FsReadToString, FsRemoveFile, FsSyncAll,
+        RenamesNothing: FsCanonicalize, FsCopy, FsLock, FsOpen, FsReadToString, FsRemoveFile,
+        FsSyncAll,
     );
     impl FsRename for RenamesNothing {
         fn rename(_: &Path, _: &Path) -> io::Result<()> {
@@ -115,8 +90,8 @@ fn a_file_that_cannot_be_replaced_is_left_alone() {
 fn a_broken_file_is_not_replaced_without_a_copy_of_it() {
     struct CopiesHalf;
     delegate_to_host!(
-        CopiesHalf: FsCanonicalize, FsCreate, FsCreateDirAll, FsLock, FsReadToString,
-        FsRemoveFile, FsRename, FsSyncAll,
+        CopiesHalf: FsCanonicalize, FsLock, FsOpen, FsReadToString, FsRemoveFile, FsRename,
+        FsSyncAll,
     );
     impl FsCopy for CopiesHalf {
         fn copy(_: &Path, to: &Path) -> io::Result<u64> {
@@ -134,8 +109,8 @@ fn a_broken_file_is_not_replaced_without_a_copy_of_it() {
 fn nothing_is_written_without_the_lock() {
     struct LocksNothing;
     delegate_to_host!(
-        LocksNothing: FsCanonicalize, FsCopy, FsCreate, FsCreateDirAll, FsReadToString,
-        FsRemoveFile, FsRename, FsSyncAll,
+        LocksNothing: FsCanonicalize, FsCopy, FsOpen, FsReadToString, FsRemoveFile, FsRename,
+        FsSyncAll,
     );
     impl FsLock for LocksNothing {
         fn lock(_: &File) -> io::Result<()> {
