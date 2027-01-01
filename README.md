@@ -1,0 +1,80 @@
+# gitgrs
+
+A graphical git repository viewer for Linux. It looks and works like GNOME's
+[Gitg](https://gitlab.gnome.org/GNOME/gitg), and is written from scratch in Rust.
+
+![The history of a repository, a commit and its changes](assets/screenshot.png)
+
+- **One file, no dependencies.** The program links no shared library and needs neither
+  GTK nor `libgit2` nor the `git` command.
+- **The window does not wait.** Reading, comparing and highlighting happen in the
+  background, and a list draws only the rows you see. Long histories, large changes and
+  long lines stay smooth.
+- **Any bytes will do.** File names, authors and messages need not be valid Unicode.
+
+## What it does
+
+**History.** Browse branches, remotes, tags and stashes with their graph. Search by
+message, author or commit id, and limit the history to some paths. See the changes of a
+commit, or every file of the repository as it was at that commit.
+
+**Changes.** Side by side or in one column, with the syntax highlighted. Pictures can be
+compared side by side, with a slider, blended, or by their difference.
+
+**Commit.** Stage, unstage and discard files, hunks or single lines. Amend the last commit,
+sign a commit off, or stash the changes. Your git hooks run as usual, and the spelling of
+the message is checked if a Hunspell dictionary is installed.
+
+**Branches and remotes.** Create, rename, delete, check out and merge branches. Tag,
+cherry-pick, revert and reset. Fetch, push and clone over HTTPS, SSH or the git protocol.
+Add commands of your own to the menus in your git configuration, as for Gitg.
+
+**Projects.** Without a repository, gitgrs lists the ones you opened before. Add them one by
+one, or find all of them in a directory.
+
+Changes that other programs make to the repository appear by themselves.
+
+## Install
+
+Download the binary from the
+[releases](https://github.com/KSXGitHub/gitgrs/releases), make it executable, and put it
+in a directory on your `PATH`. It runs on x86-64 Linux, under X11, or under Wayland through
+XWayland.
+
+## Use
+
+```bash
+gitgrs            # the repository that holds the current directory
+gitgrs ~/a ~/b    # a window for each
+gitgrs --commit   # start with the changes to commit
+gitgrs --all      # start with the history of every branch and tag
+```
+
+`gitgrs --help` lists the rest, and `Ctrl+?` shows the keyboard shortcuts.
+
+If text is too small or too large, set `GITGRS_SCALE` to the scale that you want, such as
+`1.5`.
+
+## What is different from Gitg
+
+- It opens no native Wayland window, and there is no translation yet.
+- It reads Gitg's settings of a repository, such as `gitg.mainline`, but not the ones that
+  Gitg keeps in the desktop.
+
+## Build it yourself
+
+You need [Rust](https://rustup.rs), [`just`](https://just.systems), Python 3.11 or newer, and
+a C compiler for the musl target (`musl-tools` on Debian and Ubuntu).
+
+```bash
+just package
+```
+
+This writes the binary and its checksum to `dist`. `just --list` shows the other commands,
+and [`CLAUDE.md`](https://github.com/KSXGitHub/gitgrs/blob/master/CLAUDE.md) describes how
+the code is organised.
+
+## License
+
+[MIT](https://github.com/KSXGitHub/gitgrs/blob/master/LICENSE.md). gitgrs is an independent
+implementation: it contains no code, icons or translations of Gitg.
