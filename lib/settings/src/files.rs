@@ -1,5 +1,6 @@
 use crate::{
     CommitState, Messages, Preferences, Projects, StoreError, Stored, WindowState,
+    bookmarks::read_bookmarks,
     directories::{Directories, UnknownHome},
 };
 use gitgrs_host::Host;
@@ -31,17 +32,15 @@ impl Files {
             config: directory.to_owned(),
             data: directory.to_owned(),
             state: directory.to_owned(),
+            bookmarks: None,
         })
     }
 
     fn load(directories: &Directories) -> (Self, Vec<StoreError>) {
-        let Directories {
-            config,
-            data,
-            state,
-        } = directories;
-        let (preferences, preferences_error) = Stored::load(config.join("preferences.toml"));
-        let (projects, projects_error) = Stored::load(data.join("projects.toml"));
+        let Directories { data, state, .. } = directories;
+        let preferences = directories.config.join("preferences.toml");
+        let (preferences, preferences_error) = Stored::load(preferences);
+        let (projects, projects_error) = load_projects(directories);
         let (messages, messages_error) = Stored::load(data.join("messages.toml"));
         let (window, window_error) = Stored::load(state.join("window.toml"));
         let (commit, commit_error) = Stored::load(state.join("commit.toml"));
@@ -87,3 +86,26 @@ impl Files {
         results.into_iter().collect()
     }
 }
+
+/// Load the list of projects. The first time there is none, and the one of Gitg is copied.
+fn load_projects(directories: &Directories) -> (Stored<Projects>, Option<StoreError>) {
+    let file = directories.data.join("projects.toml");
+    let bookmarks = directories.bookmarks.as_deref();
+    let bookmarks = bookmarks.filter(|_| !file.exists());
+    let (projects, error) = Stored::load(file);
+    let imported = match bookmarks.map(read_bookmarks).transpose() {
+        Ok(imported) => imported.unwrap_or_default().by_recency(),
+        Err(error) => return (projects, Some(error)),
+    };
+    if !imported.is_empty() {
+        projects.update(move |projects| {
+            for project in &imported {
+                projects.touch(project.path.as_ref(), project.opened);
+            }
+        });
+    }
+    (projects, error)
+}
+
+#[cfg(test)]
+mod tests;

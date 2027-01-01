@@ -34,18 +34,27 @@ pub(crate) struct HeaderAction {
     pub(crate) activity: Option<Activity>,
 }
 
-/// A button that the header bar has beside its own.
-type Extra<'extra> = &'extra mut dyn FnMut(&mut Ui, &mut Env<'_>);
+/// Where the header bar has room for the buttons of a screen.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Side {
+    /// At the left.
+    Start,
+    /// Between the buttons of the header bar and those of the window, drawn from right to
+    /// left.
+    End,
+}
+
+/// Draws the buttons of a screen on one side.
+type Extra<'extra> = &'extra mut dyn FnMut(&mut Ui, &mut Env<'_>, Side);
 
 impl Header<'_> {
-    /// Draw the bar. `start` adds buttons at the left and `menu` draws the one of the menu.
+    /// Draw the bar. `extra` is called for each side.
     pub(crate) fn show(
         &self,
         ui: &mut Ui,
         rect: Rect,
         env: &mut Env<'_>,
-        start: Extra<'_>,
-        menu: Extra<'_>,
+        extra: Extra<'_>,
     ) -> HeaderAction {
         let surface = &env.theme.surface;
         ui.painter().rect_filled(rect, 0.0, surface.header_bar);
@@ -59,11 +68,11 @@ impl Header<'_> {
             let back = header_button(&mut left, Icon::Back, "Projects", env.theme);
             action.goes_back = back.clicked();
         }
-        start(&mut left, env);
+        extra(&mut left, env, Side::Start);
         let layout = Layout::right_to_left(Align::Center);
         let mut right = ui.new_child(UiBuilder::new().max_rect(inner).layout(layout));
         window_buttons(&mut right, env);
-        menu(&mut right, env);
+        extra(&mut right, env, Side::End);
         if let Some(activity) = self.activity {
             right.scope(|ui| {
                 ui.set_width(84.0);

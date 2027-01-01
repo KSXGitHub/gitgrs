@@ -3,8 +3,10 @@ use crate::{
     theme::{HEADER_BUTTON, Theme},
 };
 use egui::{
-    Color32, CornerRadius, FontId, Painter, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui,
-    UiBuilder, Vec2, WidgetInfo, pos2, vec2,
+    Color32, CornerRadius, FontId, Id, Painter, Rect, Response, Role, Sense, Stroke, StrokeKind,
+    TextEdit, Ui, UiBuilder, Vec2, WidgetInfo, pos2,
+    text::{CCursor, CCursorRange},
+    vec2,
 };
 
 /// A round button with an icon.
@@ -200,6 +202,14 @@ pub(crate) fn elided(
     let mut job = egui::text::LayoutJob::simple_singleline(text.to_owned(), font, colour);
     job.wrap = egui::text::TextWrapping::truncate_at_width(width.max(0.0));
     painter.layout_job(job)
+}
+
+/// Move the cursor of a field behind a text that the user has not typed.
+pub(crate) fn put_cursor_at_end(ui: &Ui, field: Id, text: &str) {
+    let mut state = TextEdit::load_state(ui.ctx(), field).unwrap_or_default();
+    let end = CCursor::new(text.chars().count());
+    state.cursor.set_char_range(Some(CCursorRange::one(end)));
+    state.store(ui.ctx(), field);
 }
 
 /// Cut the middle out of a text that is wider than `width`.

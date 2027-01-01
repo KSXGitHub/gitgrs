@@ -202,7 +202,9 @@ impl Theme {
             (&mut widgets.noninteractive, self.surface.pane),
             (&mut widgets.inactive, self.surface.hovered),
             (&mut widgets.hovered, self.surface.border),
-            (&mut widgets.active, self.surface.accent),
+            // egui writes bold text in the colour of this state, so that it has to be one that
+            // can be read on a page.
+            (&mut widgets.active, self.surface.border),
             (&mut widgets.open, self.surface.border),
         ];
         for (state, fill) in states {
@@ -213,7 +215,6 @@ impl Theme {
             state.corner_radius = radius;
             state.expansion = 0.0;
         }
-        widgets.active.fg_stroke.color = self.ink.on_accent;
         visuals
     }
 }

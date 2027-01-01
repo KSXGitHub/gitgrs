@@ -1,0 +1,146 @@
+use crate::{Start, WindowCommand, notice::Notice, testing::Stage};
+use command_extra::CommandExtra;
+use egui::{Key, Modifiers};
+use gitgrs_change::ChangeError;
+use gitgrs_fixture::Fixture;
+use pretty_assertions::assert_eq;
+use std::{path::Path, process::Command};
+
+fn opened(fixture: &Fixture) -> Stage {
+    fixture.commit_file("one.txt", "one\n", "Begin");
+    let mut stage = Stage::open(fixture);
+    stage.wait_for("Begin");
+    stage
+}
+
+fn choose(stage: &mut Stage, item: &str) {
+    stage.key(Modifiers::NONE, Key::F10);
+    stage.wait_for(item);
+    stage.click(item);
+}
+
+#[test]
+fn the_menu_of_a_repository_does_what_it_says() {
+    let fixture = Fixture::new();
+    let mut stage = opened(&fixture);
+    stage.key(Modifiers::NONE, Key::F10);
+    stage.wait_for("Open Externally");
+    stage.settled_picture("menu");
+    stage.key(Modifiers::NONE, Key::F10);
+    assert!(!stage.shows("Open Externally"), "F10 closes the menu again");
+    choose(&mut stage, "Open Externally");
+    assert_eq!(stage.opened_file(), Some(fixture.path()));
+    fixture.commit_file("two.txt", "", "Go on");
+    choose(&mut stage, "Reload");
+    stage.wait_for("Go on");
+    choose(&mut stage, "New Window");
+    assert!(stage.commands.contains(&WindowCommand::Open(None)));
+}
+
+#[test]
+fn a_bare_repository_opens_externally_as_well() {
+    let fixture = Fixture::empty_directory();
+    fixture.git(["init", "--quiet", "--bare", "."]);
+    let mut stage = Stage::open(&fixture);
+    stage.wait_until("the repository", |stage| {
+        let mut commands = stage.commands.iter();
+        commands.any(|command| matches!(command, WindowCommand::SetTitle(_)))
+    });
+    choose(&mut stage, "Open Externally");
+    assert_eq!(stage.opened_file(), Some(fixture.path() as &Path));
+}
+
+#[test]
+fn keys_switch_between_the_screens() {
+    let fixture = Fixture::new();
+    let mut stage = opened(&fixture);
+    stage.key(Modifiers::ALT, Key::Num2);
+    assert!(!stage.shows("Begin"));
+    stage.key(Modifiers::ALT, Key::Num1);
+    assert!(stage.shows("Begin"));
+    stage.key(Modifiers::ALT, Key::Num0);
+    stage.wait_for("Projects");
+    for (key, command) in [
+        (Key::N, WindowCommand::Open(None)),
+        (Key::W, WindowCommand::Close),
+        (Key::Q, WindowCommand::Quit),
+    ] {
+        stage.key(Modifiers::COMMAND, key);
+        assert_eq!(stage.commands.last(), Some(&command));
+    }
+}
+
+#[test]
+fn keys_show_one_dialog_at_a_time() {
+    let mut stage = Stage::start(Start::default());
+    stage.key(Modifiers::COMMAND, Key::Questionmark);
+    stage.wait_for("Keyboard Shortcuts");
+    stage.settled_picture("shortcuts");
+    stage.key(Modifiers::COMMAND, Key::Comma);
+    stage.key(Modifiers::NONE, Key::Escape);
+    assert!(!stage.shows("Keyboard Shortcuts") && !stage.shows("Preferences"));
+}
+
+#[test]
+fn the_about_window_names_the_version_and_the_licences() {
+    let mut stage = Stage::start(Start::default());
+    choose(&mut stage, "About gitgrs");
+    stage.wait_for("The MIT License");
+    stage.settled_picture("about");
+    assert!(stage.shows(concat!("Version ", env!("CARGO_PKG_VERSION"))));
+    stage.click("https://github.com/KSXGitHub/gitgrs");
+    let page = "https://github.com/KSXGitHub/gitgrs".to_owned();
+    assert_eq!(stage.commands, [WindowCommand::OpenUri(page)]);
+}
+
+#[test]
+fn a_missing_name_leads_to_the_author_details() {
+    let fixture = Fixture::new();
+    let mut stage = opened(&fixture);
+    let missing = gitgrs_git::MissingIdentity {
+        role: gitgrs_git::Role::Committer,
+        has_name: false,
+        has_email: true,
+    };
+    stage.act(move |env| {
+        let failure = ChangeError::from(missing);
+        env.report(Notice::error("Failed to merge", &failure));
+    });
+    stage.wait_for("Missing author details");
+    stage.settled_picture("missing-author");
+    assert!(stage.shows("The committer has no name"));
+    stage.click("Author Details…");
+    stage.wait_for("Override global details");
+}
+
+/// A repository that nobody can read to the end, like one on a server that is gone.
+fn endless() -> Fixture {
+    let fixture = Fixture::new();
+    std::fs::remove_file(fixture.join(".git/config")).expect("delete the configuration");
+    let pipe = fixture.join(".git/config");
+    let status = Command::new("mkfifo").with_arg(pipe).status();
+    assert!(status.expect("run mkfifo").success());
+    fixture
+}
+
+#[test]
+fn a_repository_that_does_not_answer_holds_up_nothing() {
+    // More than there are threads for the jobs that compute, on most computers.
+    let others = [(); 7].map(|()| endless());
+    let (endless, other) = (endless(), Fixture::new());
+    other.commit_file("one.txt", "", "Begin");
+    let mut stage = Stage::with_home();
+    stage.add_project(endless.path(), 2);
+    stage.add_project(other.path(), 1);
+    for other in &others {
+        stage.add_project(other.path(), 0);
+    }
+    stage.wait_for("main");
+    stage.click(&endless.path().display().to_string());
+    stage.wait_for("Opening /");
+    stage.settled_picture("opening");
+    stage.click("Cancel");
+    stage.wait_for("main");
+    stage.click("main");
+    stage.wait_for("Begin");
+}

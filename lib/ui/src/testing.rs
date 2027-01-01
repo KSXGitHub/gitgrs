@@ -1,9 +1,9 @@
 //! A window without a window system, for tests.
 
-use crate::{App, Start, WindowCommand, WindowInfo, credentials::Questions, env::Env};
+use crate::{App, Start, WindowCommand, WindowInfo, credentials::Questions, env::Env, user::User};
 use egui::{
-    Context, Event, Key, Modifiers, OutputCommand, PointerButton, Pos2, RawInput, Rect, Shape,
-    ViewportInfo, epaint::ClippedShape, pos2, vec2,
+    Context, Event, Key, Modifiers, MouseWheelUnit, OutputCommand, PointerButton, Pos2, RawInput,
+    Rect, Shape, TouchPhase, ViewportInfo, epaint::ClippedShape, pos2, vec2,
 };
 use gitgrs_fixture::Fixture;
 use gitgrs_raster::{Frame, PixelSize, Rasterizer};
@@ -27,15 +27,49 @@ pub(crate) struct Shown {
     pub(crate) rect: Rect,
 }
 
+/// The time that the frames are drawn at.
+struct Clock {
+    started: Instant,
+    /// How many seconds it is ahead.
+    skipped: f64,
+    /// The time that it stands still at, while it does.
+    stopped: Option<f64>,
+}
+
+impl Clock {
+    fn start() -> Self {
+        Self {
+            started: Instant::now(),
+            skipped: 0.0,
+            stopped: None,
+        }
+    }
+
+    fn seconds(&self) -> f64 {
+        let running = self.started.elapsed().as_secs_f64() + self.skipped;
+        self.stopped.unwrap_or(running)
+    }
+
+    /// Stand still, so long after the last click that the next one is the first of two.
+    fn stop(&mut self) {
+        self.skipped += 1.0;
+        self.stopped = Some(self.seconds());
+    }
+
+    fn go_on(&mut self) {
+        self.stopped = None;
+    }
+}
+
 /// An [`App`] on a screen of its own, and the user in front of it.
 pub(crate) struct Stage {
     context: Context,
     app: App,
     pub(crate) files: Arc<Files>,
     /// Where the files are. It goes away with the stage.
-    _home: Fixture,
+    pub(crate) home: Fixture,
     rasterizer: Rasterizer,
-    started: Instant,
+    clock: Clock,
     events: Vec<Event>,
     shown: Vec<Shown>,
     /// What the app has asked of the window system.
@@ -60,10 +94,39 @@ impl Stage {
         Self::with_files(home, files, start)
     }
 
+    /// List the projects of a user who has a home directory with nothing in it.
+    pub(crate) fn with_home() -> Self {
+        let stage = Self::start(Start::default());
+        fs::create_dir(stage.user_home()).expect("make a home directory");
+        stage
+    }
+
+    /// The home directory of the user, which [`Self::with_home`] makes.
+    pub(crate) fn user_home(&self) -> PathBuf {
+        self.home.join("home")
+    }
+
+    /// Put a repository in the list, as if it had been opened at that time.
+    pub(crate) fn add_project(&self, path: &Path, opened: i64) {
+        let path = path.to_owned();
+        let projects = &self.files.projects;
+        projects.update(move |projects| projects.touch(&path, opened));
+    }
+
+    /// Click the button of the header bar that lets projects be checked.
+    pub(crate) fn click_select_button(&mut self) {
+        // At the left of the menu and of the three buttons of the window.
+        self.click_at(pos2(f32::from(WIDTH) - 10.0 - 4.5 * 42.0, 28.0));
+    }
+
     pub(crate) fn with_files(home: Fixture, files: Files, start: Start) -> Self {
         let context = Context::default();
         let files = Arc::new(files);
-        let app = App::new(&context, Arc::clone(&files), start).expect("start the threads");
+        let mut app = App::new(&context, Arc::clone(&files), start).expect("start the threads");
+        app.act_for(User {
+            home: home.join("home"),
+            config_file: Some(home.join("home/.gitconfig")),
+        });
         let size = PixelSize {
             width: WIDTH,
             height: HEIGHT,
@@ -72,9 +135,9 @@ impl Stage {
             context,
             app,
             files,
-            _home: home,
+            home,
             rasterizer: Rasterizer::new(size),
-            started: Instant::now(),
+            clock: Clock::start(),
             events: Vec::new(),
             shown: Vec::new(),
             commands: Vec::new(),
@@ -84,6 +147,37 @@ impl Stage {
 
     pub(crate) fn listen_to(&mut self, questions: Questions) {
         self.app.listen_to(questions);
+    }
+
+    /// Keep what is on the screen as a picture, once nothing fades in any more.
+    pub(crate) fn settled_picture(&mut self, name: &str) {
+        if env::var_os("GITGRS_PICTURES").is_some() {
+            self.settle();
+            self.picture(name);
+        }
+    }
+
+    fn settle(&mut self) {
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_millis(300) {
+            self.frame();
+        }
+    }
+
+    /// Turn the wheel in the middle of the window.
+    pub(crate) fn scroll(&mut self, points: f32) {
+        self.send(Event::PointerMoved(pos2(
+            f32::from(WIDTH) / 2.0,
+            f32::from(HEIGHT) / 2.0,
+        )));
+        self.send(Event::MouseWheel {
+            unit: MouseWheelUnit::Point,
+            delta: vec2(0.0, points),
+            phase: TouchPhase::Move,
+            source: egui::MouseWheelSource::Unknown,
+            modifiers: Modifiers::NONE,
+        });
+        self.settle();
     }
 
     pub(crate) fn is_watching(&self) -> bool {
@@ -100,7 +194,7 @@ impl Stage {
         let size = vec2(WIDTH.into(), HEIGHT.into());
         let mut input = RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
-            time: Some(self.started.elapsed().as_secs_f64()),
+            time: Some(self.clock.seconds()),
             events: std::mem::take(&mut self.events),
             focused: true,
             ..RawInput::default()
@@ -256,8 +350,11 @@ impl Stage {
 
     pub(crate) fn double_click(&mut self, text: &str) {
         let position = self.find(text).center();
+        // However long a frame takes on a busy computer, the two clicks belong together.
+        self.clock.stop();
         self.click_at(position);
         self.click_at(position);
+        self.clock.go_on();
     }
 
     pub(crate) fn key(&mut self, modifiers: Modifiers, key: Key) {

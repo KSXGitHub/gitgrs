@@ -3,12 +3,13 @@ use crate::{
     notice::Notice,
     operation::{Operation, Outcome},
     theme::Theme,
+    user::User,
 };
 use gitgrs_git::{FileVersion, Repository};
 use gitgrs_remote::Credentials;
 use gitgrs_settings::{Files, Preferences};
 use gitgrs_worker::{Spawner, Task};
-use std::path::PathBuf;
+use std::{path::PathBuf, sync::Arc};
 
 /// What the window system says about the window.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -51,6 +52,11 @@ pub(crate) enum Effect {
     /// Go on with the outcome of a job that is too short to be shown.
     Await(Task<Outcome, Notice>),
     ShowProjects,
+    /// Open the repository that holds a directory, in this window.
+    Open(PathBuf),
+    /// Show the dialog for the name and the e-mail address, of the open repository if there
+    /// is one.
+    ShowAuthorDetails,
     Reload,
     CopyText(String),
     /// Write a file to a temporary place and open it with the program that the desktop has
@@ -62,13 +68,16 @@ pub(crate) enum Effect {
 pub(crate) struct Env<'frame> {
     pub(crate) theme: &'frame Theme,
     pub(crate) preferences: &'frame Preferences,
-    pub(crate) files: &'frame Files,
+    pub(crate) files: &'frame Arc<Files>,
+    pub(crate) user: &'frame Arc<User>,
     pub(crate) spawner: &'frame Spawner,
     /// Runs what takes long and nobody waits for.
     pub(crate) background: &'frame Spawner,
     /// Asks the user for what a server wants to know.
     pub(crate) credentials: &'frame Credentials,
     pub(crate) window: WindowInfo,
+    /// Whether a dialog is open, so that the keys are not for what is under it.
+    pub(crate) is_blocked: bool,
     pub(crate) effects: &'frame mut Vec<Effect>,
 }
 

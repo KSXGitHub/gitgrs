@@ -1632,6 +1632,7 @@ version = "0.0.0"
 dependencies = [
  "derive_more",
  "gitgrs-host",
+ "jiff",
  "pretty_assertions",
  "serde",
  "tempfile",
@@ -1658,6 +1659,7 @@ name = "gitgrs-ui"
 version = "0.0.0"
 dependencies = [
  "bstr",
+ "command-extra",
  "csscolorparser",
  "derive_more",
  "egui",

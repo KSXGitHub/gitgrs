@@ -1,6 +1,6 @@
 use crate::{GitError, GitResult, TreeId};
 use bstr::BString;
-use gix::{ThreadSafeRepository, create};
+use gix::{ThreadSafeRepository, config::Source, create};
 use std::{
     fmt, fs,
     path::{Path, PathBuf},
@@ -121,6 +121,15 @@ impl Repository {
     #[must_use]
     pub fn config_value(&self, key: &str) -> Option<BString> {
         self.local().config_snapshot().string(key)
+    }
+
+    /// The value of a key in the configuration file of the repository alone.
+    #[must_use]
+    pub fn local_config_value(&self, key: &str) -> Option<BString> {
+        let local = self.local();
+        let config = local.config_snapshot();
+        let config = config.plumbing();
+        config.string_filter(key, |file| file.source == Source::Local)
     }
 
     /// The value of a configuration key that holds a boolean.

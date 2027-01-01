@@ -1,0 +1,113 @@
+use crate::testing::Stage;
+use egui::{Key, Modifiers, pos2};
+use gitgrs_settings::{Activity, Column, DefaultSelection, Preferences, TextDiffMode, ThemeChoice};
+use pretty_assertions::assert_eq;
+use std::sync::Arc;
+
+fn shown(tab: &str) -> Stage {
+    let mut stage = Stage::with_home();
+    stage.key(Modifiers::COMMAND, Key::Comma);
+    stage.wait_for("Preferences");
+    stage.click(tab);
+    stage
+}
+
+fn preferences(stage: &Stage) -> Arc<Preferences> {
+    stage.files.preferences.get()
+}
+
+#[test]
+fn a_change_takes_effect_at_once_and_is_kept() {
+    let mut stage = shown("Interface");
+    stage.click("Light");
+    stage.frame();
+    stage.settled_picture("preferences-light");
+    assert_eq!(preferences(&stage).interface.theme, ThemeChoice::Light);
+    stage.click("Dark");
+    stage.click("Commit");
+    stage.wait_until("the file", |stage| stage.files.is_saved());
+    let interface = &preferences(&stage).interface;
+    assert_eq!(interface.theme, ThemeChoice::Dark);
+}
+
+#[test]
+fn columns_are_hidden_and_moved() {
+    let mut stage = shown("General");
+    stage.settled_picture("preferences-general");
+    stage.click("Committer name");
+    assert_eq!(
+        preferences(&stage).general.columns,
+        [Column::Subject, Column::CommitterDate],
+    );
+    stage.click("Show the names of the columns");
+    assert!(preferences(&stage).general.show_column_headers);
+}
+
+#[test]
+fn the_syntax_is_shown_in_the_chosen_scheme() {
+    let mut stage = shown("Interface");
+    stage.scroll(-2000.0);
+    stage.wait_for("Say hello");
+    stage.click("OneHalfDark");
+    stage.wait_for("Catppuccin Frappe");
+    stage.settled_picture("schemes");
+    stage.click("Catppuccin Frappe");
+    assert_eq!(
+        preferences(&stage).interface.dark_scheme,
+        "Catppuccin Frappe",
+    );
+    stage.wait_for("Say hello");
+    stage.settled_picture("preferences-interface");
+    stage.click("Colour the syntax of files");
+    assert!(!preferences(&stage).interface.highlight_syntax);
+}
+
+#[test]
+fn every_page_changes_its_preferences() {
+    let mut stage = shown("History");
+    stage.settled_picture("preferences-history");
+    stage.click("All branches");
+    stage.click("Order them by topology rather than by date");
+    stage.click("Diff");
+    stage.settled_picture("preferences-diff");
+    stage.click("Side by side");
+    stage.click("Mark what changed within a line");
+    let preferences = preferences(&stage);
+    assert_eq!(
+        preferences.history.default_selection,
+        DefaultSelection::AllBranches,
+    );
+    assert!(preferences.history.topological_order);
+    assert_eq!(preferences.diff.mode, TextDiffMode::Split);
+    assert!(preferences.diff.mark_within_lines);
+    assert_eq!(preferences.interface.start_with, Activity::History);
+}
+
+#[test]
+fn a_number_is_typed_and_kept_within_its_bounds() {
+    let mut stage = shown("Commit");
+    let label = stage.find("messages at most");
+    stage.click_at(pos2(label.left() - 25.0, label.center().y));
+    stage.key(Modifiers::COMMAND, Key::A);
+    stage.write("400");
+    stage.key(Modifiers::NONE, Key::Enter);
+    assert_eq!(preferences(&stage).commit.message_count.get(), 100);
+}
+
+#[test]
+fn a_date_format_is_tried_before_it_is_kept() {
+    let mut stage = shown("Commit");
+    let before = preferences(&stage).commit.date_format.clone();
+    stage.click("Another format");
+    stage.settled_picture("preferences-commit");
+    stage.click("%Y-%m-%dT%R%z");
+    stage.key(Modifiers::COMMAND, Key::A);
+    stage.write("%");
+    stage.wait_for("This is no format for a date");
+    stage.settled_picture("bad-date-format");
+    assert_eq!(preferences(&stage).commit.date_format, before);
+    stage.key(Modifiers::COMMAND, Key::A);
+    stage.write("year %Y");
+    stage.wait_for("It is now year 2");
+    assert_eq!(preferences(&stage).commit.date_format, "year %Y");
+}

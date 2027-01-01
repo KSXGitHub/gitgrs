@@ -37,7 +37,7 @@ pub struct StoreError {
 }
 
 impl StoreError {
-    fn new(file: PathBuf, reason: &impl ToString) -> Self {
+    pub(crate) fn new(file: PathBuf, reason: &impl ToString) -> Self {
         Self {
             file,
             reason: reason.to_string(),

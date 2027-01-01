@@ -151,6 +151,7 @@ impl RepositorySettings {
         Some(Notice {
             title: format!("The custom link “{invalid}” is left out"),
             text: "Its pattern in the configuration is not a regular expression.".to_owned(),
+            remedy: None,
         })
     }
 

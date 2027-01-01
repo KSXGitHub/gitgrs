@@ -8,6 +8,8 @@ pub(crate) struct Directories {
     pub(crate) config: PathBuf,
     pub(crate) data: PathBuf,
     pub(crate) state: PathBuf,
+    /// The projects that Gitg knows, which are ours to start with.
+    pub(crate) bookmarks: Option<PathBuf>,
 }
 
 #[derive(Clone, Copy, Debug, Display, Eq, Error, PartialEq)]
@@ -19,23 +21,25 @@ impl Directories {
     ///
     /// [spec]: https://specifications.freedesktop.org/basedir-spec/latest/
     pub(crate) fn of_user<Sys: EnvVar + HomeDir>() -> Result<Self, UnknownHome> {
+        let config = directory::<Sys>("XDG_CONFIG_HOME", ".config")?;
+        let data = directory::<Sys>("XDG_DATA_HOME", ".local/share")?;
+        let state = directory::<Sys>("XDG_STATE_HOME", ".local/state")?;
         Ok(Self {
-            config: directory::<Sys>("XDG_CONFIG_HOME", ".config")?,
-            data: directory::<Sys>("XDG_DATA_HOME", ".local/share")?,
-            state: directory::<Sys>("XDG_STATE_HOME", ".local/state")?,
+            config: config.join("gitgrs"),
+            bookmarks: Some(data.join("gitg/repositories.gbookmarks")),
+            data: data.join("gitgrs"),
+            state: state.join("gitgrs"),
         })
     }
 }
 
-/// The directory of gitgrs in the one that a variable names, or else in one below the home
-/// directory.
+/// The directory that a variable names, or else one below the home directory.
 fn directory<Sys: EnvVar + HomeDir>(variable: &str, below: &str) -> Result<PathBuf, UnknownHome> {
     let named = Sys::var_os(variable).map(PathBuf::from);
     // The specification has relative paths ignored.
     let named = named.filter(|directory| directory.is_absolute());
     let directory = named.or_else(|| Some(Sys::home_dir()?.join(below)));
-    let directory = directory.ok_or(UnknownHome)?;
-    Ok(directory.join("gitgrs"))
+    directory.ok_or(UnknownHome)
 }
 
 #[cfg(test)]
