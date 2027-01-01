@@ -2,6 +2,7 @@ use crate::{
     BranchName, CommitId, GitError, GitResult, Message, RefKind, RefName, RemoteName, Repository,
     Signature, TagObjectId, commit::signature,
 };
+use bstr::BStr;
 use gitgrs_worker::Cancel;
 use gix::remote::Direction;
 
@@ -111,6 +112,16 @@ impl Repository {
                 .filter_map(|name| RemoteName::new(name.as_ref() as &[u8]).ok())
                 .collect(),
         })
+    }
+
+    /// The branch that `refs/remotes/<remote>/HEAD` stands for.
+    #[must_use]
+    pub fn remote_head(&self, remote: &BStr) -> Option<RefName> {
+        let local = self.local();
+        let name = format!("refs/remotes/{remote}/HEAD");
+        let head = local.try_find_reference(name.as_str()).ok()??;
+        let target = head.target().try_name()?.to_owned();
+        Some(target.into())
     }
 
     /// Compare a branch with its upstream. A long history takes a while.

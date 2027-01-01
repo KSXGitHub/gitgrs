@@ -35,6 +35,24 @@ fn main() -> BranchName {
 }
 
 #[test]
+fn a_remote_has_a_main_branch() {
+    let fixture = Fixture::new();
+    fixture.commit("first");
+    fixture.git(["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    let main = "refs/remotes/origin/main";
+    fixture.git(["symbolic-ref", "refs/remotes/origin/HEAD", main]);
+    let repository = Repository::open(fixture.path()).expect("open the repository");
+    let head = |remote: &str| repository.remote_head(remote.into());
+    assert_eq!(
+        head("origin").map(|name| name.to_string()),
+        Some(main.to_owned()),
+    );
+    for remote in ["other", "..", "", "a b"] {
+        assert_eq!(head(remote), None, "{remote}");
+    }
+}
+
+#[test]
 fn every_kind_of_ref_is_listed() {
     let fixture = Fixture::new();
     let first = id(&fixture.commit("first"));
