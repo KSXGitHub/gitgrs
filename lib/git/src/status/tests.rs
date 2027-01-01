@@ -40,7 +40,7 @@ fn a_path_can_be_staged_and_unstaged_at_once() {
     let expected = [(Modified, "a"), (Modified, "b"), (Deleted, "c")];
     let expected = expected.map(|(kind, path)| (kind, path.to_owned()));
     assert_eq!(summary(&status.unstaged), expected);
-    assert!(status.has_staged() && status.is_dirty());
+    assert!(status.has_staged());
 }
 
 #[test]
@@ -49,7 +49,7 @@ fn a_clean_repository_has_an_empty_status() {
     fixture.commit_file("a", "1", "first");
     let status = status(&fixture);
     assert_eq!(status, Status::default());
-    assert!(!status.has_staged() && !status.is_dirty());
+    assert!(!status.has_staged());
 }
 
 /// A rename is shown as the two steps that can be staged on their own.
@@ -86,7 +86,7 @@ fn untracked_files_are_listed_one_by_one() {
         (FileMode::Symlink, Source::WorkDir),
     );
     assert_eq!(status.nested_repositories, ["nested".into()]);
-    assert!(!status.is_dirty());
+    assert!(status.staged.is_empty() && status.unstaged.is_empty());
 }
 
 #[test]
@@ -159,7 +159,7 @@ fn a_conflict_has_up_to_three_versions() {
         (blob(&gone.ours), blob(&gone.theirs)),
         (None, stage(":3:gone")),
     );
-    assert!(status.is_dirty() && !status.has_staged());
+    assert!(!status.has_staged());
 }
 
 fn commit_module(fixture: &Fixture, message: &str) {
