@@ -44,19 +44,28 @@ fn absolute(base: &Uri, location: &str) -> Option<String> {
     Some(format!("{scheme}://{authority}{directory}/{location}"))
 }
 
-/// The base URL that a redirected request implies: a request for `base` and
-/// `suffix` that ended at `target` means that the repository is at `target`
-/// without `suffix`.
-pub(super) fn new_base(url: &str, base: &str, target: &str) -> RemoteResult<String> {
-    let suffix = url.strip_prefix(base.trim_end_matches('/')).unwrap_or(url);
-    target
-        .strip_suffix(suffix)
-        .map(str::to_owned)
-        .ok_or_else(|| RemoteError::Redirect {
-            url: url.to_owned(),
-            target: target.to_owned(),
-            reason: "it does not lead to a repository",
-        })
+/// What is asked of a repository: the whole URL, which is below its base URL.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct RequestUrl<'url> {
+    pub whole: &'url str,
+    pub base: &'url str,
+}
+
+impl RequestUrl<'_> {
+    /// The base URL of a repository that has moved, given where this request for it
+    /// ended: at the new base, followed by what followed the old one.
+    pub(super) fn base_after(self, target: &str) -> RemoteResult<String> {
+        let Self { whole, base } = self;
+        let suffix = whole.strip_prefix(base.trim_end_matches('/'));
+        target
+            .strip_suffix(suffix.unwrap_or(whole))
+            .map(str::to_owned)
+            .ok_or_else(|| RemoteError::Redirect {
+                url: whole.to_owned(),
+                target: target.to_owned(),
+                reason: "it does not lead to a repository",
+            })
+    }
 }
 
 #[cfg(test)]

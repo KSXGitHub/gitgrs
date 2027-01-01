@@ -9,6 +9,7 @@ use gix_transport::{
         http::{self as library, GetResponse, PostBodyDataKind, PostResponse},
     },
 };
+use redirect::RequestUrl;
 use response::Part;
 use std::{
     io::Cursor,
@@ -66,11 +67,15 @@ impl library::Http for Client {
         headers: impl IntoIterator<Item = impl AsRef<str>>,
     ) -> gix::Result<GetResponse<Part, Part>> {
         let headers = owned_headers(headers);
+        let url = RequestUrl {
+            whole: url,
+            base: base_url,
+        };
         let Answer { head, body } = self
             .exchange
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .get(url, base_url, &headers)
+            .get(url, &headers)
             .map_err(|error| self.failed(error))?;
         Ok(GetResponse {
             headers: Part::ready(Cursor::new(head)),
