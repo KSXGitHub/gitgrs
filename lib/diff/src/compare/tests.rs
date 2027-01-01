@@ -1,6 +1,6 @@
-use super::{Block, LineStat, Whitespace, compare};
-use crate::Text;
+use crate::{Block, LineStat, Text, Whitespace, compare};
 use pretty_assertions::assert_eq;
+use proptest::prelude::*;
 use std::{
     ops::Range,
     time::{Duration, Instant},
@@ -115,4 +115,26 @@ fn a_text_with_many_changes_does_not_take_long() {
         "{:?}",
         start.elapsed(),
     );
+}
+
+proptest! {
+    /// `gitgrs-hunk` proves what it does of blocks for which this holds.
+    #[test]
+    fn as_many_lines_stay_in_one_text_as_in_the_other(
+        old in "([ab]? ?\n){0,12}",
+        new in "([ab]? ?\n){0,12}",
+    ) {
+        for whitespace in [Whitespace::Compare, Whitespace::Ignore] {
+            let (old, new) = (text(&old), text(&new));
+            let (mut old_end, mut new_end) = (0, 0);
+            for block in compare(&old, &new, whitespace) {
+                prop_assert!(old_end <= block.old.start.0 && block.old.start <= block.old.end);
+                prop_assert!(new_end <= block.new.start.0 && block.new.start <= block.new.end);
+                prop_assert_eq!(block.old.start.0 - old_end, block.new.start.0 - new_end);
+                (old_end, new_end) = (block.old.end.0, block.new.end.0);
+            }
+            prop_assert!(old_end <= old.line_count());
+            prop_assert_eq!(old.line_count() - old_end, new.line_count() - new_end);
+        }
+    }
 }
