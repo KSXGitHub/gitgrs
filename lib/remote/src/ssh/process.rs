@@ -122,9 +122,7 @@ impl Speaker for Process {
                 Ok(length) => unsent = unsent.get(length..).unwrap_or_default(),
                 Err(_) => {
                     self.check_end()?;
-                    return Err(RemoteError::Ssh {
-                        reason: format!("“{}” has closed the connection", self.name),
-                    });
+                    return Err(RemoteError::ConnectionClosed);
                 }
             }
         }

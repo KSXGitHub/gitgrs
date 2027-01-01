@@ -1,8 +1,9 @@
 use crate::{Credentials, Environment, RemoteError, RemoteResult};
+use gitgrs_git::GitError;
 use gitgrs_worker::{Cancel, Progress};
 use gix_transport::packetline::read::Error as ErrorLine;
 use std::{
-    io,
+    io::{self, ErrorKind},
     sync::{Arc, Mutex, PoisonError},
 };
 
@@ -73,8 +74,25 @@ impl FailureSlot {
         if session.cancel.is_cancelled() {
             return RemoteError::Cancelled;
         }
-        self.take().unwrap_or(error)
+        self.take().unwrap_or_else(|| {
+            if is_hangup(&error) {
+                RemoteError::ConnectionClosed
+            } else {
+                error
+            }
+        })
     }
+}
+
+/// Whether the library was in the middle of an answer when the connection ended.
+fn is_hangup(error: &RemoteError) -> bool {
+    let RemoteError::Repository(GitError::Library(error)) = error else {
+        return false;
+    };
+    error
+        .iter_errors()
+        .filter_map(|error| error.downcast_ref::<io::Error>())
+        .any(|error| error.kind() == ErrorKind::UnexpectedEof)
 }
 
 /// What the server said, if an error comes from a line that reports one.

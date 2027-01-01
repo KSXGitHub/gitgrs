@@ -1,4 +1,4 @@
-use crate::{RemoteError, RemoteResult};
+use crate::{RemoteError, RemoteResult, socket::Address};
 use bstr::{BStr, BString, ByteSlice};
 use gix::{error::Message, url::Scheme};
 use std::{fmt, path};
@@ -65,10 +65,16 @@ impl RemoteUrl {
         Self(url)
     }
 
+    pub(crate) fn address(&self) -> Address {
+        Address {
+            host: self.host().to_owned(),
+            port: self.0.port_or_default().unwrap_or_default(),
+        }
+    }
+
     /// The scheme, the host and the port, which are what a password is for.
     pub(crate) fn origin(&self) -> String {
-        let port = self.0.port_or_default().unwrap_or_default();
-        format!("{}://{}:{port}", self.0.scheme, self.host())
+        format!("{}://{}", self.0.scheme, self.address())
     }
 
     /// The address that `relative` has when this repository refers to it. Only a
