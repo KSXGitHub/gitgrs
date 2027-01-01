@@ -64,6 +64,8 @@ pub fn open(fixture: &Fixture) -> Repository {
 pub fn follower(url: &str) -> Fixture {
     let fixture = Fixture::new();
     fixture.git(["remote", "add", "origin", url]);
+    // Since version 2.48, git adds `refs/remotes/origin/HEAD` otherwise.
+    fixture.git(["config", "remote.origin.followRemoteHEAD", "never"]);
     fixture
 }
 
