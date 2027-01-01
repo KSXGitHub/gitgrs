@@ -58,7 +58,13 @@ class Markdown(unittest.TestCase):
         self.assert_blocks("a&#xE000;b&#x378;c", paragraph("abc"))
 
     def test_what_cannot_be_shown_yet_is_refused(self) -> None:
-        for text in ("![a](https://example.com/b.png)", "> quoted", "a\n\n---\n\nb", "(c) Jane <jane at a.b>", "a <script>b()</script>"):
+        for text in (
+            "![a](https://example.com/b.png)",
+            "> quoted",
+            "a\n\n---\n\nb",
+            "(c) Jane <jane at a.b>",
+            "a <script>b()</script>",
+        ):
             with self.subTest(text), self.assertRaises(DocumentError):
                 document.read("LICENSE.md", text)
 
