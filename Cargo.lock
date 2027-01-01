@@ -1769,6 +1769,7 @@ dependencies = [
  "derive_more",
  "gitgrs-fixture",
  "gitgrs-git",
+ "gitgrs-host",
  "gitgrs-worker",
  "gix",
  "gix-pack",
