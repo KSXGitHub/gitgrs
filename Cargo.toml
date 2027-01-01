@@ -11,6 +11,7 @@ repository = "https://github.com/KSXGitHub/gitgrs"
 
 [workspace.dependencies]
 gitgrs-change = { path = "lib/change" }
+gitgrs-custom-action = { path = "lib/custom-action" }
 gitgrs-diff = { path = "lib/diff" }
 gitgrs-fixture = { path = "lib/fixture" }
 gitgrs-git = { path = "lib/git" }
@@ -22,6 +23,7 @@ gitgrs-patch = { path = "lib/patch" }
 gitgrs-patch-file = { path = "lib/patch-file" }
 gitgrs-picture = { path = "lib/picture" }
 gitgrs-platform = { path = "lib/platform" }
+gitgrs-process = { path = "lib/process" }
 gitgrs-raster = { path = "lib/raster" }
 gitgrs-remote = { path = "lib/remote" }
 gitgrs-settings = { path = "lib/settings" }

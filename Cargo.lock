@@ -1579,6 +1579,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "gitgrs-custom-action"
+version = "0.0.0"
+dependencies = [
+ "bstr",
+ "command-extra",
+ "derive_more",
+ "gitgrs-fixture",
+ "gitgrs-git",
+ "gitgrs-process",
+ "gitgrs-worker",
+ "pretty_assertions",
+]
+
+[[package]]
 name = "gitgrs-diff"
 version = "0.0.0"
 dependencies = [
@@ -1709,6 +1723,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "gitgrs-process"
+version = "0.0.0"
+dependencies = [
+ "command-extra",
+ "gitgrs-fixture",
+ "gitgrs-worker",
+ "rustix",
+]
+
+[[package]]
 name = "gitgrs-raster"
 version = "0.0.0"
 dependencies = [
@@ -1781,6 +1805,7 @@ dependencies = [
  "derive_more",
  "egui",
  "gitgrs-change",
+ "gitgrs-custom-action",
  "gitgrs-diff",
  "gitgrs-fixture",
  "gitgrs-git",
