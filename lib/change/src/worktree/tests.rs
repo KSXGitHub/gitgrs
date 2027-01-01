@@ -4,6 +4,7 @@ use crate::{
     testing::{new_fixture, open},
 };
 use gitgrs_fixture::Fixture;
+use gitgrs_git::RepoPath;
 use gitgrs_host::Host;
 use gix::index::entry::Mode;
 use pretty_assertions::assert_eq;
@@ -40,6 +41,14 @@ fn nothing_is_written_through_a_link_to_a_directory() {
         outcome.is_ok(),
     );
     assert_eq!(fs::read_dir(outside.path()).unwrap().count(), 0);
+}
+
+/// It would be overwritten if it counted as absent.
+#[test]
+fn a_file_that_cannot_be_looked_at_is_an_error() {
+    let path = RepoPath::from("a".repeat(300).as_str());
+    let outcome = worktree(&new_fixture()).occupant(&path);
+    assert!(matches!(outcome, Err(ChangeError::File { .. })));
 }
 
 #[test]
