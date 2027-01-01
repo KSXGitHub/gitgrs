@@ -1,7 +1,7 @@
 use crate::{GitError, Location, Repository};
 use gitgrs_fixture::Fixture;
 use pretty_assertions::assert_eq;
-use std::path::PathBuf;
+use std::{fs, path::PathBuf};
 
 fn location(path: PathBuf) -> Location {
     Repository::discover(&path)
@@ -104,4 +104,16 @@ fn a_local_value_is_not_one_of_another_file() {
         "A U Thor",
     );
     assert_eq!(repository.local_config_value("gitg.no-such-key"), None);
+}
+
+#[test]
+fn a_failure_is_explained_only_if_the_repository_is_gone() {
+    let fixture = Fixture::new();
+    let repository = Repository::open(fixture.path()).expect("open the repository");
+    assert!(matches!(repository.explain(GitError::Bare), GitError::Bare));
+    fs::remove_dir_all(fixture.join(".git")).unwrap();
+    let GitError::Gone { git_dir } = repository.explain(GitError::Bare) else {
+        panic!("nothing was explained");
+    };
+    assert_eq!(git_dir, fixture.join(".git"));
 }
