@@ -113,8 +113,23 @@ fn a_branch_of_the_remote_is_chosen_from_a_list() {
 }
 
 #[test]
+fn the_only_remote_is_chosen_from_the_start() {
+    let (fixture, remote) = with_remote();
+    let mut stage = opened(&fixture);
+    pushing(&mut stage, "feature");
+    assert!(stage.shows("origin"));
+    stage.write("elsewhere");
+    stage.click("Push");
+    wait_to_close(&mut stage, "Push Reference");
+    stage.wait_until("the branch", |_| {
+        ask_git(&remote, &["rev-parse", "--verify", "elsewhere"]).is_some()
+    });
+}
+
+#[test]
 fn the_guess_is_remembered_and_can_be_had_again() {
     let (fixture, _remote) = with_remote();
+    fixture.git(["remote", "add", "another", "/nowhere"]);
     let mut stage = opened(&fixture);
     pushing(&mut stage, "feature");
     let fields = |stage: &Stage| {

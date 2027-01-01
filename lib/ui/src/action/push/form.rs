@@ -40,8 +40,9 @@ pub(super) struct PushForm {
 
 /// Guess where the user wants to push to.
 ///
-/// A branch goes where it came from. Anything else goes to the ref of the same name if the
-/// guess is to be smart, and is left to the user otherwise.
+/// A branch goes where it came from, and anything to the only remote. Of several it is the main
+/// one if the guess is to be smart, and the ref is that of the same name. Otherwise these are left
+/// to the user.
 pub(super) fn suggest(opened: &Opened, source: &PushSource, is_smart: bool) -> Target {
     let name = match source {
         PushSource::Ref(name) => Some(name),
@@ -68,10 +69,11 @@ pub(super) fn suggest(opened: &Opened, source: &PushSource, is_smart: bool) -> T
     let main = opened.settings.main_remote.as_ref();
     let remote = match remotes.as_slice() {
         [only] => Some(only),
-        remotes => remotes.iter().find(|remote| Some(*remote) == main),
+        remotes if is_smart => remotes.iter().find(|remote| Some(*remote) == main),
+        _ => None,
     };
     Target {
-        remote: remote.filter(|_| is_smart).cloned(),
+        remote: remote.cloned(),
         kind,
         name: same_name.filter(|_| is_smart).unwrap_or_default(),
     }
