@@ -39,7 +39,7 @@ pub(super) fn ask_for_input(run: Run, env: &mut Env<'_>) {
         let (earlier, problem) = match keeper.read(&files) {
             Ok(earlier) => (earlier, None),
             Err(error) => {
-                let notice = Notice::error("The earlier inputs could not be read", &error);
+                let notice = Notice::warning("The earlier inputs could not be read", &error);
                 (Vec::new(), Some(notice))
             }
         };

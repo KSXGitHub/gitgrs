@@ -58,7 +58,7 @@ impl Keeper {
                         .map(|()| crate::operation::Outcome::default())
                         .map_err(|error| {
                             let reason = format!("{}: {error}", file.display());
-                            Notice::error("The input could not be remembered", &reason)
+                            Notice::warning("The input could not be remembered", &reason)
                         })
                 });
                 env.emit(crate::env::Effect::Await(job));

@@ -1,6 +1,9 @@
 pub(crate) mod links;
 
-use crate::{notice::Notice, user::User};
+use crate::{
+    notice::{Notice, Severity},
+    user::User,
+};
 use bstr::{BString, ByteSlice};
 use gitgrs_custom_action::CustomActions;
 use gitgrs_git::{
@@ -151,6 +154,7 @@ impl RepositorySettings {
                 title: format!("The custom action “{broken}” is left out"),
                 text: "A quotation in one of its commands does not end.".to_owned(),
                 remedy: None,
+                severity: Severity::Warning,
             });
         }
         let invalid = self.links.invalid.first()?;
@@ -158,6 +162,7 @@ impl RepositorySettings {
             title: format!("The custom link “{invalid}” is left out"),
             text: "Its pattern in the configuration is not a regular expression.".to_owned(),
             remedy: None,
+            severity: Severity::Warning,
         })
     }
 

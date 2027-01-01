@@ -16,6 +16,16 @@ pub(crate) struct Notice {
     pub(crate) title: String,
     pub(crate) text: String,
     pub(crate) remedy: Option<Remedy>,
+    pub(crate) severity: Severity,
+}
+
+/// How bad something is.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Severity {
+    /// Something that the user asked for did not happen.
+    Error,
+    /// The program goes on, though not quite as it should.
+    Warning,
 }
 
 /// The notices that the user has not closed yet.
@@ -72,12 +82,24 @@ impl Notice {
                 title: "Missing author details".to_owned(),
                 text,
                 remedy: Some(Remedy::AuthorDetails),
+                severity: Severity::Error,
             };
         }
         Self {
             title: title.into(),
             text,
             remedy: None,
+            severity: Severity::Error,
+        }
+    }
+
+    pub(crate) fn warning(
+        title: impl Into<String>,
+        reason: &(impl fmt::Display + 'static),
+    ) -> Self {
+        Self {
+            severity: Severity::Warning,
+            ..Self::error(title, reason)
         }
     }
 
@@ -90,7 +112,10 @@ impl Notice {
 
     /// Draw the message across the top of the window. Returns whether it was closed.
     pub(crate) fn show(&self, ui: &mut Ui, env: &mut Env<'_>) -> bool {
-        let colour = env.theme.ink.error;
+        let colour = match self.severity {
+            Severity::Error => env.theme.ink.error,
+            Severity::Warning => env.theme.ink.warning,
+        };
         let frame = Frame::new()
             .fill(colour.gamma_multiply(0.2))
             .inner_margin(Margin::symmetric(12, 8));

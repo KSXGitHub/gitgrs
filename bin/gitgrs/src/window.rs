@@ -101,7 +101,7 @@ impl<Handle> AppWindow<Handle> {
         let repository = start.repository.clone();
         let mut app = App::new(context, Arc::clone(&seat.files), start)?;
         for Problem { title, text } in &seat.problems {
-            app.report(title, text);
+            app.warn(title, text);
         }
         Ok(Self {
             app,
