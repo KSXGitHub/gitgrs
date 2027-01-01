@@ -19,6 +19,7 @@ gitgrs-history = { path = "lib/history" }
 gitgrs-lanes = { path = "lib/lanes" }
 gitgrs-patch = { path = "lib/patch" }
 gitgrs-patch-file = { path = "lib/patch-file" }
+gitgrs-picture = { path = "lib/picture" }
 gitgrs-platform = { path = "lib/platform" }
 gitgrs-raster = { path = "lib/raster" }
 gitgrs-remote = { path = "lib/remote" }
@@ -56,12 +57,14 @@ gix = { version = "0.91.0", default-features = false, features = [
 gix-imara-diff = { version = "0.3.4", default-features = false }
 gix-pack = { version = "0.78.0", default-features = false, features = ["generate", "streaming-input"] }
 gix-transport = { version = "0.63.0", default-features = false, features = ["blocking-client", "http-client"] }
+image = { version = "0.25.10", default-features = false, features = ["bmp", "gif", "ico", "jpeg", "png", "pnm", "webp"] }
 jiff = { version = "1.2.0", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
 kbvm = { version = "0.2.0", default-features = false, features = ["compose", "x11"] }
 memchr = "2.8.4"
 notify = { version = "9.0.1", default-features = false }
 pipe-trait = "0.4.0"
 regex = "1.13.2"
+resvg = { version = "0.51.0", default-features = false, features = ["memmap-fonts", "raster-images", "system-fonts", "text"] }
 ring = "0.17.14"
 russh = { version = "0.67.1", default-features = false, features = [
   "cipher-aes-ctr",

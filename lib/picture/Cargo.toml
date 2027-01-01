@@ -1,0 +1,19 @@
+[package]
+name = "gitgrs-picture"
+description = "Decodes pictures and compares them"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+derive_more.workspace = true
+image.workspace = true
+resvg.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+
+[lints]
+workspace = true
