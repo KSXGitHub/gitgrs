@@ -1,8 +1,9 @@
 use super::receive::{Source, remote_name};
 use crate::{
-    RemoteError, RemoteResult,
+    RemoteResult,
     config::{self, Setting},
 };
+use gitgrs_git::{RefName, mend_symbolic_ref};
 use gix::{
     ObjectId, Repository,
     bstr::{BString, ByteSlice},
@@ -13,7 +14,6 @@ use gix::{
     },
     remote::fetch::RefMap,
 };
-use std::fs;
 
 /// What the remote has checked out.
 #[derive(Debug, Eq, PartialEq)]
@@ -111,13 +111,10 @@ impl Edit {
     /// Let the reference `name` stand for `target`.
     fn follow(&self, repository: &Repository, name: &str, target: &BString) -> RemoteResult<()> {
         let full = FullName::try_from(target.clone()).map_err(gix::Error::from_error)?;
-        repository.edit_reference(self.point(name, Target::Symbolic(full))?)?;
-        if target.to_str().is_err() {
-            // The library has written something else for the bytes that are not UTF-8.
-            let path = repository.git_dir().join(name);
-            fs::write(&path, [b"ref: ", target.as_bytes(), b"\n"].concat())
-                .map_err(|source| RemoteError::File { path, source })?;
-        }
+        let edit = self.point(name, Target::Symbolic(full.clone()))?;
+        let name = RefName::from(edit.name.clone());
+        repository.edit_reference(edit)?;
+        mend_symbolic_ref(repository, &name, &full.into())?;
         Ok(())
     }
 }

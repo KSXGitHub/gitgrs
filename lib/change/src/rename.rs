@@ -5,7 +5,7 @@ use crate::{
     refs::{delete, edit, target},
 };
 use bstr::ByteSlice;
-use gitgrs_git::RefName;
+use gitgrs_git::{RefName, mend_symbolic_ref};
 use gix::{
     actor::Signature,
     refs::{
@@ -76,6 +76,7 @@ pub(crate) fn rename_refs(
         edit(local, deletions.into_iter().chain(creations), author)?;
     }
     for change in &moves {
+        mend(local, &change.to, &change.new)?;
         if let (Some(log), Target::Object(id)) = (&change.log, &change.new) {
             let message = change.message(verb);
             reflog::inherit(local, &change.to, log.clone(), *id, author, &message)?;
@@ -100,6 +101,9 @@ fn take_back(local: &gix::Repository, moves: &[Move], author: &Signature) -> Cha
         .iter()
         .map(|change| create(change.from.clone(), change.old.clone(), Vec::new()));
     edit(local, restorations, author)?;
+    for change in moves {
+        mend(local, &change.from, &change.old)?;
+    }
     moves
         .iter()
         .filter_map(|change| Some((&change.from, change.log.as_ref()?)))
@@ -113,6 +117,17 @@ fn renamed_target(old: &Target, names: &BTreeMap<RefName, RefName>) -> Target {
         Target::Symbolic(name) => {
             let name = RefName::from(name.as_ref());
             Target::Symbolic(names.get(&name).unwrap_or(&name).clone().into())
+        }
+    }
+}
+
+/// Write a symbolic reference again that the library cannot write.
+fn mend(local: &gix::Repository, name: &RefName, target: &Target) -> ChangeResult<()> {
+    match target {
+        Target::Object(_) => Ok(()),
+        Target::Symbolic(target) => {
+            let target = RefName::from(target.as_ref());
+            mend_symbolic_ref(local, name, &target).map_err(ChangeError::Git)
         }
     }
 }

@@ -2,7 +2,7 @@
 
 use crate::{ChangeError, ChangeResult, reflog, refs::LOCK_PATIENCE};
 use bstr::{BString, ByteSlice};
-use gitgrs_git::{BranchName, CommitId, GitError, RefName, TreeId};
+use gitgrs_git::{BranchName, CommitId, GitError, RefName, TreeId, pointer_to};
 use gix::{actor::Signature, lock};
 use std::{io::Write, path::PathBuf};
 
@@ -77,11 +77,6 @@ pub(crate) fn tree_of(local: &gix::Repository, commit: CommitId) -> ChangeResult
         .map_err(GitError::from)
         .map_err(ChangeError::Git)?;
     Ok(commit.tree_id()?.detach().into())
-}
-
-/// What a file says that points at a reference, whose name may not be UTF-8.
-fn pointer_to(name: &RefName) -> Vec<u8> {
-    [b"ref: ", name.as_bstr().as_bytes(), b"\n"].concat()
 }
 
 /// `HEAD` locked, so that no other program moves it before this one does.
