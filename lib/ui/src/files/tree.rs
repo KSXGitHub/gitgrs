@@ -6,7 +6,6 @@ use crate::{
     theme::{TEXT_SIZE, Theme},
     widget::line,
 };
-use bstr::ByteSlice;
 use egui::{Color32, FontId, Rect, Ui, pos2, vec2};
 use gitgrs_git::{
     CommitId, FileMode, FileVersion, GitError, RepoPath, Repository, TreeEntry, TreeId,
@@ -51,7 +50,7 @@ impl Node {
     }
 
     pub(super) fn name(&self) -> String {
-        self.entry.path().file_name().to_str_lossy().into_owned()
+        RepoPath::from(self.entry.path().file_name()).to_string()
     }
 
     pub(super) fn paint(&self, ui: &Ui, entry: &Entry, theme: &Theme) {

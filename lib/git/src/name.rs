@@ -1,8 +1,9 @@
 use bstr::{BStr, BString, ByteSlice};
 use derive_more::{Display, Error};
+use gitgrs_text::spell_controls;
 use gix::refs::{FullName, FullNameRef};
 use pipe_trait::Pipe;
-use std::{ffi::OsStr, os::unix::ffi::OsStrExt, path::Path};
+use std::{ffi::OsStr, fmt, os::unix::ffi::OsStrExt, path::Path};
 
 const BRANCH_PREFIX: &str = "refs/heads/";
 const REMOTE_PREFIX: &str = "refs/remotes/";
@@ -177,7 +178,9 @@ impl RemoteName {
 }
 
 /// A path inside a repository: bytes, relative to its root, separated by `/`.
-#[derive(Clone, Debug, Default, Display, Eq, Hash, Ord, PartialEq, PartialOrd)]
+///
+/// It is displayed on one line, with its control characters spelled out.
+#[derive(Clone, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct RepoPath(BString);
 
 impl RepoPath {
@@ -197,6 +200,12 @@ impl RepoPath {
     #[must_use]
     pub fn as_path(&self) -> &Path {
         Path::new(OsStr::from_bytes(&self.0))
+    }
+}
+
+impl fmt::Display for RepoPath {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&spell_controls(&self.0.to_str_lossy()))
     }
 }
 

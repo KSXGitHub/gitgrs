@@ -4,6 +4,7 @@ use gitgrs_git::{
     BranchName, CommitId, GitError, InvalidName, MissingIdentity, RefName, RemoteName, RepoPath,
     TagName,
 };
+use gitgrs_text::spell_controls;
 use std::{
     fmt, io,
     path::{Path, PathBuf},
@@ -211,9 +212,10 @@ impl fmt::Display for Unrestored {
             kept_as,
             source,
         } = self;
-        write!(formatter, "{} could not be restored", path.display())?;
+        let shown = |path: &Path| spell_controls(&path.to_string_lossy()).into_owned();
+        write!(formatter, "{} could not be restored", shown(path))?;
         if let Some(kept_as) = kept_as {
-            write!(formatter, " and is kept as {}", kept_as.display())?;
+            write!(formatter, " and is kept as {}", shown(kept_as))?;
         }
         write!(formatter, ": {source}")
     }
@@ -298,7 +300,7 @@ struct Listing<'paths>(&'paths [RepoPath]);
 
 impl fmt::Display for Listing<'_> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write_list(formatter, self.0.iter().map(RepoPath::as_bstr))
+        write_list(formatter, self.0.iter())
     }
 }
 

@@ -20,6 +20,7 @@ use egui::{
 use finder::Finder;
 use gitgrs_git::Timestamp;
 use gitgrs_settings::{Project, Projects};
+use gitgrs_text::spell_controls;
 use gitgrs_viewport::Rows;
 use row::Row;
 use std::{
@@ -72,7 +73,7 @@ enum RowAction {
 
 fn name(path: &Path) -> String {
     let name = path.file_name().unwrap_or(path.as_os_str());
-    name.to_string_lossy().into_owned()
+    spell_controls(&name.to_string_lossy()).into_owned()
 }
 
 impl ProjectsView {
@@ -293,7 +294,7 @@ impl ProjectsView {
         let known = self.details.of(path, env);
         let row = Row {
             name: name(path),
-            path: env.user.abbreviate(path),
+            path: spell_controls(&env.user.abbreviate(path)).into_owned(),
             known,
             opened: (project.opened > 0).then_some(Timestamp {
                 seconds: project.opened,

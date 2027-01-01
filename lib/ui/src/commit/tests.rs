@@ -189,6 +189,25 @@ fn discarding_goes_back_to_the_index_after_a_question() {
 }
 
 #[test]
+fn a_name_with_a_line_break_is_shown_on_one_line_and_copied_as_it_is() {
+    let fixture = fixture();
+    let name = "line\nbreak";
+    fixture.commit_file(name, "1\n", "Add a strange name");
+    fixture.write(name, "2\n");
+    let mut stage = opened(&fixture);
+    let shown = r"line\nbreak";
+    choose(&mut stage, shown, "Copy path");
+    stage.frame();
+    assert_eq!(stage.copied.as_deref(), Some(name));
+    choose(&mut stage, shown, "Discard changes…");
+    stage.wait_for("This cannot be undone.");
+    assert!(stage.texts().iter().any(|text| text.ends_with(shown)));
+    stage.picture("strange-name");
+    stage.click("Discard");
+    stage.wait_until("the file", |_| fixture.read(name) == b"1\n");
+}
+
+#[test]
 fn deleting_an_untracked_file_needs_a_yes() {
     let fixture = fixture();
     let mut stage = opened(&fixture);
