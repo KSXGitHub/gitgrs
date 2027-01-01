@@ -129,7 +129,7 @@ fn paths(paths: &[&str]) -> Vec<PathBuf> {
 
 #[test]
 fn the_environment_says_where_to_look() {
-    let places = Places::on::<Configured>();
+    let places = Places::of_user_on::<Configured>();
     let expected = [
         "/data/hunspell",
         "/data/myspell",
@@ -145,7 +145,7 @@ fn the_environment_says_where_to_look() {
 
 #[test]
 fn a_bare_environment_has_the_usual_places() {
-    let places = Places::on::<Bare>();
+    let places = Places::of_user_on::<Bare>();
     let expected = [
         "/home/user/.local/share/hunspell",
         "/home/user/.local/share/myspell",

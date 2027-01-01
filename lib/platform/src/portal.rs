@@ -125,7 +125,7 @@ impl Portal {
         let wait = patience(USER_PATIENCE);
         loop {
             let signal = connection.next_signal(wait)?;
-            if signal.is(response) {
+            if signal.is_signal(response) {
                 return outcome(&signal);
             }
         }

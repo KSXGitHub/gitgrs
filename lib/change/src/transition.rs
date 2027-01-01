@@ -220,7 +220,7 @@ impl Transition {
         local_changes: LocalChanges,
         cancel: &Cancel,
     ) -> ChangeResult<Applied<'repo>> {
-        let plan = plan::make(repository, self, index.state(), local_changes, cancel)?;
+        let plan = plan::make_plan(repository, self, index.state(), local_changes, cancel)?;
         apply::execute::<Sys>(repository, plan, index, cancel)
     }
 }

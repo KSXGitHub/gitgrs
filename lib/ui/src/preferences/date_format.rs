@@ -22,7 +22,7 @@ fn example(pattern: &str, now: Timestamp) -> Result<String, String> {
     Ok(text)
 }
 
-fn keep(page: &Page<'_, '_>, pattern: String) {
+fn set_date_format(page: &Page<'_, '_>, pattern: String) {
     change(page.env, pattern, |preferences, pattern| {
         preferences.commit.date_format = pattern;
     });
@@ -43,7 +43,7 @@ impl DateFormatPicker {
         if is_predefined.clicked() {
             self.is_custom = false;
             if !PREDEFINED_DATE_FORMATS.contains(&current.as_str()) {
-                keep(page, DateFormat::default().to_string());
+                set_date_format(page, DateFormat::default().to_string());
             }
         }
         page.only_if(!self.is_custom, |page| self.show_predefined(page, &current));
@@ -74,7 +74,7 @@ impl DateFormatPicker {
                 }
             });
         if chosen != current {
-            keep(page, chosen.to_owned());
+            set_date_format(page, chosen.to_owned());
         }
     }
 
@@ -85,7 +85,7 @@ impl DateFormatPicker {
             Ok(text) => {
                 page.note(&format!("It is now {text}"));
                 if field.changed() {
-                    keep(page, self.custom.clone());
+                    set_date_format(page, self.custom.clone());
                 }
             }
             Err(reason) => {

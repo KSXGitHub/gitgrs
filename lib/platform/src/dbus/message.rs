@@ -83,9 +83,8 @@ pub(super) struct Extent {
 }
 
 impl Message {
-    /// Whether this is the signal. Any program may send any other to this one, whatever this
-    /// one has subscribed to.
-    pub(crate) fn is(&self, signal: Signal<'_>) -> bool {
+    /// Any program may send other signals to this one, whatever this one has subscribed to.
+    pub(crate) fn is_signal(&self, signal: Signal<'_>) -> bool {
         self.kind == Kind::Signal
             && self.sender == signal.sender
             && self.path == signal.path
