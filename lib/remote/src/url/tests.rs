@@ -1,7 +1,8 @@
 use super::{RemoteUrl, target_directory_name};
-use crate::RemoteError;
+use crate::{Environment, RemoteError};
 use bstr::ByteSlice;
 use pretty_assertions::assert_eq;
+use std::path::PathBuf;
 
 fn url(text: &str) -> RemoteUrl {
     RemoteUrl::parse(text).expect("a valid URL")
@@ -75,13 +76,19 @@ fn a_password_belongs_to_a_scheme_a_host_and_a_port() {
 #[test]
 fn a_relative_path_becomes_absolute() {
     let here = std::env::current_dir().expect("a current directory");
-    let absolute = url("some/dir").absolute().expect("a valid path");
-    assert_eq!(
-        absolute.to_string(),
-        here.join("some/dir").display().to_string(),
-    );
-    let elsewhere = url("https://host/some/dir");
-    assert_eq!(elsewhere.absolute().expect("the same"), elsewhere);
+    let environment = Environment::from_iter([("HOME", "/home/me")]);
+    let absolute = |text| url(text).absolute(&environment).expect("a valid path");
+    for (relative, expected) in [
+        ("some/dir", here.join("some/dir")),
+        ("~/some/dir", PathBuf::from("/home/me/some/dir")),
+        ("~some/dir", here.join("~some/dir")),
+        ("/some/~/dir", PathBuf::from("/some/~/dir")),
+    ] {
+        let path = expected.to_str().expect("a plain path");
+        assert_eq!(absolute(relative).inner().path, path);
+    }
+    let elsewhere = "https://host/some/dir";
+    assert_eq!(absolute(elsewhere), url(elsewhere));
 }
 
 #[test]

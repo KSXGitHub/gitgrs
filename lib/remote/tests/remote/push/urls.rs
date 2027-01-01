@@ -1,11 +1,11 @@
 //! Remotes with several URLs to push to, compared with what git does.
 
 use super::{MAIN, deletion, spec, statuses};
-use crate::support::{Hooks, bare, follower, open, origin, refs, session};
+use crate::support::{Hooks, bare, environment, follower, open, origin, refs, session};
 use gitgrs_fixture::Fixture;
 use gitgrs_remote::{
     HookCall, HookOutcome, HookRunner, PushAttempt, PushOptions, PushSpec, PushStatus, Rejection,
-    RemoteError, RemoteResult, push,
+    RemoteError, RemoteResult, Session, push,
 };
 use gitgrs_worker::Cancel;
 use pretty_assertions::assert_eq;
@@ -363,4 +363,33 @@ fn a_relative_path_starts_at_the_working_directory() {
     let tip = scene.local.git(["rev-parse", "HEAD"]);
     assert_eq!(refs(first), format!("{MAIN} {tip}"));
     assert_eq!(refs(second), "");
+}
+
+#[test]
+fn a_path_can_start_at_the_home_directory() {
+    let scene = Scene::new();
+    let [remote, _] = &scene.remotes;
+    let home = remote.path().parent().expect("a directory above it");
+    let name = remote.path().strip_prefix(home).expect("its name");
+    let url = format!("~/{}", name.display());
+    let options = PushOptions::default();
+    scene
+        .local
+        .git(["config", "--unset-all", "remote.origin.pushurl"]);
+    scene.local.git(["config", "remote.origin.pushurl", &url]);
+    let session = Session {
+        environment: environment([("HOME", home.display().to_string())]),
+        ..session()
+    };
+    let attempts = push(
+        &open(&scene.local),
+        &origin(),
+        &[spec(MAIN, MAIN)],
+        &options,
+        &session,
+    );
+    let [attempt] = attempts.expect("push").try_into().expect("one URL");
+    attempt.outcome.expect("the remote is there");
+    let tip = scene.local.git(["rev-parse", "HEAD"]);
+    assert_eq!(refs(remote), format!("{MAIN} {tip}"));
 }
