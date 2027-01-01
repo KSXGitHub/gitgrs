@@ -76,9 +76,7 @@ pub fn clone(
 
 fn create_repository(path: &Path, kind: create::Kind) -> RemoteResult<gix::Repository> {
     let created = create::into(path, kind, create::Options::default())?;
-    let mut repository = gix::open(created.as_ref())?;
-    repository.committer_or_set_generic_fallback()?;
-    Ok(repository)
+    Ok(gix::open(created.as_ref())?)
 }
 
 fn file_error(path: &Path) -> impl FnOnce(io::Error) -> RemoteError {
