@@ -19,6 +19,7 @@ use std::{
     time::{Duration, Instant},
 };
 use x11rb::{
+    connection::Connection,
     properties::WmSizeHints,
     protocol::{
         Event as XEvent,
@@ -82,6 +83,28 @@ fn a_window_begins_as_its_options_say() {
     let hints = WmSizeHints::get_normal_hints(&observer.connection, window.id);
     let hints = hints.unwrap().reply().unwrap().unwrap();
     assert_eq!(hints.min_size, Some((200, 100)));
+    window.close();
+}
+
+#[test]
+fn a_window_begins_no_larger_than_the_screen() {
+    let Some(server) = XServer::start() else {
+        return;
+    };
+    let observer = Observer::new(&server);
+    let screen = &observer.connection.setup().roots[0];
+    let size = vec2(300.0, 5000.0);
+    let options = WindowOptions {
+        size,
+        ..options(&server, "Large")
+    };
+    let window = TestWindow::open_with(&observer, options, Beginning::default());
+    let geometry = observer.connection.get_geometry(window.id).unwrap();
+    let geometry = geometry.reply().unwrap();
+    assert_eq!(
+        (geometry.width, geometry.height),
+        (300, screen.height_in_pixels),
+    );
     window.close();
 }
 

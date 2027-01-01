@@ -81,6 +81,9 @@ impl<'display> Surface<'display> {
         let connection = &display.connection;
         let window = connection.generate_id()?;
         let size = pixel_size(options.size, scale);
+        // The size may be from a larger screen, and not every window manager corrects it.
+        let screen = display.screen_size;
+        let size = PixelSize::new(size.width.min(screen.width), size.height.min(screen.height));
         properties::create(display, window, size)?;
         let resize_counter = properties::resize_counter(display)?;
         let mut surface = Self {
