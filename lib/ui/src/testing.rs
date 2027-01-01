@@ -62,8 +62,7 @@ pub(crate) struct Stage {
     /// Where the files are. It goes away with the stage.
     pub(crate) home: Fixture,
     pub(crate) screen: Screen,
-    clock: Clock,
-    events: Vec<Event>,
+    input: Input,
     shown: Vec<Shown>,
     /// Something else has it as well while the jobs are held.
     hold: Arc<()>,
@@ -71,6 +70,12 @@ pub(crate) struct Stage {
     pub(crate) commands: Vec<WindowCommand>,
     /// What is in the clipboard.
     pub(crate) copied: Option<String>,
+}
+
+/// What the next frame is given.
+struct Input {
+    clock: Clock,
+    events: Vec<Event>,
 }
 
 /// What the window is on.
@@ -185,8 +190,10 @@ impl Stage {
                 lines: Vec::new(),
                 cursor: CursorIcon::default(),
             },
-            clock: Clock::start(),
-            events: Vec::new(),
+            input: Input {
+                clock: Clock::start(),
+                events: Vec::new(),
+            },
             shown: Vec::new(),
             hold: Arc::default(),
             commands: Vec::new(),
@@ -196,11 +203,11 @@ impl Stage {
 
     /// Let no time pass from one frame to the next, until [`Self::go_on`].
     pub(crate) fn stand_still(&mut self) {
-        self.clock.stop();
+        self.input.clock.stop();
     }
 
     pub(crate) fn go_on(&mut self) {
-        self.clock.go_on();
+        self.input.clock.go_on();
     }
 
     pub(crate) fn listen_to(&mut self, questions: Questions) {
@@ -243,7 +250,7 @@ impl Stage {
     /// Let a second pass in small steps, in which every movement comes to its end.
     fn settle(&mut self) {
         for _ in 0..20 {
-            self.clock.skip(0.05);
+            self.input.clock.skip(0.05);
             self.frame();
         }
     }
@@ -350,8 +357,8 @@ impl Stage {
     pub(crate) fn frame(&mut self) {
         let mut input = RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.screen.size)),
-            time: Some(self.clock.seconds()),
-            events: mem::take(&mut self.events),
+            time: Some(self.input.clock.seconds()),
+            events: mem::take(&mut self.input.events),
             focused: true,
             ..RawInput::default()
         };
@@ -459,7 +466,7 @@ impl Stage {
 
     /// Let something happen that no other method is for.
     pub(crate) fn send(&mut self, event: Event) {
-        self.events.push(event);
+        self.input.events.push(event);
         self.frame();
     }
 
@@ -479,10 +486,10 @@ impl Stage {
     }
 
     fn press(&mut self, position: Pos2, button: PointerButton) {
-        self.events.push(Event::PointerMoved(position));
+        self.input.events.push(Event::PointerMoved(position));
         self.frame();
         for pressed in [true, false] {
-            self.events.push(Event::PointerButton {
+            self.input.events.push(Event::PointerButton {
                 pos: position,
                 button,
                 pressed,
@@ -502,7 +509,7 @@ impl Stage {
             pressed,
             modifiers: Modifiers::NONE,
         };
-        self.events.extend([true, false].map(button));
+        self.input.events.extend([true, false].map(button));
         self.frame();
     }
 
@@ -549,7 +556,7 @@ impl Stage {
     /// Move the pointer to a text, and leave it there.
     pub(crate) fn hover(&mut self, text: &str) {
         // egui shows no tooltip if the pointer moves right after a click.
-        self.clock.skip(1.0);
+        self.input.clock.skip(1.0);
         self.point_at(text);
     }
 
@@ -565,15 +572,15 @@ impl Stage {
     pub(crate) fn double_click(&mut self, text: &str) {
         let position = self.point_at(text);
         // However long a frame takes on a busy computer, the two clicks belong together.
-        self.clock.stop();
+        self.input.clock.stop();
         self.click_at(position);
         self.click_at(position);
-        self.clock.go_on();
+        self.input.clock.go_on();
     }
 
     pub(crate) fn key(&mut self, modifiers: Modifiers, key: Key) {
         for pressed in [true, false] {
-            self.events.push(Event::Key {
+            self.input.events.push(Event::Key {
                 key,
                 physical_key: None,
                 pressed,
@@ -581,13 +588,15 @@ impl Stage {
                 modifiers,
             });
         }
-        self.events.push(Event::ModifiersChanged(Modifiers::NONE));
+        self.input
+            .events
+            .push(Event::ModifiersChanged(Modifiers::NONE));
         self.frame();
         self.frame();
     }
 
     pub(crate) fn write(&mut self, text: &str) {
-        self.events.push(Event::Text(text.to_owned()));
+        self.input.events.push(Event::Text(text.to_owned()));
         self.frame();
         self.frame();
     }
