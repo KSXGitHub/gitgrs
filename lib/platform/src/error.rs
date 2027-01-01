@@ -1,0 +1,41 @@
+use derive_more::{Display, Error, From};
+use std::io;
+use x11rb::errors::{ConnectError, ConnectionError, ReplyError, ReplyOrIdError};
+
+/// Why a window cannot be shown, or stopped being shown.
+#[derive(Debug, Display, Error, From)]
+#[non_exhaustive]
+pub enum PlatformError {
+    #[display(
+        "There is no display to show a window on. The DISPLAY variable is not set, which is so \
+         outside a graphical session and in a Wayland session without XWayland."
+    )]
+    NoDisplay,
+    #[display("Cannot connect to the display {display}: {source}")]
+    #[from(skip)]
+    Connect {
+        display: String,
+        source: Box<ConnectError>,
+    },
+    #[display("The display does not offer windows with 24-bit colour.")]
+    UnsupportedVisual,
+    #[display("The connection to the display was lost: {_0}")]
+    Connection(ConnectionError),
+    #[display("The display refused a request: {_0}")]
+    Refused(ReplyError),
+    #[display("The display ran out of identifiers.")]
+    #[from(skip)]
+    IdentifiersExhausted,
+    #[display("The window cannot wait for events: {_0}")]
+    Wait(io::Error),
+}
+
+impl From<ReplyOrIdError> for PlatformError {
+    fn from(error: ReplyOrIdError) -> Self {
+        match error {
+            ReplyOrIdError::IdsExhausted => Self::IdentifiersExhausted,
+            ReplyOrIdError::ConnectionError(error) => Self::Connection(error),
+            ReplyOrIdError::X11Error(error) => Self::Refused(ReplyError::X11Error(error)),
+        }
+    }
+}

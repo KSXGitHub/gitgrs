@@ -1,0 +1,31 @@
+[package]
+name = "gitgrs-platform"
+description = "The window, its input and its fonts, without a shared library"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+gitgrs-raster.workspace = true
+
+derive_more.workspace = true
+egui.workspace = true
+epaint.workspace = true # Named for its feature: egui has none that turns colour fonts on.
+fontdb.workspace = true
+kbvm.workspace = true
+rustix.workspace = true
+skrifa.workspace = true
+x11rb.workspace = true
+xim.workspace = true
+
+[dev-dependencies]
+command-extra.workspace = true
+pretty_assertions.workspace = true
+tempfile.workspace = true
+x11rb = { workspace = true, features = ["xfixes", "xtest"] }
+xim = { workspace = true, features = ["x11rb-server"] }
+
+[lints]
+workspace = true
