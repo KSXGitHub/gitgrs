@@ -8,7 +8,6 @@ edition = "2024"
 license = "MIT"
 publish = false
 repository = "https://github.com/KSXGitHub/gitgrs"
-rust-version = "1.101"
 
 [workspace.lints.rust]
 missing_docs = "allow"

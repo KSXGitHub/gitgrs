@@ -1,0 +1,27 @@
+[workspace.metadata.dylint]
+libraries = [
+  { git = "https://github.com/KSXGitHub/perfectionist", rev = "d9349d814dbbc1d57cc186a5d95ecc5783a9ba89" },
+]
+
+[perfectionist]
+enable = ["core_instead_of_std", "import_grouping_mismatch", "unordered_derives"]
+
+["perfectionist::bare_issue_reference"]
+include_plain_comments = true
+
+["perfectionist::excessive_inline_tests"]
+inline_style = "external_only"
+
+["perfectionist::import_granularity_mismatch"]
+style = "crate"
+
+["perfectionist::import_grouping_mismatch"]
+style = "single_block"
+reexports = "split"
+
+# `proof_assert!` holds a formula that Creusot proves, never code that runs.
+["perfectionist::impure_macro_arguments"]
+ignore = ["proof_assert"]
+
+["perfectionist::unordered_derives"]
+style = "alphabetical"
