@@ -17,7 +17,11 @@ fn with_remotes() -> Fixture {
     let fixture = Fixture::new();
     fixture.commit("first");
     for remote in ["team", "team/fork"] {
-        fixture.git(["remote", "add", remote, "/nowhere"]);
+        // A newer `git remote add` refuses the second one, but a repository may still have it.
+        let key = |name| format!("remote.{remote}.{name}");
+        let refspec = format!("+refs/heads/*:refs/remotes/{remote}/*");
+        fixture.git(["config", &key("url"), "/nowhere"]);
+        fixture.git(["config", &key("fetch"), &refspec]);
     }
     for branch in ["team/main", "team/fork/topic"] {
         let name = format!("refs/remotes/{branch}");
