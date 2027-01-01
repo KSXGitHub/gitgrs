@@ -36,3 +36,6 @@ fn describe(error: &gix::Error) -> String {
     }
     text
 }
+
+#[cfg(test)]
+mod tests;

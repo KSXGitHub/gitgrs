@@ -92,3 +92,16 @@ fn a_directory_that_becomes_a_file_is_a_change_of_both() {
         assert_eq!(kept(&fixture, text), expected(&fixture, text), "{text}");
     }
 }
+
+/// Nothing but the excluded file was in the directory.
+#[test]
+fn a_file_in_the_place_of_a_directory_is_not_what_was_excluded() {
+    let fixture = Fixture::new();
+    fixture.commit_file("a/b", "1", "a/b");
+    fixture.git(["rm", "-r", "--quiet", "a"]);
+    fixture.commit_file("a", "1", "a is a file");
+    for text in [":!a/b", "a :!a/b"] {
+        assert_eq!(kept(&fixture, text), ["a is a file"], "{text}");
+        assert_eq!(kept(&fixture, text), expected(&fixture, text), "{text}");
+    }
+}

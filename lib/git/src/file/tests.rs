@@ -63,3 +63,10 @@ fn a_mode_change_needs_two_modes() {
     );
     assert_eq!(change(None, version("a", file)).mode_change(), None);
 }
+
+#[test]
+fn a_mode_is_written_as_git_does() {
+    use FileMode::{Executable, Regular, Submodule, Symlink};
+    let written = [Regular, Executable, Symlink, Submodule].map(FileMode::octal);
+    assert_eq!(written, ["100644", "100755", "120000", "160000"]);
+}
