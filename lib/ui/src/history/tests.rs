@@ -1,5 +1,5 @@
 use crate::{Start, StartSelection, testing::Stage};
-use egui::{Key, Modifiers, Rect, vec2};
+use egui::{Event, Key, Modifiers, MouseWheelUnit, Rect, TouchPhase, vec2};
 use gitgrs_fixture::Fixture;
 use gitgrs_settings::{Bounded, RefOrder};
 use pretty_assertions::assert_eq;
@@ -463,4 +463,32 @@ fn a_line_that_goes_on_for_long_is_cut_off() {
         preferences.history.collapse_patience = Bounded::new(0);
     });
     stage.wait_until("an arrow", |stage| arrows(stage) > 0);
+}
+
+/// Two branches can have the same newest commit, which then stays selected.
+#[test]
+fn another_branch_is_shown_from_its_newest_commit() {
+    let fixture = Fixture::new();
+    for number in 0..200 {
+        fixture.commit(&format!("Commit {number}"));
+    }
+    fixture.git(["branch", "other"]);
+    let mut stage = Stage::open(&fixture);
+    stage.wait_for("Commit 199");
+    let list = stage.find("Commit 190");
+    stage.send(Event::PointerMoved(list.center()));
+    for _ in 0..5 {
+        stage.send(Event::MouseWheel {
+            unit: MouseWheelUnit::Point,
+            delta: vec2(0.0, -1000.0),
+            phase: TouchPhase::Move,
+            source: egui::MouseWheelSource::Unknown,
+            modifiers: Modifiers::NONE,
+        });
+    }
+    stage.wait_until("the older commits", |stage| {
+        stage.shows("Commit 0") || !stage.shows("Commit 190")
+    });
+    stage.click("other");
+    stage.wait_for("Commit 198");
 }
