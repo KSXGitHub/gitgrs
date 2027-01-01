@@ -3,7 +3,7 @@ use crate::support::{Script, SshOptions, new_key};
 use gitgrs_remote::{Credentials, HostDecision, NoPrompt, RemoteError};
 use pretty_assertions::assert_eq;
 use russh::keys::{Algorithm, EcdsaCurve};
-use std::fs;
+use std::{fs, path::Path};
 
 #[test]
 fn an_unknown_server_is_trusted_for_as_long_as_the_user_says() {
@@ -106,6 +106,27 @@ fn the_configuration_can_decide_about_an_unknown_server() {
         scene.server.known_hosts_line(scene.server.host_key()),
     );
     assert_eq!(scene.script.questions(), ["password of git"]);
+}
+
+/// Whoever is asked can choose to trust the server without storing its key.
+#[test]
+fn a_key_that_cannot_be_stored_matters_only_to_a_user_who_asked_for_it() {
+    let script = Script::default()
+        .with_logins([("git", "right")])
+        .with_host_decision(HostDecision::TrustAlways);
+    let scene = Scene::with_unknown_host(PASSWORD, script);
+    // Nobody can create a directory there.
+    let file = "/proc/nowhere/known_hosts";
+    let config = format!("UserKnownHostsFile {file}\n");
+    scene.home.write(".ssh/config", &config);
+    let error = scene.fetch().expect_err("the key is not stored");
+    assert!(
+        matches!(&error, RemoteError::File { path, .. } if path == Path::new(file)),
+        "{error:?}",
+    );
+    let config = format!("{config}StrictHostKeyChecking accept-new\n");
+    scene.home.write(".ssh/config", config);
+    scene.fetch().expect("accepted");
 }
 
 #[test]

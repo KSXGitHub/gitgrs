@@ -165,6 +165,24 @@ fn a_new_entry_goes_on_a_line_of_its_own() {
     );
 }
 
+/// This is what a full disk leaves of an entry.
+#[test]
+fn a_part_of_an_entry_is_ignored_and_the_next_one_is_found() {
+    let directory = TempDir::new().expect("a temporary directory");
+    let file = directory.path().join("known_hosts");
+    let key = ed25519();
+    append(&file, "host", &key, false).expect("the file is made");
+    let entry = read(&file);
+    let key_is_complete = entry.trim_end().len();
+    for length in 0..key_is_complete {
+        let part = entry.get(..length).expect("the entry is ASCII");
+        assert_eq!(judge(part, "host", &key), NEW, "{part}");
+        fs::write(&file, part).expect("write the file");
+        append(&file, "host", &key, false).expect("the file is extended");
+        assert_eq!(judge(&read(&file), "host", &key), Verdict::Known, "{part}");
+    }
+}
+
 #[test]
 fn a_hashed_entry_is_found_and_does_not_show_the_name() {
     let directory = TempDir::new().expect("a temporary directory");

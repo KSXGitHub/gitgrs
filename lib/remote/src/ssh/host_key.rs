@@ -68,7 +68,12 @@ impl HostKeyCheck {
                 line: position.line,
             }),
             Verdict::Unknown { has_other_key } => match self.unknown_host {
-                UnknownHost::Accept => self.add(key),
+                UnknownHost::Accept => {
+                    // `ssh` connects even if the key cannot be stored. As an error, this
+                    // would leave no way to connect, since nobody is asked.
+                    let _ = self.add(key);
+                    Ok(())
+                }
                 UnknownHost::Refuse => Err(RemoteError::HostKeyRefused { host }),
                 UnknownHost::Ask => self.ask(key, has_other_key),
             },
