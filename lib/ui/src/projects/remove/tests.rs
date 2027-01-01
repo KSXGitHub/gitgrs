@@ -1,4 +1,4 @@
-use super::{delete_sources, in_order_of_deletion};
+use super::delete_sources;
 use crate::testing::Stage;
 use gitgrs_fixture::Fixture;
 use gitgrs_worker::Cancel;
@@ -62,23 +62,24 @@ fn a_link_is_deleted_without_what_it_points_at() {
 }
 
 #[test]
-fn the_git_directory_goes_last() {
-    let fixture = sources();
-    for name in ["a", "z", ".a", ".z"] {
-        fixture.write(format!("one/{name}"), "");
-    }
-    let order = in_order_of_deletion(&fixture.join("one")).expect("read the directory");
-    assert_eq!(order.len(), 5);
-    assert!(order.last().expect("an entry").file_name() == ".git");
-}
-
-#[test]
 fn a_cancelled_deletion_leaves_the_git_directory() {
     let fixture = sources();
     let cancel = Cancel::default();
     cancel.cancel();
     assert!(delete_sources(&fixture.join("one"), &fixture.join("home"), &cancel).is_err());
     assert!(fixture.join("one/.git/HEAD").exists());
+}
+
+#[test]
+fn the_rest_of_a_bare_repository_is_deleted_later() {
+    let fixture = sources();
+    fixture.git(["init", "--quiet", "--bare", "bare"]);
+    let cancel = Cancel::default();
+    cancel.cancel();
+    let (path, home) = (fixture.join("bare"), fixture.join("home"));
+    assert!(delete_sources(&path, &home, &cancel).is_err());
+    delete(&fixture, "bare", "home").expect("delete the rest");
+    assert!(!path.exists());
 }
 
 #[test]
