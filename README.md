@@ -99,3 +99,7 @@ code is organised.
 
 [MIT](https://github.com/KSXGitHub/gitgrs/blob/master/LICENSE.md). gitgrs is an independent
 implementation: it contains no code, icons or translations of Gitg.
+
+The "About" window shows the licences of the libraries in gitgrs. The AppImage begins with a
+program of the AppImage project, under
+[licences of its own](https://github.com/KSXGitHub/gitgrs/blob/master/assets/appimage-runtime.txt).
