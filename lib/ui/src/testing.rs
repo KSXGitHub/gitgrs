@@ -161,7 +161,18 @@ impl Stage {
     /// Click the button of the header bar that lets projects be checked.
     pub(crate) fn click_select_button(&mut self) {
         // At the left of the menu and of the three buttons of the window.
-        self.click_at(pos2(f32::from(WIDTH) - 10.0 - 4.5 * 42.0, 28.0));
+        self.click_header_button(4);
+    }
+
+    /// Click the button of the header bar that shows and hides the search of the projects.
+    pub(crate) fn click_search_button(&mut self) {
+        self.click_header_button(5);
+    }
+
+    /// Click a button of the header bar, counted from the right.
+    fn click_header_button(&mut self, index: u8) {
+        let distance = 10.0 + (f32::from(index) + 0.5) * 42.0;
+        self.click_at(pos2(f32::from(WIDTH) - distance, 28.0));
     }
 
     pub(crate) fn with_files(home: Fixture, files: Files, start: Start) -> Self {

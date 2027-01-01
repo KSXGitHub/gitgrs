@@ -1,4 +1,5 @@
-use crate::testing::Stage;
+use crate::{env::WindowCommand, testing::Stage};
+use egui::{lerp, pos2};
 use gitgrs_fixture::Fixture;
 use pretty_assertions::assert_eq;
 use std::time::{Duration, Instant};
@@ -91,6 +92,21 @@ fn a_diff_can_be_shown_side_by_side() {
     );
     assert_eq!(old.top(), new.top());
     assert!(old.left() < new.left());
+}
+
+#[test]
+fn a_click_on_an_address_in_the_message_opens_it() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    let line = "See https://example.com/why for the reason.";
+    let rect = stage.find(line);
+    let link = WindowCommand::OpenUri("https://example.com/why".to_owned());
+    for (letter, is_link) in [(1.5, false), (10.5, true), (30.5, false)] {
+        stage.commands.clear();
+        let along = lerp(rect.x_range(), letter / line.len() as f32);
+        stage.click_at(pos2(along, rect.center().y));
+        assert_eq!(stage.commands.contains(&link), is_link, "{letter}");
+    }
 }
 
 /// Laying it out in every frame would take seconds for each.

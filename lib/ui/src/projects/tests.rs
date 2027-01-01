@@ -146,6 +146,18 @@ fn a_search_without_a_match_says_so() {
 }
 
 #[test]
+fn the_button_of_the_search_shows_and_hides_it() {
+    let fixture = repository();
+    let mut stage = listed(&fixture, &["."]);
+    stage.wait_for("main");
+    stage.click_search_button();
+    stage.write("no such project");
+    stage.wait_for("No project has that");
+    stage.click_search_button();
+    assert!(stage.shows("main"), "{:#?}", stage.texts());
+}
+
+#[test]
 fn a_project_opens_in_a_window_of_its_own() {
     let fixture = repository();
     let mut stage = listed(&fixture, &["."]);

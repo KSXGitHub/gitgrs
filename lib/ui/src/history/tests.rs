@@ -1,7 +1,7 @@
 use crate::{Start, StartSelection, testing::Stage};
-use egui::{Key, Modifiers, vec2};
+use egui::{Key, Modifiers, Rect, vec2};
 use gitgrs_fixture::Fixture;
-use gitgrs_settings::RefOrder;
+use gitgrs_settings::{Bounded, RefOrder};
 use pretty_assertions::assert_eq;
 
 /// `main` and the branch `side`, which was merged, and `old` from the first commit.
@@ -402,4 +402,41 @@ fn subjects_are_seen_beside_long_names_in_a_small_window() {
 fn a_repository_without_commits_says_so() {
     let fixture = Fixture::new();
     Stage::open(&fixture).wait_for("There are no commits yet");
+}
+
+/// Whether there is an arrow down among the lines at the left of a subject.
+fn has_grey_beside(stage: &Stage, subject: Rect) -> bool {
+    let edge = subject.left() as usize;
+    (subject.top() as usize..subject.bottom() as usize).any(|top| {
+        let mut row = (edge - 60..edge).map(|left| stage.pixel([left, top]));
+        row.any(|pixel| pixel[..3] == [160; 3])
+    })
+}
+
+/// The line of `topic` has nothing to meet for twelve rows, and ends in an arrow before.
+#[test]
+fn a_line_that_goes_on_for_long_is_cut_off() {
+    let fixture = Fixture::new();
+    fixture.commit_file("file", "0", "Begin");
+    fixture.git(["branch", "topic"]);
+    for number in 1..=14 {
+        fixture.commit_file("file", number.to_string(), &format!("Commit {number}"));
+    }
+    fixture.git(["switch", "--quiet", "topic"]);
+    fixture.commit_file("other", "1", "Start a topic");
+    let mut stage = Stage::open(&fixture);
+    stage.wait_for("All commits");
+    stage.click("All commits");
+    stage.wait_for("Commit 1");
+    let arrows = |stage: &Stage| {
+        let rows = (1..=14).map(|number| stage.find(&format!("Commit {number}")));
+        rows.filter(|row| has_grey_beside(stage, *row)).count()
+    };
+    stage.picture("cut-lane");
+    assert_eq!(arrows(&stage), 0);
+    stage.files.preferences.update(|preferences| {
+        preferences.history.collapse_lanes = true;
+        preferences.history.collapse_patience = Bounded::new(0);
+    });
+    stage.wait_until("an arrow", |stage| arrows(stage) > 0);
 }

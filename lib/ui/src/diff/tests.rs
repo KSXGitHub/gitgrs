@@ -61,6 +61,20 @@ fn the_rest_of_a_file_is_folded_until_it_is_asked_for() {
 }
 
 #[test]
+fn the_menu_of_a_file_shows_and_hides_the_rest_of_it() {
+    let (_fixture, mut stage, id) = with_one_change();
+    choose(&mut stage, &id, "Show the whole file");
+    stage.wait_for("… and 15 more lines");
+    stage.secondary_click("file");
+    stage.click("Unfold all");
+    stage.wait_for("file line 02");
+    stage.key(Modifiers::NONE, Key::Escape);
+    stage.secondary_click("file");
+    stage.click("Fold all");
+    stage.wait_until("the folds to close", |stage| !stage.shows("file line 02"));
+}
+
+#[test]
 fn every_file_is_folded_at_once() {
     let fixture = Fixture::new();
     change_lines(&fixture, &["one", "two"], &[20]);

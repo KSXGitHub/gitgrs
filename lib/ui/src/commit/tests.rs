@@ -109,6 +109,16 @@ fn the_keyboard_selects_and_stages() {
     wait_for_status(&mut stage, &fixture, &["M  a", "M  b", " D c", "A  d"]);
 }
 
+#[test]
+fn a_shortcut_selects_every_file_of_the_section() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    stage.click("c");
+    stage.key(Modifiers::COMMAND, Key::A);
+    stage.key(Modifiers::NONE, Key::Space);
+    wait_for_status(&mut stage, &fixture, &["M  a", "M  b", "D  c", "?? d"]);
+}
+
 /// Control moves the keyboard to a row without selecting it, which Enter then does.
 #[test]
 fn enter_selects_a_row_before_it_stages_it() {
