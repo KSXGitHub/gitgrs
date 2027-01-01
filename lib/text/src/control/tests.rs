@@ -5,7 +5,7 @@ use pretty_assertions::assert_eq;
 fn control_characters_are_spelled_out_and_all_others_stay() {
     for (name, expected) in [
         ("plain", "plain"),
-        ("ünï 文件 👍🏽 \\n", "ünï 文件 👍🏽 \\n"),
+        (r"ünï 文件 👍🏽 \n", r"ünï 文件 👍🏽 \n"),
         ("line\nbreak", r"line\nbreak"),
         ("\ttab\r", r"\ttab\r"),
         ("\u{1b}[31m", r"\u{1b}[31m"),
