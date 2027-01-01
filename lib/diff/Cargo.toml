@@ -1,0 +1,23 @@
+[package]
+name = "gitgrs-diff"
+description = "The difference of two texts, and the rows that show it"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+bstr.workspace = true
+derive_more.workspace = true
+gitgrs-patch.workspace = true
+gitgrs-viewport.workspace = true
+gix-imara-diff.workspace = true
+
+[dev-dependencies]
+gitgrs-fixture.workspace = true
+pretty_assertions.workspace = true
+proptest.workspace = true
+
+[lints]
+workspace = true

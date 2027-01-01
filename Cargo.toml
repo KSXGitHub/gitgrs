@@ -11,12 +11,15 @@ repository = "https://github.com/KSXGitHub/gitgrs"
 
 [workspace.dependencies]
 gitgrs-change = { path = "lib/change" }
+gitgrs-diff = { path = "lib/diff" }
 gitgrs-fixture = { path = "lib/fixture" }
 gitgrs-git = { path = "lib/git" }
 gitgrs-lanes = { path = "lib/lanes" }
+gitgrs-patch = { path = "lib/patch" }
 gitgrs-platform = { path = "lib/platform" }
 gitgrs-raster = { path = "lib/raster" }
 gitgrs-remote = { path = "lib/remote" }
+gitgrs-viewport = { path = "lib/viewport" }
 gitgrs-worker = { path = "lib/worker" }
 
 base64 = "0.23.1"
@@ -39,6 +42,7 @@ gix = { version = "0.91.0", default-features = false, features = [
 ] }
 gix-pack = { version = "0.78.0", default-features = false, features = ["generate", "streaming-input"] }
 gix-transport = { version = "0.63.0", default-features = false, features = ["blocking-client", "http-client"] }
+gix-imara-diff = { version = "0.3.4", default-features = false }
 pipe-trait = "0.4.0"
 ring = "0.17.14"
 russh = { version = "0.67.1", default-features = false, features = [

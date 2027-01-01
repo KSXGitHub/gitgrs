@@ -1247,6 +1247,7 @@ name = "gitgrs-change"
 version = "0.0.0"
 dependencies = [
  "bstr",
+ "command-extra",
  "derive_more",
  "gitgrs-fixture",
  "gitgrs-git",
@@ -1255,6 +1256,20 @@ dependencies = [
  "pipe-trait",
  "pretty_assertions",
  "rustix",
+]
+
+[[package]]
+name = "gitgrs-diff"
+version = "0.0.0"
+dependencies = [
+ "bstr",
+ "derive_more",
+ "gitgrs-fixture",
+ "gitgrs-patch",
+ "gitgrs-viewport",
+ "gix-imara-diff",
+ "pretty_assertions",
+ "proptest",
 ]
 
 [[package]]
