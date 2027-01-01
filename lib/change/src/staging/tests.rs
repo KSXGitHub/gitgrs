@@ -16,6 +16,7 @@ use std::{
         fs::{PermissionsExt, symlink},
         net::UnixListener,
     },
+    thread,
     time::{Duration, SystemTime},
 };
 
@@ -389,6 +390,20 @@ fn a_locked_index_is_named() {
     fs::remove_file(fixture.join(".git/index.lock")).unwrap();
     run(stage, &fixture, &["a"]).unwrap();
     assert!(!fixture.join(".git/index.lock").exists());
+}
+
+/// Editors and prompts run `git status` all the time.
+#[test]
+fn an_index_that_is_locked_for_a_moment_is_waited_for() {
+    let fixture = edited();
+    let lock = fixture.join(".git/index.lock");
+    File::create_new(&lock).unwrap();
+    let other = thread::spawn(move || {
+        thread::sleep(Duration::from_millis(150));
+        fs::remove_file(lock).unwrap();
+    });
+    run(stage, &fixture, &["a"]).unwrap();
+    other.join().unwrap();
 }
 
 #[test]
