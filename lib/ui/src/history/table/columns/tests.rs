@@ -26,10 +26,9 @@ fn what_has_no_room_is_left_out_but_for_the_subject() {
         [(Column::Id, 0.0..90.0), (Column::Subject, 90.0..400.0)],
     );
     let placed = Widths::default().arrange(&COLUMNS, 200.0);
-    let end = 90.0 + SUBJECT_MINIMUM;
     assert_eq!(
         placed,
-        [(Column::Id, 0.0..90.0), (Column::Subject, 90.0..end)],
+        [(Column::Id, 0.0..90.0), (Column::Subject, 90.0..200.0)],
     );
 }
 

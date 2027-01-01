@@ -8,7 +8,7 @@ use crate::{
     history::{CommitTable, Contents, Loader},
     notice::sentence,
     repository::now,
-    split::{Axis, split},
+    split::{Axis, Divider},
     theme::SMALL_TEXT_SIZE,
     widget::inside,
 };
@@ -185,8 +185,12 @@ impl MoveView {
         let (top, rest) = rect.split_top_bottom_at_y(rect.top() + HEADER_HEIGHT);
         self.show_header(ui, top, env);
         let height = &mut self.list_height;
-        let id = Id::unique("submodule");
-        let (list, details) = split(ui, id, rest, Axis::Vertical, height, env.theme);
+        let divider = Divider {
+            id: Id::unique("submodule"),
+            axis: Axis::Vertical,
+            least: [120.0, 120.0],
+        };
+        let (list, details) = divider.split(ui, rest, height, env.theme);
         let painter = ui.painter();
         painter.rect_filled(list, 0.0, env.theme.surface.content);
         let found = BTreeSet::new();

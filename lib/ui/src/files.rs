@@ -5,7 +5,7 @@ use crate::{
     list::List,
     repository::Opened,
     scroll::Scroll,
-    split::{Axis, split},
+    split::{Axis, Divider},
     widget::{context_menu, inside},
 };
 use egui::{Id, Rect, Response, Ui};
@@ -59,9 +59,12 @@ impl FilesPanel {
         }
         let mut sizes = *env.files.window.get();
         let before = sizes;
-        let id = Id::unique("files");
-        let width = &mut sizes.file_tree;
-        let (tree, content) = split(ui, id, rect, Axis::Horizontal, width, env.theme);
+        let divider = Divider {
+            id: Id::unique("files"),
+            axis: Axis::Horizontal,
+            least: [120.0, 120.0],
+        };
+        let (tree, content) = divider.split(ui, rect, &mut sizes.file_tree, env.theme);
         if sizes != before {
             env.files.window.update(move |window| *window = sizes);
         }

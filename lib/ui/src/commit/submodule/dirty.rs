@@ -4,7 +4,7 @@ use crate::{
     diff::{DiffSettings, DiffView},
     env::{Env, WindowCommand},
     notice::sentence,
-    split::{Axis, split},
+    split::{Axis, Divider},
     widget::inside,
 };
 use egui::{Align, Id, Label, Layout, Rect, RichText, Ui, vec2};
@@ -159,9 +159,12 @@ impl DirtyView {
         if self.height <= 0.0 {
             self.height = rest.height() / 2.0;
         }
-        let id = Id::unique("submodule");
-        let height = &mut self.height;
-        let (above, below) = split(ui, id, rest, Axis::Vertical, height, env.theme);
+        let divider = Divider {
+            id: Id::unique("submodule"),
+            axis: Axis::Vertical,
+            least: [120.0, 120.0],
+        };
+        let (above, below) = divider.split(ui, rest, &mut self.height, env.theme);
         for (rect, title, diff) in [
             (above, "Staged", &mut shown.staged),
             (below, "Unstaged", &mut shown.unstaged),
