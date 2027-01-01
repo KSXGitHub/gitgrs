@@ -1,4 +1,4 @@
-use super::{ref_name, signature};
+use super::{list::withdraw, ref_name, signature};
 use crate::{
     ChangeError, ChangeResult, Signing,
     commit::message_of,
@@ -11,7 +11,7 @@ use crate::{
     reflog::one_line,
     refs::{prepare, target},
     staging::{Found, Reader, displace},
-    transition::{LocalChanges, Transition, check},
+    transition::{Applied, LocalChanges, Transition, check},
     tree::write_tree,
     unfinished,
     worktree::{FsEdit, Occupant, Worktree},
@@ -64,10 +64,17 @@ pub(crate) fn save_stash_on<Sys: FsEdit>(
     let author = signature(repository)?;
     let stash = trees.store(&local, commit, &names, message, &author)?;
     let added = prepare(&local, [push(&local, stash)?])?;
-    let author = actor::Signature::from(&author);
-    Transition::between_trees(&local, trees.files, trees.committed, &index)?
-        .apply::<Sys>(&local, index, LocalChanges::SetAside, cancel)?
-        .commit_after::<Sys>(|| added.commit(&author))?;
+    let transition = Transition::between_trees(&local, trees.files, trees.committed, &index)?;
+    // Whatever ends the program from here on, the changes have a name.
+    added.commit(&actor::Signature::from(&author))?;
+    let replaced = transition
+        .apply::<Sys>(&local, index, LocalChanges::SetAside, cancel)
+        .and_then(Applied::commit::<Sys>);
+    if let Err(cause) = replaced {
+        // The changes are where they were. A stash too many is no harm.
+        drop(withdraw(repository, stash));
+        return Err(cause);
+    }
     Ok(stash)
 }
 
