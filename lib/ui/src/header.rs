@@ -11,9 +11,9 @@ use gitgrs_settings::Activity;
 
 pub(crate) const HEIGHT: f32 = 56.0;
 const TITLE_SIZE: f32 = 15.0;
-const ACTIVITIES: [(Activity, Icon, &str); 2] = [
-    (Activity::History, Icon::List, "History"),
-    (Activity::Commit, Icon::Save, "Commit"),
+const ACTIVITIES: [(Activity, Icon, &str, &str); 2] = [
+    (Activity::History, Icon::List, "History", "Alt+1"),
+    (Activity::Commit, Icon::Save, "Commit", "Alt+2"),
 ];
 
 /// What the header bar shows.
@@ -73,7 +73,7 @@ impl Header<'_> {
         let layout = Layout::left_to_right(Align::Center);
         let mut left = ui.new_child(UiBuilder::new().max_rect(inner).layout(layout));
         if self.place != Place::Projects {
-            let back = header_button(&mut left, Icon::Back, "Projects", env.theme);
+            let back = header_button(&mut left, Icon::Back, "Projects", "Alt+0", env.theme);
             action.goes_back = back.clicked();
         }
         extra(&mut left, env, Side::Start);
@@ -91,7 +91,14 @@ impl Header<'_> {
             });
         }
         if let Some(is_searching) = self.is_searching {
-            let search = header_toggle(&mut right, Icon::Search, "Find", is_searching, env.theme);
+            let search = header_toggle(
+                &mut right,
+                Icon::Search,
+                "Find",
+                "Ctrl+F",
+                is_searching,
+                env.theme,
+            );
             action.toggles_search = search.clicked();
         }
         let free = left.min_rect().right()..=right.min_rect().left();

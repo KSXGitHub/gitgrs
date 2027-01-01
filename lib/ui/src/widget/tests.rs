@@ -43,7 +43,7 @@ fn colours_of_toggle(theme: &Theme, pointer: Option<Pos2>) -> Vec<Color32> {
             ..RawInput::default()
         };
         let mut output = context.run_ui(input, |ui| {
-            header_toggle(ui, Icon::Minimize, "Find", true, theme);
+            header_toggle(ui, Icon::Minimize, "Find", "Ctrl+F", true, theme);
         });
         output.textures_delta.clear();
         let shapes = output.shapes.into_iter();

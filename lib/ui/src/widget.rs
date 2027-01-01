@@ -16,8 +16,21 @@ pub(crate) fn icon_button(ui: &mut Ui, icon: Icon, name: &str, theme: &Theme) ->
     sized_icon_button(ui, icon, name, vec2(24.0, 24.0), theme)
 }
 
-pub(crate) fn header_button(ui: &mut Ui, icon: Icon, name: &str, theme: &Theme) -> Response {
-    sized_icon_button(ui, icon, name, HEADER_BUTTON, theme)
+pub(crate) fn header_button(
+    ui: &mut Ui,
+    icon: Icon,
+    name: &str,
+    keys: &str,
+    theme: &Theme,
+) -> Response {
+    let button = Button {
+        icon,
+        name,
+        keys,
+        size: HEADER_BUTTON,
+        is_on: false,
+    };
+    button.show(ui, theme)
 }
 
 /// A button that stands for one of the window system. Tab passes it by.
@@ -25,6 +38,7 @@ pub(crate) fn window_button(ui: &mut Ui, icon: Icon, name: &str, theme: &Theme) 
     let button = Button {
         icon,
         name,
+        keys: "",
         size: HEADER_BUTTON,
         is_on: false,
     };
@@ -36,12 +50,14 @@ pub(crate) fn header_toggle(
     ui: &mut Ui,
     icon: Icon,
     name: &str,
+    keys: &str,
     is_on: bool,
     theme: &Theme,
 ) -> Response {
     let button = Button {
         icon,
         name,
+        keys,
         size: HEADER_BUTTON,
         is_on,
     };
@@ -52,6 +68,7 @@ fn sized_icon_button(ui: &mut Ui, icon: Icon, name: &str, size: Vec2, theme: &Th
     let button = Button {
         icon,
         name,
+        keys: "",
         size,
         is_on: false,
     };
@@ -62,6 +79,8 @@ fn sized_icon_button(ui: &mut Ui, icon: Icon, name: &str, size: Vec2, theme: &Th
 struct Button<'name> {
     icon: Icon,
     name: &'name str,
+    /// The keys that do the same, or nothing if there are none.
+    keys: &'name str,
     size: Vec2,
     is_on: bool,
 }
@@ -86,21 +105,31 @@ impl Button<'_> {
         let colour = ink(ui, colour);
         let inside = Rect::from_center_size(rect.center(), Vec2::splat(16.0));
         self.icon.paint(ui.painter(), inside, colour);
-        response.on_hover_text(name)
+        response.on_hover_text(hint(name, self.keys))
     }
 }
 
-/// Buttons side by side of which one is on. Returns the one that was clicked.
+/// What a tooltip says about something that keys do as well.
+pub(crate) fn hint(name: &str, keys: &str) -> String {
+    if keys.is_empty() {
+        name.to_owned()
+    } else {
+        format!("{name} ({keys})")
+    }
+}
+
+/// Buttons side by side of which one is on, each with its name and its keys. Returns the one
+/// that was clicked.
 pub(crate) fn switcher<Choice: Copy + PartialEq>(
     ui: &mut Ui,
     current: Choice,
-    choices: &[(Choice, Icon, &str)],
+    choices: &[(Choice, Icon, &str, &str)],
     theme: &Theme,
 ) -> Option<Choice> {
     let mut clicked = None;
     let last = choices.len().saturating_sub(1);
     ui.spacing_mut().item_spacing.x = 0.0;
-    for (index, &(choice, icon, name)) in choices.iter().enumerate() {
+    for (index, &(choice, icon, name, keys)) in choices.iter().enumerate() {
         let round = |is_outer: bool| if is_outer { 4 } else { 0 };
         let (left, right) = (round(index == 0), round(index == last));
         let radius = CornerRadius {
@@ -110,7 +139,7 @@ pub(crate) fn switcher<Choice: Copy + PartialEq>(
             se: right,
         };
         let response = switch(ui, icon, name, choice == current, radius, theme);
-        if response.on_hover_text(name).clicked() {
+        if response.on_hover_text(hint(name, keys)).clicked() {
             clicked = Some(choice);
         }
     }
