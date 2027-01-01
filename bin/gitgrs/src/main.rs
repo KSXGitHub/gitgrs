@@ -13,6 +13,7 @@ use arguments::Arguments;
 use clap::Parser;
 use gitgrs_settings::Files;
 use gitgrs_ui::Start;
+use mimalloc::MiMalloc;
 use startup::Place;
 use std::{
     env,
@@ -32,6 +33,11 @@ mod font;
 mod startup;
 mod window;
 mod windows;
+
+/// Colouring a large file on four threads takes more than twice as long with the allocator of
+/// musl, on which the threads wait for each other.
+#[global_allocator]
+static ALLOCATOR: MiMalloc = MiMalloc;
 
 fn main() -> ExitCode {
     let arguments = Arguments::parse();

@@ -19,6 +19,7 @@ gitgrs-platform.workspace = true
 gitgrs-settings.workspace = true
 gitgrs-ui.workspace = true
 gitgrs-worker.workspace = true
+mimalloc.workspace = true
 
 [dev-dependencies]
 command-extra.workspace = true
