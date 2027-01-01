@@ -146,6 +146,31 @@ fn a_triangle_that_turns_within_its_bounds_is_painted_again() {
 }
 
 #[test]
+fn one_corner_of_another_colour_is_seen() {
+    for other in 0..3 {
+        let mut mesh = Mesh::default();
+        let corners = [[5.0, 5.0], [65.0, 5.0], [5.0, 65.0]];
+        for (index, [left, top]) in corners.into_iter().enumerate() {
+            let is_other = index == other;
+            let colour = if is_other {
+                Color32::RED
+            } else {
+                Color32::BLUE
+            };
+            mesh.colored_vertex(pos2(left, top), colour);
+        }
+        mesh.add_triangle(0, 1, 2);
+        let mut rasterizer = rasterizer(SIZE);
+        paint(&mut rasterizer, linear_textures(), &[unclipped(mesh)]);
+        let near = [[6, 6], [62, 5], [5, 62]].map(|[column, row]| {
+            let pixel = rasterizer.canvas().pixel(column, row).unwrap();
+            pixel.r() > pixel.b()
+        });
+        assert_eq!(near, [0, 1, 2].map(|index| index == other));
+    }
+}
+
+#[test]
 fn a_new_scale_moves_everything() {
     let mut rasterizer = rasterizer(SIZE);
     let primitives = [square(5.0, 5.0, Color32::RED)];

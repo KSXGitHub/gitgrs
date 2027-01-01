@@ -87,3 +87,25 @@ fn a_corner_that_is_out_of_line_makes_it_no_quad() {
         assert_eq!(Quad::from_triangles(&first, &second), None);
     }
 }
+
+/// The first triangle has the same corners where they belong.
+#[test]
+fn every_corner_has_to_be_in_line_both_on_the_canvas_and_in_the_texture() {
+    let [top_left, top_right, bottom_left, bottom_right] = corners();
+    let first = [top_left, top_right, bottom_left];
+    let second = [top_right, bottom_left, bottom_right];
+    let moved = Subpixel::from_pixels(5.0).unwrap();
+    for changed in 0..3 {
+        let changes: [fn(&mut Corner, Subpixel); 4] = [
+            |corner, moved| corner.x = moved,
+            |corner, moved| corner.y = moved,
+            |corner, _| corner.texel[0] = 2.5,
+            |corner, _| corner.texel[1] = 2.5,
+        ];
+        for change in changes {
+            let mut second = second;
+            change(&mut second[changed], moved);
+            assert_eq!(Quad::from_triangles(&first, &second), None, "{second:?}");
+        }
+    }
+}
