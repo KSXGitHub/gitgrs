@@ -32,6 +32,7 @@ mod fetch;
 mod hook;
 mod http;
 mod interruptible;
+mod keep_file;
 mod local;
 mod objects;
 mod pack;

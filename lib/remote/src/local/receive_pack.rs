@@ -2,6 +2,7 @@ use super::tips;
 use crate::{
     HookCall, HookRunner, RemoteError, RemoteResult, Session,
     hook::{self, HookOutcome},
+    keep_file::KeepFile,
     objects::{Selection, missing_objects},
     packet::{BandWriter, closed, end_message, read_message, write_line},
     push::Command,
@@ -18,7 +19,6 @@ use gix_transport::packetline::{Channel, PacketLineRef, blocking_io::StreamingPe
 use std::{
     fs,
     io::{self, BufReader, Read, Write},
-    path::PathBuf,
     slice,
     sync::Arc,
 };
@@ -103,7 +103,7 @@ impl ReceivePack {
             repository.object_hash(),
             Options::default(),
         )?;
-        Ok(outcome.keep_path.map(KeepFile))
+        Ok(KeepFile::of(outcome))
     }
 
     /// Refuse the commands that would leave a ref without all of its objects.
@@ -174,17 +174,6 @@ impl ReceivePack {
             hooks.tell("post-update", updated, BString::default())?;
         }
         Ok(())
-    }
-}
-
-/// The file that protects new objects until a ref needs them.
-struct KeepFile(PathBuf);
-
-impl Drop for KeepFile {
-    fn drop(&mut self) {
-        // If the file stays, no better pack replaces this one, and the objects can
-        // still be read.
-        let _ = fs::remove_file(&self.0);
     }
 }
 
