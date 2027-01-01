@@ -61,10 +61,26 @@ pub(crate) struct DiffView {
     options: DiffOptions,
     /// The text that has the focus.
     active: Option<Key>,
-    /// The change that the keyboard is at.
+    walk: Walk,
+    anchor: Anchor,
+}
+
+/// How the keyboard goes from change to change.
+#[derive(Default)]
+struct Walk {
+    /// The change that it is at.
     cursor: Option<Cursor>,
     goal: Option<Goal>,
     steps: VecDeque<Step>,
+}
+
+/// What keeps its place while the files around it change their height.
+#[derive(Default)]
+struct Anchor {
+    /// The file at the top of the screen, unless the message is there.
+    first: Option<usize>,
+    /// The file to have at the top, whatever becomes of those above it.
+    kept: Option<usize>,
 }
 
 struct Source {
@@ -143,9 +159,8 @@ impl DiffView {
             counting: None,
             options: DiffOptions::default(),
             active: None,
-            cursor: None,
-            goal: None,
-            steps: VecDeque::new(),
+            walk: Walk::default(),
+            anchor: Anchor::default(),
         }
     }
 
@@ -166,8 +181,8 @@ impl DiffView {
     pub(crate) fn set_files(&mut self, files: Vec<FileChange>, are_open: bool, env: &Env<'_>) {
         let files = files.into_iter().map(|file| FileBlock::new(file, are_open));
         self.files = files.collect();
-        (self.cursor, self.goal) = (None, None);
-        self.steps.clear();
+        self.walk = Walk::default();
+        self.anchor = Anchor::default();
         self.count_lines(env);
     }
 
@@ -186,7 +201,9 @@ impl DiffView {
         self.files.iter().all(|file| file.is_open)
     }
 
+    /// Show or hide the lines of every file. The one at the top stays there.
     pub(crate) fn open_all(&mut self, is_open: bool) {
+        self.anchor.kept = self.anchor.first;
         for file in &mut self.files {
             file.is_open = is_open;
         }
@@ -247,6 +264,9 @@ impl DiffView {
         };
         self.scroll.react_to_keys(ui, rect, self.source.id);
         let ends = self.ends(&grid, pane);
+        if let Some(top) = self.anchor.kept.take().and_then(|file| ends.get(file)) {
+            self.scroll.jump(*top);
+        }
         self.move_cursor(&ends, &grid, rect.height());
         let content = ends.last().copied().unwrap_or_default();
         let content = content.saturating_add(MESSAGE_MARGIN);
@@ -254,6 +274,7 @@ impl DiffView {
         self.release_pictures(&ends, &view);
         let ui = &mut inside(ui, rect);
         let first = block_at(&ends, view.range().start);
+        self.anchor.first = self.first_file(&ends, first, view.range().start);
         for (block, end) in ends.iter().enumerate().skip(first) {
             let before = block.checked_sub(1);
             let top = before
@@ -271,6 +292,18 @@ impl DiffView {
         self.scroll
             .bar(ui, self.source.id, &view, content, env.theme);
         self.copy(ui, env);
+    }
+
+    /// The first file whose header is whole. That of an open one is always in sight.
+    fn first_file(&self, ends: &[u64], block: usize, top: u64) -> Option<usize> {
+        let file = block.checked_sub(1)?;
+        let is_open = self.files.get(file)?.is_open;
+        let is_whole = ends.get(file).is_some_and(|start| *start >= top);
+        let next = || {
+            file.saturating_add(1)
+                .min(self.files.len().saturating_sub(1))
+        };
+        Some(if is_open || is_whole { file } else { next() })
     }
 
     /// Give back the memory of pictures that are far from the screen or not shown.

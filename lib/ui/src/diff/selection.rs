@@ -289,7 +289,7 @@ impl DiffView {
         self.files = files.collect();
         if known.len() == count {
             self.scroll.jump(0);
-            (self.cursor, self.goal) = (None, None);
+            (self.walk.cursor, self.walk.goal) = (None, None);
         }
         self.count_lines(env);
     }
