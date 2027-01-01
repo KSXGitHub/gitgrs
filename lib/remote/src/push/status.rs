@@ -1,12 +1,18 @@
-use crate::RemoteUrl;
+use crate::{RemoteResult, RemoteUrl};
 use derive_more::Display;
 use gitgrs_git::RefName;
 use gix::{ObjectId, bstr::BString};
 
-/// What a push changed.
+/// A push to one of the URLs of a remote.
+#[derive(Debug)]
+pub struct PushAttempt {
+    pub remote_url: RemoteUrl,
+    pub outcome: RemoteResult<PushReport>,
+}
+
+/// What a push changed in one repository.
 #[derive(Clone, Debug)]
 pub struct PushReport {
-    pub remote_url: RemoteUrl,
     /// One for each [`PushSpec`](crate::PushSpec), in the same order.
     pub refs: Vec<PushedRef>,
     /// What the server and its hooks wrote, as it was sent. It may hold escape

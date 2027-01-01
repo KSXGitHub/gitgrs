@@ -1,10 +1,13 @@
 mod abilities;
 mod refusal;
+mod urls;
 
-use crate::support::{Hooks, bare, follower, object_id, open, origin, ref_name, refs, session};
+use crate::support::{
+    Hooks, bare, follower, object_id, open, origin, push, ref_name, refs, session,
+};
 use gitgrs_fixture::Fixture;
 use gitgrs_remote::{
-    PushOptions, PushReport, PushSource, PushSpec, PushStatus, Rejection, RemoteError, push,
+    PushOptions, PushReport, PushSource, PushSpec, PushStatus, Rejection, RemoteError,
 };
 use pretty_assertions::assert_eq;
 use std::{
@@ -448,8 +451,8 @@ fn the_url_for_pushing_may_be_another_one() {
     let target = pair.remote.path().display().to_string();
     pair.local
         .git(["config", &format!("url.{target}.pushInsteadOf"), "mirror:a"]);
-    let report = pair.push(&[spec(MAIN, MAIN)]);
-    assert_eq!(report.remote_url.to_string(), target);
+    pair.push(&[spec(MAIN, MAIN)]);
+    assert_eq!(pair.remote_tip("main"), pair.local_tip("main"));
     pair.local.git([
         "config",
         "--unset-all",

@@ -2,13 +2,13 @@
 
 use super::{MAIN, Pair, deletion, forced, spec, statuses};
 use crate::support::{
-    Hooks, bare, follower, object_id, open, origin, program, ref_name, refs, session,
+    Hooks, bare, follower, object_id, open, origin, program, push, ref_name, refs, session,
 };
 use command_extra::CommandExtra;
 use gitgrs_fixture::Fixture;
 use gitgrs_remote::{
     FetchOptions, HookCall, HookOutcome, HookRunner, PushOptions, PushReport, PushSource, PushSpec,
-    PushStatus, Rejection, fetch, push,
+    PushStatus, Rejection, fetch,
 };
 use pretty_assertions::assert_eq;
 use std::{

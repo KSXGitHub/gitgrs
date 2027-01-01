@@ -3,12 +3,12 @@ mod refusal;
 
 use crate::support::{
     Hooks, HttpServer, Options, bare, encode_base64, environment, follower, noise, open, origin,
-    ref_name, refs, session,
+    push, ref_name, refs, session,
 };
 use gitgrs_fixture::Fixture;
 use gitgrs_remote::{
     FetchOptions, PushOptions, PushReport, PushSource, PushSpec, PushStatus, Rejection,
-    RemoteError, RemoteResult, Session, fetch, push,
+    RemoteError, RemoteResult, Session, fetch,
 };
 use pretty_assertions::assert_eq;
 use rcgen::{CertifiedKey, generate_simple_self_signed};

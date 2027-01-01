@@ -1,8 +1,8 @@
 //! Operations of somebody whom the repository does not name.
 
-use crate::support::{bare, follower, open, origin, ref_name, session};
+use crate::support::{bare, follower, open, origin, push, ref_name, session};
 use gitgrs_fixture::Fixture;
-use gitgrs_remote::{FetchOptions, PushOptions, PushSource, PushSpec, PushStatus, fetch, push};
+use gitgrs_remote::{FetchOptions, PushOptions, PushSource, PushSpec, PushStatus, fetch};
 use pretty_assertions::assert_eq;
 
 fn forget_user(repository: &Fixture) {

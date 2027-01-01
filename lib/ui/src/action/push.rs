@@ -9,14 +9,15 @@ use crate::{
     output::OutputDialog,
     repository::Opened,
 };
-use bstr::ByteSlice;
+use attempts::{messages_of, problem_of, urls_of};
 use form::PushForm;
 use gitgrs_change::set_upstream;
 use gitgrs_git::{BranchName, RefName, RemoteName, Repository};
-use gitgrs_remote::{PushOptions, PushReport, PushSource, PushSpec, RemoteError, Session};
+use gitgrs_remote::{PushOptions, PushSource, PushSpec, RemoteError, Session};
 use gitgrs_worker::{Cancel, Progress};
 use std::sync::Arc;
 
+mod attempts;
 mod form;
 
 /// What to push, and where to.
@@ -104,22 +105,23 @@ impl Plan {
         };
         let failure = format!("Failed to push to {}", self.remote);
         let specs = [self.spec.clone()];
-        let report =
+        let attempts =
             gitgrs_remote::push(&self.repository, &self.remote, &specs, &options, &session);
-        let report = match report {
-            Ok(report) => report,
+        let attempts = match attempts {
+            Ok(attempts) => attempts,
             Err(RemoteError::Cancelled) => return Ok(Outcome::default()),
             Err(error) => return Err(Notice::error(failure, &error)),
         };
-        if let Some((_, rejection)) = report.rejected().next() {
-            let notice = Notice::error(failure, rejection);
-            let said = server_output(notice.title.clone(), notice.text.clone(), &report);
+        let messages = messages_of(&attempts);
+        if let Some(problem) = problem_of(&attempts) {
+            let notice = Notice::error(failure, &problem);
+            let said = server_output(notice.title.clone(), notice.text.clone(), &messages);
             return said.map(Outcome::then).ok_or(notice);
         }
         self.follow()?;
-        let said = server_output("Push Output".to_owned(), String::new(), &report);
+        let said = server_output("Push Output".to_owned(), String::new(), &messages);
         Ok(Outcome {
-            message: format!("Pushed to {}.", report.remote_url),
+            message: format!("Pushed to {}.", urls_of(&attempts)),
             sequel: said.map(|show| -> operation::Sequel { Box::new(show) }),
             offer: None,
         })
@@ -144,9 +146,9 @@ impl Plan {
 fn server_output(
     title: String,
     label: String,
-    report: &PushReport,
+    messages: &str,
 ) -> Option<impl FnOnce(&mut Env<'_>) + Send + use<>> {
-    let output = OutputDialog::new(title, label, &report.messages.to_str_lossy());
+    let output = OutputDialog::new(title, label, messages);
     let output = Some(output).filter(|output| !output.is_blank())?;
     Some(|env: &mut Env<'_>| env.emit(Effect::Show(Box::new(output))))
 }

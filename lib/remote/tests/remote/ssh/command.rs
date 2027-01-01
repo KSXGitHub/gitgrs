@@ -1,12 +1,12 @@
 //! Connecting with the program that the user configured, which git runs in the
 //! same way.
 
-use crate::support::{follower, noise, open, origin, program, ref_name, session};
+use crate::support::{follower, noise, open, origin, program, push, ref_name, session};
 use command_extra::CommandExtra;
 use gitgrs_fixture::Fixture;
 use gitgrs_remote::{
     FetchOptions, PushOptions, PushReport, PushSource, PushSpec, RemoteError, RemoteResult,
-    Session, fetch, push,
+    Session, fetch,
 };
 use pretty_assertions::assert_eq;
 use std::{

@@ -1,0 +1,194 @@
+//! Remotes with several URLs to push to, compared with what git does.
+
+use super::{MAIN, deletion, spec, statuses};
+use crate::support::{Hooks, bare, follower, open, origin, refs, session};
+use gitgrs_fixture::Fixture;
+use gitgrs_remote::{
+    HookCall, HookOutcome, HookRunner, PushOptions, PushSpec, PushStatus, Rejection, RemoteError,
+    push,
+};
+use gitgrs_worker::Cancel;
+use pretty_assertions::assert_eq;
+use std::{fs, io, sync::Arc};
+
+const TRACKING: &str = "refs/remotes/origin/main";
+
+/// A repository with one commit whose remote has two URLs.
+struct Scene {
+    local: Fixture,
+    remotes: [Fixture; 2],
+}
+
+impl Scene {
+    fn new() -> Self {
+        let remotes = [bare(), bare()];
+        let local = follower("/nowhere");
+        local.commit_file("file", "1", "one");
+        for remote in &remotes {
+            let url = remote.path().to_str().expect("a temporary path");
+            local.git(["config", "--add", "remote.origin.pushurl", url]);
+        }
+        Self { local, remotes }
+    }
+
+    /// What happened at each URL: the status, or else the error.
+    fn push(&self, spec: PushSpec) -> Vec<Result<PushStatus, String>> {
+        let options = PushOptions {
+            hooks: Some(Arc::new(Hooks)),
+            ..PushOptions::default()
+        };
+        let attempts = push(&open(&self.local), &origin(), &[spec], &options, &session());
+        let attempts = attempts.expect("push");
+        let urls = attempts
+            .iter()
+            .map(|attempt| attempt.remote_url.to_string());
+        let expected = self
+            .local
+            .git(["remote", "get-url", "--push", "--all", "origin"]);
+        assert_eq!(urls.collect::<Vec<_>>().join("\n"), expected);
+        let outcomes = attempts.into_iter().map(|attempt| attempt.outcome);
+        outcomes
+            .map(|outcome| match outcome {
+                Ok(report) => Ok(statuses(&report).remove(0)),
+                Err(error) => Err(error.to_string()),
+            })
+            .collect()
+    }
+
+    fn all_refs(&self) -> [String; 3] {
+        [&self.local, &self.remotes[0], &self.remotes[1]].map(refs)
+    }
+
+    /// What moved the remote-tracking branch, if it is there.
+    fn reflog(&self) -> Vec<u8> {
+        let arguments = ["reflog", "--format=%H %gs", TRACKING];
+        self.local.try_git_in(self.local.path(), arguments).stdout
+    }
+}
+
+/// Push from one scene with git and from another one with this crate, both of
+/// which `prepare` has changed, and compare the refs that this leaves.
+fn compare(
+    prepare: impl Fn(&Scene),
+    spec: PushSpec,
+    refspec: &str,
+) -> Vec<Result<PushStatus, String>> {
+    let [ours, theirs] = [Scene::new(), Scene::new()];
+    for scene in [&ours, &theirs] {
+        prepare(scene);
+    }
+    let outcomes = ours.push(spec);
+    let output = theirs
+        .local
+        .try_git_in(theirs.local.path(), ["push", "--quiet", "origin", refspec]);
+    let is_complete = outcomes
+        .iter()
+        .all(|outcome| outcome == &Ok(PushStatus::Updated));
+    assert_eq!(is_complete, output.status.success());
+    assert_eq!(ours.all_refs(), theirs.all_refs());
+    assert_eq!(ours.reflog(), theirs.reflog());
+    outcomes
+}
+
+const UPDATED: Result<PushStatus, String> = Ok(PushStatus::Updated);
+
+#[test]
+fn every_url_gets_what_is_pushed() {
+    let outcomes = compare(|_| (), spec(MAIN, MAIN), "main");
+    assert_eq!(outcomes, [UPDATED; 2]);
+}
+
+/// The remote-tracking branch moves as soon as one of the repositories has the
+/// commit.
+#[test]
+fn a_repository_that_refuses_a_push_does_not_keep_it_from_the_other_one() {
+    let refused = || {
+        let reason = "pre-receive hook declined".to_owned();
+        Ok(PushStatus::Rejected(Rejection::Remote(reason)))
+    };
+    for (refusing, expected) in [(0, [refused(), UPDATED]), (1, [UPDATED, refused()])] {
+        let install = |scene: &Scene| {
+            let hooks = scene.remotes[refusing].join("hooks");
+            Hooks::install(&hooks, "pre-receive", "cat > /dev/null; exit 1");
+        };
+        assert_eq!(compare(install, spec(MAIN, MAIN), "main"), expected);
+    }
+}
+
+#[test]
+fn a_ref_is_deleted_wherever_it_is() {
+    let publish_in_second = |scene: &Scene| {
+        let url = scene.remotes[1].path().to_str().expect("a temporary path");
+        scene.local.git(["push", "--quiet", url, "main:topic"]);
+        let tracking = "refs/remotes/origin/topic";
+        scene.local.git(["update-ref", tracking, "main"]);
+    };
+    let outcomes = compare(publish_in_second, deletion("refs/heads/topic"), ":topic");
+    let missing = Ok(PushStatus::Rejected(Rejection::NotFound));
+    assert_eq!(outcomes, [missing, UPDATED]);
+}
+
+#[test]
+fn the_hook_decides_about_each_url() {
+    let install = |scene: &Scene| {
+        let first = scene.remotes[0].path().display();
+        let script = format!(r#"cat > /dev/null; test "$2" != "{first}""#);
+        Hooks::install(&scene.local.join(".git/hooks"), "pre-push", &script);
+    };
+    let outcomes = compare(install, spec(MAIN, MAIN), "main");
+    let refused = "the pre-push hook refused the push: ".to_owned();
+    assert_eq!(outcomes, [Err(refused), UPDATED]);
+}
+
+/// git stops at a URL that it cannot connect to.
+#[test]
+fn a_repository_that_is_missing_does_not_keep_the_push_from_the_other_one() {
+    let scene = Scene::new();
+    let [first, second] = &scene.remotes;
+    fs::remove_file(first.join("HEAD")).expect("every repository has this file");
+    let missing = format!("there is no repository at {}", first.path().display());
+    assert_eq!(scene.push(spec(MAIN, MAIN)), [Err(missing), UPDATED]);
+    let tip = scene.local.git(["rev-parse", TRACKING]);
+    assert_eq!(refs(second), format!("{MAIN} {tip}"));
+}
+
+/// Cancels and refuses the push that it is asked about.
+struct Cancels(Cancel);
+
+impl HookRunner for Cancels {
+    fn run(&self, _: &HookCall) -> io::Result<HookOutcome> {
+        self.0.cancel();
+        Ok(HookOutcome {
+            accepted: false,
+            ..HookOutcome::absent()
+        })
+    }
+}
+
+#[test]
+fn a_cancellation_ends_the_push_to_all_urls() {
+    let scene = Scene::new();
+    let session = session();
+    let options = PushOptions {
+        hooks: Some(Arc::new(Cancels(session.cancel.clone()))),
+        ..PushOptions::default()
+    };
+    let specs = [spec(MAIN, MAIN)];
+    let error = push(&open(&scene.local), &origin(), &specs, &options, &session);
+    let error = error.expect_err("cancelled");
+    assert!(matches!(error, RemoteError::Cancelled), "{error:?}");
+    assert_eq!(scene.remotes.each_ref().map(refs), ["", ""]);
+}
+
+#[test]
+fn a_remote_without_a_url_is_an_error() {
+    let local = Fixture::new();
+    local.git(["config", "remote.origin.prune", "true"]);
+    let options = PushOptions::default();
+    let error = push(&open(&local), &origin(), &[], &options, &session());
+    let error = error.expect_err("there is nowhere to push to");
+    assert!(
+        matches!(error, RemoteError::UnknownRemote { .. }),
+        "{error:?}",
+    );
+}

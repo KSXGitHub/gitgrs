@@ -4,12 +4,12 @@ mod host_key;
 
 use crate::support::{
     Hooks, Runs, Script, SshOptions, SshServer, bare, environment, follower, new_key, noise, open,
-    origin, ref_name, session_with, start_agent,
+    origin, push, ref_name, session_with, start_agent,
 };
 use gitgrs_fixture::Fixture;
 use gitgrs_remote::{
     CloneOptions, FetchOptions, PushOptions, PushSource, PushSpec, PushStatus, Rejection,
-    RemoteError, RemoteResult, RemoteUrl, Session, clone, fetch, push,
+    RemoteError, RemoteResult, RemoteUrl, Session, clone, fetch,
 };
 use pretty_assertions::assert_eq;
 use russh::keys::{Algorithm, EcdsaCurve, PrivateKey, key::safe_rng, ssh_key::LineEnding};
