@@ -8,9 +8,10 @@ use crate::{
     filters::{Filters, mode_on_disk},
     index::{LockedIndex, snapshot, staged_entry},
     staging::displace,
-    worktree::{Occupant, Worktree},
+    worktree::{FsEdit, Occupant, Worktree},
 };
 use gitgrs_git::{BlobId, FileMode, RepoPath, Repository};
+use gitgrs_host::{Host, IoCopy};
 use gix::{
     ObjectId,
     index::entry::Mode,
@@ -67,6 +68,16 @@ pub fn write_index_content(
     bytes: &[u8],
     mode: FileMode,
 ) -> ChangeResult<BlobId> {
+    write_index_content_on::<Host>(repository, path, expected, bytes, mode)
+}
+
+fn write_index_content_on<Sys: IoCopy>(
+    repository: &Repository,
+    path: &RepoPath,
+    expected: Option<BlobId>,
+    bytes: &[u8],
+    mode: FileMode,
+) -> ChangeResult<BlobId> {
     if mode == FileMode::Submodule {
         return Err(ChangeError::Submodule(path.clone()));
     }
@@ -88,7 +99,7 @@ pub fn write_index_content(
     displace(index.state(), &mut staged);
     index.stage(&staged);
     index.refresh(&local, [path])?;
-    index.commit(&local)?;
+    index.commit::<Sys>(&local)?;
     Ok(id.into())
 }
 
@@ -100,6 +111,15 @@ pub fn write_index_content(
 /// something else by now, nothing is written and the error is
 /// [`ChangeError::ContentMoved`].
 pub fn write_worktree_content(
+    repository: &Repository,
+    path: &RepoPath,
+    expected: Option<BlobId>,
+    bytes: &[u8],
+) -> ChangeResult<()> {
+    write_worktree_content_on::<Host>(repository, path, expected, bytes)
+}
+
+fn write_worktree_content_on<Sys: FsEdit>(
     repository: &Repository,
     path: &RepoPath,
     expected: Option<BlobId>,
@@ -128,7 +148,7 @@ pub fn write_worktree_content(
         return Err(ChangeError::Submodule(path.clone()));
     }
     worktree.check_name(path, mode)?;
-    worktree.write(path, mode, &mut &*bytes)?;
+    worktree.write::<Sys>(path, mode, &mut &*bytes)?;
     Ok(())
 }
 

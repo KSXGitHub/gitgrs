@@ -14,10 +14,11 @@ use crate::{
     transition::{LocalChanges, Transition, check},
     tree::write_tree,
     unfinished,
-    worktree::{Occupant, Worktree},
+    worktree::{FsEdit, Occupant, Worktree},
 };
 use bstr::ByteSlice;
 use gitgrs_git::{CommitId, RefName, RepoPath, Repository, Signature, TreeId};
+use gitgrs_host::Host;
 use gitgrs_worker::Cancel;
 use gix::{
     actor,
@@ -42,6 +43,14 @@ pub fn save_stash(
     message: Option<&str>,
     cancel: &Cancel,
 ) -> ChangeResult<CommitId> {
+    save_stash_on::<Host>(repository, message, cancel)
+}
+
+pub(crate) fn save_stash_on<Sys: FsEdit>(
+    repository: &Repository,
+    message: Option<&str>,
+    cancel: &Cancel,
+) -> ChangeResult<CommitId> {
     let mut local = repository.local();
     // Without its log, the list would hold one stash at most.
     local.refs.write_reflog = WriteReflog::Always;
@@ -55,17 +64,10 @@ pub fn save_stash(
     let author = signature(repository)?;
     let stash = trees.store(&local, commit, &names, message, &author)?;
     let added = prepare(&local, [push(&local, stash)?])?;
-    let applied = Transition::between_trees(&local, trees.files, trees.committed, &index)?.apply(
-        &local,
-        index,
-        LocalChanges::Protect,
-        cancel,
-    )?;
-    // Once the files are gone, something has to point at the stash.
-    if let Err(cause) = added.commit(&actor::Signature::from(&author)) {
-        return Err(applied.roll_back(cause));
-    }
-    applied.commit()?;
+    let author = actor::Signature::from(&author);
+    Transition::between_trees(&local, trees.files, trees.committed, &index)?
+        .apply::<Sys>(&local, index, LocalChanges::SetAside, cancel)?
+        .commit_after::<Sys>(|| added.commit(&author))?;
     Ok(stash)
 }
 

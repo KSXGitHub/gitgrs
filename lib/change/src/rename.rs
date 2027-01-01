@@ -1,7 +1,7 @@
 //! Giving references other names, along with their logs.
 
 use crate::{
-    ChangeError, ChangeResult, reflog,
+    ChangeError, ChangeResult, Unrestored, reflog,
     refs::{delete, edit, target},
 };
 use bstr::ByteSlice;
@@ -58,11 +58,11 @@ pub(crate) fn rename_refs(
         edit(local, deletions, author)?;
         edit(local, creations, author).map_err(|cause| match take_back(local, &moves, author) {
             Ok(()) => cause,
-            Err(source) => ChangeError::Unrestored {
-                cause: Box::new(cause),
+            Err(source) => cause.with_unrestored(vec![Unrestored {
                 path: local.common_dir().to_owned(),
+                kept_as: None,
                 source: Box::new(source),
-            },
+            }]),
         })?;
     } else {
         edit(local, deletions.into_iter().chain(creations), author)?;

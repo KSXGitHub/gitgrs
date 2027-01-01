@@ -31,6 +31,10 @@ pub(super) enum Before {
         content: Content,
         stat: Stat,
     },
+    /// A file with the content that the index names in memory, but not on disk.
+    Captured {
+        stat: Stat,
+    },
     /// A file that the user wants replaced. Its content may exist nowhere else.
     Whatever,
 }
@@ -181,13 +185,13 @@ impl Planner<'_, '_> {
         {
             return self.expendable_file(path, Some(entry)).map(Some);
         }
+        let content = Content::from(entry);
+        let is_captured = self.local_changes == LocalChanges::SetAside && !content.is_submodule();
         Ok(match self.inspector.file_state(path, entry, self.index)? {
             FileState::Missing => Some(Before::Nothing),
             FileState::Changed => None,
-            FileState::Unchanged(stat) => Some(Before::Unchanged {
-                content: entry.into(),
-                stat,
-            }),
+            FileState::Unchanged(stat) if is_captured => Some(Before::Captured { stat }),
+            FileState::Unchanged(stat) => Some(Before::Unchanged { content, stat }),
         })
     }
 

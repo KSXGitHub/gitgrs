@@ -378,6 +378,22 @@ fn changes_come_back_if_the_list_cannot_be_written_in_the_end() {
 }
 
 #[test]
+fn a_file_that_the_user_edits_while_a_stash_is_saved_is_kept() {
+    let fixture = changed();
+    fixture.write(".git/info/attributes", "a filter=meddle\n");
+    let program = format!("echo mine > '{}'; cat", fixture.join("b").display());
+    fixture.git(["config", "filter.meddle.smudge", &program]);
+    let outcome = save(&fixture, None);
+    assert!(
+        matches!(&outcome, Err(ChangeError::ContentMoved(path)) if *path == "b".into()),
+        "{outcome:?}",
+    );
+    assert_eq!(fixture.git(["status", "--porcelain"]), "MM a\n M b");
+    assert_eq!(fixture.read("a"), b"3\n");
+    assert_eq!(fixture.read("b"), b"mine\n");
+}
+
+#[test]
 fn a_damaged_list_is_left_alone() {
     let fixture = changed();
     save(&fixture, None).unwrap();

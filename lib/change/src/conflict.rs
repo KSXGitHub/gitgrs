@@ -1,5 +1,5 @@
 use crate::{
-    ChangeError, ChangeResult, HookCall, HookOutcome,
+    ChangeError, ChangeResult, HookCall, HookOutcome, Unrestored,
     content::{Content, Sides},
     head::{Destination as NewHead, LockedHead},
     hook::run_afterwards,
@@ -15,6 +15,7 @@ use crate::{
     },
 };
 use gitgrs_git::{CommitId, Conflict, FileMode, FileVersion, RepoPath, Repository, Source};
+use gitgrs_host::Host;
 use gitgrs_worker::Cancel;
 use gix::index::entry::Mode;
 
@@ -111,25 +112,25 @@ pub fn checkout_conflicts(
     let place = conflicts.place.resolve_again(&local)?;
     let old = head.current.tree(&local)?;
     refuse_staged_changes(&local, old, index.state())?;
-    let applied = Transition::to_merged(&local, old, &conflicts.merged, &index)?.apply(
-        &local,
-        index,
-        LocalChanges::Protect,
-        cancel,
-    )?;
-    if let Err(cause) = conflicts.write_state(&local) {
-        return Err(applied.roll_back(forget(&local, cause)));
-    }
-    applied.commit().map_err(|cause| forget(&local, cause))?;
-    if place.is_head {
-        return Ok(HookOutcome::Absent);
-    }
     let before = head.current.commit();
+    let author = reflog::author(repository)?;
     let destination = NewHead {
         branch: place.branch,
         commit: place.tip,
     };
-    head.switch(&local, &destination, &reflog::author(repository)?)?;
+    let finish = || {
+        conflicts.write_state(&local)?;
+        if place.is_head {
+            return Ok(());
+        }
+        head.switch(&local, &destination, &author)
+    };
+    Transition::to_merged(&local, old, &conflicts.merged, &index)?
+        .apply::<Host>(&local, index, LocalChanges::Protect, cancel)?
+        .commit_after::<Host>(|| finish().map_err(|cause| forget(&local, cause)))?;
+    if place.is_head {
+        return Ok(HookOutcome::Absent);
+    }
     let call = HookCall::after_checkout(before, destination.commit);
     Ok(run_afterwards(repository, call, cancel))
 }
@@ -138,11 +139,11 @@ pub fn checkout_conflicts(
 fn forget(local: &gix::Repository, cause: ChangeError) -> ChangeError {
     match unfinished::clean_up(local) {
         Ok(()) => cause,
-        Err(source) => ChangeError::Unrestored {
-            cause: Box::new(cause),
+        Err(source) => cause.with_unrestored(vec![Unrestored {
             path: local.git_dir().to_owned(),
+            kept_as: None,
             source: Box::new(source),
-        },
+        }]),
     }
 }
 

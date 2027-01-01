@@ -1,4 +1,4 @@
-use super::{Collision, Collisions, LocalChange};
+use super::{ChangeError, Collision, Collisions, LocalChange, Unrestored};
 use pretty_assertions::assert_eq;
 
 fn message(paths: &[(&str, LocalChange)]) -> String {
@@ -28,4 +28,19 @@ fn a_long_list_of_collisions_is_cut_short() {
     let change = ("file", LocalChange::Unstaged);
     assert!(message(&[change; 10]).ends_with("file, file"));
     assert!(message(&[change; 12]).ends_with("file, file and 2 more"));
+}
+
+#[test]
+fn everything_that_could_not_be_restored_is_named() {
+    let unrestored = [("/a", None), ("/b", Some("/c"))].map(|(path, kept_as)| Unrestored {
+        path: path.into(),
+        kept_as: kept_as.map(Into::into),
+        source: Box::new(ChangeError::Cancelled),
+    });
+    let error = ChangeError::NothingToStash.with_unrestored(unrestored.into());
+    assert_eq!(
+        error.to_string(),
+        "there are no local changes to stash; /a could not be restored: cancelled, \
+         /b could not be restored and is kept as /c: cancelled",
+    );
 }

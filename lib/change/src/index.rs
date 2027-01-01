@@ -9,6 +9,7 @@ use crate::{
 };
 use bstr::BStr;
 use gitgrs_git::{RepoPath, TreeId};
+use gitgrs_host::IoCopy;
 use gix::{
     index::{
         Entry, File, State,
@@ -20,10 +21,8 @@ use gix::{
 };
 use std::{
     collections::{BTreeMap, HashSet},
-    io::{self, BufWriter, IntoInnerError},
+    fs, io,
 };
-
-const WRITE_BUFFER_BYTES: usize = 64 << 10;
 
 pub(crate) struct LockedIndex {
     lock: lock::File,
@@ -264,20 +263,32 @@ impl LockedIndex {
     }
 
     /// Replace the index file, unless an error gives the lock up.
-    pub(crate) fn commit(mut self, repository: &gix::Repository) -> ChangeResult<()> {
+    pub(crate) fn commit<Sys: IoCopy>(self, repository: &gix::Repository) -> ChangeResult<()> {
+        self.commit_after::<Sys>(repository, || Ok(()))
+    }
+
+    /// Do `last_step`, and then replace the index file. Neither happens if the step fails
+    /// or there is no room for the new index, because that is written first.
+    pub(crate) fn commit_after<Sys: IoCopy>(
+        mut self,
+        repository: &gix::Repository,
+        last_step: impl FnOnce() -> ChangeResult<()>,
+    ) -> ChangeResult<()> {
         self.expose_racy_changes(repository)?;
         let path = self.file.path().to_owned();
         let options = write::Options {
             extensions: write::Extensions::All,
             skip_hash: self.skip_hash,
         };
-        let mut buffer = BufWriter::with_capacity(WRITE_BUFFER_BYTES, self.lock);
-        self.file.write_to(&mut buffer, options)?;
-        let lock = buffer
-            .into_inner()
-            .map_err(IntoInnerError::into_error)
-            .map_err(ChangeError::file(&path))?;
-        lock.commit()
+        let mut bytes = Vec::new();
+        self.file.write_to(&mut bytes, options)?;
+        Sys::copy(&mut bytes.as_slice(), &mut self.lock).map_err(ChangeError::file(&path))?;
+        // Somebody can have deleted the lock by hand.
+        let lock_path = self.lock.lock_path();
+        fs::symlink_metadata(lock_path).map_err(ChangeError::file(lock_path))?;
+        last_step()?;
+        self.lock
+            .commit()
             .map_err(|error| ChangeError::file(&path)(error.error))?;
         Ok(())
     }

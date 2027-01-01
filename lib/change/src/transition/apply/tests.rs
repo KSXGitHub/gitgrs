@@ -1,7 +1,7 @@
 //! Operations that fail after some files are done.
 
 use crate::{
-    ChangeError, CheckoutTarget, ResetMode, checkout, discard, reset,
+    ChangeError, CheckoutTarget, ResetMode, Unrestored, checkout, discard, reset,
     testing::{new_fixture, open, paths, revision, state},
 };
 use gitgrs_fixture::Fixture;
@@ -145,14 +145,21 @@ fn what_cannot_be_put_back_is_kept_and_named() {
     for (key, value) in [("smudge", "echo > gone; exit 1"), ("required", "true")] {
         fixture.git(["config", &format!("filter.meddle.{key}"), value]);
     }
-    let Err(ChangeError::Unrestored { path, source, .. }) = hard_reset(&fixture, "other") else {
+    let Err(ChangeError::Unrestored { unrestored, .. }) = hard_reset(&fixture, "other") else {
         panic!("the failure is not reported");
     };
-    assert_eq!(path, fixture.join("gone/edited"));
-    let ChangeError::File { path, .. } = *source else {
-        panic!("{source}");
+    let [
+        Unrestored {
+            path,
+            kept_as: Some(kept_as),
+            ..
+        },
+    ] = &unrestored[..]
+    else {
+        panic!("{unrestored:?}");
     };
-    assert_eq!(fs::read(path).unwrap(), b"by the user");
+    assert_eq!(path, &fixture.join("gone/edited"));
+    assert_eq!(fs::read(kept_as).unwrap(), b"by the user");
     assert_eq!(fixture.read("edited"), b"by the user");
     assert_eq!(fixture.read("log/today"), b"ignored");
 }

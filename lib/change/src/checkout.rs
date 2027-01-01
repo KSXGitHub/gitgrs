@@ -7,8 +7,10 @@ use crate::{
     refs::{branch_commit, refuse_other_worktree},
     transition::{LocalChanges, Transition},
     unfinished,
+    worktree::FsEdit,
 };
 use gitgrs_git::{BranchName, CommitId, Repository};
+use gitgrs_host::Host;
 use gitgrs_worker::Cancel;
 use gix::ObjectId;
 
@@ -27,6 +29,14 @@ pub enum CheckoutTarget {
 /// [`ChangeError::Collisions`](crate::ChangeError::Collisions). Otherwise the
 /// result is that of the `post-checkout` hook.
 pub fn checkout(
+    repository: &Repository,
+    target: &CheckoutTarget,
+    cancel: &Cancel,
+) -> ChangeResult<HookOutcome> {
+    checkout_on::<Host>(repository, target, cancel)
+}
+
+pub(crate) fn checkout_on<Sys: FsEdit>(
     repository: &Repository,
     target: &CheckoutTarget,
     cancel: &Cancel,
@@ -51,11 +61,11 @@ pub fn checkout(
     let head = LockedHead::acquire(&local)?;
     let old = head.current.tree(&local)?;
     let new = tree_of(&local, destination.commit)?;
-    Transition::between_trees(&local, old, new, &index)?
-        .apply(&local, index, LocalChanges::Protect, cancel)?
-        .commit()?;
     let before = head.current.commit();
-    head.switch(&local, &destination, &reflog::author(repository)?)?;
+    let author = reflog::author(repository)?;
+    Transition::between_trees(&local, old, new, &index)?
+        .apply::<Sys>(&local, index, LocalChanges::Protect, cancel)?
+        .commit_after::<Sys>(|| head.switch(&local, &destination, &author))?;
     let call = HookCall::after_checkout(before, destination.commit);
     Ok(run_afterwards(repository, call, cancel))
 }

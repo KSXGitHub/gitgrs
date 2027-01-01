@@ -10,6 +10,7 @@ use crate::{
     worktree::{Occupant, Worktree, parents},
 };
 use gitgrs_git::{CommitId, RepoPath, Repository};
+use gitgrs_host::Host;
 use gitgrs_worker::Cancel;
 use gix::index::{
     State,
@@ -46,7 +47,7 @@ pub fn stage(repository: &Repository, paths: &[RepoPath], cancel: &Cancel) -> Ch
     for (path, stat) in stats {
         index.record_stat(path, stat);
     }
-    index.commit(&local)
+    index.commit::<Host>(&local)
 }
 
 /// Make the index hold what the commit that is checked out does at each path, and
@@ -62,7 +63,7 @@ pub fn unstage(repository: &Repository, paths: &[RepoPath], cancel: &Cancel) -> 
     }
     replace_staged(&local, &mut index, staged)?;
     check(cancel)?;
-    index.commit(&local)
+    index.commit::<Host>(&local)
 }
 
 /// Make the index say that a submodule is at a commit, whatever it has checked out.
@@ -80,7 +81,7 @@ pub fn record_submodule(
     };
     let staged = BTreeMap::from([(path.clone(), Staged::Content(content))]);
     replace_staged(&local, &mut index, staged)?;
-    index.commit(&local)
+    index.commit::<Host>(&local)
 }
 
 /// Make the index, in memory, hold what is given, whatever the files hold.

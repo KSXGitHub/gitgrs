@@ -1,7 +1,10 @@
 //! What the tests of several modules share.
 
+pub(crate) use faults::{Broken, Faults};
 pub(crate) use random::{PATHS, random_branches, random_edits};
 
+mod fail_as_planned;
+mod faults;
 mod random;
 
 use bstr::ByteSlice;
