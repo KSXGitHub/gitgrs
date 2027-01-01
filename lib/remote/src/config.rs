@@ -1,5 +1,9 @@
 use crate::RemoteResult;
-use gix::bstr::{BStr, BString};
+use gix::{
+    bstr::{BStr, BString},
+    config::Source,
+    sec::Trust,
+};
 
 /// One value of a configuration file.
 pub(crate) struct Setting<'a> {
@@ -25,4 +29,17 @@ pub(crate) fn write<'a>(
     repository.reload()?;
     repository.committer_or_set_generic_fallback()?;
     Ok(())
+}
+
+/// A value that is not empty, unless a repository of another user sets it. The
+/// library puts some variables of this process among the values, and those are left
+/// out because [`Environment`](crate::Environment) has them.
+pub(crate) fn trusted(repository: &gix::Repository, key: &str) -> Option<BString> {
+    repository
+        .config_snapshot()
+        .plumbing()
+        .string_filter(key, |section| {
+            section.trust == Trust::Full && section.source != Source::EnvOverride
+        })
+        .filter(|value| !value.is_empty())
 }

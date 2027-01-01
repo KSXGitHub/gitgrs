@@ -4,6 +4,8 @@ use crate::{
     socket::{Address, SILENCE_LIMIT, Socket, connection_error},
 };
 use bstr::BString;
+use command::SshCommand;
+use conversation::Half;
 use gix::url::expand_path;
 use gix_transport::{
     Protocol, Service,
@@ -14,7 +16,7 @@ use gix_transport::{
 };
 use host_key::HostKeyCheck;
 use login::{Connection, Login};
-use program::{Half, Place, Program};
+use program::{Place, Program};
 use runner::Runner;
 use russh::{
     SshId,
@@ -28,12 +30,15 @@ use tokio::{
     net::TcpStream,
 };
 
+mod command;
 mod config;
+mod conversation;
 mod host_key;
 mod keys;
 mod known_hosts;
 mod login;
 mod pattern;
+mod process;
 mod program;
 mod runner;
 mod target;
@@ -62,6 +67,7 @@ const KEY_EXCHANGES: &[kex::Name] = &[
 
 /// Run the program of `service` on an SSH server.
 pub(crate) fn connect(
+    repository: &gix::Repository,
     url: &RemoteUrl,
     service: Service,
     session: &Session,
@@ -72,20 +78,18 @@ pub(crate) fn connect(
         url: url.to_string(),
         reason: "the path starts with a dash".to_owned(),
     })?;
-    let runner = Runner::new(&session.cancel)?;
-    let target = Target::new(url.clone(), &session.environment)?;
-    let place = Place {
-        address: target.address.clone(),
-        url: url.clone(),
-        failures: failures.clone(),
+    let version = match service {
+        Service::UploadPack => Protocol::V2,
+        Service::ReceivePack => Protocol::V0,
     };
-    let connections = log_in(&runner, session, target)?;
-    let (version, variables): (_, &[_]) = match service {
-        Service::UploadPack => (Protocol::V2, &[("GIT_PROTOCOL", "version=2")]),
-        Service::ReceivePack => (Protocol::V0, &[]),
+    let asks_for_version_two = version == Protocol::V2;
+    let half = match SshCommand::configured(repository, url, asks_for_version_two, session) {
+        Some(program) => Half::new(program.start(&command)?, failures),
+        None => Half::new(
+            start(url, &command, asks_for_version_two, session)?,
+            failures,
+        ),
     };
-    let program = Program::start(runner, connections, place, &command, variables)?;
-    let half = Half::new(program);
     let connection = GitConnection::new(
         half.clone(),
         half,
@@ -98,6 +102,24 @@ pub(crate) fn connect(
     // The library would take the path alone for the URL.
     let url = url.without_password();
     Ok(Box::new(connection.custom_url(Some(url))))
+}
+
+/// Run a command on a server with the SSH client of this crate.
+fn start(
+    url: &RemoteUrl,
+    command: &[u8],
+    asks_for_version_two: bool,
+    session: &Session,
+) -> RemoteResult<Program> {
+    let runner = Runner::new(&session.cancel)?;
+    let target = Target::new(url.clone(), &session.environment)?;
+    let place = Place {
+        address: target.address.clone(),
+        url: url.clone(),
+    };
+    let connections = log_in(&runner, session, target)?;
+    let variables = asks_for_version_two.then_some(("GIT_PROTOCOL", "version=2"));
+    Program::start(runner, connections, place, command, variables)
 }
 
 /// The command as a shell on the server reads it. Nothing if git would take the
@@ -129,7 +151,7 @@ fn log_in(runner: &Runner, session: &Session, target: Target) -> RemoteResult<Ve
                 let socket = Socket::connect(&target.address, &session.cancel)?;
                 let stream = into_async(runner, socket)
                     .map_err(|source| connection_error(&target.address, source))?;
-                start(runner, session, &target, stream)
+                greet(runner, session, &target, stream)
             }
             Some(previous) => {
                 let Address { host, port } = target.address.clone();
@@ -140,7 +162,7 @@ fn log_in(runner: &Runner, session: &Session, target: Target) -> RemoteResult<Ve
                             .await
                     })?
                     .map_err(|error| host_key::library_error(&target.address, error))?;
-                start(runner, session, &target, channel.into_stream())
+                greet(runner, session, &target, channel.into_stream())
             }
         }?;
         connections.push(Login::new(runner, session, &target, connection).run()?);
@@ -176,7 +198,7 @@ fn into_async(runner: &Runner, socket: Socket) -> io::Result<TcpStream> {
     TcpStream::from_std(stream)
 }
 
-fn start(
+fn greet(
     runner: &Runner,
     session: &Session,
     target: &Target,

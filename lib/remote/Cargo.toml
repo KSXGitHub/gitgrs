@@ -10,6 +10,7 @@ repository.workspace = true
 [dependencies]
 base64.workspace = true
 bstr.workspace = true
+command-extra.workspace = true
 derive_more.workspace = true
 gitgrs-git.workspace = true
 gitgrs-worker.workspace = true
@@ -25,7 +26,6 @@ ureq.workspace = true
 zeroize.workspace = true
 
 [dev-dependencies]
-command-extra.workspace = true
 gitgrs-fixture.workspace = true
 pretty_assertions.workspace = true
 rcgen.workspace = true

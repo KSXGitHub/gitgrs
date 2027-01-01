@@ -10,10 +10,7 @@ use crate::{
 };
 use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 use gix::ThreadSafeRepository;
-use std::{
-    io::{self, BufRead, BufReader, ErrorKind, Read},
-    mem,
-};
+use std::io::{self, BufRead, BufReader, ErrorKind, Read};
 use ureq::{
     Agent, AsSendBody, Body, SendBody,
     http::{
@@ -43,11 +40,29 @@ pub(super) struct Exchange {
     target: RemoteUrl,
     /// The same as a server that moved the repository says it.
     redirected: Option<String>,
-    passwords: Option<Passwords>,
-    offer: Option<Offer>,
-    accepted: bool,
-    /// What the servers took that redirected to the one of `target`.
-    left_behind: Vec<(Passwords, Offer)>,
+    /// How to get into the server of `target`, if it asks for a password.
+    login: Option<Login>,
+    /// How to get into the servers that redirected to `target`, if they ask for a
+    /// password.
+    left_behind: Vec<Login>,
+}
+
+/// The password that a server gets to see.
+struct Login {
+    passwords: Passwords,
+    offer: Offer,
+    is_accepted: bool,
+}
+
+impl Login {
+    /// Keep the password, which has led to an answer.
+    fn accept(&mut self, session: &Session) -> RemoteResult<()> {
+        if !self.is_accepted {
+            self.passwords.accept(session, self.offer.clone())?;
+            self.is_accepted = true;
+        }
+        Ok(())
+    }
 }
 
 /// A successful response.
@@ -81,9 +96,7 @@ impl Exchange {
             repository: repository.clone().into_sync(),
             target: url.clone(),
             redirected: None,
-            passwords: None,
-            offer: None,
-            accepted: false,
+            login: None,
             left_behind: Vec::new(),
         })
     }
@@ -128,7 +141,7 @@ impl Exchange {
         url: &str,
         headers: &Headers,
     ) -> RemoteResult<StreamingPost> {
-        if !self.accepted {
+        if !self.login.as_ref().is_some_and(|login| login.is_accepted) {
             self.post(url, headers, EMPTY_MESSAGE)?;
         }
         Ok(StreamingPost {
@@ -154,10 +167,7 @@ impl Exchange {
     fn move_to(&mut self, base: String) -> RemoteResult<()> {
         let target = RemoteUrl::parse(&base)?;
         if target.origin() != self.target.origin() {
-            let passwords = self.passwords.take();
-            let offer = self.offer.take();
-            self.left_behind.extend(passwords.zip(offer));
-            self.accepted = false;
+            self.left_behind.extend(self.login.take());
             self.settings.extra_headers.clear();
             self.target = target;
         }
@@ -190,32 +200,33 @@ impl Exchange {
     /// says nothing about them.
     fn finish(&mut self, url: &str, response: Response<Body>) -> RemoteResult<Answer> {
         let answer = answer(url, response)?;
-        for (passwords, offer) in mem::take(&mut self.left_behind) {
-            passwords.accept(&self.session, offer)?;
-        }
-        if let (false, Some(passwords), Some(offer)) = (self.accepted, &self.passwords, &self.offer)
-        {
-            passwords.accept(&self.session, offer.clone())?;
-            self.accepted = true;
+        for login in self.left_behind.iter_mut().chain(&mut self.login) {
+            login.accept(&self.session)?;
         }
         Ok(answer)
     }
 
     fn next_offer(&mut self) -> RemoteResult<()> {
-        self.accepted = false;
-        let mut passwords = match self.passwords.take() {
-            Some(passwords) => passwords,
+        let mut passwords = match self.login.take() {
+            Some(Login {
+                mut passwords,
+                offer,
+                ..
+            }) => {
+                passwords.refuse(&self.session, offer)?;
+                passwords
+            }
             None => Passwords::new(
                 &self.repository.to_thread_local(),
                 &self.session.environment,
                 self.target.clone(),
             )?,
         };
-        if let Some(refused) = self.offer.take() {
-            passwords.refuse(&self.session, refused)?;
-        }
-        self.offer = Some(passwords.next(&self.session)?);
-        self.passwords = Some(passwords);
+        self.login = Some(Login {
+            offer: passwords.next(&self.session)?,
+            passwords,
+            is_accepted: false,
+        });
         Ok(())
     }
 
@@ -224,8 +235,8 @@ impl Exchange {
         for (name, value) in headers.iter().chain(&self.settings.extra_headers) {
             request = request.header(name, value);
         }
-        if let Some(offer) = &self.offer {
-            request = request.header(header::AUTHORIZATION, basic(&offer.credential));
+        if let Some(login) = &self.login {
+            request = request.header(header::AUTHORIZATION, basic(&login.offer.credential));
         }
         request.body(()).map_err(|error| RemoteError::InvalidUrl {
             url: RemoteUrl::parse(url)
