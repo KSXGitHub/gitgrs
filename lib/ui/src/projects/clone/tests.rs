@@ -27,7 +27,7 @@ fn name(fixture: &Fixture) -> String {
 fn asked(stage: &mut Stage, url: &str) {
     stage.frame();
     stage.click("Clone");
-    stage.wait_for("Remote URL");
+    stage.wait_for("Clone repository");
     stage.write(url);
 }
 
@@ -127,6 +127,18 @@ fn a_form_with_a_mistake_stays() {
     stage.settled_picture("clone-refused");
     assert!(stage.shows("Remote URL"));
     assert_eq!(stage.files.projects.get().count(), 0);
+}
+
+#[test]
+fn a_clone_needs_a_folder() {
+    let mut stage = Stage::with_home();
+    asked(&mut stage, "https://example.com/a.git");
+    stage.click_last("~");
+    stage.key(Modifiers::COMMAND, Key::A);
+    stage.key(Modifiers::NONE, Key::Backspace);
+    stage.click_last("Clone");
+    stage.finish_jobs();
+    assert!(stage.shows("Clone repository"), "the form waits for it");
 }
 
 #[test]
