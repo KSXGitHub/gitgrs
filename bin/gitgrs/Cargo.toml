@@ -7,5 +7,25 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 
+[dependencies]
+bstr.workspace = true
+clap.workspace = true
+crossbeam-channel.workspace = true
+derive_more.workspace = true
+egui.workspace = true
+gitgrs-git.workspace = true
+gitgrs-picture.workspace = true
+gitgrs-platform.workspace = true
+gitgrs-settings.workspace = true
+gitgrs-ui.workspace = true
+gitgrs-worker.workspace = true
+
+[dev-dependencies]
+command-extra.workspace = true
+gitgrs-fixture.workspace = true
+pretty_assertions.workspace = true
+tempfile.workspace = true
+x11rb.workspace = true
+
 [lints]
 workspace = true

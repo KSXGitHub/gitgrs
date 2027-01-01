@@ -1,0 +1,171 @@
+//! The program as the user starts it.
+
+#![allow(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    clippy::unwrap_used,
+    reason = "a test fails by panicking"
+)]
+
+use command_extra::CommandExtra;
+use gitgrs_fixture::{Fixture, XServer};
+use pretty_assertions::assert_eq;
+use std::{
+    fs::{self, File},
+    path::Path,
+    process::{Command, Output, Stdio},
+    thread,
+    time::{Duration, Instant},
+};
+use x11rb::{
+    connection::Connection,
+    protocol::xproto::{AtomEnum, ClientMessageEvent, ConnectionExt, EventMask, Window},
+    rust_connection::RustConnection,
+};
+
+const PATIENCE: Duration = Duration::from_secs(30);
+
+/// The program, for a user whose home directory is `home` and who has no display.
+fn gitgrs(home: &Path) -> Command {
+    Command::new(env!("CARGO_BIN_EXE_gitgrs"))
+        .with_no_env()
+        .with_env("HOME", home)
+        .with_current_dir(home)
+        .with_stdin(Stdio::null())
+}
+
+/// Whether it succeeded, and what it printed.
+fn run(mut command: Command) -> (bool, String, String) {
+    let Output {
+        status,
+        stdout,
+        stderr,
+    } = command.output().unwrap();
+    let text = |bytes| String::from_utf8(bytes).unwrap();
+    (status.success(), text(stdout), text(stderr))
+}
+
+#[test]
+fn without_a_display_it_says_so() {
+    let home = Fixture::empty_directory();
+    let (is_success, stdout, stderr) = run(gitgrs(home.path()));
+    assert!(!is_success);
+    assert_eq!(stdout, "");
+    assert!(
+        stderr.starts_with("gitgrs: There is no display"),
+        "{stderr}",
+    );
+}
+
+#[test]
+fn a_path_without_a_repository_is_named() {
+    let home = Fixture::empty_directory();
+    let (is_success, _, stderr) = run(gitgrs(home.path()).with_arg("/gitgrs/is/not/there"));
+    assert!(!is_success);
+    assert!(
+        stderr.starts_with("gitgrs: /gitgrs/is/not/there: "),
+        "{stderr}",
+    );
+    assert_eq!(stderr.lines().count(), 1, "{stderr}");
+}
+
+#[test]
+fn a_new_repository_is_named() {
+    let home = Fixture::empty_directory();
+    let command = gitgrs(home.path()).with_args(["--init", "new"]);
+    let (_, stdout, _) = run(command);
+    let path = home.join("new");
+    let expected = format!("Created an empty repository in {}\n", path.display());
+    assert_eq!(stdout, expected);
+    assert!(path.join(".git/HEAD").exists());
+}
+
+/// A program that prints to a pipe that nobody reads would otherwise panic.
+#[test]
+fn nobody_has_to_read_what_it_prints() {
+    let home = Fixture::empty_directory();
+    let full = || Stdio::from(File::options().write(true).open("/dev/full").unwrap());
+    let status = gitgrs(home.path())
+        .with_args(["--init", "new"])
+        .with_stdout(full())
+        .with_stderr(full())
+        .status()
+        .unwrap();
+    assert_eq!(status.code(), Some(1));
+    assert!(home.join("new/.git/HEAD").exists());
+}
+
+/// The windows at the top of the screen that have a title, with it.
+fn windows(connection: &RustConnection) -> Vec<(Window, String)> {
+    let root = connection.setup().roots[0].root;
+    let tree = connection.query_tree(root).unwrap().reply().unwrap();
+    let title = |window| {
+        let name = AtomEnum::WM_NAME;
+        let cookie = connection.get_property(false, window, name, AtomEnum::ANY, 0, 1024);
+        let title = cookie.unwrap().reply().ok()?.value;
+        let title = String::from_utf8_lossy(&title).into_owned();
+        (!title.is_empty()).then_some((window, title))
+    };
+    tree.children.into_iter().filter_map(title).collect()
+}
+
+/// Ask a window to close, as a window manager does.
+fn close(connection: &RustConnection, window: Window) {
+    let atom = |name: &[u8]| {
+        let cookie = connection.intern_atom(false, name).unwrap();
+        cookie.reply().unwrap().atom
+    };
+    let data = [atom(b"WM_DELETE_WINDOW"), 0, 0, 0, 0];
+    let message = ClientMessageEvent::new(32, window, atom(b"WM_PROTOCOLS"), data);
+    connection
+        .send_event(false, window, EventMask::NO_EVENT, message)
+        .unwrap();
+    connection.flush().unwrap();
+}
+
+#[test]
+fn every_repository_gets_a_window_and_the_last_one_ends_the_program() {
+    let Some(server) = XServer::start() else {
+        return;
+    };
+    let home = Fixture::empty_directory();
+    let [first, second] = [Fixture::new(), Fixture::new()];
+    for fixture in [&first, &second] {
+        fixture.commit_file("file", "", "Begin");
+    }
+    let mut program = gitgrs(home.path())
+        .with_env("DISPLAY", server.display())
+        .with_args([first.path(), second.path()])
+        .spawn()
+        .unwrap();
+    let (connection, _) = RustConnection::connect(Some(server.display())).unwrap();
+    let name = |fixture: &Fixture| {
+        let name = fixture.path().file_name().unwrap();
+        name.to_str().unwrap().to_owned()
+    };
+    let start = Instant::now();
+    for fixture in [&first, &second] {
+        let window = loop {
+            let mut windows = windows(&connection).into_iter();
+            if let Some((window, _)) = windows.find(|(_, title)| title.contains(&name(fixture))) {
+                break window;
+            }
+            assert!(start.elapsed() < PATIENCE, "no window appears");
+            thread::sleep(Duration::from_millis(10));
+        };
+        assert!(program.try_wait().unwrap().is_none(), "it ends too early");
+        close(&connection, window);
+    }
+    while program.try_wait().unwrap().is_none() {
+        assert!(start.elapsed() < PATIENCE, "it does not end");
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert!(program.wait().unwrap().success());
+    let projects = fs::read_to_string(home.join(".local/share/gitgrs/projects.toml"));
+    for fixture in [&first, &second] {
+        assert!(
+            projects.as_ref().unwrap().contains(&name(fixture)),
+            "{projects:?}",
+        );
+    }
+}
