@@ -1,4 +1,4 @@
-use super::{Inputs, LIMIT, remember_input};
+use super::{Inputs, LIMIT, latest_inputs};
 use pretty_assertions::assert_eq;
 
 #[test]
@@ -15,11 +15,7 @@ fn the_newest_input_is_last_and_there_once() {
 
 #[test]
 fn the_oldest_of_too_many_is_forgotten() {
-    let mut inputs: Vec<_> = (0..LIMIT).map(|number| number.to_string()).collect();
-    remember_input(&mut inputs, "new");
-    assert_eq!(inputs.len(), LIMIT);
-    assert_eq!(
-        (inputs[0].as_str(), inputs[LIMIT - 1].as_str()),
-        ("1", "new"),
-    );
+    let inputs: Vec<_> = (0..=LIMIT).map(|number| number.to_string()).collect();
+    let latest = latest_inputs(inputs.iter().map(String::as_str));
+    assert_eq!(latest, inputs[1..]);
 }

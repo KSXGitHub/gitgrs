@@ -16,7 +16,7 @@
 pub use bounded::Bounded;
 pub use directories::{UnknownHome, cache_directory};
 pub use files::Files;
-pub use inputs::{Inputs, remember_input};
+pub use inputs::{Inputs, latest_inputs};
 pub use messages::{MessageLimits, Messages};
 pub use preferences::{
     Activity, Column, CommitPreferences, DefaultSelection, DiffPreferences, DiffText,

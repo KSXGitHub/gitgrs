@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 /// How many inputs of one action are remembered.
 const LIMIT: usize = 1000;
@@ -18,17 +18,17 @@ impl Inputs {
     /// Remember an input. The same one is remembered once.
     pub fn remember(&mut self, action: String, input: &str) {
         let inputs = self.0.entry(action).or_default();
-        remember_input(inputs, input);
+        *inputs = latest_inputs(inputs.iter().map(String::as_str).chain([input]));
     }
 }
 
-/// Add an input behind the earlier ones, without an older copy of it, and forget the oldest
-/// of too many.
-pub fn remember_input(inputs: &mut Vec<String>, input: &str) {
-    inputs.retain(|known| known != input);
-    inputs.push(input.to_owned());
-    let excess = inputs.len().saturating_sub(LIMIT);
-    inputs.drain(..excess);
+/// The newest of the inputs, each of them once, where the last one is the newest.
+pub fn latest_inputs<'text>(inputs: impl DoubleEndedIterator<Item = &'text str>) -> Vec<String> {
+    let mut known = HashSet::new();
+    let newest = inputs.rev().filter(|input| known.insert(*input));
+    let mut latest: Vec<_> = newest.take(LIMIT).map(str::to_owned).collect();
+    latest.reverse();
+    latest
 }
 
 #[cfg(test)]

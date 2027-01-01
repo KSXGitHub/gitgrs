@@ -1,16 +1,11 @@
 //! What the user has entered for an action before.
 
-use crate::{
-    disk::{Existing, write_file},
-    env::Env,
-    notice::Notice,
-    user::User,
-};
+use crate::{env::Env, notice::Notice, user::User};
 use gitgrs_custom_action::InputHistory;
-use gitgrs_settings::remember_input;
+use gitgrs_settings::latest_inputs;
 use std::{
-    fs,
-    io::{self, Write},
+    fs::{self, File},
+    io::{self, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
 };
 
@@ -74,28 +69,27 @@ impl Keeper {
 
 fn read_lines(file: &Path) -> io::Result<Vec<String>> {
     match fs::read(file) {
-        Ok(bytes) => {
-            let text = String::from_utf8_lossy(&bytes);
-            Ok(text.lines().map(str::to_owned).collect())
-        }
+        Ok(bytes) => Ok(latest_inputs(String::from_utf8_lossy(&bytes).lines())),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
         Err(error) => Err(error),
     }
 }
 
-/// Add a line to a file, which is written whole or not at all.
+/// Add a line to a file of the user, in which nothing else changes.
 fn add_line(file: &Path, input: &str) -> io::Result<()> {
-    let mut lines = read_lines(file)?;
-    remember_input(&mut lines, input);
     if let Some(directory) = file.parent() {
         fs::create_dir_all(directory)?;
     }
-    write_file(file, Existing::Replace, |new| {
-        for line in &lines {
-            writeln!(new, "{line}")?;
-        }
-        Ok(())
-    })
+    let mut options = File::options();
+    let mut file = options.create(true).read(true).append(true).open(file)?;
+    let mut last = [b'\n'];
+    if file.metadata()?.len() > 0 {
+        file.seek(SeekFrom::End(-1))?;
+        file.read_exact(&mut last)?;
+    }
+    let end = if last == *b"\n" { "" } else { "\n" };
+    // One call, so that the lines of two programs do not mix.
+    file.write_all(format!("{end}{input}\n").as_bytes())
 }
 
 #[cfg(test)]
