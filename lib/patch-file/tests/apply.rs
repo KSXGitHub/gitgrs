@@ -104,7 +104,7 @@ fn a_subject_of_two_lines_becomes_one() {
     let patch = String::from_utf8(patch(&fixture, 3)).unwrap();
     assert!(
         patch.contains("\nSubject: [PATCH] one two\n\nbody\n\n---\n"),
-        "{patch}"
+        "{patch}",
     );
 }
 
