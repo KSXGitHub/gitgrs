@@ -4,8 +4,8 @@
 //! Creusot proves that nothing here panics, and that:
 //!
 //! - every block is in exactly one of the hunks that [`group`] returns;
-//! - the hunks of a difference are in order and do not touch, in either text, and each has
-//!   as many unchanged lines around its blocks in one text as in the other;
+//! - the hunks of a difference are in order and do not touch, in either text, and each has as
+//!   many unchanged lines around its blocks as it is asked for, or all that there are;
 //! - a range of lines that is cut in two loses no line, and has none in both parts;
 //! - the rows of a [`Layout`] show every line of a hunk once, except for those that a fold
 //!   hides, and none of these is shown as well;
@@ -38,9 +38,9 @@ use creusot_std::{
 };
 #[cfg(creusot)]
 use logic::{
-    are_apart, has_every_block, has_no_block_twice, hunks_end_within_the_new_text, is_added,
-    is_around, is_around_in_old, is_difference, least, new_end, one_more_block_is_in_a_hunk,
-    one_more_block_leaves_them_apart,
+    are_apart, are_grouped, has_every_block, has_no_block_twice, hunks_end_within_the_new_text,
+    is_added, is_around, is_difference, is_of_one_block, least, new_end, one_more_block_is_grouped,
+    one_more_block_is_in_a_hunk,
 };
 
 /// Lines of the old text that lines of the new one took the place of. Either part can be
@@ -81,11 +81,8 @@ pub fn group(blocks: &[Block], line_count: u32, context: u32) -> Vec<Hunk> {
     #[cfg_attr(creusot, invariant(has_no_block_twice(hunks@, index@)))]
     #[cfg_attr(creusot, invariant(index@ > 0
         ==> hunks@.len() > 0 && hunks@[hunks@.len() - 1].blocks.end == index))]
-    #[cfg_attr(creusot, invariant(is_difference(blocks@, line_count@) ==> are_apart(hunks@)))]
     #[cfg_attr(creusot, invariant(is_difference(blocks@, line_count@)
-        ==> forall<hunk: Int> 0 <= hunk && hunk < hunks@.len()
-            ==> is_around_in_old(hunks@[hunk], blocks@, line_count@, context@)
-                && hunks@[hunk].new.end.0@ == least(new_end(hunks@[hunk], blocks@), u32::MAX@)))]
+        ==> are_grouped(hunks@, blocks@, index@, (line_count@, context@))))]
     while index < blocks.len() {
         #[cfg(creusot)]
         let before = snapshot! { hunks@ };
@@ -97,9 +94,9 @@ pub fn group(blocks: &[Block], line_count: u32, context: u32) -> Vec<Hunk> {
         proof_assert! {
             one_more_block_is_in_a_hunk(*before, hunks@, index@);
             is_difference(blocks@, line_count@) ==> {
-                one_more_block_leaves_them_apart(
-                    (*before, *added, hunks@), blocks@, line_count@, context@);
-                are_apart(hunks@)
+                one_more_block_is_grouped(
+                    (*before, *added, hunks@), blocks@, index@, (line_count@, context@));
+                are_grouped(hunks@, blocks@, index@ + 1, (line_count@, context@))
             }
         };
         index += 1;
@@ -129,17 +126,8 @@ fn add(hunks: &mut Vec<Hunk>, next: Hunk) {
 impl Hunk {
     /// The hunk of one block, in a file whose old version has `line_count` lines.
     #[cfg_attr(creusot, requires(index@ < usize::MAX@))]
-    #[cfg_attr(creusot, ensures(result.blocks.start == index && result.blocks.end@ == index@ + 1))]
-    #[cfg_attr(creusot, ensures({
-        let head = least(least(block.old.start.0@, block.new.start.0@), context@);
-        result.old.start.0@ == block.old.start.0@ - head
-            && result.new.start.0@ == block.new.start.0@ - head
-    }))]
-    #[cfg_attr(creusot, ensures(block.old.end.0@ <= line_count@ ==> {
-        let tail = least(line_count@ - block.old.end.0@, context@);
-        result.old.end.0@ == block.old.end.0@ + tail
-            && result.new.end.0@ == least(block.new.end.0@ + tail, u32::MAX@)
-    }))]
+    #[cfg_attr(creusot, ensures(
+        is_of_one_block(result, index@, block, (line_count@, context@))))]
     fn around(index: usize, block: Block, context: u32, line_count: u32) -> Self {
         let head = block.old.start.0.min(block.new.start.0).min(context);
         let tail = line_count.saturating_sub(block.old.end.0).min(context);
