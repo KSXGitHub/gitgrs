@@ -1,0 +1,33 @@
+allow-expect-in-tests = true
+allow-indexing-slicing-in-tests = true
+allow-panic-in-tests = true
+allow-unwrap-in-tests = true
+
+# `println!` and `eprintln!` panic when the stream is closed.
+disallowed-macros = [
+  { path = "std::println", reason = "panics on a closed stdout; write to a locked handle", allow-invalid = true },
+  { path = "std::print", reason = "panics on a closed stdout; write to a locked handle", allow-invalid = true },
+  { path = "std::eprintln", reason = "panics on a closed stderr; write to a locked handle", allow-invalid = true },
+  { path = "std::eprint", reason = "panics on a closed stderr; write to a locked handle", allow-invalid = true },
+]
+
+disallowed-methods = [
+  { path = "core::cell::RefCell::borrow", reason = "panics on a conflicting borrow; use `try_borrow`" },
+  { path = "core::cell::RefCell::borrow_mut", reason = "panics on a conflicting borrow; use `try_borrow_mut`" },
+  { path = "slice::copy_from_slice", reason = "panics on a length mismatch; zip the two slices" },
+  { path = "slice::clone_from_slice", reason = "panics on a length mismatch; zip the two slices" },
+  { path = "slice::split_at", reason = "panics out of bounds; use `split_at_checked`" },
+  { path = "slice::split_at_mut", reason = "panics out of bounds; use `split_at_mut_checked`" },
+  { path = "slice::swap", reason = "panics out of bounds" },
+  { path = "slice::chunks", reason = "panics on a zero size; use `as_chunks` or `chunks_exact` on a constant", allow-invalid = true },
+  { path = "str::split_at", reason = "panics off a character boundary; use `split_at_checked`" },
+  { path = "std::thread::spawn", reason = "panics when the OS refuses a thread; use `Builder::spawn`" },
+  { path = "alloc::string::String::insert", reason = "panics off a character boundary" },
+  { path = "alloc::string::String::insert_str", reason = "panics off a character boundary" },
+  { path = "alloc::string::String::remove", reason = "panics out of bounds" },
+  { path = "alloc::string::String::split_off", reason = "panics off a character boundary" },
+  { path = "alloc::vec::Vec::insert", reason = "panics out of bounds" },
+  { path = "alloc::vec::Vec::remove", reason = "panics out of bounds" },
+  { path = "alloc::vec::Vec::split_off", reason = "panics out of bounds" },
+  { path = "alloc::vec::Vec::swap_remove", reason = "panics out of bounds" },
+]
