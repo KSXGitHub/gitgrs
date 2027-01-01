@@ -22,20 +22,7 @@ pub(super) fn show(page: &mut Page<'_, '_>, sample: &mut SchemeSample) {
             preferences.interface.theme = theme;
         });
     });
-    page.section("Details of a commit", |page| {
-        let choices = [
-            (Orientation::Horizontal, "Beside the list of commits"),
-            (Orientation::Vertical, "Under the list of commits"),
-        ];
-        page.choice(&interface.orientation, &choices, |preferences, place| {
-            preferences.interface.orientation = place;
-        });
-        page.check(
-            "Fetch the pictures of authors from gravatar.com",
-            interface.use_gravatar,
-            |preferences, is_on| preferences.interface.use_gravatar = is_on,
-        );
-    });
+    page.section("Details of a commit", show_details);
     page.section("Other programs", |page| {
         page.check(
             "Notice what other programs do to the repository",
@@ -55,6 +42,23 @@ pub(super) fn show(page: &mut Page<'_, '_>, sample: &mut SchemeSample) {
             sample.show(page);
         });
     });
+}
+
+fn show_details(page: &mut Page<'_, '_>) {
+    let interface = &page.env.preferences.interface;
+    let choices = [
+        (Orientation::Horizontal, "Beside the list of commits"),
+        (Orientation::Vertical, "Under the list of commits"),
+    ];
+    page.choice(&interface.orientation, &choices, |preferences, place| {
+        preferences.interface.orientation = place;
+    });
+    page.check(
+        "Fetch the pictures of authors from gravatar.com",
+        interface.use_gravatar,
+        |preferences, is_on| preferences.interface.use_gravatar = is_on,
+    );
+    page.note("The server learns whose commits you look at.");
 }
 
 fn show_font(page: &mut Page<'_, '_>) {

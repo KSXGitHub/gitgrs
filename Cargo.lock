@@ -1564,6 +1564,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "gitgrs-avatar"
+version = "0.0.0"
+dependencies = [
+ "derive_more",
+ "gitgrs-fixture",
+ "gitgrs-settings",
+ "md5",
+ "pretty_assertions",
+ "rustls",
+ "rustls-native-certs",
+ "tempfile",
+ "ureq",
+]
+
+[[package]]
 name = "gitgrs-change"
 version = "0.0.0"
 dependencies = [
@@ -1805,6 +1820,7 @@ dependencies = [
  "csscolorparser",
  "derive_more",
  "egui",
+ "gitgrs-avatar",
  "gitgrs-change",
  "gitgrs-custom-action",
  "gitgrs-diff",

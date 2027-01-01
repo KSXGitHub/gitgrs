@@ -3,13 +3,14 @@
 pub(crate) mod pictures;
 
 use crate::{
-    App, Start, WindowCommand, WindowInfo, app::job_threads, credentials::Questions, env::Env,
-    user::User,
+    App, Start, WindowCommand, WindowInfo, app::job_threads, avatar, credentials::Questions,
+    env::Env, user::User,
 };
 use egui::{
     Context, Event, Key, Modifiers, MouseWheelUnit, OutputCommand, PointerButton, Pos2, RawInput,
     Rect, Shape, TouchPhase, ViewportInfo, epaint::ClippedShape, pos2, vec2,
 };
+use gitgrs_avatar::Avatars;
 use gitgrs_fixture::Fixture;
 use gitgrs_raster::{Frame, PixelSize, Rasterizer};
 use gitgrs_settings::{Activity, Files};
@@ -151,6 +152,9 @@ impl Stage {
         let context = Context::default();
         let files = Arc::new(files);
         let mut app = App::new(&context, Arc::clone(&files), start).expect("start the threads");
+        // No server is there.
+        let avatars = Avatars::new("http://127.0.0.1:1".to_owned(), home.join("avatars"));
+        avatar::find_in(&context, avatars);
         app.act_for(User {
             home: home.join("home"),
             config_file: Some(home.join("home/.gitconfig")),

@@ -12,6 +12,7 @@ bstr.workspace = true
 csscolorparser.workspace = true
 derive_more.workspace = true
 egui.workspace = true
+gitgrs-avatar.workspace = true
 gitgrs-change.workspace = true
 gitgrs-custom-action.workspace = true
 gitgrs-diff.workspace = true

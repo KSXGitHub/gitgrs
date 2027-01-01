@@ -1,5 +1,5 @@
 use derive_more::{Display, Error};
-use gitgrs_host::{EnvVar, HomeDir};
+use gitgrs_host::{EnvVar, HomeDir, Host};
 use std::path::PathBuf;
 
 /// Where the files are.
@@ -31,6 +31,15 @@ impl Directories {
             state: state.join("gitgrs"),
         })
     }
+}
+
+/// Where to keep what can be made or fetched again.
+///
+/// # Errors
+///
+/// If the home directory of the user is not known.
+pub fn cache_directory() -> Result<PathBuf, UnknownHome> {
+    Ok(directory::<Host>("XDG_CACHE_HOME", ".cache")?.join("gitgrs"))
 }
 
 /// The directory that a variable names, or else one below the home directory.
