@@ -12,7 +12,7 @@ from lib.notices import Group, Part
 
 class Notices(unittest.TestCase):
     def test_what_is_written_can_be_read_back(self) -> None:
-        nasty = 'a \\n "quoted" """\n  b\\'
+        nasty = 'a \\n "quoted" """\n  b\\"'
         text = (Heading(2, 'T"'), Paragraph((Span("a\nb"), Span("c", is_code=True))), Item(1, "•", (Span("d"),)))
         groups = [
             Group("One", (Part("a", (text, (Preformatted(nasty),)), "MIT", "https://example.com"),)),
@@ -34,7 +34,7 @@ class Notices(unittest.TestCase):
                         {"item": {"depth": 1, "marker": "•", "spans": [{"text": "d"}]}},
                     ]
                 },
-                {"blocks": [{"preformatted": nasty + "\n"}]},
+                {"blocks": [{"preformatted": nasty}]},
             ],
         }
         self.assertEqual(tomllib.loads(notices.write(groups)), expected)
