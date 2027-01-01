@@ -33,7 +33,7 @@ pub fn max_top(view_height: Int, content: Int) -> Int {
 }
 
 /// Whether no block ends before an earlier one.
-#[logic(open(crate))]
+#[logic(open)]
 pub fn sorted(ends: Seq<u64>) -> bool {
     pearlite! {
         forall<left: Int, right: Int> 0 <= left && left <= right && right < ends.len()
@@ -42,7 +42,7 @@ pub fn sorted(ends: Seq<u64>) -> bool {
 }
 
 /// Where a block starts, which is where the block before it ends.
-#[logic(open(crate))]
+#[logic(open)]
 pub fn start(ends: Seq<u64>, block: Int) -> Int {
     pearlite! {
         if 0 < block && block <= ends.len() {

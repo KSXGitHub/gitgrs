@@ -15,9 +15,8 @@
 )]
 
 pub use compare::{LineStat, Whitespace, compare};
-pub use gitgrs_hunk::{Block, Hunk, Line, LineRange};
+pub use gitgrs_hunk::{Arrangement, Block, Folding, Hunk, Layout, Line, LineRange, Row};
 pub use hunk::hunks;
-pub use layout::{Arrangement, Folding, Layout, Row};
 pub use selection::{Selection, Version};
 pub use text::{Ending, Text, TooLong};
 pub use unified::write_hunks;
@@ -25,7 +24,6 @@ pub use word::changed_part;
 
 mod compare;
 mod hunk;
-mod layout;
 mod selection;
 mod text;
 mod unified;

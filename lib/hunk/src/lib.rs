@@ -1,5 +1,5 @@
-//! The blocks of lines that changed between two texts, and the hunks that they are grouped
-//! into.
+//! The blocks of lines that changed between two texts, the hunks that they are grouped into,
+//! and the rows that show a hunk.
 //!
 //! Creusot proves that nothing here panics, and that:
 //!
@@ -7,8 +7,12 @@
 //! - the hunks of a difference are in order and do not touch, in either text, and each has
 //!   as many unchanged lines around its blocks in one text as in the other;
 //! - the two parts that [`LineRange::cut`] returns are the range, without a line lost
-//!   between them or in both.
+//!   between them or in both;
+//! - the rows of a [`Layout`] show every line of a hunk once, except for those that a fold
+//!   hides, and none of these is shown as well;
+//! - [`Layout::row_of`] finds the first row that shows a block.
 
+#![cfg_attr(creusot, feature(allocator_api))]
 #![expect(
     clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
@@ -18,10 +22,12 @@
 #[cfg(creusot)]
 pub mod logic;
 
+pub use layout::{Arrangement, Folding, Layout, Row};
 pub use line::{Line, LineRange};
 
 #[cfg(not(creusot))]
 mod header;
+mod layout;
 mod line;
 
 use std::ops::Range;
