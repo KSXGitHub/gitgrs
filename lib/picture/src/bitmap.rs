@@ -1,3 +1,4 @@
+use crate::{PictureError, decode::check_size};
 use std::array;
 
 /// Red, green, blue and alpha. The colours have been multiplied with the alpha.
@@ -48,10 +49,15 @@ impl Bitmap {
 
     /// How much each pixel differs, from black for the same colour to white. Where one of the
     /// pictures is smaller it counts as transparent.
-    #[must_use]
-    pub fn difference(&self, other: &Self) -> Self {
+    ///
+    /// # Errors
+    ///
+    /// If the result is too large, which it can be if only one is wide and only the other is
+    /// high.
+    pub fn difference(&self, other: &Self) -> Result<Self, PictureError> {
         let width = self.width.max(other.width);
         let height = self.height.max(other.height);
+        check_size(width, height)?;
         let mut pixels = Vec::new();
         for row in 0..height {
             let (ours, theirs) = (self.row(row), other.row(row));
@@ -60,7 +66,7 @@ impl Bitmap {
                 contrast(at(ours), at(theirs))
             }));
         }
-        Self::new(width, height, pixels)
+        Ok(Self::new(width, height, pixels))
     }
 
     /// The picture at half the size.
