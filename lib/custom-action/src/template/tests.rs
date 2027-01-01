@@ -1,7 +1,8 @@
 use super::{Template, UnbalancedQuotes};
 use crate::{ActionError, Values};
 use bstr::BStr;
-use gitgrs_git::RefName;
+use gitgrs_fixture::Fixture;
+use gitgrs_git::{RefName, Repository};
 use pretty_assertions::assert_eq;
 use std::{ffi::OsString, os::unix::ffi::OsStrExt};
 
@@ -130,4 +131,14 @@ fn a_command_says_what_it_needs() {
     assert_eq!(needs("a $name"), (false, false));
     assert_eq!(needs("a $input_ref $question"), (true, true));
     assert_eq!(needs("sh -c 'a $input $question'"), (true, true));
+}
+
+#[test]
+fn a_commit_is_named_by_its_id() {
+    let fixture = Fixture::new();
+    fixture.commit_file("file", "1\n", "Begin");
+    let repository = Repository::open(fixture.path()).expect("open the repository");
+    let commit = repository.resolve("HEAD".into()).expect("find the commit");
+    let id = fixture.git(["rev-parse", "HEAD"]);
+    assert_eq!(fill("$sha", &Values::of_commit(commit)), [id.trim()]);
 }

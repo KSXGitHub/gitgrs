@@ -62,6 +62,7 @@ fn prose_that_looks_a_little_like_code_is_checked() {
     assert_eq!(found("a well-known fact"), ["a", "well", "known", "fact"]);
     assert_eq!(found("one ` two"), ["one", "two"]);
     assert_eq!(found("fix: faced"), ["fix", "faced"]);
+    assert_eq!(found("one`two`three"), ["one", "three"]);
 }
 
 #[test]
@@ -77,6 +78,11 @@ fn a_last_paragraph_with_other_lines_is_no_trailer() {
         found("subject\n\nNote: this\nis text"),
         ["subject", "Note", "this", "is", "text"],
     );
+    assert_eq!(
+        found("subject\n\nNote well: this"),
+        ["subject", "Note", "well", "this"],
+    );
+    assert_eq!(found("subject\n\n: this"), ["subject", "this"]);
 }
 
 #[test]
