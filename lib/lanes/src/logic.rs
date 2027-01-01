@@ -67,8 +67,8 @@ pub fn edges_lead(
 ) -> bool {
     pearlite! {
         forall<index: Int> 0 <= index && index < edges.len() ==> {
-            let from = edges[index].from@;
-            let to = edges[index].to@;
+            let from = edges[index].from.0@;
+            let to = edges[index].to.0@;
             to < below.len() && if from == dot {
                 parents.contains(below[to].awaits)
             } else {
@@ -82,7 +82,7 @@ pub fn edges_lead(
 #[logic(open(crate))]
 pub fn has_edge_to(edges: Seq<Edge>, below: Seq<Lane>, dot: Int, parent: Node) -> bool {
     pearlite! {
-        exists<index: Int> 0 <= index && index < edges.len() && edges[index].from@ == dot
-            && edges[index].to@ < below.len() && below[edges[index].to@].awaits == parent
+        exists<index: Int> 0 <= index && index < edges.len() && edges[index].from.0@ == dot
+            && edges[index].to.0@ < below.len() && below[edges[index].to.0@].awaits == parent
     }
 }

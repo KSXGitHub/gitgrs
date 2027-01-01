@@ -1,4 +1,4 @@
-use crate::{COLOURS, Commit, Edge, Lanes, Node, Row};
+use crate::{COLOURS, Commit, Edge, LaneIndex, Lanes, Node, Row};
 use pretty_assertions::assert_eq;
 use proptest::prelude::*;
 
@@ -21,12 +21,12 @@ fn rows_below(lanes: &mut Lanes, history: &[&[u32]], patience: Option<u32>) -> V
 }
 
 fn edges(row: &Row) -> Vec<(usize, usize, u8)> {
-    let triple = |&Edge { from, to, colour }| (from, to, colour);
+    let triple = |edge: &Edge| (edge.from.0, edge.to.0, edge.colour);
     row.edges.iter().map(triple).collect()
 }
 
 fn dots(rows: &[Row]) -> Vec<(usize, u8)> {
-    rows.iter().map(|row| (row.dot, row.colour)).collect()
+    rows.iter().map(|row| (row.dot.0, row.colour)).collect()
 }
 
 #[test]
@@ -56,7 +56,7 @@ fn a_merge_opens_a_lane_that_ends_at_the_common_parent() {
 fn lanes_right_of_one_that_ends_move_left() {
     let rows = rows(&[&[3], &[3], &[4], &[], &[]], None);
     assert_eq!(edges(&rows[1]), [(0, 0, 0), (1, 0, 1)]);
-    assert_eq!(rows[2].dot, 1);
+    assert_eq!(rows[2].dot.0, 1);
 }
 
 #[test]
@@ -80,12 +80,15 @@ fn a_merge_of_a_commit_on_screen_uses_its_lane() {
 #[test]
 fn a_reserved_lane_is_blank_until_a_line_leads_there() {
     let mut lanes = Lanes::default();
-    assert_eq!(lanes.reserve(Node(2)), 0);
-    assert_eq!(lanes.reserve(Node(2)), 0);
+    assert_eq!(lanes.reserve(Node(2)).0, 0);
+    assert_eq!(lanes.reserve(Node(2)).0, 0);
     let rows = rows_below(&mut lanes, &[&[1], &[2], &[3], &[]], None);
     assert_eq!(edges(&rows[0]), [(1, 1, 1)]);
     assert_eq!(edges(&rows[1]), [(1, 0, 1)]);
-    assert_eq!((rows[2].dot, rows[2].is_tip, rows[2].colour), (0, false, 0));
+    assert_eq!(
+        (rows[2].dot.0, rows[2].is_tip, rows[2].colour),
+        (0, false, 0),
+    );
     assert_eq!(edges(&rows[2]), [(0, 0, 0)]);
 }
 
@@ -94,23 +97,23 @@ fn a_reserved_lane_without_a_line_starts_at_its_commit() {
     let mut lanes = Lanes::default();
     lanes.reserve(Node(1));
     let rows = rows_below(&mut lanes, &[&[2], &[2], &[]], Some(0));
-    assert_eq!((rows[1].dot, rows[1].is_tip), (0, true));
+    assert_eq!((rows[1].dot.0, rows[1].is_tip), (0, true));
 }
 
 #[test]
 fn a_lane_is_parked_when_patience_runs_out_and_opens_again_at_its_commit() {
     let rows = rows(&[&[4], &[2], &[3], &[4], &[]], Some(2));
     let parked: Vec<_> = rows.iter().map(|row| row.parked.as_slice()).collect();
-    assert_eq!(parked, [&[][..], &[], &[], &[0], &[]]);
+    assert_eq!(parked, [&[][..], &[], &[], &[LaneIndex(0)], &[]]);
     assert_eq!(edges(&rows[3]), [(1, 0, 1)]);
-    assert_eq!((rows[4].dot, rows[4].is_tip), (0, false));
+    assert_eq!((rows[4].dot.0, rows[4].is_tip), (0, false));
 }
 
 #[test]
 fn a_parked_lane_without_another_line_ends_in_a_tip() {
     let rows = rows(&[&[3], &[2], &[], &[]], Some(1));
-    assert_eq!(rows[2].parked, [0]);
-    assert_eq!((rows[3].dot, rows[3].is_tip), (0, true));
+    assert_eq!(rows[2].parked, [LaneIndex(0)]);
+    assert_eq!((rows[3].dot.0, rows[3].is_tip), (0, true));
 }
 
 /// A commit that a lane meets on the way starts its patience again.
