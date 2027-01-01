@@ -3,7 +3,7 @@
 use crate::{Commit, Edge, Lane, Node};
 use creusot_std::{
     logic::{Int, Seq},
-    macros::logic,
+    macros::{ensures, logic, requires},
 };
 
 /// Whether a lane waits for `node`.
@@ -85,4 +85,28 @@ pub fn has_edge_to(edges: Seq<Edge>, below: Seq<Lane>, dot: Int, parent: Node) -
         exists<index: Int> 0 <= index && index < edges.len() && edges[index].from.0@ == dot
             && edges[index].to.0@ < below.len() && below[edges[index].to.0@].awaits == parent
     }
+}
+
+/// Whether the lanes still wait for the same commits in the same places.
+#[logic(open(crate))]
+pub fn are_kept(before: Seq<Lane>, after: Seq<Lane>) -> bool {
+    pearlite! {
+        before.len() <= after.len() && forall<lane: Int> 0 <= lane && lane < before.len()
+            ==> after[lane].awaits == before[lane].awaits
+    }
+}
+
+/// One more edge and one more lane leave every parent with the edge that it had. Each pair
+/// is what there was before, and what there is after.
+#[logic]
+#[requires(edges.0.len() <= edges.1.len() && are_kept(below.0, below.1))]
+#[requires(forall<index: Int> 0 <= index && index < edges.0.len()
+    ==> edges.1[index] == edges.0[index])]
+#[ensures(forall<parent: Node> has_edge_to(edges.0, below.0, dot, parent)
+    ==> has_edge_to(edges.1, below.1, dot, parent))]
+pub fn edges_to_parents_stay(
+    edges: (Seq<Edge>, Seq<Edge>),
+    below: (Seq<Lane>, Seq<Lane>),
+    dot: Int,
+) {
 }
