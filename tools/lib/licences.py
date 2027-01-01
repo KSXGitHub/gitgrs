@@ -69,6 +69,9 @@ CURATOR = Part(
     home="https://github.com/sharkdp/bat",
 )
 
+# What a package has for its tests and its demonstrations, and the dictionaries that it has for them.
+NOT_LINKED = {"benches", "examples", "tests", "vendor/en_US", "vendor/fr_FR"}
+
 LEGAL_FILE = re.compile(r"(licen[cs]e|copying|notice|unlicense|copyright)", re.IGNORECASE)
 TAGGED_FILE = re.compile(r"LICEN[CS]E[-_](.+?)(\.MD|\.TXT)?")
 
@@ -177,12 +180,15 @@ def _one(tokens: list[str]) -> set[str]:
 
 
 def legal_texts(crate: Crate) -> list[Document]:
-    """The texts in the package of a crate, without those of the licences that are not chosen."""
+    """The texts in the package of a crate, without those of the licences that are not chosen.
+
+    The choice is that of the crate itself. What it took from others lies deeper in the package.
+    """
     chosen = chosen_licences(crate.licence)
-    files = [
-        file for entry in sorted(crate.directory.iterdir()) if LEGAL_FILE.match(entry.name) for file in _files(entry)
-    ]
-    return [read_file(file) for file in files if _is_wanted(file, chosen)]
+    files = sorted(file for file in crate.directory.rglob("*") if file.is_file())
+    paths = [file.relative_to(crate.directory) for file in files]
+    wanted = [path for path in paths if _is_legal(path) and (path.parent.name or _is_wanted(path, chosen))]
+    return [read_file(crate.directory / path) for path in wanted]
 
 
 def read_file(file: Path) -> Document:
@@ -192,10 +198,9 @@ def read_file(file: Path) -> Document:
         raise LicenceError(f"{file.parent.name}: {error}") from error
 
 
-def _files(entry: Path) -> list[Path]:
-    if entry.is_dir():
-        return sorted(file for file in entry.rglob("*") if file.is_file())
-    return [entry]
+def _is_legal(path: Path) -> bool:
+    is_linked = not any(path.is_relative_to(directory) for directory in NOT_LINKED)
+    return is_linked and any(LEGAL_FILE.match(name) for name in path.parts)
 
 
 def _is_wanted(file: Path, chosen: set[str]) -> bool:
@@ -208,8 +213,8 @@ def _is_wanted(file: Path, chosen: set[str]) -> bool:
 
 
 def _standard_texts(crate: Crate, apache: Document) -> list[Document]:
-    """The texts for a crate whose package has none."""
-    texts = []
+    """The texts for a crate whose package has none, after a remark that says so."""
+    texts = [document.paragraphs("The package has no text of its licence. This is the usual one.")]
     for licence in sorted(chosen_licences(crate.licence) - OF_FONTS):
         if licence == "MIT":
             texts.append(mit(", ".join(crate.authors) or f"the authors of {crate.name}"))
