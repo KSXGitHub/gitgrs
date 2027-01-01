@@ -1,4 +1,4 @@
-use super::parse_bookmarks;
+use super::{parse_bookmarks, read_bookmarks};
 use crate::Projects;
 use pretty_assertions::assert_eq;
 use std::os::unix::ffi::OsStrExt;
@@ -89,4 +89,19 @@ fn a_file_that_ends_early_is_refused() {
     ] {
         assert_eq!(read(elements), None, "{elements}");
     }
+}
+
+#[test]
+fn only_a_bookmark_is_a_project() {
+    let found = read(r#"<folder href="file:///a"><separator href="file:///b"/></folder>"#);
+    assert_eq!(found, Some(Vec::new()));
+}
+
+#[test]
+fn a_file_that_is_missing_is_empty_and_one_that_cannot_be_read_is_an_error() {
+    let home = tempfile::tempdir().expect("make a directory");
+    let missing = read_bookmarks(&home.path().join("missing"));
+    assert_eq!(missing.expect("read nothing"), Projects::default());
+    let error = read_bookmarks(home.path()).expect_err("a directory is no file");
+    assert_eq!(error.file, home.path());
 }

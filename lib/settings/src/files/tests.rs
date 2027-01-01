@@ -47,3 +47,30 @@ fn a_broken_list_of_gitg_is_an_error() {
     assert_eq!((errors, paths), (1, Vec::new()));
     assert!(files.is_saved());
 }
+
+type Change = fn(&Files);
+
+#[test]
+fn a_change_of_any_file_is_unsaved_until_it_is_written() {
+    let home = tempfile::tempdir().expect("make a directory");
+    let (files, errors) = Files::in_directory(home.path());
+    assert!(errors.is_empty(), "{errors:?}");
+    let changes: [(&str, Change); 7] = [
+        ("preferences", |files| files.preferences.update(|_| {})),
+        ("projects", |files| files.projects.update(|_| {})),
+        ("messages", |files| files.messages.update(|_| {})),
+        ("inputs", |files| files.inputs.update(|_| {})),
+        ("words", |files| files.words.update(|_| {})),
+        ("window", |files| files.window.update(|_| {})),
+        ("commit", |files| files.commit.update(|_| {})),
+    ];
+    for (name, change) in changes {
+        assert!(files.is_saved(), "before the change of {name}");
+        change(&files);
+        assert!(!files.is_saved(), "{name}");
+        files.save().expect("save the files");
+        let file = home.path().join(name).with_extension("toml");
+        assert!(file.exists(), "{name}");
+    }
+    assert!(files.is_saved());
+}

@@ -1,4 +1,4 @@
-use super::{MessageLimits, Messages, SECONDS_PER_DAY};
+use super::{MessageLimits, Messages};
 use pretty_assertions::assert_eq;
 use std::num::NonZeroU32;
 
@@ -21,7 +21,8 @@ fn an_old_message_is_forgotten() {
     let mut messages = Messages::default();
     messages.remember("old", 0, LIMITS);
     messages.remember("edge", 1, LIMITS);
-    messages.remember("new", 1 + 2 * SECONDS_PER_DAY, LIMITS);
+    let two_days = 172_800;
+    messages.remember("new", 1 + two_days, LIMITS);
     assert_eq!(messages.texts(), ["new", "edge"]);
 }
 

@@ -16,6 +16,7 @@ fn the_last_opened_project_is_first() {
         projects.touch(Path::new(path), opened);
     }
     assert_eq!(paths(&projects), ["/a", "/c", "/b"]);
+    assert_eq!(projects.count(), 3);
     projects.remove(Path::new("/c"));
     projects.remove(Path::new("/d"));
     assert_eq!(paths(&projects), ["/a", "/b"]);

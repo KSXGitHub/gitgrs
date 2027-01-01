@@ -1,4 +1,4 @@
-use super::{Directories, UnknownHome};
+use super::{Directories, UnknownHome, cache_directory, data_home};
 use gitgrs_host::{EnvVar, HomeDir};
 use pretty_assertions::assert_eq;
 use std::{ffi::OsString, path::PathBuf};
@@ -89,4 +89,14 @@ fn a_home_directory_is_needed_only_if_a_variable_is_missing() {
         }
     }
     assert_eq!(Directories::of_user::<Unset>(), Err(UnknownHome));
+}
+
+/// Only the names: nothing is read or written there.
+#[test]
+fn the_directories_of_this_computer_are_absolute() {
+    let cache = cache_directory().expect("name the cache");
+    assert!(cache.is_absolute(), "{cache:?}");
+    assert!(cache.ends_with("gitgrs"), "{cache:?}");
+    let data = data_home().expect("name the data");
+    assert!(data.is_absolute(), "{data:?}");
 }
