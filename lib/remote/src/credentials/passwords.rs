@@ -156,6 +156,7 @@ impl Passwords {
             user: user.map(str::to_owned),
             question: None,
             refused,
+            has_helper: self.helpers.are_configured(),
         };
         let answer = session.credentials.prompt().user_password(&request);
         session.check_cancelled()?;

@@ -61,6 +61,11 @@ impl Helpers {
         })
     }
 
+    /// Whether there are any.
+    pub(super) fn are_configured(&self) -> bool {
+        !self.programs.is_empty()
+    }
+
     /// The user name that the URL or the configuration gives.
     pub(super) fn user(&self) -> Option<&str> {
         self.request.username.as_deref()

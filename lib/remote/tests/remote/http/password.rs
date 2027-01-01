@@ -114,7 +114,8 @@ fn a_password_that_is_not_to_be_remembered_is_for_one_fetch() {
     let script = Script::default().with_logins([right, wrong, right]);
     let session = session_with(script.clone().for_one_operation());
     assert_eq!(try_fetch(&local, &session).expect("fetch"), 1);
-    assert_eq!(script.questions(), ["password of anyone"]);
+    let question = "password of anyone, also for the helpers";
+    assert_eq!(script.questions(), [question]);
     // A tag of a commit that is known already takes a connection of its own.
     let source = directory.join("source.git");
     for (key, value) in [("user.name", "A"), ("user.email", "a@example.com")] {
@@ -125,9 +126,9 @@ fn a_password_that_is_not_to_be_remembered_is_for_one_fetch() {
     assert_eq!(
         script.questions(),
         [
-            "password of anyone",
-            "password of anyone",
-            "password of user again",
+            question,
+            question,
+            "password of user again, also for the helpers",
         ],
     );
     let calls = fs::read_to_string(log).expect("the helper ran");
@@ -355,7 +356,10 @@ fn a_credential_helper_is_told_that_its_password_is_wrong() {
     helper.knows("outdated");
     let script = Script::default().with_logins([("user", "right password")]);
     try_fetch(&local, &session_with(script.clone())).expect("fetch");
-    assert_eq!(script.questions(), ["password of user again"]);
+    assert_eq!(
+        script.questions(),
+        ["password of user again, also for the helpers"]
+    );
     let asked = format!("protocol=http\nhost={}\n", server.address());
     let told = |password| format!("{asked}username=user\npassword={password}\n");
     assert_eq!(

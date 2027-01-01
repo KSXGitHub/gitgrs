@@ -278,6 +278,7 @@ impl<'a> Login<'a> {
             user: Some(self.target.user.clone()),
             question,
             refused: self.has_refused,
+            has_helper: false,
         };
         let answer = self.session.credentials.prompt().user_password(&request);
         self.session.check_cancelled()?;

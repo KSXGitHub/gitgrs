@@ -23,6 +23,8 @@ pub(super) struct SecretDialog {
     secret: String,
     /// Nothing if the user has no choice.
     is_remembered: Option<bool>,
+    /// Whether the credential helpers of git get a password that is remembered.
+    has_helper: bool,
     is_new: bool,
     answer: Answer,
 }
@@ -39,6 +41,7 @@ impl SecretDialog {
         Self {
             title: format!("Password required for {}", request.url),
             is_remembered,
+            has_helper: request.has_helper,
             question: request.question,
             was_refused: request.refused,
             user: Some(request.user.unwrap_or_default()),
@@ -56,6 +59,7 @@ impl SecretDialog {
             user: None,
             secret: String::new(),
             is_remembered: None,
+            has_helper: false,
             is_new: true,
             answer: Answer::Passphrase(answer),
         }
@@ -118,8 +122,13 @@ impl Dialog for SecretDialog {
         let field = ui.add(field).labelled_by(label.id);
         let is_entered = field.lost_focus() && ui.input(|input| input.key_pressed(Key::Enter));
         if let Some(is_remembered) = &mut self.is_remembered {
-            ui.checkbox(is_remembered, "Remember until gitgrs ends")
-                .on_hover_text("The credential helpers of git get the password as well.");
+            // A helper may write it down for good.
+            let text = if self.has_helper {
+                "Remember, and give to the credential helper of git"
+            } else {
+                "Remember until gitgrs ends"
+            };
+            ui.checkbox(is_remembered, text);
         }
         let has_user = self
             .user
