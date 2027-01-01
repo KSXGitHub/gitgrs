@@ -32,11 +32,7 @@ pub(crate) fn header_toggle(
         icon,
         name,
         size: HEADER_BUTTON,
-        fill: if is_on {
-            theme.surface.accent
-        } else {
-            Color32::TRANSPARENT
-        },
+        is_on,
     };
     button.show(ui, theme)
 }
@@ -46,7 +42,7 @@ fn sized_icon_button(ui: &mut Ui, icon: Icon, name: &str, size: Vec2, theme: &Th
         icon,
         name,
         size,
-        fill: Color32::TRANSPARENT,
+        is_on: false,
     };
     button.show(ui, theme)
 }
@@ -56,8 +52,7 @@ struct Button<'name> {
     icon: Icon,
     name: &'name str,
     size: Vec2,
-    /// The colour under the icon while the pointer is elsewhere.
-    fill: Color32,
+    is_on: bool,
 }
 
 impl Button<'_> {
@@ -65,10 +60,15 @@ impl Button<'_> {
         let Self { size, name, .. } = *self;
         let (rect, response) = ui.allocate_exact_size(size, Sense::click());
         describe(&response, name);
-        let fill = background(&response, self.fill, theme);
+        let (fill, colour) = if self.is_on {
+            (theme.surface.accent, theme.ink.on_accent)
+        } else {
+            let fill = background(&response, Color32::TRANSPARENT, theme);
+            (fill, theme.ink.text)
+        };
         ui.painter().rect_filled(rect, size.y / 2.0, fill);
         outline_focus(ui.painter(), &response, size.y / 2.0, theme);
-        let colour = ink(ui, theme.ink.text);
+        let colour = ink(ui, colour);
         let inside = Rect::from_center_size(rect.center(), Vec2::splat(16.0));
         self.icon.paint(ui.painter(), inside, colour);
         response.on_hover_text(name)
