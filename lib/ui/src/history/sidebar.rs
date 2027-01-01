@@ -19,6 +19,17 @@ pub(crate) enum RowKey {
     Stash(usize),
 }
 
+impl RowKey {
+    /// What to say in the place of its commits if there are none.
+    pub(crate) fn says_it_is_empty(&self) -> Option<&'static str> {
+        match self {
+            Self::Section(section) => Some(section.says_it_is_empty()),
+            Self::Remote(_) => Some("Nothing has been fetched from this remote yet"),
+            Self::AllCommits | Self::DetachedHead | Self::Ref(_) | Self::Stash(_) => None,
+        }
+    }
+}
+
 /// A header with rows under it.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(crate) enum Section {
@@ -30,7 +41,7 @@ pub(crate) enum Section {
 
 impl Section {
     /// What to say in the place of its commits if there are none.
-    pub(crate) fn says_it_is_empty(self) -> &'static str {
+    fn says_it_is_empty(self) -> &'static str {
         match self {
             Self::Branches => "There are no branches",
             Self::Remotes => "There are no branches of a remote",

@@ -490,6 +490,18 @@ fn an_empty_group_says_so() {
     }
 }
 
+#[test]
+fn a_remote_that_was_never_fetched_from_says_so() {
+    let fixture = Fixture::new();
+    fixture.commit("Begin");
+    fixture.git(["remote", "add", "origin", "https://example.com/there"]);
+    let mut stage = opened_at(&fixture, "Begin");
+    stage.double_click("Remotes");
+    stage.wait_for("origin");
+    stage.click("origin");
+    stage.wait_for("Nothing has been fetched from this remote yet");
+}
+
 /// Two branches can have the same newest commit, which then stays selected.
 #[test]
 fn another_branch_is_shown_from_its_newest_commit() {
