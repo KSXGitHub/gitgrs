@@ -152,9 +152,9 @@ impl Listing {
 
     /// Show other files, and choose those with the same paths as before.
     ///
-    /// If no such path is left in the section, they are looked for in the others, as a file that
-    /// was just staged is. If none is left at all, nothing is chosen, because whatever is
-    /// chosen instead would be staged or discarded by the next key. A header stays chosen.
+    /// A file that was just staged is found in the other section. If no path is left, nothing is
+    /// chosen, because the next key would stage or discard whatever is chosen instead. A header
+    /// stays chosen.
     pub(super) fn update(&mut self, files: Files) {
         let old = mem::replace(&mut self.files, files);
         let choice = mem::take(&mut self.choice);

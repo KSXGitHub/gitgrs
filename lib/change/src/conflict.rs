@@ -96,9 +96,9 @@ fn version(path: &RepoPath, content: &Content) -> Option<FileVersion> {
 /// Write the files with conflict markers, and let the next commit finish the
 /// operation, as after a `git merge` that failed.
 ///
-/// A branch that is not checked out is checked out first, and the result is that of
-/// the `post-checkout` hook. The index must hold nothing that is not committed, and a
-/// local change that would be overwritten is [`ChangeError::Collisions`].
+/// A branch that is not checked out is checked out first. Returns how the
+/// `post-checkout` hook went. Nothing may be staged, and a local change that would be
+/// overwritten is [`ChangeError::Collisions`].
 pub fn checkout_conflicts(
     repository: &Repository,
     conflicts: &Conflicts,

@@ -96,7 +96,7 @@ pub(crate) struct Area<'frame> {
     pub(crate) grid: &'frame Grid,
     /// Continue a line that is too long in the next row.
     pub(crate) wraps: bool,
-    /// Whether the mouse selects text, rather than something that the owner knows of.
+    /// Whether the mouse selects text. It may select whole lines instead, which the owner does.
     pub(crate) selects_text: bool,
 }
 

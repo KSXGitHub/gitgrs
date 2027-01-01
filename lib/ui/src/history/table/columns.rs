@@ -109,10 +109,9 @@ impl Widths {
         rest
     }
 
-    /// Draw the edges between the columns, and change what is beside one that the pointer moves.
-    /// The subject gets what the others leave, so that it is always the other column that changes.
-    /// It gets no more than what leaves every column its place, since one without a place has no
-    /// edge to drag back.
+    /// Draw the edges between the columns, and let the pointer move them. The subject gets what
+    /// the others leave, so that the width of the other column changes. None grows so far that
+    /// another is left out, since that one would have no edge to drag back.
     fn move_edges(&mut self, ui: &Ui, titles: Rect, columns: &[Place], stroke: Stroke) {
         let used: f32 = columns.iter().map(|(column, _)| self.of(*column)).sum();
         let spare = (titles.width() - used).max(0.0);

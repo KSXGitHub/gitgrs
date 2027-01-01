@@ -121,7 +121,7 @@ impl ContentReader {
             Source::Blob(blob) => Some(blob.object_id()),
             Source::WorkDir => None,
         };
-        // With a root, the library reads the working directory even if it knows the id.
+        // With a root, the library reads the working directory even if it is given the id.
         let root = self.local.workdir().filter(|_| id.is_none());
         let root = root.map(Path::to_owned);
         let roots = &mut self.platform.filter.roots;

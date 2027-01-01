@@ -69,7 +69,7 @@ impl Pacer {
         self.wanted = None;
     }
 
-    /// When the next frame is to start. `None` if nobody wants one.
+    /// When the next frame is to start. `None` if none was asked for.
     pub(crate) fn next_start(&self) -> Option<Instant> {
         let wanted = self.wanted?;
         let interval = match self.is_hidden {

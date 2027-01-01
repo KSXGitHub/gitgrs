@@ -30,12 +30,10 @@ pub enum ResetMode {
 
 /// Move the branch that is checked out, or a detached `HEAD`, to a commit.
 ///
-/// [`ResetMode::Mixed`] and [`ResetMode::Hard`] give up a merge, a cherry-pick or a
-/// revert that waits for the user. An untracked file that is in the way is
-/// [`ChangeError::Collisions`](crate::ChangeError::Collisions) even for
-/// [`ResetMode::Hard`], unless it is ignored. So is a local change to a file that
-/// `git update-index` marked as one to skip or to assume unchanged, if the commit has
-/// another version of it.
+/// [`ResetMode::Mixed`] and [`ResetMode::Hard`] give up an unfinished merge, cherry-pick
+/// or revert. Even [`ResetMode::Hard`] refuses with
+/// [`ChangeError::Collisions`](crate::ChangeError::Collisions) to overwrite an untracked
+/// file that is not ignored, or a changed one that `git update-index` marked.
 pub fn reset(
     repository: &Repository,
     to: CommitId,
