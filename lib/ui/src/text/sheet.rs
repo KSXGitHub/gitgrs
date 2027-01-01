@@ -1,0 +1,104 @@
+use super::{
+    Grid, RowStyle,
+    cells::{column_of, columns},
+};
+use crate::theme::Theme;
+use egui::{Align2, Color32, FontId, Painter, Rect, pos2, vec2};
+use gitgrs_highlight::Span;
+use std::{borrow::Cow, ops::Range};
+
+/// A line on screen: a row, or a part of one that is broken up.
+pub(super) struct Line<'text> {
+    pub(super) text: &'text str,
+    /// Where it starts in the row.
+    pub(super) start: usize,
+}
+
+/// The spans of a row without what comes before one of its bytes.
+fn spans_from(spans: &[Span], start: usize) -> Cow<'_, [Span]> {
+    if start == 0 {
+        return spans.into();
+    }
+    let mut skipped = start;
+    let rest = spans.iter().filter_map(|span| {
+        let length = span.length as usize;
+        let cut = skipped.min(length);
+        skipped = skipped.saturating_sub(cut);
+        let length = u32::try_from(length.saturating_sub(cut)).ok()?;
+        (length > 0).then_some(Span { length, ..*span })
+    });
+    rest.collect()
+}
+
+/// Where the lines of an area are drawn.
+pub(super) struct Sheet<'frame> {
+    pub(super) painter: Painter,
+    /// Where the first column is, which may be out of sight.
+    pub(super) left: f32,
+    /// How much is out of sight at the left.
+    pub(super) scrolled: f32,
+    pub(super) grid: &'frame Grid,
+    pub(super) theme: &'frame Theme,
+}
+
+impl Sheet<'_> {
+    pub(super) fn paint(
+        &self,
+        top: f32,
+        line: &Line<'_>,
+        style: &RowStyle<'_>,
+        selected: Option<Range<usize>>,
+    ) {
+        if let Some((part, colour)) = &style.part {
+            self.mark(top, line, part, *colour);
+        }
+        if let Some(selected) = selected {
+            let colour = self.theme.surface.accent.gamma_multiply(0.7);
+            self.mark(top, line, &selected, colour);
+        }
+        let origin = pos2(self.left, top);
+        let spans = spans_from(&style.spans, line.start);
+        let shown = self.shown_columns();
+        self.grid
+            .paint(&self.painter, origin, line.text, shown, &spans, style.ink);
+        if let Some(remark) = style.remark {
+            self.remark(top, line, remark);
+        }
+    }
+
+    /// The columns that are on screen.
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a cast of a float saturates"
+    )]
+    fn shown_columns(&self) -> Range<usize> {
+        let first = self.scrolled / self.grid.cell.x;
+        let last = (self.painter.clip_rect().right() - self.left) / self.grid.cell.x;
+        first as usize..last.ceil() as usize
+    }
+
+    /// Put a colour behind some bytes of the row.
+    fn mark(&self, top: f32, line: &Line<'_>, bytes: &Range<usize>, colour: Color32) {
+        let left_of = |byte: usize| {
+            let byte = byte.saturating_sub(line.start).min(line.text.len());
+            self.left + self.grid.width(column_of(line.text, self.grid.tab, byte))
+        };
+        let corner = pos2(left_of(bytes.start), top);
+        let size = vec2(left_of(bytes.end) - corner.x, self.grid.cell.y);
+        self.painter
+            .rect_filled(Rect::from_min_size(corner, size), 0.0, colour);
+    }
+
+    fn remark(&self, top: f32, line: &Line<'_>, remark: &str) {
+        let end = columns(line.text, self.grid.tab).saturating_add(1);
+        let position = pos2(
+            self.left + self.grid.width(end),
+            top + self.grid.cell.y / 2.0,
+        );
+        let font = FontId::proportional(self.grid.font.size * 0.85);
+        let colour = self.theme.ink.dim;
+        self.painter
+            .text(position, Align2::LEFT_CENTER, remark, font, colour);
+    }
+}

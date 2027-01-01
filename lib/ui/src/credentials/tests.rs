@@ -1,0 +1,129 @@
+use super::{Asker, Questions};
+use crate::testing::Stage;
+use egui::{Key, Modifiers};
+use gitgrs_fixture::Fixture;
+use gitgrs_remote::{HostDecision, HostKeyRequest, PassphraseRequest, Prompt, Secret};
+use gitgrs_worker::Waker;
+use pretty_assertions::assert_eq;
+use std::{
+    io::{BufRead, BufReader, Write},
+    net::{TcpListener, TcpStream},
+    sync::mpsc::channel,
+    thread::{self, Scope, ScopedJoinHandle},
+};
+
+/// What `ada` with the password `secret` sends.
+const AUTHORIZED: &str = "Authorization: Basic YWRhOnNlY3JldA==";
+
+/// Answer one request. Returns whether it had the right password.
+fn answer(mut connection: TcpStream) -> bool {
+    let reader = BufReader::new(connection.try_clone().expect("clone the connection"));
+    let head = reader.lines().map_while(Result::ok);
+    let head: Vec<_> = head.take_while(|line| !line.is_empty()).collect();
+    let mut lines = head.iter();
+    let is_authorized = lines.any(|line| line.eq_ignore_ascii_case(AUTHORIZED));
+    let status = if is_authorized {
+        "404 Not Found"
+    } else {
+        "401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"Test\""
+    };
+    let answer = format!("HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+    connection.write_all(answer.as_bytes()).expect("answer");
+    is_authorized
+}
+
+#[test]
+fn a_server_gets_the_password_that_was_entered() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("listen");
+    let address = listener.local_addr().expect("have an address");
+    let fixture = Fixture::new();
+    fixture.commit_file("one.txt", "one\n", "Begin");
+    let url = format!("http://{address}/project.git");
+    fixture.git(["remote", "add", "origin", &url]);
+    // Nobody waits for this thread, so that a failure ends the test.
+    let server = thread::Builder::new().spawn(move || {
+        let connections = listener.incoming().map_while(Result::ok);
+        connections.map(answer).find(|is_authorized| *is_authorized)
+    });
+    let mut stage = Stage::open(&fixture);
+    stage.wait_for("Begin");
+    stage.secondary_click("Remotes");
+    stage.wait_for("Fetch all remotes");
+    stage.click("Fetch all remotes");
+    stage.wait_for("Password required for");
+    stage.write("ada");
+    stage.key(Modifiers::NONE, Key::Enter);
+    stage.write("wrong");
+    stage.key(Modifiers::NONE, Key::Enter);
+    stage.wait_for("That was not accepted.");
+    stage.picture("password");
+    stage.write("secret");
+    stage.key(Modifiers::NONE, Key::Enter);
+    stage.wait_for("There is no repository at");
+    let server = server.expect("start the server").join();
+    assert_eq!(server.expect("serve"), Some(true));
+}
+
+/// Ask something, and have the user of the stage answer it.
+fn ask<'scope, Answer: Send + 'scope>(
+    scope: &'scope Scope<'scope, '_>,
+    stage: &mut Stage,
+    question: impl FnOnce(&Asker) -> Answer + Send + 'scope,
+) -> ScopedJoinHandle<'scope, Answer> {
+    let (sender, receiver) = channel();
+    stage.listen_to(Questions(receiver));
+    let asker = Asker {
+        questions: sender,
+        waker: Waker::new(|| {}),
+    };
+    scope.spawn(move || question(&asker))
+}
+
+fn host() -> HostKeyRequest {
+    HostKeyRequest {
+        host: "example.com".to_owned(),
+        port: 22,
+        algorithm: "ssh-ed25519".to_owned(),
+        fingerprint: "SHA256:abc".to_owned(),
+        has_other_key: true,
+    }
+}
+
+#[test]
+fn the_user_decides_about_an_unknown_server() {
+    let choices = [
+        ("Connect once", HostDecision::TrustOnce),
+        ("Trust and remember", HostDecision::TrustAlways),
+        ("Cancel", HostDecision::Refuse),
+    ];
+    for (button, expected) in choices {
+        let mut stage = Stage::start(crate::Start::default());
+        thread::scope(|scope| {
+            let decision = ask(scope, &mut stage, |asker| asker.trust_host(&host()));
+            stage.wait_for("SHA256:abc");
+            stage.picture("host-key");
+            assert!(stage.shows("This server had a key of another kind so far."));
+            stage.click(button);
+            assert_eq!(decision.join().expect("answer"), expected);
+        });
+    }
+}
+
+#[test]
+fn a_closed_question_has_no_answer() {
+    let request = PassphraseRequest {
+        key_file: "/keys/mine".into(),
+        refused: false,
+    };
+    for (key, expected) in [(Key::Escape, None), (Key::Enter, Some("abc"))] {
+        let mut stage = Stage::start(crate::Start::default());
+        thread::scope(|scope| {
+            let secret = ask(scope, &mut stage, |asker| asker.passphrase(&request));
+            stage.wait_for("Passphrase required for /keys/mine");
+            stage.write("abc");
+            stage.key(Modifiers::NONE, key);
+            let secret = secret.join().expect("answer");
+            assert_eq!(secret.as_ref().map(Secret::expose), expected);
+        });
+    }
+}

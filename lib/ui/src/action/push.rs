@@ -1,0 +1,141 @@
+//! Pushing, and what follows from it.
+
+use super::{because, hooks::Hooks};
+use crate::{
+    dialog::{FormDialog, Question},
+    env::{Effect, Env},
+    notice::Notice,
+    operation::{self, Outcome},
+    repository::Opened,
+};
+use bstr::ByteSlice;
+use form::PushForm;
+use gitgrs_change::set_upstream;
+use gitgrs_git::{BranchName, RefName, RemoteName, Repository};
+use gitgrs_remote::{PushOptions, PushReport, PushSource, PushSpec, Session};
+use gitgrs_worker::{Cancel, Progress};
+use output::Output;
+use std::sync::Arc;
+
+mod form;
+mod output;
+
+/// What to push, and where to.
+#[derive(Clone, Debug)]
+struct Plan {
+    repository: Repository,
+    remote: RemoteName,
+    spec: PushSpec,
+    /// The branch that is to follow the pushed one.
+    follower: Option<BranchName>,
+}
+
+pub(super) fn push(opened: &Arc<Opened>, source: PushSource, env: &mut Env<'_>) {
+    let is_smart = env.preferences.general.smart_push;
+    FormDialog::open(PushForm::new(Arc::clone(opened), source, is_smart), env);
+}
+
+pub(super) fn delete_remote_branch(opened: &Opened, name: &RefName, env: &mut Env<'_>) {
+    let Some((remote, branch)) = opened.split_remote(name) else {
+        return;
+    };
+    let Ok(destination) = branch.ref_name() else {
+        return;
+    };
+    let plan = Plan {
+        repository: opened.repository.clone(),
+        remote,
+        spec: PushSpec {
+            source: None,
+            destination,
+            force: false,
+            expected: None,
+        },
+        follower: None,
+    };
+    let text = format!(
+        "The branch “{branch}” will be deleted from {}, for everybody who uses it.",
+        plan.remote,
+    );
+    Question::new("Confirm remote branch deletion", text)
+        .then("Delete", move |env| plan.start(env))
+        .destructive()
+        .ask(env);
+}
+
+impl Plan {
+    /// Push, after asking once more if commits can be lost.
+    fn confirm(self, env: &mut Env<'_>) {
+        if !self.spec.force {
+            return self.start(env);
+        }
+        let text = format!(
+            "“{}” will be replaced on {}. Commits that are only there will be lost.",
+            self.spec.destination.short(),
+            self.remote,
+        );
+        Question::new("Confirm forced push", text)
+            .then("Push force", move |env| self.start(env))
+            .destructive()
+            .ask(env);
+    }
+
+    fn start(self, env: &mut Env<'_>) {
+        let title = format!("Pushing to {}", self.remote);
+        let session = Session::new(env.credentials.clone());
+        operation::start(title, env, move |cancel, progress| {
+            self.run(session, cancel, progress)
+        });
+    }
+
+    fn run(
+        &self,
+        session: Session,
+        cancel: &Cancel,
+        progress: &Progress,
+    ) -> Result<Outcome, Notice> {
+        let session = Session {
+            cancel: cancel.clone(),
+            progress: progress.clone(),
+            ..session
+        };
+        let options = PushOptions {
+            atomic: false,
+            hooks: Some(Arc::new(Hooks(cancel.clone()))),
+        };
+        let failure = format!("Failed to push to {}", self.remote);
+        let specs = [self.spec.clone()];
+        let report =
+            gitgrs_remote::push(&self.repository, &self.remote, &specs, &options, &session)
+                .map_err(because(failure.clone()))?;
+        if let Some((_, rejection)) = report.rejected().next() {
+            return Err(Notice::error(failure, rejection));
+        }
+        self.follow()?;
+        Ok(describe(&report))
+    }
+
+    fn follow(&self) -> Result<(), Notice> {
+        let Some(branch) = &self.follower else {
+            return Ok(());
+        };
+        let failure = "The branch is pushed, but its upstream could not be set";
+        let pushed = self.spec.destination.branch();
+        let upstream = pushed.map(|pushed| self.remote.tracking_ref(&pushed));
+        let Some(upstream) = upstream.transpose().map_err(because(failure))? else {
+            return Ok(());
+        };
+        let repository = self.repository.reopen().map_err(because(failure))?;
+        set_upstream(&repository, branch, &upstream).map_err(because(failure))
+    }
+}
+
+fn describe(report: &PushReport) -> Outcome {
+    let output = Output::new(report.messages.as_bstr());
+    Outcome {
+        message: format!("Pushed to {}.", report.remote_url),
+        sequel: output.map(|output| -> operation::Sequel {
+            Box::new(move |env: &mut Env<'_>| env.emit(Effect::Show(Box::new(output))))
+        }),
+    }
+}

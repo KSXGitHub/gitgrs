@@ -1,0 +1,143 @@
+use super::{Choice, Confirm, Dialog, Step, focus_once, show_buttons, show_problem};
+use crate::{
+    env::{Effect, Env},
+    notice::Notice,
+    operation::Outcome,
+};
+use egui::{Id, Key, Label, RichText, TextEdit, Ui};
+use gitgrs_worker::{JobFailure, Task};
+use std::sync::LazyLock;
+
+/// The id of the field that has the focus when a form opens.
+pub(crate) static FIRST_FIELD: LazyLock<Id> = LazyLock::new(|| Id::unique("first field"));
+
+/// Whether a form can be sent.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum Readiness {
+    Ready,
+    /// Something has to be filled in.
+    Incomplete,
+    /// Something is wrong, and this is what.
+    Invalid(String),
+}
+
+/// Fields to fill in, and what to do with them.
+pub(crate) trait Form {
+    fn title(&self) -> String;
+
+    /// What the button says.
+    fn confirm(&self) -> &'static str;
+
+    fn is_destructive(&self) -> bool {
+        false
+    }
+
+    /// Draw the fields. Returns whether Enter was pressed in one of them.
+    fn show(&mut self, ui: &mut Ui, env: &mut Env<'_>) -> bool;
+
+    fn readiness(&self) -> Readiness;
+
+    /// Do what the form is for. It stays until the job succeeds, or closes at once if there
+    /// is none.
+    fn submit(&mut self, env: &mut Env<'_>) -> Option<Task<Outcome, Notice>>;
+}
+
+/// The dialog around a [`Form`].
+pub(crate) struct FormDialog<Fields> {
+    fields: Fields,
+    is_new: bool,
+    job: Option<Task<Outcome, Notice>>,
+    problem: Option<Notice>,
+}
+
+impl<Fields: Form + 'static> FormDialog<Fields> {
+    pub(crate) fn open(fields: Fields, env: &mut Env<'_>) {
+        env.emit(Effect::Show(Box::new(Self {
+            fields,
+            is_new: true,
+            job: None,
+            problem: None,
+        })));
+    }
+}
+
+impl<Fields: Form> FormDialog<Fields> {
+    /// Take over the result of the job. Returns whether it succeeded.
+    fn poll(&mut self, env: &mut Env<'_>) -> bool {
+        let Some(result) = self.job.as_mut().and_then(Task::poll) else {
+            return false;
+        };
+        self.job = None;
+        env.emit(Effect::Reload);
+        match result {
+            Ok(outcome) => {
+                if let Some(sequel) = outcome.sequel {
+                    sequel(env);
+                }
+                return true;
+            }
+            Err(JobFailure::Failed(notice)) => self.problem = Some(notice),
+            Err(failure) => {
+                self.problem = Some(Notice::error("Something in gitgrs went wrong", &failure))
+            }
+        }
+        false
+    }
+}
+
+impl<Fields: Form> Dialog for FormDialog<Fields> {
+    fn title(&self) -> String {
+        self.fields.title()
+    }
+
+    fn show(&mut self, ui: &mut Ui, env: &mut Env<'_>) -> Step {
+        if self.poll(env) {
+            return Step::Close;
+        }
+        focus_once(ui, &mut self.is_new, *FIRST_FIELD);
+        let is_idle = self.job.is_none();
+        let fields = ui.add_enabled_ui(is_idle, |ui| self.fields.show(ui, env));
+        let is_entered = fields.inner;
+        let readiness = self.fields.readiness();
+        match (&readiness, &self.problem) {
+            (Readiness::Invalid(reason), _) => {
+                let text = RichText::new(reason).color(env.theme.ink.error);
+                ui.add(Label::new(text).wrap());
+            }
+            (_, Some(problem)) => show_problem(ui, env, problem),
+            _ => {}
+        }
+        let is_ready = readiness == Readiness::Ready && is_idle;
+        let confirm = Confirm {
+            label: self.fields.confirm(),
+            is_enabled: is_ready,
+            is_destructive: self.fields.is_destructive(),
+        };
+        let is_entered = is_entered && is_ready && !confirm.is_destructive;
+        let clicked = show_buttons(ui, env, confirm);
+        match clicked.or(is_entered.then_some(Choice::Confirm)) {
+            None => Step::Stay,
+            Some(Choice::Cancel) => Step::Close,
+            Some(Choice::Confirm) => {
+                self.problem = None;
+                self.job = self.fields.submit(env);
+                if self.job.is_some() {
+                    Step::Stay
+                } else {
+                    Step::Close
+                }
+            }
+        }
+    }
+}
+
+/// Draw a field for one line of text under its label. Returns whether Enter was pressed in
+/// it.
+pub(crate) fn text_field(ui: &mut Ui, label: &str, text: &mut String, id: Id) -> bool {
+    let label = ui.label(label);
+    let field = TextEdit::singleline(text)
+        .id(id)
+        .desired_width(f32::INFINITY);
+    let response = ui.add(field).labelled_by(label.id);
+    response.lost_focus() && ui.input(|input| input.key_pressed(Key::Enter))
+}

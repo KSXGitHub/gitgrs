@@ -1,0 +1,255 @@
+use super::Plan;
+use crate::{
+    dialog::{FIRST_FIELD, Form, Readiness, text_field},
+    env::Env,
+    notice::Notice,
+    operation::Outcome,
+    repository::Opened,
+};
+use egui::{ComboBox, ScrollArea, Ui};
+use gitgrs_git::{BranchName, InvalidName, RefKind, RefName, RemoteName, TagName};
+use gitgrs_remote::{PushSource, PushSpec};
+use gitgrs_worker::Task;
+use std::sync::Arc;
+
+/// What the ref on the remote is.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum TargetKind {
+    Branch,
+    Tag,
+    /// It is spelled in full.
+    Custom,
+}
+
+/// Where to push to.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) struct Target {
+    pub(super) remote: Option<RemoteName>,
+    pub(super) kind: TargetKind,
+    pub(super) name: String,
+}
+
+pub(super) struct PushForm {
+    opened: Arc<Opened>,
+    source: PushSource,
+    target: Target,
+    is_smart: bool,
+    sets_upstream: bool,
+    force: bool,
+}
+
+/// Guess where the user wants to push to.
+///
+/// A branch goes where it came from. Anything else goes to the ref of the same name if the
+/// guess is to be smart, and is left to the user otherwise.
+pub(super) fn suggest(opened: &Opened, source: &PushSource, is_smart: bool) -> Target {
+    let name = match source {
+        PushSource::Ref(name) => Some(name),
+        PushSource::Object(_) => None,
+    };
+    let upstream = name.and_then(|name| opened.upstream_of(name));
+    if let Some((remote, branch)) = upstream.and_then(|name| opened.split_remote(name)) {
+        return Target {
+            remote: Some(remote),
+            kind: TargetKind::Branch,
+            name: branch.to_string(),
+        };
+    }
+    let kind = match name.map(RefName::kind) {
+        Some(RefKind::Tag) => TargetKind::Tag,
+        Some(RefKind::Other | RefKind::Stash) => TargetKind::Custom,
+        _ => TargetKind::Branch,
+    };
+    let same_name = name.map(|name| match kind {
+        TargetKind::Custom => name.as_bstr().to_string(),
+        _ => name.short().to_string(),
+    });
+    let remotes = &opened.snapshot.remotes;
+    let main = opened.settings.main_remote.as_ref();
+    let remote = match remotes.as_slice() {
+        [only] => Some(only),
+        remotes => remotes.iter().find(|remote| Some(*remote) == main),
+    };
+    Target {
+        remote: remote.filter(|_| is_smart).cloned(),
+        kind,
+        name: same_name.filter(|_| is_smart).unwrap_or_default(),
+    }
+}
+
+impl Target {
+    fn ref_name(&self) -> Result<RefName, InvalidName> {
+        let name = self.name.trim();
+        match self.kind {
+            TargetKind::Branch => BranchName::new(name)?.ref_name(),
+            TargetKind::Tag => TagName::new(name)?.ref_name(),
+            TargetKind::Custom => RefName::new(name),
+        }
+    }
+
+    /// The refs that are likely to be meant.
+    fn choices(&self, opened: &Opened) -> Vec<String> {
+        let names = opened.snapshot.refs.iter().map(|reference| &reference.name);
+        match (self.kind, &self.remote) {
+            (TargetKind::Branch, Some(remote)) => {
+                let branches = names.filter_map(|name| remote.tracked_branch(name));
+                branches.map(|branch| branch.to_string()).collect()
+            }
+            (TargetKind::Tag, _) => {
+                let tags = names.filter_map(RefName::tag);
+                tags.map(|tag| tag.to_string()).collect()
+            }
+            _ => Vec::new(),
+        }
+    }
+}
+
+impl PushForm {
+    pub(super) fn new(opened: Arc<Opened>, source: PushSource, is_smart: bool) -> Self {
+        Self {
+            target: suggest(&opened, &source, is_smart),
+            opened,
+            source,
+            is_smart,
+            sets_upstream: false,
+            force: false,
+        }
+    }
+
+    /// The local branch, if it could follow what it is pushed to and does not do so yet.
+    fn follower(&self) -> Option<BranchName> {
+        let PushSource::Ref(name) = &self.source else {
+            return None;
+        };
+        let branch = name.branch()?;
+        let pushed = self.target.ref_name().ok()?.branch()?;
+        let upstream = self.target.remote.as_ref()?.tracking_ref(&pushed).ok()?;
+        (self.opened.upstream_of(name) != Some(&upstream)).then_some(branch)
+    }
+
+    fn show_source(&self, ui: &mut Ui) {
+        let (kind, name) = match &self.source {
+            PushSource::Object(id) => ("Commit", id.to_string()),
+            PushSource::Ref(name) => {
+                let kind = match name.kind() {
+                    RefKind::Branch => "Branch",
+                    RefKind::Tag => "Tag",
+                    _ => "Reference",
+                };
+                (kind, name.short().to_string())
+            }
+        };
+        ui.label(format!("{kind} to push: {name}"));
+    }
+
+    fn show_remotes(&mut self, ui: &mut Ui) {
+        let remote = self.target.remote.as_ref();
+        let text = remote.map(ToString::to_string).unwrap_or_default();
+        ui.label("Remote");
+        let field = ComboBox::from_id_salt("remote").width(ui.available_width());
+        field.selected_text(text).show_ui(ui, |ui| {
+            for remote in &self.opened.snapshot.remotes {
+                let label = remote.to_string();
+                ui.selectable_value(&mut self.target.remote, Some(remote.clone()), label);
+            }
+        });
+    }
+
+    fn show_kinds(&mut self, ui: &mut Ui) {
+        ui.horizontal(|ui| {
+            let kinds = [
+                (TargetKind::Branch, "Branch"),
+                (TargetKind::Tag, "Tag"),
+                (TargetKind::Custom, "Custom"),
+            ];
+            for (kind, label) in kinds {
+                ui.radio_value(&mut self.target.kind, kind, label);
+            }
+            let choices = self.target.choices(&self.opened);
+            ui.add_enabled_ui(!choices.is_empty(), |ui| {
+                ui.menu_button("Choose", |ui| self.show_choices(ui, choices));
+            });
+        });
+    }
+
+    fn show_choices(&mut self, ui: &mut Ui, choices: Vec<String>) {
+        ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+            for choice in choices {
+                if ui.button(&choice).clicked() {
+                    self.target.name = choice;
+                }
+            }
+        });
+    }
+
+    fn show_options(&mut self, ui: &mut Ui, env: &Env<'_>) {
+        let can_follow = self.follower().is_some();
+        ui.add_enabled_ui(can_follow, |ui| {
+            ui.checkbox(&mut self.sets_upstream, "Set Upstream");
+        });
+        ui.checkbox(&mut self.force, "Force");
+        ui.horizontal(|ui| {
+            let smart = ui.checkbox(&mut self.is_smart, "Smart");
+            let smart = smart.on_hover_text("Fill in the remote and the reference with a guess");
+            let is_smart = self.is_smart;
+            if smart.changed() {
+                env.files.preferences.update(move |preferences| {
+                    preferences.general.smart_push = is_smart;
+                });
+            }
+            if ui.button("Restart").clicked() || smart.changed() {
+                self.target = suggest(&self.opened, &self.source, is_smart);
+            }
+        });
+    }
+}
+
+impl Form for PushForm {
+    fn title(&self) -> String {
+        "Push Reference".to_owned()
+    }
+
+    fn confirm(&self) -> &'static str {
+        "Push"
+    }
+
+    fn is_destructive(&self) -> bool {
+        self.force
+    }
+
+    fn show(&mut self, ui: &mut Ui, env: &mut Env<'_>) -> bool {
+        self.show_source(ui);
+        self.show_remotes(ui);
+        let label = "Remote reference";
+        let is_entered = text_field(ui, label, &mut self.target.name, *FIRST_FIELD);
+        self.show_kinds(ui);
+        self.show_options(ui, env);
+        is_entered
+    }
+
+    fn readiness(&self) -> Readiness {
+        if self.target.remote.is_none() || self.target.name.trim().is_empty() {
+            return Readiness::Incomplete;
+        }
+        match self.target.ref_name() {
+            Ok(_) => Readiness::Ready,
+            Err(error) => Readiness::Invalid(error.to_string()),
+        }
+    }
+
+    fn submit(&mut self, env: &mut Env<'_>) -> Option<Task<Outcome, Notice>> {
+        let plan = Plan {
+            repository: self.opened.repository.clone(),
+            remote: self.target.remote.clone()?,
+            spec: PushSpec {
+                source: Some(self.source.clone()),
+                destination: self.target.ref_name().ok()?,
+                force: self.force,
+                expected: None,
+            },
+            follower: self.follower().filter(|_| self.sets_upstream),
+        };
+        plan.confirm(env);
+        None
+    }
+}

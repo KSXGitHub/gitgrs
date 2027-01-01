@@ -1,0 +1,96 @@
+//! What the user has to answer before going on.
+
+pub(crate) use form::{FIRST_FIELD, Form, FormDialog, Readiness, text_field};
+pub(crate) use question::Question;
+
+use crate::{env::Env, notice::Notice};
+use egui::{Align, Button, Frame, Id, Label, Layout, Margin, Modal, RichText, Ui, vec2};
+
+mod form;
+mod question;
+
+/// Something on top of the window that keeps the rest of it from being used.
+pub(crate) trait Dialog {
+    fn title(&self) -> String;
+
+    /// Draw what is under the title, and say whether the dialog is done.
+    fn show(&mut self, ui: &mut Ui, env: &mut Env<'_>) -> Step;
+}
+
+/// Whether a dialog stays.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Step {
+    Stay,
+    Close,
+}
+
+/// The button that a dialog is there for.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct Confirm {
+    pub(crate) label: &'static str,
+    pub(crate) is_enabled: bool,
+    /// Whether something is lost by it.
+    pub(crate) is_destructive: bool,
+}
+
+/// What was clicked at the bottom of a dialog.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Choice {
+    Cancel,
+    Confirm,
+}
+
+/// Draw the dialog that is on top, and drop it once it is done.
+pub(crate) fn show_top(dialogs: &mut Vec<Box<dyn Dialog>>, ui: &Ui, env: &mut Env<'_>) {
+    let Some(mut dialog) = dialogs.pop() else {
+        return;
+    };
+    let id = Id::unique("dialog").with(dialogs.len());
+    let frame = Frame::popup(ui.style()).inner_margin(Margin::same(18));
+    let modal = Modal::new(id).frame(frame).show(ui.ctx(), |ui| {
+        ui.set_min_width(360.0);
+        ui.set_max_width((ui.ctx().content_rect().width() - 80.0).min(720.0));
+        ui.spacing_mut().item_spacing = vec2(8.0, 10.0);
+        ui.heading(dialog.title());
+        dialog.show(ui, env)
+    });
+    if modal.inner == Step::Stay && !modal.should_close() {
+        dialogs.push(dialog);
+    }
+}
+
+/// Put the focus in a field once, when a dialog opens.
+pub(crate) fn focus_once(ui: &Ui, is_new: &mut bool, field: Id) {
+    // A dialog is measured before it is drawn, and no field can have the focus until then.
+    if *is_new && !ui.is_sizing_pass() {
+        *is_new = false;
+        ui.memory_mut(|memory| memory.request_focus(field));
+    }
+}
+
+/// Draw the buttons at the bottom of a dialog.
+pub(crate) fn show_buttons(ui: &mut Ui, env: &Env<'_>, confirm: Confirm) -> Option<Choice> {
+    let mut choice = None;
+    ui.add_space(4.0);
+    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+        let (fill, ink) = if confirm.is_destructive {
+            (env.theme.diff.removed_count, env.theme.ink.on_accent)
+        } else {
+            (env.theme.surface.accent, env.theme.ink.on_accent)
+        };
+        let button = Button::new(RichText::new(confirm.label).color(ink)).fill(fill);
+        if ui.add_enabled(confirm.is_enabled, button).clicked() {
+            choice = Some(Choice::Confirm);
+        }
+        if ui.button("Cancel").clicked() {
+            choice = Some(Choice::Cancel);
+        }
+    });
+    choice
+}
+
+/// Say in a dialog what went wrong.
+pub(crate) fn show_problem(ui: &mut Ui, env: &Env<'_>, notice: &Notice) {
+    let text = RichText::new(notice.to_string()).color(env.theme.ink.error);
+    ui.add(Label::new(text).selectable(true).wrap());
+}

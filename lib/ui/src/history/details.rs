@@ -1,0 +1,300 @@
+use crate::{
+    avatar,
+    diff::{DiffSettings, DiffView},
+    env::{Env, WindowCommand},
+    icon::Icon,
+    notice::Notice,
+    repository::Opened,
+    theme::{SMALL_TEXT_SIZE, TEXT_SIZE},
+    widget::describe_choice,
+};
+use egui::{Align, FontId, Label, Layout, Margin, Rect, RichText, Sense, Ui, UiBuilder, vec2};
+use gitgrs_git::{Commit, CommitId, FileChange, GitError, Repository, Signature};
+use gitgrs_text::{DateFormat, find_links};
+use gitgrs_worker::{Cancel, JobFailure, Stream};
+
+/// How much of the first line of a message is shown above the rest.
+const LONGEST_SUBJECT: usize = 400;
+const AVATAR: f32 = 50.0;
+/// The local parts of addresses that nobody reads.
+const DEAF: [&str; 5] = ["noreply", "no-reply", "gnome-sysadmin", "root", "localhost"];
+
+/// What a commit says and changes.
+#[derive(Default)]
+pub(crate) struct Details {
+    wanted: Option<Wanted>,
+    shown: Option<Shown>,
+    job: Option<Stream<Detail, GitError>>,
+}
+
+/// A commit, and the parent that it is compared with.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct Wanted {
+    commit: CommitId,
+    parent: usize,
+}
+
+struct Shown {
+    wanted: Wanted,
+    commit: Commit,
+    /// The parents of a merge with their subjects.
+    parents: Vec<(CommitId, String)>,
+    diff: DiffView,
+}
+
+enum Detail {
+    Commit {
+        commit: Box<Commit>,
+        parents: Vec<(CommitId, String)>,
+    },
+    Files(Vec<FileChange>),
+}
+
+fn read(
+    repository: &Repository,
+    wanted: Wanted,
+    cancel: &Cancel,
+    emit: impl Fn(Detail),
+) -> Result<(), GitError> {
+    let commit = repository.commit(wanted.commit)?;
+    let mut parents = Vec::new();
+    if commit.parents.len() > 1 {
+        for parent in &commit.parents {
+            parents.push((*parent, repository.commit(*parent)?.message.subject));
+        }
+    }
+    let (tree, parent) = (commit.tree, commit.parents.get(wanted.parent).copied());
+    let commit = Box::new(commit);
+    emit(Detail::Commit { commit, parents });
+    let old = match parent {
+        Some(parent) => repository.commit(parent)?.tree,
+        None => repository.empty_tree(),
+    };
+    emit(Detail::Files(repository.tree_changes(old, tree, cancel)?));
+    Ok(())
+}
+
+impl Details {
+    /// Show another commit, as soon as it has been read.
+    pub(crate) fn select(&mut self, commit: Option<CommitId>, opened: &Opened, env: &Env<'_>) {
+        if self.wanted.map(|wanted| wanted.commit) != commit {
+            self.want(
+                commit.map(|commit| Wanted { commit, parent: 0 }),
+                opened,
+                env,
+            );
+        }
+    }
+
+    fn want(&mut self, wanted: Option<Wanted>, opened: &Opened, env: &Env<'_>) {
+        self.wanted = wanted;
+        self.job = wanted.map(|wanted| {
+            let repository = opened.repository.clone();
+            env.spawner.stream(move |cancel, outbox| {
+                read(&repository, wanted, cancel, |detail| outbox.send(detail))
+            })
+        });
+        if wanted.is_none() {
+            self.shown = None;
+        }
+    }
+
+    fn poll(&mut self, opened: &Opened, env: &mut Env<'_>) {
+        let (Some(job), Some(wanted)) = (&mut self.job, self.wanted) else {
+            return;
+        };
+        for detail in job.drain() {
+            match detail {
+                Detail::Commit { commit, parents } => {
+                    let mut diff = DiffView::new(opened.repository.clone());
+                    diff.set_message(&body(&commit));
+                    self.shown = Some(Shown {
+                        wanted,
+                        commit: *commit,
+                        parents,
+                        diff,
+                    });
+                }
+                Detail::Files(files) => {
+                    if let Some(shown) = &mut self.shown {
+                        let is_open = files.len() == 1;
+                        shown.diff.set_files(files, is_open, env);
+                    }
+                }
+            }
+        }
+        if let Some(end) = job.poll_end() {
+            self.job = None;
+            if let Err(JobFailure::Failed(error)) = end {
+                env.report(Notice::error("The commit could not be read", &error));
+            }
+        }
+    }
+
+    pub(crate) fn show(&mut self, ui: &mut Ui, rect: Rect, opened: &Opened, env: &mut Env<'_>) {
+        self.poll(opened, env);
+        let Some(shown) = &mut self.shown else {
+            return;
+        };
+        let top = UiBuilder::new().max_rect(rect);
+        let header = ui.scope_builder(top, |ui| {
+            let margin = Margin::symmetric(12, 10);
+            egui::Frame::new()
+                .inner_margin(margin)
+                .show(ui, |ui| shown.show_header(ui, env))
+                .inner
+        });
+        let preferences = &env.preferences.diff;
+        let settings = DiffSettings {
+            text: preferences.text,
+            mode: preferences.mode,
+            ignores_whitespace: preferences.ignore_whitespace,
+            marks_parts: preferences.mark_within_lines,
+            shows_whole_file: preferences.show_whole_file,
+            links: &opened.settings.links,
+        };
+        let rest = rect.with_min_y(header.response.rect.bottom());
+        shown.diff.show(ui, rest, env, &settings);
+        if let Some(parent) = header.inner {
+            let commit = shown.wanted.commit;
+            self.want(Some(Wanted { commit, parent }), opened, env);
+        }
+    }
+}
+
+/// What of the message is under the header.
+fn body(commit: &Commit) -> String {
+    let message = &commit.message;
+    if message.subject.len() > LONGEST_SUBJECT {
+        return format!("{}\n\n{}", message.subject, message.body);
+    }
+    message.body.clone()
+}
+
+impl Shown {
+    /// Draw who made the commit, and when, and what it is about. Returns the parent to compare
+    /// it with if the user chose another one.
+    fn show_header(&mut self, ui: &mut Ui, env: &mut Env<'_>) -> Option<usize> {
+        let Commit {
+            author, committer, ..
+        } = &self.commit;
+        ui.spacing_mut().item_spacing = vec2(6.0, 3.0);
+        ui.horizontal_top(|ui| {
+            avatar::show(ui, &author.identity, AVATAR, env);
+            ui.vertical(|ui| {
+                show_person(ui, env, "", author);
+                if committer != author {
+                    show_person(ui, env, "Committed by ", committer);
+                }
+            });
+        });
+        ui.add_space(6.0);
+        self.show_subject(ui, env);
+        let chosen = self.show_parents(ui);
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            self.show_expander(ui, env);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let id = RichText::new(self.commit.id.to_string()).color(env.theme.ink.dim);
+                ui.add(Label::new(id).selectable(true).truncate());
+            });
+        });
+        chosen
+    }
+
+    fn show_subject(&self, ui: &mut Ui, env: &mut Env<'_>) {
+        let subject = &self.commit.message.subject;
+        let end = subject.floor_char_boundary(LONGEST_SUBJECT);
+        let shown = subject.get(..end).unwrap_or(subject);
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            let mut done = 0;
+            for link in find_links(shown, &[]) {
+                ui.add(Label::new(
+                    shown.get(done..link.range.start).unwrap_or_default(),
+                ));
+                let text = shown.get(link.range.clone()).unwrap_or_default();
+                if ui.link(text).on_hover_text(&link.target).clicked() {
+                    env.command(WindowCommand::OpenUri(link.target));
+                }
+                done = link.range.end;
+            }
+            let rest = shown.get(done..).unwrap_or_default();
+            let dots = if end < subject.len() { "…" } else { "" };
+            ui.add(Label::new(format!("{rest}{dots}")).selectable(true));
+        });
+    }
+
+    fn show_parents(&self, ui: &mut Ui) -> Option<usize> {
+        let mut chosen = None;
+        if !self.parents.is_empty() {
+            ui.label("Parents");
+        }
+        for (index, (parent, subject)) in self.parents.iter().enumerate() {
+            let id: String = parent.to_string().chars().take(6).collect();
+            let text = format!("{id}: {subject}");
+            let is_on = index == self.wanted.parent;
+            if ui.radio(is_on, text).clicked() && !is_on {
+                chosen = Some(index);
+            }
+        }
+        chosen
+    }
+
+    fn show_expander(&mut self, ui: &mut Ui, env: &Env<'_>) {
+        if self.diff.file_count() < 2 {
+            return;
+        }
+        let is_open = self.diff.are_all_open();
+        let (icon, text) = if is_open {
+            (Icon::Open, "Collapse all")
+        } else {
+            (Icon::Closed, "Expand all")
+        };
+        let font = FontId::proportional(TEXT_SIZE);
+        let colour = env.theme.ink.dim;
+        let galley = ui.painter().layout_no_wrap(text.to_owned(), font, colour);
+        let size = galley.size() + vec2(20.0, 4.0);
+        let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+        describe_choice(&response, text, is_open);
+        let arrow = Rect::from_min_size(rect.min, vec2(14.0, rect.height()));
+        let colour = if response.hovered() {
+            env.theme.ink.text
+        } else {
+            colour
+        };
+        icon.paint(ui.painter(), arrow, colour);
+        let corner = rect.min + vec2(20.0, 2.0);
+        ui.painter()
+            .galley_with_override_text_color(corner, galley, colour);
+        if response.clicked() {
+            self.diff.open_all(!is_open);
+        }
+    }
+}
+
+fn show_person(ui: &mut Ui, env: &mut Env<'_>, role: &str, person: &Signature) {
+    let identity = &person.identity;
+    let email = identity.email.to_string();
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        ui.add(Label::new(format!("{role}{} <", identity.name)).selectable(true));
+        let local = email.split('@').next().unwrap_or_default();
+        if DEAF.contains(&local) {
+            ui.add(Label::new(&email).selectable(true));
+        } else if ui.link(&email).clicked() {
+            env.command(WindowCommand::OpenUri(format!("mailto:{email}")));
+        }
+        ui.label(">");
+    });
+    let format = DateFormat::try_from(env.preferences.commit.date_format.clone());
+    let format = format.unwrap_or_default();
+    let date = format.write(person.timestamp.seconds, person.timestamp.offset_seconds);
+    let date = RichText::new(date)
+        .size(SMALL_TEXT_SIZE)
+        .color(env.theme.ink.dim);
+    ui.add(Label::new(date).selectable(true));
+}
+
+#[cfg(test)]
+mod tests;

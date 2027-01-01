@@ -1,0 +1,110 @@
+use super::{
+    branch::{judge, ref_field},
+    job::{Job, in_form, with_hook},
+};
+use crate::{
+    dialog::{FIRST_FIELD, Form, FormDialog, Readiness, text_field},
+    env::Env,
+    notice::Notice,
+    operation::Outcome,
+    repository::Opened,
+};
+use egui::Ui;
+use gitgrs_change::{CheckoutTarget, create_branch};
+use gitgrs_git::{BranchName, RefName};
+use gitgrs_worker::Task;
+use std::sync::Arc;
+
+pub(super) fn checkout(opened: &Opened, target: CheckoutTarget, env: &mut Env<'_>) {
+    let name = match &target {
+        CheckoutTarget::Branch(branch) => branch.to_string(),
+        CheckoutTarget::Commit(commit) => commit.to_string(),
+    };
+    let job = Job {
+        title: format!("Checkout “{name}”"),
+        failure: "Failed to checkout",
+        repository: opened.repository.clone(),
+        run: Arc::new(move |repository, cancel| {
+            let hook = gitgrs_change::checkout(repository, &target, cancel)?;
+            let message = match &target {
+                CheckoutTarget::Branch(branch) => format!("“{branch}” is checked out."),
+                CheckoutTarget::Commit(commit) => {
+                    format!("{commit} is checked out, and HEAD is detached.")
+                }
+            };
+            Ok(Outcome::done(with_hook(message, hook)))
+        }),
+    };
+    job.start(env);
+}
+
+struct CheckoutRemote {
+    opened: Arc<Opened>,
+    name: String,
+    /// The name that came from the chosen branch, unless the user has typed another one.
+    suggested: String,
+    chosen: Option<RefName>,
+    choices: Vec<RefName>,
+    tracks: bool,
+}
+
+pub(super) fn checkout_remote(opened: &Arc<Opened>, name: &RefName, env: &mut Env<'_>) {
+    let suggested = opened.local_name(name);
+    let form = CheckoutRemote {
+        name: suggested.clone(),
+        suggested,
+        chosen: Some(name.clone()),
+        choices: opened.remote_branches(),
+        tracks: true,
+        opened: Arc::clone(opened),
+    };
+    FormDialog::open(form, env);
+}
+
+impl Form for CheckoutRemote {
+    fn title(&self) -> String {
+        "Checkout Remote Branch".to_owned()
+    }
+
+    fn confirm(&self) -> &'static str {
+        "Checkout"
+    }
+
+    fn show(&mut self, ui: &mut Ui, _: &mut Env<'_>) -> bool {
+        let before = self.chosen.clone();
+        let is_entered = text_field(ui, "Local branch name", &mut self.name, *FIRST_FIELD);
+        ref_field(ui, "Remote branch", None, &self.choices, &mut self.chosen);
+        ui.checkbox(&mut self.tracks, "Track remote branch");
+        if let Some(chosen) = self.chosen.as_ref().filter(|_| before != self.chosen) {
+            let suggested = self.opened.local_name(chosen);
+            if self.name == self.suggested {
+                self.name.clone_from(&suggested);
+            }
+            self.suggested = suggested;
+        }
+        is_entered
+    }
+
+    fn readiness(&self) -> Readiness {
+        judge(&self.name, BranchName::new)
+    }
+
+    fn submit(&mut self, env: &mut Env<'_>) -> Option<Task<Outcome, Notice>> {
+        let branch = BranchName::new(self.name.trim()).ok()?;
+        let chosen = self.chosen.clone()?;
+        let at = self.opened.commit_of(&chosen)?;
+        let upstream = self.tracks.then_some(chosen);
+        let opened = Arc::clone(&self.opened);
+        let failure = "Failed to create branch";
+        Some(in_form(
+            &self.opened.repository,
+            failure,
+            env,
+            move |repository, _| {
+                create_branch(repository, &branch, at, upstream.as_ref())?;
+                let target = CheckoutTarget::Branch(branch);
+                Ok(Outcome::then(move |env| checkout(&opened, target, env)))
+            },
+        ))
+    }
+}

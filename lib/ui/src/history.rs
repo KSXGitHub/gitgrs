@@ -1,0 +1,423 @@
+pub(crate) use sidebar::{Row, RowKey, Section};
+pub(crate) use table::{Target, column_title};
+
+use crate::{
+    action::{commit_menu, sidebar_menu},
+    env::{Env, WindowCommand},
+    notice::{Notice, sentence},
+    repository::{Opened, now},
+    split::{Axis, split},
+    widget::inside,
+};
+use egui::{Id, Key, KeyboardShortcut, Modifiers, Rect, Response, RichText, Ui, vec2};
+use filter::FilterBar;
+use gitgrs_git::{CommitId, RefName, WalkOrder, WalkRequest};
+use gitgrs_history::HistoryRequest;
+use gitgrs_settings::{HistoryPreferences, Orientation};
+use gitgrs_worker::JobFailure;
+use inspector::Inspector;
+use label::{Labels, labels};
+use loader::Loader;
+use refs::RefList;
+use search::{Search, Step};
+use sidebar::tips;
+use std::sync::Arc;
+use table::{CommitTable, Contents};
+
+mod details;
+mod filter;
+mod graph;
+mod inspector;
+mod label;
+mod loader;
+mod refs;
+mod search;
+mod sidebar;
+mod sidebar_view;
+mod table;
+
+/// How high the bar with the two buttons under the sidebar is.
+const SWITCHER_HEIGHT: f32 = 50.0;
+const SEARCH_HEIGHT: f32 = 46.0;
+/// How high the bar is that says that a filter is on.
+const REMINDER_HEIGHT: f32 = 32.0;
+
+/// The commits that the selected refs lead to.
+pub(crate) struct HistoryView {
+    opened: Arc<Opened>,
+    labels: Labels,
+    refs: RefList,
+    loader: Loader,
+    table: CommitTable,
+    search: Search,
+    filter: FilterBar,
+    inspector: Inspector,
+    selected: Option<Selected>,
+    goal: Option<Goal>,
+}
+
+/// A commit, and the row it was last seen in.
+#[derive(Clone, Copy, Debug)]
+struct Selected {
+    commit: CommitId,
+    row: usize,
+}
+
+/// What to select once it has been loaded.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Goal {
+    First,
+    Commit(CommitId),
+}
+
+/// For how many rows a lane may be idle.
+fn patience(preferences: &HistoryPreferences) -> Option<u32> {
+    let patience = 10_u32.checked_shl(preferences.collapse_patience.get());
+    patience.filter(|_| preferences.collapse_lanes)
+}
+
+fn walk_order(preferences: &HistoryPreferences) -> WalkOrder {
+    if preferences.topological_order {
+        WalkOrder::Topology
+    } else {
+        WalkOrder::Time
+    }
+}
+
+impl HistoryView {
+    pub(crate) fn new(opened: Arc<Opened>, start: RowKey, env: &Env<'_>) -> Self {
+        let mut view = Self {
+            labels: labels(&opened.snapshot),
+            refs: RefList::new(start),
+            loader: Loader::default(),
+            table: CommitTable::default(),
+            search: Search::default(),
+            filter: FilterBar::new(&opened),
+            inspector: Inspector::default(),
+            selected: None,
+            goal: None,
+            opened,
+        };
+        view.refs.update(&view.opened, env);
+        view.select_ref(env);
+        view
+    }
+
+    /// Show the repository as it is now.
+    pub(crate) fn update(&mut self, opened: Arc<Opened>, env: &Env<'_>) {
+        self.labels = labels(&opened.snapshot);
+        self.opened = opened;
+        self.refs.update(&self.opened, env);
+        self.goal = self.selected.map(|selected| Goal::Commit(selected.commit));
+        self.load(env);
+    }
+
+    /// Load the commits of the selected row, and go to the newest.
+    fn select_ref(&mut self, env: &Env<'_>) {
+        let tip = match self.refs.selected() {
+            RowKey::Ref(_) => self.tips(env).first().copied(),
+            _ => None,
+        };
+        self.goal = Some(tip.map(Goal::Commit).unwrap_or(Goal::First));
+        self.load(env);
+    }
+
+    fn tips(&self, env: &Env<'_>) -> Vec<CommitId> {
+        let with_upstream = env.preferences.history.show_upstream;
+        tips(&self.opened.snapshot, self.refs.selected(), with_upstream)
+    }
+
+    fn load(&mut self, env: &Env<'_>) {
+        let preferences = &env.preferences.history;
+        let request = HistoryRequest {
+            walk: WalkRequest {
+                tips: self.tips(env),
+                hidden: Vec::new(),
+                order: walk_order(preferences),
+            },
+            filter: self.filter.filter(self.labels.keys().copied()),
+            mainline: self.mainline(env),
+            patience: patience(preferences),
+        };
+        let repository = self.opened.repository.clone();
+        let range = self.filter.range();
+        self.loader.start(env.spawner, repository, request, range);
+    }
+
+    /// The commits whose history stays in the first lanes.
+    fn mainline(&self, env: &Env<'_>) -> Vec<CommitId> {
+        let snapshot = &self.opened.snapshot;
+        let commit = |name: &RefName| {
+            let mut refs = snapshot.refs.iter();
+            refs.find(|reference| reference.name == *name)
+                .map(|reference| reference.commit)
+        };
+        let head = snapshot
+            .head
+            .commit()
+            .filter(|_| env.preferences.history.mainline_head);
+        let selected = match self.refs.selected() {
+            RowKey::Ref(name) => commit(name),
+            _ => None,
+        };
+        let marked = self.opened.settings.mainline.iter().filter_map(commit);
+        marked.chain(head).chain(selected).collect()
+    }
+
+    /// Take over what the jobs have found.
+    fn poll(&mut self, env: &mut Env<'_>) {
+        self.refs.poll();
+        let progress = self.loader.poll();
+        if progress.is_replaced {
+            self.search.restart();
+        }
+        if progress.is_replaced || progress.has_grown || progress.end.is_some() {
+            self.reach_goal();
+        }
+        match &progress.end {
+            Some(Err(JobFailure::Failed(error))) if self.filter.range().is_some() => {
+                self.filter.problem = sentence(&error.to_string());
+            }
+            Some(Err(JobFailure::Failed(error))) => {
+                env.report(Notice::error("The history could not be read", error));
+            }
+            _ => {}
+        }
+        let found = self
+            .search
+            .poll(env, &self.opened.repository, self.loader.history());
+        if let Some(row) = found {
+            self.select_row(row, env);
+        }
+    }
+
+    /// Select what was wanted, if it has been loaded or never will be.
+    fn reach_goal(&mut self) {
+        let history = self.loader.history();
+        let row = match self.goal {
+            None => return,
+            Some(Goal::First) => Some(0),
+            Some(Goal::Commit(commit)) => history.position(commit),
+        };
+        let row = row.or_else(|| (!self.loader.is_loading()).then_some(0));
+        let commit = row.and_then(|row| Some((row, history.commit(row)?.id)));
+        if let Some((row, commit)) = commit {
+            let is_new = self
+                .selected
+                .is_none_or(|selected| selected.commit != commit);
+            self.selected = Some(Selected { commit, row });
+            self.goal = None;
+            if is_new {
+                self.table
+                    .scroll
+                    .reveal_row(CommitTable::rows(history), row);
+            }
+        } else if !self.loader.is_loading() {
+            self.selected = None;
+            self.goal = None;
+        }
+    }
+
+    /// The row of the selected commit, if the list still has it.
+    fn selected_row(&self) -> Option<usize> {
+        let selected = self.selected?;
+        let commit = self.loader.history().commit(selected.row)?;
+        (commit.id == selected.commit).then_some(selected.row)
+    }
+
+    fn select_row(&mut self, row: usize, env: &mut Env<'_>) {
+        let history = self.loader.history();
+        let Some(commit) = history.commit(row) else {
+            return;
+        };
+        let commit = commit.id;
+        self.goal = None;
+        self.selected = Some(Selected { commit, row });
+        self.table
+            .scroll
+            .reveal_row(CommitTable::rows(history), row);
+        env.command(WindowCommand::SetPrimarySelection(commit.to_string()));
+    }
+
+    pub(crate) fn is_searching(&self) -> bool {
+        self.search.is_open
+    }
+
+    /// Show or hide the search bar.
+    pub(crate) fn toggle_search(&mut self, ui: &Ui) {
+        if self.search.is_open {
+            self.search.close();
+            self.filter.is_open = false;
+            ui.memory_mut(|memory| memory.request_focus(Id::unique("commits")));
+        } else {
+            self.search.open("", self.selected_row());
+        }
+    }
+
+    /// Draw the view in `rect`.
+    pub(crate) fn show(&mut self, ui: &mut Ui, rect: Rect, env: &mut Env<'_>) {
+        self.react_to_keys(ui, env);
+        self.poll(env);
+        let rect = self.show_bars(ui, rect, env);
+        let mut sizes = *env.files.window.get();
+        let before = sizes;
+        let theme = env.theme;
+        let id = Id::unique("history");
+        let sidebar_width = &mut sizes.history_sidebar;
+        let (sidebar, rest) = split(ui, id.with(0), rect, Axis::Horizontal, sidebar_width, theme);
+        let (list, details) = match env.preferences.interface.orientation {
+            Orientation::Horizontal => {
+                let width = &mut sizes.details;
+                let (details, list) = split(ui, id.with(1), rest, Axis::Horizontal, width, theme);
+                (list, details)
+            }
+            Orientation::Vertical => {
+                split(ui, id.with(2), rest, Axis::Vertical, &mut sizes.list, theme)
+            }
+        };
+        if sizes != before {
+            env.files.window.update(move |window| *window = sizes);
+        }
+        self.show_sidebar(ui, sidebar, env);
+        self.show_list(ui, list, env);
+        let commit = self.selected.map(|selected| selected.commit);
+        self.inspector.show(ui, details, commit, &self.opened, env);
+    }
+
+    fn react_to_keys(&mut self, ui: &Ui, env: &mut Env<'_>) {
+        let pressed = |modifiers, key| {
+            let shortcut = KeyboardShortcut::new(modifiers, key);
+            ui.input_mut(|input| input.consume_shortcut(&shortcut))
+        };
+        let command_shift = Modifiers::COMMAND | Modifiers::SHIFT;
+        let step = if pressed(command_shift, Key::G) {
+            Some(Step::Previous)
+        } else {
+            pressed(Modifiers::COMMAND, Key::G).then_some(Step::Next)
+        };
+        self.step(step, env);
+        if pressed(Modifiers::COMMAND, Key::F) {
+            self.toggle_search(ui);
+        }
+        let focus = |name| ui.memory_mut(|memory| memory.request_focus(Id::unique(name)));
+        if pressed(Modifiers::ALT, Key::ArrowUp) {
+            focus("commits");
+        }
+        if pressed(Modifiers::ALT, Key::ArrowLeft) {
+            focus("sidebar");
+        }
+        self.inspector.react_to_keys(ui);
+    }
+
+    fn step(&mut self, step: Option<Step>, env: &mut Env<'_>) {
+        let row = step.and_then(|step| self.search.step(step, self.selected_row()));
+        if let Some(row) = row {
+            self.select_row(row, env);
+        }
+    }
+
+    /// Draw the search bar and the filter bar if they are open. Returns what they leave.
+    fn show_bars(&mut self, ui: &mut Ui, rect: Rect, env: &mut Env<'_>) -> Rect {
+        let mut rect = rect;
+        if self.search.is_open {
+            let (bar, rest) = rect.split_top_bottom_at_y(rect.top() + SEARCH_HEIGHT);
+            self.show_search(ui, bar, env);
+            rect = rest;
+        }
+        if self.filter.is_open {
+            let (bar, rest) = rect.split_top_bottom_at_y(rect.top() + filter::HEIGHT);
+            ui.painter().rect_filled(bar, 0.0, env.theme.surface.pane);
+            let margin = vec2(12.0, 6.0);
+            self.filter.show(&mut inside(ui, bar.shrink2(margin)), env);
+            rect = rest;
+        } else if self.filter.is_active() {
+            let (bar, rest) = rect.split_top_bottom_at_y(rect.top() + REMINDER_HEIGHT);
+            self.show_reminder(ui, bar, env);
+            rect = rest;
+        }
+        if self.filter.apply(ui, &self.opened, env) {
+            self.goal = self.selected.map(|selected| Goal::Commit(selected.commit));
+            self.load(env);
+        }
+        rect
+    }
+
+    /// Say that the list does not hold every commit.
+    fn show_reminder(&mut self, ui: &mut Ui, rect: Rect, env: &Env<'_>) {
+        ui.painter()
+            .rect_filled(rect, 0.0, env.theme.surface.selected);
+        let mut ui = inside(ui, rect.shrink2(vec2(12.0, 4.0)));
+        ui.horizontal(|ui| {
+            let text = if self.loader.is_loading() {
+                format!("Filtering, {} commits examined", self.loader.examined())
+            } else {
+                "A filter leaves out some commits".to_owned()
+            };
+            ui.label(RichText::new(text).color(env.theme.ink.text));
+            self.filter.is_open |= ui.button("Change").clicked();
+            if ui.button("Clear").clicked() {
+                self.filter.clear();
+            }
+        });
+    }
+
+    fn show_search(&mut self, ui: &mut Ui, rect: Rect, env: &mut Env<'_>) {
+        ui.painter().rect_filled(rect, 0.0, env.theme.surface.pane);
+        let mut bar = inside(ui, rect.shrink2(vec2(12.0, 6.0)));
+        let action = self.search.show(&mut bar, env, self.selected_row());
+        self.step(action.step, env);
+        self.filter.is_open ^= action.toggles_filter;
+        if ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape)) {
+            self.toggle_search(ui);
+        }
+    }
+
+    fn show_sidebar(&mut self, ui: &mut Ui, rect: Rect, env: &mut Env<'_>) {
+        ui.painter().rect_filled(rect, 0.0, env.theme.surface.pane);
+        let (list, switch) = rect.split_top_bottom_at_y(rect.bottom() - SWITCHER_HEIGHT);
+        let mut chosen = None;
+        let menu = |row: &Row, response: &Response| {
+            if let Some(action) = sidebar_menu(response, row, &self.opened) {
+                chosen = Some(action);
+            }
+        };
+        if self.refs.show(ui, list, &self.opened, env, menu) {
+            self.select_ref(env);
+        }
+        if let Some(action) = chosen {
+            action.perform(&self.opened, env);
+        }
+        self.inspector.show_switcher(ui, switch, env);
+    }
+
+    fn show_list(&mut self, ui: &mut Ui, rect: Rect, env: &mut Env<'_>) {
+        ui.painter()
+            .rect_filled(rect, 0.0, env.theme.surface.content);
+        let contents = Contents {
+            history: self.loader.history(),
+            labels: &self.labels,
+            columns: &env.preferences.general.columns,
+            selected: self.selected_row(),
+            found: self.search.found(),
+            now: now(),
+            theme: env.theme,
+        };
+        let mut chosen = None;
+        let columns = &env.preferences.general.columns;
+        let menu = |target: Target<'_>, response: &Response| {
+            if let Some(action) = commit_menu(response, target, &self.opened, columns) {
+                chosen = Some(action);
+            }
+        };
+        let action = self.table.show(ui, rect, &contents, menu);
+        if let Some(action) = chosen {
+            action.perform(&self.opened, env);
+        }
+        if let Some(row) = action.selected {
+            self.select_row(row, env);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

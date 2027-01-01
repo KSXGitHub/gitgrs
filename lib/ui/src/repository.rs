@@ -1,0 +1,170 @@
+use bstr::{BString, ByteSlice};
+use gitgrs_git::{
+    BranchName, CommitId, GitResult, Head, Ref, RefKind, RefName, RefSnapshot, RemoteName,
+    Repository, Timestamp,
+};
+use gitgrs_text::{CustomLink, ZonedDateTime};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+
+/// A repository as it was when it was last read.
+#[derive(Debug)]
+pub(crate) struct Opened {
+    pub(crate) repository: Repository,
+    pub(crate) snapshot: Arc<RefSnapshot>,
+    pub(crate) settings: RepositorySettings,
+}
+
+/// What the configuration of the repository tells this program.
+#[derive(Debug, Default)]
+pub(crate) struct RepositorySettings {
+    pub(crate) main_remote: Option<RemoteName>,
+    /// The refs whose history stays in the first lanes.
+    pub(crate) mainline: Vec<RefName>,
+    /// What counts as a link in the message of a commit, apart from addresses.
+    pub(crate) links: Vec<CustomLink>,
+    pub(crate) filter: KeptFilter,
+}
+
+/// The filter of the history that the repository was left with.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(crate) struct KeptFilter {
+    pub(crate) is_kept: bool,
+    pub(crate) paths: String,
+    pub(crate) only_labelled: bool,
+}
+
+/// What the header bar says about the repository.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(crate) struct Heading {
+    /// The name and the folder it is in.
+    pub(crate) title: String,
+    pub(crate) branch: String,
+    /// What the window system calls the window.
+    pub(crate) window: String,
+}
+
+/// The current time, in seconds since 1970.
+pub(crate) fn now() -> i64 {
+    Timestamp::now(0).seconds
+}
+
+/// The current time in the timezone of the user.
+pub(crate) fn local_time() -> ZonedDateTime {
+    ZonedDateTime::now()
+}
+
+impl Opened {
+    pub(crate) fn read(repository: Repository) -> GitResult<Self> {
+        Ok(Self {
+            snapshot: Arc::new(repository.refs()?),
+            settings: RepositorySettings::read(&repository),
+            repository,
+        })
+    }
+
+    /// Every branch of every remote.
+    pub(crate) fn remote_branches(&self) -> Vec<RefName> {
+        let names = self.snapshot.refs.iter().map(|reference| &reference.name);
+        let branches = names.filter(|name| name.kind() == RefKind::RemoteBranch);
+        branches.cloned().collect()
+    }
+
+    fn find(&self, name: &RefName) -> Option<&Ref> {
+        let mut refs = self.snapshot.refs.iter();
+        refs.find(|reference| reference.name == *name)
+    }
+
+    pub(crate) fn commit_of(&self, name: &RefName) -> Option<CommitId> {
+        Some(self.find(name)?.commit)
+    }
+
+    pub(crate) fn upstream_of(&self, name: &RefName) -> Option<&RefName> {
+        self.find(name)?.upstream.as_ref()
+    }
+
+    /// The remote that a ref belongs to, and what it is called there.
+    pub(crate) fn split_remote(&self, name: &RefName) -> Option<(RemoteName, BranchName)> {
+        let remotes = self.snapshot.remotes.iter();
+        let split =
+            remotes.filter_map(|remote| Some((remote.clone(), remote.tracked_branch(name)?)));
+        // One remote can have a name that another one begins with.
+        split.max_by_key(|(remote, _)| remote.as_bstr().len())
+    }
+
+    /// What a branch of a remote is called without the name of the remote.
+    pub(crate) fn local_name(&self, name: &RefName) -> String {
+        match self.split_remote(name) {
+            Some((_, branch)) => branch.to_string(),
+            None => name.short().to_string(),
+        }
+    }
+
+    pub(crate) fn heading(&self) -> Heading {
+        let location = self.repository.location();
+        let name = location.name();
+        let parent = location.work_dir.as_deref().and_then(Path::parent);
+        Heading {
+            title: match parent {
+                Some(parent) => format!("{name} ({})", abbreviate_home(parent)),
+                None => name.clone(),
+            },
+            branch: match &self.snapshot.head {
+                Head::Branch { name, .. } => name.to_string(),
+                Head::Detached(_) => "HEAD".to_owned(),
+                Head::Unborn(_) | Head::Unreadable => String::new(),
+            },
+            window: format!("{name} - gitgrs"),
+        }
+    }
+}
+
+impl KeptFilter {
+    fn read(repository: &Repository) -> Self {
+        let flag = |key: &str| repository.config_flag(key).unwrap_or_default();
+        if !flag("gitg.filter.path-use-repo-config") {
+            return Self::default();
+        }
+        let paths = repository.config_value("gitg.filter.path");
+        Self {
+            is_kept: true,
+            paths: paths.unwrap_or_default().to_string(),
+            only_labelled: flag("gitg.filter.decorated"),
+        }
+    }
+}
+
+impl RepositorySettings {
+    fn read(repository: &Repository) -> Self {
+        let value = |key: &str| repository.config_value(key);
+        let main_remote = value("gitg.main-remote").unwrap_or_else(|| BString::from("origin"));
+        let default_branch = || {
+            let name = value("init.defaultBranch")?;
+            Some(BString::from(format!("refs/heads/{name}")))
+        };
+        let mainline = value("gitg.mainline")
+            .or_else(default_branch)
+            .unwrap_or_default();
+        let names = mainline.split_str(",").map(ByteSlice::trim);
+        Self {
+            main_remote: RemoteName::new(main_remote).ok(),
+            links: Vec::new(),
+            filter: KeptFilter::read(repository),
+            mainline: names.map(RefName::new).filter_map(Result::ok).collect(),
+        }
+    }
+}
+
+/// The path with the home directory as `~`.
+pub(crate) fn abbreviate_home(path: &Path) -> String {
+    let home = std::env::home_dir();
+    let below = home.as_ref().and_then(|home| path.strip_prefix(home).ok());
+    let path = match below {
+        Some(below) if below.as_os_str().is_empty() => PathBuf::from("~"),
+        Some(below) => Path::new("~").join(below),
+        None => path.to_owned(),
+    };
+    path.to_string_lossy().into_owned()
+}

@@ -1453,6 +1453,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "gitgrs-ui"
+version = "0.0.0"
+dependencies = [
+ "bstr",
+ "derive_more",
+ "egui",
+ "gitgrs-change",
+ "gitgrs-diff",
+ "gitgrs-fixture",
+ "gitgrs-git",
+ "gitgrs-highlight",
+ "gitgrs-history",
+ "gitgrs-lanes",
+ "gitgrs-raster",
+ "gitgrs-remote",
+ "gitgrs-settings",
+ "gitgrs-text",
+ "gitgrs-viewport",
+ "gitgrs-worker",
+ "jiff",
+ "pipe-trait",
+ "pretty_assertions",
+ "tempfile",
+ "text-block-macros",
+ "unicode-segmentation",
+ "unicode-width",
+]
+
+[[package]]
 name = "gitgrs-viewport"
 version = "0.0.0"
 dependencies = [
@@ -4207,6 +4236,12 @@ dependencies = [
  "rustix",
  "windows-sys 0.61.2",
 ]
+
+[[package]]
+name = "text-block-macros"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f1ecd6317fa97541e6cfcdf79c1917ccb8f7a10ec9ece27aaadf5b2b6ccad3e8"
 
 [[package]]
 name = "thiserror"

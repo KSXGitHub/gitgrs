@@ -1,0 +1,188 @@
+use super::cells::{Cell, cells_in};
+use egui::{
+    Color32, FontId, Painter, Pos2, Vec2,
+    text::{LayoutJob, TextFormat, TextWrapping},
+    vec2,
+};
+use gitgrs_highlight::{Colour, Span};
+use gitgrs_settings::{DiffText, Preferences};
+use std::ops::Range;
+
+/// The sizes of fonts are those of a desktop with 96 dots per inch.
+const POINTS_PER_TYPOGRAPHIC_POINT: f32 = 96.0 / 72.0;
+
+/// The measures of text in cells of the same width.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Grid {
+    pub(crate) font: FontId,
+    /// The size of a cell.
+    pub(crate) cell: Vec2,
+    /// How many columns there are between two tab stops.
+    pub(crate) tab: usize,
+}
+
+/// Cells that are drawn together.
+struct Run {
+    bytes: Range<usize>,
+    column: usize,
+    kind: Kind,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Kind {
+    Letters,
+    /// A letter that is two columns wide. Each is drawn on its own, because the font it
+    /// comes from may make it wider or narrower.
+    Wide,
+    /// A letter that moves others or draws nothing. It is drawn as a sign, so that nobody
+    /// can hide something behind it.
+    Control,
+    Blank,
+}
+
+impl Kind {
+    fn of(text: &str, cell: Cell) -> Self {
+        let rest = text.get(cell.start..).unwrap_or_default();
+        match rest.chars().next() {
+            Some('\t' | ' ') | None => Self::Blank,
+            Some('\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}') => {
+                Self::Control
+            }
+            Some(letter) if letter.is_control() => Self::Control,
+            Some(_) if cell.width > 1 => Self::Wide,
+            Some(_) => Self::Letters,
+        }
+    }
+}
+
+/// The cells of some columns, in as few runs as possible.
+fn runs(text: &str, tab: usize, columns: Range<usize>) -> Vec<Run> {
+    let mut runs: Vec<Run> = Vec::new();
+    for cell in cells_in(text, tab, columns) {
+        let kind = Kind::of(text, cell);
+        match runs.last_mut() {
+            // A space between two words goes along with them.
+            Some(run)
+                if run.kind == Kind::Letters
+                    && (kind == Kind::Letters || text.get(cell.start..cell.end) == Some(" ")) =>
+            {
+                run.bytes.end = cell.end;
+            }
+            _ if kind == Kind::Blank => {}
+            _ => runs.push(Run {
+                bytes: cell.start..cell.end,
+                column: cell.column,
+                kind,
+            }),
+        }
+    }
+    runs
+}
+
+pub(crate) fn colour(colour: Colour) -> Color32 {
+    let [red, green, blue] = colour.0;
+    Color32::from_rgb(red, green, blue)
+}
+
+impl Grid {
+    /// What the preferences ask for.
+    pub(crate) fn preferred(painter: &Painter, preferences: &Preferences, text: DiffText) -> Self {
+        let size = preferences.interface.monospace_size.get();
+        #[expect(clippy::cast_precision_loss, reason = "a font size is bounded")]
+        let size = size as f32 * POINTS_PER_TYPOGRAPHIC_POINT;
+        let tab = usize::try_from(text.tab_width.get()).unwrap_or(1);
+        Self::new(painter, size, tab)
+    }
+
+    pub(crate) fn new(painter: &Painter, size: f32, tab: usize) -> Self {
+        let font = FontId::monospace(size);
+        // The width of many letters, so that what rounding does to one does not add up.
+        let many = "0".repeat(100);
+        let galley = painter.layout_no_wrap(many, font.clone(), Color32::WHITE);
+        let cell = vec2(galley.size().x / 100.0, (size * 1.38).ceil());
+        Self { font, cell, tab }
+    }
+
+    /// The height of a row in whole points.
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a font size is bounded by the preferences"
+    )]
+    pub(crate) fn row_height(&self) -> u32 {
+        self.cell.y as u32
+    }
+
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "it only places what is on screen"
+    )]
+    pub(crate) fn width(&self, columns: usize) -> f32 {
+        self.cell.x * columns as f32
+    }
+
+    /// Draw some columns of a line, whose first column is at `origin`.
+    pub(crate) fn paint(
+        &self,
+        painter: &Painter,
+        origin: Pos2,
+        text: &str,
+        columns: Range<usize>,
+        spans: &[Span],
+        ink: Color32,
+    ) {
+        for run in runs(text, self.tab, columns) {
+            let position = origin + vec2(self.width(run.column), 0.0);
+            let part = text.get(run.bytes.clone()).unwrap_or_default();
+            let job = match run.kind {
+                Kind::Control => {
+                    let sign = format!("{:X}", part.chars().next().map(u32::from).unwrap_or(0));
+                    let font = FontId::monospace(self.font.size * 0.5);
+                    LayoutJob::simple_singleline(sign, font, Color32::from_rgb(230, 97, 0))
+                }
+                _ => self.coloured(part, run.bytes, spans, ink),
+            };
+            let galley = painter.layout_job(job);
+            // Another font may have another height.
+            let down = (self.cell.y - galley.size().y) / 2.0;
+            painter.galley(position + vec2(0.0, down), galley, ink);
+        }
+    }
+
+    /// A part of a line in the colours of its syntax.
+    fn coloured(&self, part: &str, bytes: Range<usize>, spans: &[Span], ink: Color32) -> LayoutJob {
+        let mut job = LayoutJob {
+            wrap: TextWrapping::no_max_width(),
+            break_on_newline: false,
+            ..LayoutJob::default()
+        };
+        let plain = TextFormat::simple(self.font.clone(), ink);
+        let mut end = 0_usize;
+        let mut done = 0_usize;
+        for span in spans {
+            let start = end;
+            end = end.saturating_add(span.length as usize);
+            if end <= bytes.start {
+                continue;
+            }
+            if start >= bytes.end {
+                break;
+            }
+            let to = end.min(bytes.end).saturating_sub(bytes.start);
+            let format = TextFormat {
+                color: colour(span.colour),
+                italics: span.is_italic,
+                ..plain.clone()
+            };
+            if let Some(text) = part.get(done..to) {
+                job.append(text, 0.0, format);
+                done = to;
+            }
+        }
+        job.append(part.get(done..).unwrap_or_default(), 0.0, plain);
+        job
+    }
+}
+
+#[cfg(test)]
+mod tests;

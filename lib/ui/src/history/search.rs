@@ -1,0 +1,208 @@
+use crate::{
+    env::Env,
+    icon::Icon,
+    widget::{describe, icon_button},
+};
+use egui::{Align, Id, Key, Layout, Modifiers, RichText, TextEdit, Ui};
+use gitgrs_git::{GitError, Repository};
+use gitgrs_history::{History, SearchQuery, search};
+use gitgrs_worker::Stream;
+use std::{collections::BTreeSet, ops::Bound, sync::Arc};
+
+const WIDTH: f32 = 500.0;
+
+/// Looks for a text in the list of commits.
+#[derive(Default)]
+pub(crate) struct Search {
+    pub(crate) is_open: bool,
+    text: String,
+    query: Option<Arc<SearchQuery>>,
+    /// The rows that match.
+    found: BTreeSet<usize>,
+    job: Option<Stream<Vec<usize>, GitError>>,
+    /// How many chunks of the history a job has been given.
+    given: usize,
+    /// How many of them have been looked at.
+    searched: usize,
+    /// Where the user was when they began to type.
+    origin: usize,
+    /// Whether to go to the first match once there is one.
+    is_seeking: bool,
+    wants_focus: bool,
+}
+
+/// What the user asked of the search bar.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct SearchAction {
+    pub(crate) step: Option<Step>,
+    pub(crate) toggles_filter: bool,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Step {
+    Next,
+    Previous,
+}
+
+impl Search {
+    pub(crate) fn field() -> Id {
+        Id::unique("search")
+    }
+
+    /// Show the search bar, and start with what has been typed.
+    pub(crate) fn open(&mut self, typed: &str, selected: Option<usize>) {
+        self.is_open = true;
+        self.wants_focus = true;
+        self.text.push_str(typed);
+        self.edited(selected);
+    }
+
+    pub(crate) fn close(&mut self) {
+        *self = Self::default();
+    }
+
+    /// The rows that match.
+    pub(crate) fn found(&self) -> &BTreeSet<usize> {
+        &self.found
+    }
+
+    fn edited(&mut self, selected: Option<usize>) {
+        self.query = SearchQuery::new(&self.text).map(Arc::new);
+        self.origin = selected.unwrap_or_default();
+        self.restart();
+        self.is_seeking = self.query.is_some();
+    }
+
+    /// Look at every commit again, because the rows have changed.
+    pub(crate) fn restart(&mut self) {
+        self.found.clear();
+        self.job = None;
+        self.given = 0;
+        self.searched = 0;
+    }
+
+    /// Collect what has been found. Returns the row to go to.
+    pub(crate) fn poll(
+        &mut self,
+        env: &Env<'_>,
+        repository: &Repository,
+        history: &History,
+    ) -> Option<usize> {
+        let query = self.query.clone()?;
+        if let Some(job) = &mut self.job {
+            for rows in job.drain() {
+                let first = history.first_row(self.searched);
+                self.searched = self.searched.saturating_add(1);
+                self.found
+                    .extend(rows.iter().map(|row| first.saturating_add(*row)));
+            }
+            if job.poll_end().is_some() {
+                self.job = None;
+            }
+        }
+        let chunks = history.chunks();
+        if self.job.is_none() && self.given < chunks.len() {
+            let rest: Vec<_> = chunks.iter().skip(self.given).cloned().collect();
+            self.given = chunks.len();
+            self.searched = self.given.saturating_sub(rest.len());
+            let repository = repository.clone();
+            self.job = Some(env.spawner.stream(move |cancel, outbox| {
+                search(&repository, &rest, &query, cancel, |rows| outbox.send(rows))
+            }));
+        }
+        self.seek()
+    }
+
+    /// The first match from where the user was, as soon as it is known.
+    fn seek(&mut self) -> Option<usize> {
+        if !self.is_seeking {
+            return None;
+        }
+        let next = self.found.range(self.origin..).next();
+        let next = next.or_else(|| self.found.first().filter(|_| self.job.is_none()));
+        self.is_seeking = next.is_none() && self.job.is_some();
+        next.copied()
+    }
+
+    /// The next match after the selected row, or the first one after the last.
+    pub(crate) fn step(&self, step: Step, selected: Option<usize>) -> Option<usize> {
+        let found = &self.found;
+        let Some(row) = selected else {
+            return found.first().copied();
+        };
+        match step {
+            Step::Next => {
+                let mut after = found.range((Bound::Excluded(row), Bound::Unbounded));
+                after.next().or_else(|| found.first()).copied()
+            }
+            Step::Previous => found
+                .range(..row)
+                .next_back()
+                .or_else(|| found.last())
+                .copied(),
+        }
+    }
+
+    /// Say how many matches there are, and which of them is selected.
+    fn summary(&self, selected: Option<usize>) -> String {
+        let count = self.found.len();
+        let position = selected.filter(|row| self.found.contains(row));
+        let position = position.map(|row| self.found.range(..=row).count());
+        match position {
+            _ if self.query.is_none() => String::new(),
+            _ if count == 0 && self.job.is_some() => "Searching…".to_owned(),
+            _ if count == 0 => "No commit matches".to_owned(),
+            Some(position) => format!("{position} of {count}"),
+            None => format!("{count} found"),
+        }
+    }
+
+    pub(crate) fn show(
+        &mut self,
+        ui: &mut Ui,
+        env: &Env<'_>,
+        selected: Option<usize>,
+    ) -> SearchAction {
+        let mut action = SearchAction::default();
+        // The field would give up the focus on Enter.
+        if ui.memory(|memory| memory.has_focus(Self::field())) {
+            action.step = pressed_step(ui);
+        }
+        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+            let margin = (ui.available_width() - WIDTH).max(0.0) / 2.0;
+            ui.add_space(margin);
+            let field = TextEdit::singleline(&mut self.text)
+                .id(Self::field())
+                .hint_text("Subject, message, author or ID")
+                .desired_width(WIDTH - 210.0);
+            let field = ui.add(field);
+            describe(&field, "Search");
+            if self.wants_focus {
+                field.request_focus();
+                self.wants_focus = false;
+            }
+            if field.changed() {
+                self.edited(selected);
+            }
+            if icon_button(ui, Icon::Up, "Previous result", env.theme).clicked() {
+                action.step = Some(Step::Previous);
+            }
+            if icon_button(ui, Icon::Down, "Next result", env.theme).clicked() {
+                action.step = Some(Step::Next);
+            }
+            action.toggles_filter = ui.button("Filter…").clicked();
+            ui.label(RichText::new(self.summary(selected)).color(env.theme.ink.dim));
+        });
+        action
+    }
+}
+
+/// The arrows do in the field what the buttons beside it do.
+fn pressed_step(ui: &Ui) -> Option<Step> {
+    let pressed = |modifiers, key| ui.input_mut(|input| input.consume_key(modifiers, key));
+    if pressed(Modifiers::NONE, Key::ArrowUp) || pressed(Modifiers::SHIFT, Key::Enter) {
+        return Some(Step::Previous);
+    }
+    let is_next = pressed(Modifiers::NONE, Key::ArrowDown) || pressed(Modifiers::NONE, Key::Enter);
+    is_next.then_some(Step::Next)
+}

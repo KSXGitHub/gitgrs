@@ -1,0 +1,111 @@
+use super::{DiffRows, Side};
+use crate::{
+    diff::content::{Comparison, DiffOptions, TextDiff, read},
+    text::TextRows,
+};
+use gitgrs_diff::Version;
+use gitgrs_fixture::Fixture;
+use gitgrs_git::Repository;
+use gitgrs_worker::Cancel;
+use pretty_assertions::assert_eq;
+use std::sync::Arc;
+use text_block_macros::text_block_fnl;
+
+const OLD: &str = text_block_fnl! {
+    "first"
+    "let sum = left + right;"
+    "gone"
+    "last"
+};
+const NEW: &str = text_block_fnl! {
+    "first"
+    "let sum = left - right;"
+    "last"
+    "more"
+};
+
+fn diff() -> Arc<TextDiff> {
+    compare(OLD, NEW)
+}
+
+fn compare(old: &str, new: &str) -> Arc<TextDiff> {
+    let fixture = Fixture::new();
+    fixture.commit_file("file", old, "Begin");
+    fixture.commit_file("file", new, "Change");
+    let repository = Repository::open(fixture.path()).expect("open the repository");
+    let tree = |revision: &str| {
+        let id = repository.resolve(revision.into()).expect("resolve it");
+        repository.commit(id).expect("read the commit").tree
+    };
+    let changes = repository.tree_changes(tree("HEAD~1"), tree("HEAD"), &Cancel::default());
+    let changes = changes.expect("compare the trees");
+    let mut reader = repository.content_reader().expect("read contents");
+    match read(&mut reader, &changes[0], DiffOptions::default()) {
+        Ok(Comparison::Text(diff)) => Arc::new(diff),
+        other => panic!("no text: {other:?}"),
+    }
+}
+
+fn texts(rows: &DiffRows) -> Vec<String> {
+    (0..rows.count())
+        .map(|row| rows.text(row).into_owned())
+        .collect()
+}
+
+#[test]
+fn one_column_shows_what_was_removed_above_what_was_added() {
+    let rows = DiffRows::new(diff(), Side::Both);
+    let expected = [
+        "@@ -1,4 +1,4 @@",
+        "first",
+        "let sum = left + right;",
+        "gone",
+        "let sum = left - right;",
+        "last",
+        "more",
+    ];
+    assert_eq!(texts(&rows), expected);
+    assert!((0..rows.count()).all(|row| rows.neighbour(row).is_none()));
+}
+
+#[test]
+fn two_columns_have_the_same_lines_beside_each_other() {
+    let diff = diff();
+    let old = DiffRows::new(Arc::clone(&diff), Side::Only(Version::Old));
+    let new = DiffRows::new(diff, Side::Only(Version::New));
+    let (old_texts, new_texts) = (texts(&old), texts(&new));
+    let pairs: Vec<_> = old_texts.iter().zip(&new_texts).skip(1).collect();
+    let pairs: Vec<_> = pairs
+        .iter()
+        .map(|(old, new)| (old.as_str(), new.as_str()))
+        .collect();
+    let expected = [
+        ("first", "first"),
+        ("let sum = left + right;", "let sum = left - right;"),
+        ("gone", ""),
+        ("last", "last"),
+        ("", "more"),
+    ];
+    assert_eq!(pairs, expected);
+    let neighbours = (0..old.count()).map(|row| old.neighbour(row).unwrap().into_owned());
+    assert_eq!(neighbours.collect::<Vec<_>>(), new_texts);
+}
+
+#[test]
+fn the_part_that_differs_is_found_where_lines_match_one_by_one() {
+    let (old, new) = (
+        "let sum = 1;\nlet one = 2;\n",
+        "let sum = 20;\nlet two = 2;\n",
+    );
+    let rows = DiffRows::new(compare(old, new), Side::Both);
+    let part = |row: usize| Some(rows.text(row).get(rows.part(row)?)?.to_owned());
+    let parts: Vec<_> = (0..rows.count()).map(part).collect();
+    let expected = [None, Some("1"), Some("one"), Some("20"), Some("two")];
+    assert_eq!(parts, expected.map(|part| part.map(ToOwned::to_owned)));
+}
+
+#[test]
+fn no_part_is_marked_where_two_lines_gave_way_to_one() {
+    let rows = DiffRows::new(diff(), Side::Both);
+    assert!((0..rows.count()).all(|row| rows.part(row).is_none()));
+}

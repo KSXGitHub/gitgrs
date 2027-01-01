@@ -9,8 +9,10 @@ pub struct WindowState {
     pub is_maximized: bool,
     pub history_sidebar: f32,
     pub staging_sidebar: f32,
-    /// The size of the details beside or above the list of commits.
+    /// The width of the details beside the list of commits.
     pub details: f32,
+    /// The height of the list of commits above the details.
+    pub list: f32,
     pub file_tree: f32,
 }
 
@@ -23,6 +25,7 @@ impl Default for WindowState {
             history_sidebar: 250.0,
             staging_sidebar: 315.0,
             details: 700.0,
+            list: 400.0,
             file_tree: 200.0,
         }
     }

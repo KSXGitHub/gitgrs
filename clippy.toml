@@ -3,6 +3,9 @@ allow-indexing-slicing-in-tests = true
 allow-panic-in-tests = true
 allow-unwrap-in-tests = true
 
+# Points and vectors of floats, whose arithmetic cannot panic.
+arithmetic-side-effects-allowed = ["egui::Pos2", "egui::Vec2"]
+
 # `println!` and `eprintln!` panic when the stream is closed.
 disallowed-macros = [
   { path = "std::println", reason = "panics on a closed stdout; write to a locked handle", allow-invalid = true },

@@ -1,0 +1,149 @@
+use super::sidebar::{Row, RowKey, divergence_text};
+use crate::{
+    icon::Icon,
+    list::{Entry, List},
+    scroll::Scroll,
+    theme::{SMALL_TEXT_SIZE, TEXT_SIZE, Theme},
+    widget::{elide_middle, elided, inside},
+};
+use egui::{Align2, CornerRadius, FontId, Id, Rect, Response, Ui, pos2, vec2};
+use gitgrs_git::{Divergence, RefName};
+use gitgrs_viewport::Rows;
+use std::collections::HashMap;
+
+const HEIGHT: u32 = 36;
+const INDENT: f32 = 12.0;
+/// What is left of the label of a row that is under no header.
+const MARGIN: f32 = 24.0;
+
+/// What the sidebar shows.
+pub(crate) struct Sidebar<'frame> {
+    pub(crate) rows: &'frame [Row],
+    pub(crate) selected: &'frame RowKey,
+    pub(crate) divergences: &'frame HashMap<RefName, Divergence>,
+    pub(crate) theme: &'frame Theme,
+}
+
+/// What the user did to the sidebar.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(crate) struct SidebarAction {
+    pub(crate) selected: Option<RowKey>,
+    /// A ref that was double-clicked.
+    pub(crate) activated: Option<RowKey>,
+    /// A header that was opened or closed.
+    pub(crate) toggled: Option<RowKey>,
+}
+
+impl Sidebar<'_> {
+    /// Draw the rows. `menu` is called for each of them.
+    pub(crate) fn show(
+        &self,
+        ui: &mut Ui,
+        rect: Rect,
+        scroll: &mut Scroll,
+        mut menu: impl FnMut(&Row, &Response),
+    ) -> SidebarAction {
+        let list = List {
+            id: Id::unique("sidebar"),
+            rect,
+            rows: Rows {
+                count: self.rows.len(),
+                height: HEIGHT,
+            },
+            selected: self.rows.iter().position(|row| row.key == *self.selected),
+            theme: self.theme,
+        };
+        let mut toggled = None;
+        let action = list.show(&inside(ui, rect), scroll, |ui, entry| {
+            let Some(row) = self.rows.get(entry.index) else {
+                return;
+            };
+            entry.describe(&row.label);
+            self.paint(ui, entry, row);
+            menu(row, &entry.response);
+            if row.is_open.is_some() && self.is_on_arrow(entry) {
+                toggled = Some(row.key.clone());
+            }
+        });
+        let key = |row: usize| self.rows.get(row).map(|row| row.key.clone());
+        let activated = action.activated.and_then(|row| self.rows.get(row));
+        let is_header = activated.is_some_and(|row| row.is_open.is_some());
+        let activated = activated.map(|row| row.key.clone());
+        SidebarAction {
+            selected: action.selected.and_then(key),
+            toggled: toggled.or_else(|| activated.clone().filter(|_| is_header)),
+            activated: activated.filter(|_| !is_header),
+        }
+    }
+
+    /// Whether the arrow of a header was clicked.
+    fn is_on_arrow(&self, entry: &Entry) -> bool {
+        let position = entry.response.interact_pointer_pos();
+        let label = entry.rect.left() + MARGIN + 2.0 * INDENT;
+        let is_left = position.is_some_and(|position| position.x < label);
+        // The second click of two has toggled the header as well.
+        entry.response.clicked() && !entry.response.double_clicked() && is_left
+    }
+
+    fn paint(&self, ui: &Ui, entry: &Entry, row: &Row) {
+        let painter = ui.painter_at(entry.rect);
+        let rect = entry.rect;
+        let surface = &self.theme.surface;
+        let radius = CornerRadius {
+            ne: 18,
+            se: 18,
+            ..CornerRadius::ZERO
+        };
+        let (fill, ink) = if entry.is_selected {
+            (Some(surface.selected), self.theme.ink.on_selected)
+        } else {
+            let fill = entry.response.hovered().then_some(surface.hovered);
+            (fill, self.theme.ink.text)
+        };
+        if let Some(fill) = fill {
+            painter.rect_filled(rect, radius, fill);
+        }
+        let mut left = rect.left() + MARGIN + INDENT * f32::from(row.depth);
+        if let Some(is_open) = row.is_open {
+            let icon = if is_open { Icon::Open } else { Icon::Closed };
+            let arrow = Rect::from_center_size(pos2(left + 2.0, rect.center().y), vec2(14.0, 14.0));
+            icon.paint(&painter, arrow, ink);
+            left += 22.0;
+        }
+        if row.is_marked {
+            let mark = Rect::from_center_size(pos2(left + 8.0, rect.center().y), vec2(12.0, 12.0));
+            Icon::Check.paint(&painter, mark, ink);
+            left += 22.0;
+        }
+        let right = self.paint_divergence(ui, entry, row);
+        let font = FontId::proportional(TEXT_SIZE);
+        let label = elide_middle(&painter, &row.label, &font, right - left);
+        let position = pos2(left, rect.center().y);
+        painter.text(position, Align2::LEFT_CENTER, label, font, ink);
+    }
+
+    /// Say at the right how far a branch is from its upstream. Returns what is left of that.
+    fn paint_divergence(&self, ui: &Ui, entry: &Entry, row: &Row) -> f32 {
+        let right = entry.rect.right() - 10.0;
+        let RowKey::Ref(name) = &row.key else {
+            return right;
+        };
+        let text = self
+            .divergences
+            .get(name)
+            .copied()
+            .and_then(divergence_text);
+        let Some(text) = text else {
+            return right;
+        };
+        let font = FontId::proportional(SMALL_TEXT_SIZE);
+        let colour = self.theme.ink.dim;
+        let galley = elided(ui.painter(), &text, font, colour, entry.rect.width() / 2.0);
+        let corner = pos2(
+            right - galley.size().x,
+            entry.rect.center().y - galley.size().y / 2.0,
+        );
+        ui.painter().galley(corner, galley, colour);
+        corner.x - 8.0
+    }
+}

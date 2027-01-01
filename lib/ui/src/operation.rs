@@ -1,0 +1,205 @@
+use crate::{
+    env::{Effect, Env},
+    icon::Icon,
+    notice::Notice,
+    theme::SMALL_TEXT_SIZE,
+};
+use egui::{
+    Align, Align2, Area, Context, Frame, Id, Label, Layout, Margin, Order, ProgressBar, RichText,
+    Sense, Spinner, Ui, vec2,
+};
+use gitgrs_worker::{Cancel, JobFailure, Progress, Task};
+
+const WIDTH: f32 = 460.0;
+/// For how many seconds a success stays.
+const LINGERING: f64 = 3.0;
+
+/// Something that the user has started, shown at the bottom of the window until it is over.
+pub(crate) struct Operation {
+    title: String,
+    state: State,
+}
+
+enum State {
+    Running(Task<Outcome, Notice>),
+    Succeeded {
+        message: String,
+        /// When to go away.
+        until: f64,
+    },
+    Failed(Notice),
+}
+
+/// Something to do in the window once an operation is done.
+pub(crate) type Sequel = Box<dyn FnOnce(&mut Env<'_>) + Send>;
+
+/// What an operation did.
+#[derive(Default)]
+pub(crate) struct Outcome {
+    /// What to tell the user. Without it, the operation goes away at once.
+    pub(crate) message: String,
+    pub(crate) sequel: Option<Sequel>,
+}
+
+impl Outcome {
+    pub(crate) fn done(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            sequel: None,
+        }
+    }
+
+    /// Go on with something else.
+    pub(crate) fn then(sequel: impl FnOnce(&mut Env<'_>) + Send + 'static) -> Self {
+        Self {
+            message: String::new(),
+            sequel: Some(Box::new(sequel)),
+        }
+    }
+}
+
+/// Run a job that changes the repository, and read the repository again afterwards.
+pub(crate) fn start(
+    title: impl Into<String>,
+    env: &mut Env<'_>,
+    job: impl FnOnce(&Cancel, &Progress) -> Result<Outcome, Notice> + Send + 'static,
+) {
+    let operation = Operation {
+        title: title.into(),
+        state: State::Running(env.spawner.spawn_waiting(job)),
+    };
+    env.emit(Effect::Start(operation));
+}
+
+impl Operation {
+    /// Take over the result. Returns whether there is nothing more to show.
+    pub(crate) fn poll(&mut self, context: &Context, env: &mut Env<'_>) -> bool {
+        let now = context.input(|input| input.time);
+        let result = match &mut self.state {
+            State::Running(task) => {
+                let is_cancelled = task.cancel_token().is_cancelled();
+                task.poll().map(|result| (result, is_cancelled))
+            }
+            State::Succeeded { until, .. } => {
+                let left = *until - now;
+                context.request_repaint_after_secs(left.max(0.0) as f32);
+                return left <= 0.0;
+            }
+            State::Failed(_) => return false,
+        };
+        let Some((result, is_cancelled)) = result else {
+            return false;
+        };
+        env.emit(Effect::Reload);
+        let notice = match result {
+            Ok(Outcome { message, sequel }) => {
+                if let Some(sequel) = sequel {
+                    sequel(env);
+                }
+                let is_over = message.is_empty();
+                let until = now + LINGERING;
+                self.state = State::Succeeded { message, until };
+                return is_over;
+            }
+            Err(_) if is_cancelled => return true,
+            Err(JobFailure::Failed(notice)) => notice,
+            Err(failure) => Notice::error(self.title.clone(), &failure),
+        };
+        self.state = State::Failed(notice);
+        false
+    }
+
+    /// Draw the card. Returns whether it was closed.
+    fn show(&self, ui: &mut Ui, env: &Env<'_>) -> bool {
+        let mut is_closed = false;
+        ui.horizontal(|ui| {
+            let (icon, colour) = match &self.state {
+                State::Running(_) => (None, env.theme.ink.text),
+                State::Succeeded { .. } => (Some(Icon::Check), env.theme.ink.success),
+                State::Failed(_) => (Some(Icon::Error), env.theme.ink.error),
+            };
+            match icon {
+                None => drop(ui.add(Spinner::new().size(20.0))),
+                Some(icon) => {
+                    let (rect, _) = ui.allocate_exact_size(vec2(20.0, 20.0), Sense::hover());
+                    icon.paint(ui.painter(), rect, colour);
+                }
+            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                is_closed = self.show_button(ui);
+                ui.with_layout(Layout::top_down(Align::Min), |ui| self.show_text(ui));
+            });
+        });
+        is_closed
+    }
+
+    fn show_button(&self, ui: &mut Ui) -> bool {
+        let State::Running(task) = &self.state else {
+            return ui.button("Close").clicked();
+        };
+        let is_cancelled = task.cancel_token().is_cancelled();
+        if ui
+            .add_enabled(!is_cancelled, egui::Button::new("Cancel"))
+            .clicked()
+        {
+            task.cancel();
+        }
+        false
+    }
+
+    fn show_text(&self, ui: &mut Ui) {
+        ui.spacing_mut().item_spacing.y = 4.0;
+        let (title, text) = match &self.state {
+            State::Running(_) => (&self.title, ""),
+            State::Succeeded { message, .. } => (&self.title, message.as_str()),
+            State::Failed(notice) => (&notice.title, notice.text.as_str()),
+        };
+        ui.add(Label::new(RichText::new(title).strong()).wrap());
+        if !text.is_empty() {
+            let text = RichText::new(text).size(SMALL_TEXT_SIZE);
+            ui.add(Label::new(text).selectable(true).wrap());
+        }
+        if let State::Running(task) = &self.state
+            && let Some(fraction) = task.progress().fraction()
+        {
+            ui.add(ProgressBar::new(fraction.get()).desired_height(6.0));
+        }
+    }
+}
+
+/// Go on with the jobs that nothing is shown about.
+pub(crate) fn poll_awaited(jobs: &mut Vec<Task<Outcome, Notice>>, env: &mut Env<'_>) {
+    jobs.retain_mut(|job| {
+        match job.poll() {
+            None => return true,
+            Some(Ok(Outcome { sequel, .. })) => {
+                if let Some(sequel) = sequel {
+                    sequel(env);
+                }
+            }
+            Some(Err(JobFailure::Failed(notice))) => env.report(notice),
+            Some(Err(failure)) => {
+                env.report(Notice::error("Something in gitgrs went wrong", &failure))
+            }
+        }
+        false
+    });
+}
+
+/// Draw the operations at the bottom of the window, and drop those that are over.
+pub(crate) fn show_all(operations: &mut Vec<Operation>, ui: &Ui, env: &mut Env<'_>) {
+    operations.retain_mut(|operation| !operation.poll(ui.ctx(), env));
+    if operations.is_empty() {
+        return;
+    }
+    let area = Area::new(Id::unique("operations"))
+        .order(Order::Foreground)
+        .anchor(Align2::CENTER_BOTTOM, vec2(0.0, -16.0));
+    area.show(ui.ctx(), |ui| {
+        ui.set_width(WIDTH);
+        operations.retain(|operation| {
+            let frame = Frame::popup(ui.style()).inner_margin(Margin::same(12));
+            !frame.show(ui, |ui| operation.show(ui, env)).inner
+        });
+    });
+}

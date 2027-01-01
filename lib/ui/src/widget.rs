@@ -1,0 +1,232 @@
+use crate::{
+    icon::Icon,
+    theme::{HEADER_BUTTON, Theme},
+};
+use egui::{
+    Color32, CornerRadius, FontId, Painter, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui,
+    UiBuilder, Vec2, WidgetInfo, pos2, vec2,
+};
+
+/// A round button with an icon.
+pub(crate) fn icon_button(ui: &mut Ui, icon: Icon, name: &str, theme: &Theme) -> Response {
+    sized_icon_button(ui, icon, name, vec2(24.0, 24.0), theme)
+}
+
+/// A button of the header bar.
+pub(crate) fn header_button(ui: &mut Ui, icon: Icon, name: &str, theme: &Theme) -> Response {
+    sized_icon_button(ui, icon, name, HEADER_BUTTON, theme)
+}
+
+/// A button of the header bar that shows whether something is on.
+pub(crate) fn header_toggle(
+    ui: &mut Ui,
+    icon: Icon,
+    name: &str,
+    is_on: bool,
+    theme: &Theme,
+) -> Response {
+    let button = Button {
+        icon,
+        name,
+        size: HEADER_BUTTON,
+        fill: if is_on {
+            theme.surface.accent
+        } else {
+            Color32::TRANSPARENT
+        },
+    };
+    button.show(ui, theme)
+}
+
+fn sized_icon_button(ui: &mut Ui, icon: Icon, name: &str, size: Vec2, theme: &Theme) -> Response {
+    let button = Button {
+        icon,
+        name,
+        size,
+        fill: Color32::TRANSPARENT,
+    };
+    button.show(ui, theme)
+}
+
+/// A round button.
+struct Button<'name> {
+    icon: Icon,
+    name: &'name str,
+    size: Vec2,
+    /// The colour under the icon while the pointer is elsewhere.
+    fill: Color32,
+}
+
+impl Button<'_> {
+    fn show(&self, ui: &mut Ui, theme: &Theme) -> Response {
+        let Self { size, name, .. } = *self;
+        let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+        describe(&response, name);
+        let fill = background(&response, self.fill, theme);
+        ui.painter().rect_filled(rect, size.y / 2.0, fill);
+        outline_focus(ui.painter(), &response, size.y / 2.0, theme);
+        let colour = ink(ui, theme.ink.text);
+        let inside = Rect::from_center_size(rect.center(), Vec2::splat(16.0));
+        self.icon.paint(ui.painter(), inside, colour);
+        response.on_hover_text(name)
+    }
+}
+
+/// Buttons side by side of which one is on. Returns the one that was clicked.
+pub(crate) fn switcher<Choice: Copy + PartialEq>(
+    ui: &mut Ui,
+    current: Choice,
+    choices: &[(Choice, Icon, &str)],
+    theme: &Theme,
+) -> Option<Choice> {
+    let mut clicked = None;
+    let last = choices.len().saturating_sub(1);
+    ui.spacing_mut().item_spacing.x = 0.0;
+    for (index, &(choice, icon, name)) in choices.iter().enumerate() {
+        let round = |is_outer: bool| if is_outer { 4 } else { 0 };
+        let (left, right) = (round(index == 0), round(index == last));
+        let radius = CornerRadius {
+            nw: left,
+            sw: left,
+            ne: right,
+            se: right,
+        };
+        let response = switch(ui, icon, name, choice == current, radius, theme);
+        if response.on_hover_text(name).clicked() {
+            clicked = Some(choice);
+        }
+    }
+    clicked
+}
+
+fn switch(
+    ui: &mut Ui,
+    icon: Icon,
+    name: &str,
+    is_on: bool,
+    radius: CornerRadius,
+    theme: &Theme,
+) -> Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(42.0, 42.0), Sense::click());
+    describe_choice(&response, name, is_on);
+    let (fill, colour) = if is_on {
+        (theme.surface.accent, theme.ink.on_accent)
+    } else {
+        let fill = background(&response, theme.surface.content, theme);
+        (fill, theme.ink.text)
+    };
+    let stroke = Stroke::new(1.0, theme.surface.border);
+    let painter = ui.painter();
+    painter.rect(rect, radius, fill, stroke, StrokeKind::Inside);
+    outline_focus(painter, &response, 4.0, theme);
+    let inside = Rect::from_center_size(rect.center(), Vec2::splat(18.0));
+    icon.paint(painter, inside, ink(ui, colour));
+    response
+}
+
+/// Something that draws in `rect` and nowhere else.
+pub(crate) fn inside(ui: &mut Ui, rect: Rect) -> Ui {
+    let mut child = ui.new_child(UiBuilder::new().max_rect(rect));
+    child.shrink_clip_rect(rect);
+    child
+}
+
+/// Tell tests and assistive technology what a button does.
+pub(crate) fn describe(response: &Response, name: &str) {
+    let is_enabled = response.enabled();
+    response.widget_info(|| WidgetInfo::labeled(Role::Button, is_enabled, name));
+}
+
+/// Tell tests and assistive technology what can be selected here, and whether it is.
+pub(crate) fn describe_choice(response: &Response, name: &str, is_on: bool) {
+    let is_enabled = response.enabled();
+    let role = Role::ListBoxOption;
+    response.widget_info(|| WidgetInfo::selected(role, is_enabled, is_on, name));
+}
+
+fn background(response: &Response, idle: Color32, theme: &Theme) -> Color32 {
+    if response.is_pointer_button_down_on() {
+        theme.surface.border
+    } else if response.hovered() {
+        theme.surface.hovered
+    } else {
+        idle
+    }
+}
+
+/// The colour of something in `ui`, which is paler when it cannot be used.
+fn ink(ui: &Ui, colour: Color32) -> Color32 {
+    if ui.is_enabled() {
+        colour
+    } else {
+        colour.gamma_multiply(0.4)
+    }
+}
+
+pub(crate) fn outline_focus(painter: &Painter, response: &Response, radius: f32, theme: &Theme) {
+    if response.has_focus() {
+        let stroke = Stroke::new(1.5, theme.ink.link);
+        painter.rect_stroke(response.rect, radius, stroke, StrokeKind::Inside);
+    }
+}
+
+/// Write one line in the middle of the height of `rect`, and cut what does not fit. Returns
+/// where it ends.
+pub(crate) fn line(
+    painter: &Painter,
+    rect: Rect,
+    text: &str,
+    font: FontId,
+    colour: Color32,
+) -> f32 {
+    let galley = elided(painter, text, font, colour, rect.width());
+    let top = rect.center().y - galley.size().y / 2.0;
+    let end = rect.left() + galley.size().x;
+    painter.galley(pos2(rect.left(), top), galley, colour);
+    end
+}
+
+/// Lay out one line of at most `width`, with an ellipsis if something is cut.
+pub(crate) fn elided(
+    painter: &Painter,
+    text: &str,
+    font: FontId,
+    colour: Color32,
+    width: f32,
+) -> std::sync::Arc<egui::Galley> {
+    // No line on a screen shows more than this, and laying out a long text takes time.
+    let end = text.floor_char_boundary(2000);
+    let text = text.get(..end).unwrap_or_default();
+    let mut job = egui::text::LayoutJob::simple_singleline(text.to_owned(), font, colour);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(width.max(0.0));
+    painter.layout_job(job)
+}
+
+/// Cut the middle out of a text that is wider than `width`.
+pub(crate) fn elide_middle(painter: &Painter, text: &str, font: &FontId, width: f32) -> String {
+    let widths: Vec<f32> = painter.fonts_mut(|fonts| {
+        let characters = text.chars();
+        characters
+            .map(|character| fonts.glyph_width(font, character))
+            .collect()
+    });
+    if widths.iter().sum::<f32>() <= width {
+        return text.to_owned();
+    }
+    let ellipsis = painter.fonts_mut(|fonts| fonts.glyph_width(font, '…'));
+    let half = (width - ellipsis).max(0.0) / 2.0;
+    let fitting = |widths: &mut dyn Iterator<Item = &f32>| {
+        let sums = widths.scan(0.0, |sum, width| {
+            *sum += width;
+            Some(*sum)
+        });
+        sums.take_while(|sum| *sum <= half).count()
+    };
+    let head = fitting(&mut widths.iter());
+    let tail = fitting(&mut widths.iter().rev());
+    let skipped = widths.len().saturating_sub(tail);
+    let head = text.chars().take(head);
+    head.chain(['…'])
+        .chain(text.chars().skip(skipped))
+        .collect()
+}
