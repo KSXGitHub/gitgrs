@@ -225,6 +225,9 @@ fn a_running_commit_can_be_cancelled() {
     stage.wait_until("the end", |stage| !stage.shows("Committing…"));
     assert!(stage.shows("Precious words"));
     assert_eq!(count(&fixture), "1");
+    // The message could not be edited meanwhile, but can be now.
+    stage.write(" and more");
+    assert!(stage.shows("Precious words and more"));
 }
 
 #[test]
