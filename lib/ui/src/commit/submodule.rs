@@ -5,7 +5,7 @@ pub(super) use dirty::DirtyView;
 use crate::{
     diff::{DiffSettings, DiffView},
     env::Env,
-    history::{CommitTable, Contents, Labels, Loader},
+    history::{CommitTable, Contents, Loader},
     notice::sentence,
     repository::now,
     theme::SMALL_TEXT_SIZE,
@@ -184,12 +184,11 @@ impl MoveView {
             rest.split_top_bottom_at_y(rest.center().y.min(rest.top() + LIST_HEIGHT));
         let painter = ui.painter();
         painter.rect_filled(list, 0.0, env.theme.surface.content);
-        let labels = Labels::default();
         let found = BTreeSet::new();
         let contents = Contents {
             history: self.commits.history(),
-            labels: &labels,
             columns: &COLUMNS,
+            has_titles: false,
             selected: self.selected,
             found: &found,
             now: now(),

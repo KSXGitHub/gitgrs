@@ -144,7 +144,7 @@ pub struct CommitPreferences {
     pub check_spelling: bool,
     /// The name of a dictionary, unless the language of the desktop decides.
     pub spelling_language: Option<String>,
-    /// How many messages to remember.
+    /// How many messages to remember, or 0 for all.
     pub message_count: Bounded<0, 100>,
     /// For how many days.
     pub message_days: Bounded<0, 365>,

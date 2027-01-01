@@ -4,7 +4,7 @@ use super::{
     measures::Part,
 };
 use crate::theme::Theme;
-use egui::{Align2, Color32, FontId, Painter, Rect, pos2, vec2};
+use egui::{Align2, Color32, FontId, Painter, Rect, Stroke, pos2, vec2};
 use gitgrs_highlight::Span;
 use std::{borrow::Cow, ops::Range};
 
@@ -74,6 +74,9 @@ impl Sheet<'_> {
         let shown = self.shown_columns();
         self.grid
             .paint(&self.painter, origin, line.text, shown, &spans, style.ink);
+        for part in &style.underlined {
+            self.underline(top, line, part, style.ink);
+        }
         if let Some(remark) = style.remark.as_ref().filter(|_| line.is_last) {
             self.remark(top, line, remark);
         }
@@ -93,6 +96,21 @@ impl Sheet<'_> {
 
     /// Put a colour behind some bytes of the row.
     fn mark(&self, top: f32, line: &Line<'_>, bytes: &Range<usize>, colour: Color32) {
+        let part = self.place_of(top, line, bytes);
+        self.painter.rect_filled(part, 0.0, colour);
+    }
+
+    fn underline(&self, top: f32, line: &Line<'_>, bytes: &Range<usize>, colour: Color32) {
+        let part = self.place_of(top, line, bytes);
+        if part.width() > 0.0 {
+            let stroke = Stroke::new(1.0, colour.gamma_multiply(0.7));
+            self.painter
+                .hline(part.x_range(), part.bottom() - 2.0, stroke);
+        }
+    }
+
+    /// Where some bytes of the row are in a line.
+    fn place_of(&self, top: f32, line: &Line<'_>, bytes: &Range<usize>) -> Rect {
         let limit = self.shown_columns().end;
         let left_of = |byte: usize| {
             let byte = byte.saturating_sub(line.start).min(line.text.len());
@@ -103,8 +121,7 @@ impl Sheet<'_> {
         };
         let corner = pos2(left_of(bytes.start), top);
         let size = vec2(left_of(bytes.end) - corner.x, self.grid.cell.y);
-        self.painter
-            .rect_filled(Rect::from_min_size(corner, size), 0.0, colour);
+        Rect::from_min_size(corner, size)
     }
 
     fn remark(&self, top: f32, line: &Line<'_>, remark: &str) {

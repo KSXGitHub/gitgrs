@@ -1,16 +1,18 @@
 use crate::{
-    CommitState, Messages, Preferences, Projects, StoreError, Stored, WindowState,
+    CommitState, Inputs, Messages, Preferences, Projects, StoreError, Stored, WindowState,
     bookmarks::read_bookmarks,
     directories::{Directories, UnknownHome},
 };
 use gitgrs_host::Host;
-use std::path::Path;
+use serde::{Serialize, de::DeserializeOwned};
+use std::path::{Path, PathBuf};
 
 /// Everything that is kept in files.
 pub struct Files {
     pub preferences: Stored<Preferences>,
     pub projects: Stored<Projects>,
     pub messages: Stored<Messages>,
+    pub inputs: Stored<Inputs>,
     pub window: Stored<WindowState>,
     pub commit: Stored<CommitState>,
 }
@@ -38,27 +40,16 @@ impl Files {
 
     fn load(directories: &Directories) -> (Self, Vec<StoreError>) {
         let Directories { data, state, .. } = directories;
-        let preferences = directories.config.join("preferences.toml");
-        let (preferences, preferences_error) = Stored::load(preferences);
-        let (projects, projects_error) = load_projects(directories);
-        let (messages, messages_error) = Stored::load(data.join("messages.toml"));
-        let (window, window_error) = Stored::load(state.join("window.toml"));
-        let (commit, commit_error) = Stored::load(state.join("commit.toml"));
+        let mut errors = Vec::new();
         let files = Self {
-            preferences,
-            projects,
-            messages,
-            window,
-            commit,
+            preferences: load(directories.config.join("preferences.toml"), &mut errors),
+            projects: note(load_projects(directories), &mut errors),
+            messages: load(data.join("messages.toml"), &mut errors),
+            inputs: load(data.join("inputs.toml"), &mut errors),
+            window: load(state.join("window.toml"), &mut errors),
+            commit: load(state.join("commit.toml"), &mut errors),
         };
-        let errors = [
-            preferences_error,
-            projects_error,
-            messages_error,
-            window_error,
-            commit_error,
-        ];
-        (files, errors.into_iter().flatten().collect())
+        (files, errors)
     }
 
     #[must_use]
@@ -66,6 +57,7 @@ impl Files {
         self.preferences.is_saved()
             && self.projects.is_saved()
             && self.messages.is_saved()
+            && self.inputs.is_saved()
             && self.window.is_saved()
             && self.commit.is_saved()
     }
@@ -80,11 +72,29 @@ impl Files {
             self.preferences.save(),
             self.projects.save(),
             self.messages.save(),
+            self.inputs.save(),
             self.window.save(),
             self.commit.save(),
         ];
         results.into_iter().collect()
     }
+}
+
+/// Load a file, and note what is wrong with it.
+fn load<Value>(file: PathBuf, errors: &mut Vec<StoreError>) -> Stored<Value>
+where
+    Value: Clone + Default + DeserializeOwned + Serialize,
+{
+    note(Stored::load(file), errors)
+}
+
+/// Move the error to the others.
+fn note<Loaded>(
+    (loaded, error): (Loaded, Option<StoreError>),
+    errors: &mut Vec<StoreError>,
+) -> Loaded {
+    errors.extend(error);
+    loaded
 }
 
 /// Load the list of projects. The first time there is none, and the one of Gitg is copied.

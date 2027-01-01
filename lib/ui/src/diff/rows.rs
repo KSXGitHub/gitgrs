@@ -292,6 +292,7 @@ impl AreaStyle for DiffStyle<'_> {
                 .unwrap_or_default()
                 .into(),
             part: part_colour.and_then(|colour| Some((self.rows.part(row)?, colour))),
+            underlined: Vec::new(),
             remark: self.remark(row),
         }
     }

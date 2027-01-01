@@ -6,6 +6,7 @@ use crate::{
     env::{Effect, Env},
     notice::Notice,
     operation::{self, Outcome},
+    output::OutputDialog,
     repository::Opened,
 };
 use bstr::ByteSlice;
@@ -14,11 +15,9 @@ use gitgrs_change::set_upstream;
 use gitgrs_git::{BranchName, RefName, RemoteName, Repository};
 use gitgrs_remote::{PushOptions, PushReport, PushSource, PushSpec, RemoteError, Session};
 use gitgrs_worker::{Cancel, Progress};
-use output::Output;
 use std::sync::Arc;
 
 mod form;
-mod output;
 
 /// What to push, and where to.
 #[derive(Clone, Debug)]
@@ -135,7 +134,9 @@ impl Plan {
 }
 
 fn describe(report: &PushReport) -> Outcome {
-    let output = Output::new(report.messages.as_bstr());
+    let messages = report.messages.to_str_lossy();
+    let output = OutputDialog::new("Push Output".to_owned(), String::new(), &messages);
+    let output = Some(output).filter(|output| !output.is_blank());
     Outcome {
         message: format!("Pushed to {}.", report.remote_url),
         sequel: output.map(|output| -> operation::Sequel {

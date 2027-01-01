@@ -35,6 +35,7 @@ pub(crate) struct RowStyle<'row> {
     pub(crate) spans: Cow<'row, [Span]>,
     /// Some bytes that stand out, and the colour behind them.
     pub(crate) part: Option<(Range<usize>, Color32)>,
+    pub(crate) underlined: Vec<Range<usize>>,
     /// A remark after the text.
     pub(crate) remark: Option<Cow<'static, str>>,
 }
@@ -47,6 +48,7 @@ impl RowStyle<'_> {
             fill: None,
             spans: Cow::default(),
             part: None,
+            underlined: Vec::new(),
             remark: None,
         }
     }

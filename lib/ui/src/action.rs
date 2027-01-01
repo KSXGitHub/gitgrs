@@ -4,11 +4,14 @@ pub(crate) use branch::set_config;
 pub(crate) use menu::{commit_menu, sidebar_menu};
 
 use crate::{
+    custom::{self, Subject},
     env::{Effect, Env, WindowCommand},
     notice::Notice,
+    patch,
     repository::Opened,
 };
 use gitgrs_change::CheckoutTarget;
+use gitgrs_custom_action::CustomAction;
 use gitgrs_git::{BranchName, CommitId, RefKind, RefName, RemoteName, Stash, TagName, TagObjectId};
 use gitgrs_remote::{PushSource, TagPolicy};
 use gitgrs_settings::Column;
@@ -64,6 +67,9 @@ pub(crate) enum Action {
     PopStash(Stash),
     DropStash(Stash),
     ToggleColumn(Column),
+    CreatePatch(CommitId),
+    /// Run something that the configuration adds to the menus.
+    RunCustom(Box<CustomAction>, Subject),
 }
 
 /// Describe a failure for the user.
@@ -95,6 +101,8 @@ impl Action {
             Self::PopStash(stash) => stash::pop(opened, stash, env),
             Self::DropStash(stash) => stash::ask_to_drop(opened, stash, env),
             Self::ToggleColumn(column) => toggle_column(column, env),
+            Self::CreatePatch(commit) => patch::save_commit(opened, commit, env),
+            Self::RunCustom(action, subject) => custom::run(*action, subject, opened, env),
             _ => self.perform_on_remote(opened, env),
         }
     }

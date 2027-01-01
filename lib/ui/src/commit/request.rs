@@ -96,6 +96,8 @@ pub(super) fn answer(
             env.emit(Effect::CopyText(paths.join("\n")));
             Answer::Done
         }
+        // It needs the repository.
+        Request::CreatePatch => Answer::Done,
     }
 }
 

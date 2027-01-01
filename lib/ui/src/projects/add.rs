@@ -28,7 +28,9 @@ pub(crate) fn choose_to_open(env: &mut Env<'_>) {
 }
 
 fn add(chosen: Chosen, env: &mut Env<'_>) {
-    let Chosen { path, is_option_on } = chosen;
+    let Chosen {
+        path, is_option_on, ..
+    } = chosen;
     if is_option_on {
         return scan(path, env);
     }

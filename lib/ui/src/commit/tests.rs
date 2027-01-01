@@ -281,6 +281,18 @@ pub(super) fn conflicting() -> Fixture {
 }
 
 #[test]
+fn a_conflict_is_no_change_that_a_patch_can_have() {
+    let fixture = conflicting();
+    let mut stage = opened(&fixture);
+    stage.wait_for("theirs");
+    choose(&mut stage, "a", "Create patch…");
+    for _ in 0..5 {
+        stage.frame();
+    }
+    assert!(!stage.shows("File name"));
+}
+
+#[test]
 fn a_merge_can_be_aborted() {
     let fixture = conflicting();
     let mut stage = opened(&fixture);

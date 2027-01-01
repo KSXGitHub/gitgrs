@@ -5,6 +5,7 @@ use crate::{
     env::Env,
     notice::Notice,
     operation::{self, Outcome},
+    patch,
     repository::Opened,
     split::{Axis, split},
     theme::TEXT_SIZE,
@@ -16,7 +17,7 @@ use gitgrs_change::{ChangeError, Unfinished, save_stash};
 use gitgrs_git::{ChangeKind, GitError};
 use gitgrs_worker::Task;
 use lines::LineAction;
-use menu::Request;
+use menu::{Request, has_patch};
 use request::{Answer, answer, change_lines, doubt_lines, record};
 use sidebar::Sidebar;
 use std::{
@@ -313,6 +314,12 @@ impl CommitView {
         let chosen = listing.chosen();
         if !request.is_possible(section, &chosen) {
             return;
+        }
+        if request == Request::CreatePatch {
+            let patched = chosen.iter().filter(|item| has_patch(item));
+            let changes = patched.filter_map(|item| item.change());
+            let repository = self.opened.repository.clone();
+            return patch::save_changes(repository, changes.cloned().collect(), env);
         }
         match answer(request, section, &chosen, env) {
             Answer::Do(change) => self.work.push(&self.opened.repository, change, env),

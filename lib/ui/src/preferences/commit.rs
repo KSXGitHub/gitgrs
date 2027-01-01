@@ -19,7 +19,7 @@ pub(super) fn show(page: &mut Page<'_, '_>, date_format: &mut DateFormatPicker) 
     });
     page.section("Earlier messages to remember", |page| {
         page.number(
-            "messages at most",
+            "messages at most, or 0 for all",
             commit.message_count,
             |preferences, count| preferences.commit.message_count = count,
         );

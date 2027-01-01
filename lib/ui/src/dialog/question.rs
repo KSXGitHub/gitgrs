@@ -9,7 +9,7 @@ use egui::{Key, Label, Modifiers, Ui};
 pub(crate) struct Question {
     title: String,
     text: String,
-    confirm: Confirm,
+    confirm: Confirm<'static>,
     sequel: Option<Sequel>,
 }
 

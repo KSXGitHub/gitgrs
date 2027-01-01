@@ -180,6 +180,7 @@ fn the_font_is_asked_for_when_the_user_changes_it() {
         stage.commands.clone()
     };
     assert_eq!(asked_for(None), []);
+    assert_eq!(asked_for(Some("")), []);
     let font = |name: &str| WindowCommand::UseTextFont(Some(name.to_owned()));
     assert_eq!(asked_for(Some("Hack")), [font("Hack")]);
     assert_eq!(asked_for(Some("Mono")), [font("Mono")]);

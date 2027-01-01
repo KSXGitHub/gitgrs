@@ -1,10 +1,10 @@
-pub(crate) use label::Labels;
 pub(crate) use loader::Loader;
 pub(crate) use sidebar::{Row, RowKey, Section};
 pub(crate) use table::{CommitTable, Contents, Target, column_title};
 
 use crate::{
     action::{commit_menu, sidebar_menu},
+    custom::{Offers, Subject},
     env::{Env, WindowCommand},
     notice::{Notice, sentence},
     repository::{Opened, now},
@@ -45,13 +45,13 @@ const REMINDER_HEIGHT: f32 = 32.0;
 /// The commits that the selected refs lead to.
 pub(crate) struct HistoryView {
     opened: Arc<Opened>,
-    labels: Labels,
     refs: RefList,
     loader: Loader,
     table: CommitTable,
     search: Search,
     filter: FilterBar,
     inspector: Inspector,
+    offers: Offers,
     selected: Option<Selected>,
     goal: Option<Goal>,
 }
@@ -87,13 +87,16 @@ fn walk_order(preferences: &HistoryPreferences) -> WalkOrder {
 impl HistoryView {
     pub(crate) fn new(opened: Arc<Opened>, start: RowKey, env: &Env<'_>) -> Self {
         let mut view = Self {
-            labels: labels(&opened.snapshot),
             refs: RefList::new(start),
             loader: Loader::default(),
-            table: CommitTable::default(),
+            table: CommitTable {
+                labels: labels(&opened.snapshot),
+                ..CommitTable::default()
+            },
             search: Search::default(),
             filter: FilterBar::new(&opened),
             inspector: Inspector::default(),
+            offers: Offers::new(env.spawner),
             selected: None,
             goal: None,
             opened,
@@ -105,7 +108,7 @@ impl HistoryView {
 
     /// Show the repository as it is now.
     pub(crate) fn update(&mut self, opened: Arc<Opened>, env: &Env<'_>) {
-        self.labels = labels(&opened.snapshot);
+        self.table.labels = labels(&opened.snapshot);
         self.opened = opened;
         self.refs.update(&self.opened, env);
         self.goal = self.selected.map(|selected| Goal::Commit(selected.commit));
@@ -135,7 +138,7 @@ impl HistoryView {
                 hidden: Vec::new(),
                 order: walk_order(preferences),
             },
-            filter: self.filter.filter(self.labels.keys().copied()),
+            filter: self.filter.filter(self.table.labels.keys().copied()),
             mainline: self.mainline(env),
             patience: patience(preferences),
         };
@@ -280,8 +283,23 @@ impl HistoryView {
         }
         self.show_sidebar(ui, sidebar, env);
         self.show_list(ui, list, env);
+        if let Some(problem) = self.offers.take_problem() {
+            env.report(problem);
+        }
         let commit = self.selected.map(|selected| selected.commit);
         self.inspector.show(ui, details, commit, &self.opened, env);
+    }
+
+    /// What the actions of the configuration can be about.
+    pub(crate) fn subjects(&self) -> impl Iterator<Item = Subject> {
+        let reference = match self.refs.selected() {
+            RowKey::Ref(name) => Some(Subject::Ref(name.clone())),
+            _ => None,
+        };
+        let commit = self
+            .selected
+            .map(|selected| Subject::Commit(selected.commit));
+        reference.into_iter().chain(commit)
     }
 
     fn react_to_keys(&mut self, ui: &Ui, env: &mut Env<'_>) {
@@ -376,9 +394,10 @@ impl HistoryView {
     fn show_sidebar(&mut self, ui: &mut Ui, rect: Rect, env: &mut Env<'_>) {
         ui.painter().rect_filled(rect, 0.0, env.theme.surface.pane);
         let (list, switch) = rect.split_top_bottom_at_y(rect.bottom() - SWITCHER_HEIGHT);
+        let offers = &mut self.offers;
         let mut chosen = None;
         let menu = |row: &Row, response: &Response| {
-            if let Some(action) = sidebar_menu(response, row, &self.opened) {
+            if let Some(action) = sidebar_menu(response, row, &self.opened, offers) {
                 chosen = Some(action);
             }
         };
@@ -396,17 +415,18 @@ impl HistoryView {
             .rect_filled(rect, 0.0, env.theme.surface.content);
         let contents = Contents {
             history: self.loader.history(),
-            labels: &self.labels,
             columns: &env.preferences.general.columns,
+            has_titles: env.preferences.general.show_column_headers,
             selected: self.selected_row(),
             found: self.search.found(),
             now: now(),
             theme: env.theme,
         };
+        let offers = &mut self.offers;
         let mut chosen = None;
         let columns = &env.preferences.general.columns;
         let menu = |target: Target<'_>, response: &Response| {
-            if let Some(action) = commit_menu(response, target, &self.opened, columns) {
+            if let Some(action) = commit_menu(response, target, &self.opened, columns, offers) {
                 chosen = Some(action);
             }
         };

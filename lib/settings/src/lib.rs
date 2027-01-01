@@ -16,6 +16,7 @@
 pub use bounded::Bounded;
 pub use directories::UnknownHome;
 pub use files::Files;
+pub use inputs::{Inputs, remember_input};
 pub use messages::{MessageLimits, Messages};
 pub use preferences::{
     Activity, Column, CommitPreferences, DefaultSelection, DiffPreferences, DiffText,
@@ -31,6 +32,7 @@ mod bookmarks;
 mod bounded;
 mod directories;
 mod files;
+mod inputs;
 mod messages;
 mod preferences;
 mod projects;
