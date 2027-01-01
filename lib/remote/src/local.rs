@@ -74,11 +74,12 @@ pub(crate) fn connect(
     thread::Builder::new()
         .name("gitgrs-remote-local".to_owned())
         .spawn(move || {
-            let input = Arrived(request_reader);
-            let output = BufWriter::new(response_writer);
+            let mut input = Arrived(request_reader);
+            let mut output = BufWriter::new(response_writer);
             let served = without_replacements(&served.to_thread_local());
-            if let Err(error) = server.serve(served, input, output) {
-                // The client sees that the connection ends and asks here why.
+            if let Err(error) = server.serve(served, &mut input, &mut output) {
+                // The client asks for the reason once it sees the connection end,
+                // which is when this thread drops the input and the output.
                 server_failures.record(error);
             }
         })
@@ -129,18 +130,16 @@ enum Server {
 }
 
 impl Server {
-    /// Answer until the client closes the connection. The output outlives the
-    /// failure that ends this, so that the failure is recorded by the time that
-    /// the client sees the end.
+    /// Answer until the client closes the connection.
     fn serve(
         &self,
         repository: gix::Repository,
-        input: impl Read,
-        mut output: impl Write,
+        input: &mut impl Read,
+        output: &mut impl Write,
     ) -> RemoteResult<()> {
         match self {
-            Self::UploadPack(server) => server.serve(&repository, input, &mut output),
-            Self::ReceivePack(server) => server.serve(repository, input, &mut output),
+            Self::UploadPack(server) => server.serve(&repository, input, output),
+            Self::ReceivePack(server) => server.serve(repository, input, output),
         }
     }
 }
