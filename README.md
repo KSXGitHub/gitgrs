@@ -3,7 +3,7 @@
 A graphical git repository viewer for Linux, inspired by GNOME's
 [Gitg](https://gitlab.gnome.org/GNOME/gitg) and written from scratch in Rust.
 
-![The history of a repository, a commit and its changes](assets/screenshot.png)
+![The history of a repository, a commit and its changes](https://raw.githubusercontent.com/KSXGitHub/gitgrs/master/assets/screenshot.png)
 
 - **One file, no dependencies.** The program links no shared library and needs neither
   GTK nor `libgit2` nor the `git` command.
