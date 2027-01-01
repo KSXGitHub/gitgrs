@@ -175,13 +175,19 @@ jobs:
 
       # The installer checks the digest of each download again. An installation
       # restored from a cache would go unchecked.
-      - name: Cache the downloads
+      - name: Cache
         uses: actions/cache@v6
         timeout-minutes: 2
         continue-on-error: true
         with:
-          path: ~/.cache/creusot-downloads
-          key: creusot-${{ runner.os }}-${{ hashFiles('tools/lib/creusot_pins.py') }}
+          path: |
+            ~/.cache/creusot-downloads
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/index
+            target
+          key: creusot-${{ runner.os }}-${{ hashFiles('tools/lib/creusot_pins.py') }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            creusot-${{ runner.os }}-${{ hashFiles('tools/lib/creusot_pins.py') }}-
 
       - name: Install just
         uses: taiki-e/install-action@v2
@@ -193,3 +199,8 @@ jobs:
 
       - name: Prove
         run: just verify
+
+      - name: Leave the workspace out of the cache
+        if: always()
+        continue-on-error: true
+        run: cargo clean --workspace --target-dir target/creusot
