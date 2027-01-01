@@ -6,6 +6,7 @@ pub(crate) use summary::Summary;
 
 use crate::{
     env::{Effect, Env, WindowCommand},
+    keyboard::outline_area,
     repository::links::MessageLinks,
     scroll::{Scroll, View, focus_on_touch},
     syntax::preferred_scheme,
@@ -291,6 +292,7 @@ impl DiffView {
         }
         self.scroll
             .bar(ui, self.source.id, &view, content, env.theme);
+        outline_area(ui, rect, self.source.id, env.theme);
         self.copy(ui, env);
     }
 

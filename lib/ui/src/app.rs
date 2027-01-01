@@ -5,6 +5,7 @@ use crate::{
     env::{Effect, Env, WindowCommand, WindowInfo},
     external::External,
     header::{self, Header, Place, Side},
+    keyboard::notice_keyboard,
     notice::{Notice, Notices},
     operation::{self, Operation, Outcome},
     projects::ProjectsView,
@@ -245,6 +246,7 @@ impl App {
         let rect = ui.max_rect();
         let pane = self.tools.theme.surface.pane;
         ui.painter().rect_filled(rect, 0.0, pane);
+        notice_keyboard(ui);
         self.with_env(window, |app, env| {
             app.external.poll(env);
             if let Some(workspace) = app.openings.poll(env) {

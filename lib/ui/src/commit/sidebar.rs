@@ -6,6 +6,7 @@ use super::{
 };
 use crate::{
     icon::Icon,
+    keyboard::claim_keys,
     list::{Entry, List},
     scroll::Scroll,
     theme::{ROW_HEIGHT, TEXT_SIZE, Theme},
@@ -97,6 +98,9 @@ impl Sidebar {
         ui.painter().rect_filled(rect, 0.0, theme.surface.pane);
         let (top, list) = rect.split_top_bottom_at_y(rect.top() + FILTER_HEIGHT);
         let is_filtered = self.show_filter(ui, top, is_reading);
+        if ui.memory(|memory| memory.top_modal_layer().is_none()) {
+            claim_keys(ui, *LIST);
+        }
         let is_focused = ui.memory(|memory| memory.has_focus(*LIST));
         let activated = is_focused && self.react_to_keys(ui, list);
         let request = self.show_list(ui, list, theme);

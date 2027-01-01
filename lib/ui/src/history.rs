@@ -6,6 +6,7 @@ use crate::{
     action::{activate, commit_menu, sidebar_menu},
     custom::{Offers, Subject},
     env::{Env, WindowCommand},
+    keyboard::claim_keys,
     notice::{Notice, sentence},
     repository::{Opened, now},
     widget::{inside, paint_remark, typed_text},
@@ -276,6 +277,7 @@ impl HistoryView {
     pub(crate) fn show(&mut self, ui: &mut Ui, rect: Rect, env: &mut Env<'_>) {
         if !env.is_blocked {
             self.react_to_keys(ui, env);
+            claim_keys(ui, Id::unique("commits"));
         }
         self.follow_preferences(env);
         self.poll(env);

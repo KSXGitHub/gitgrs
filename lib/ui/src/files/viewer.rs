@@ -1,6 +1,7 @@
 use super::exhibit::Exhibit;
 use crate::{
     env::{Effect, Env, WindowCommand},
+    keyboard::outline_area,
     picture::format_of_file,
     scroll::{Scroll, focus_on_touch},
     syntax::{Syntax, preferred_scheme},
@@ -191,6 +192,7 @@ impl Code {
         copy_menu(&response, || self.area.selected_text(), env);
         scroll.follow(ui, &response, &view);
         scroll.bar(ui, id, &view, height, env.theme);
+        outline_area(ui, rect, *CONTENT, env.theme);
         let is_copy = |event: &Event| matches!(event, Event::Copy);
         let is_copy = ui.input(|input| input.events.iter().any(is_copy));
         if is_copy
