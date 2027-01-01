@@ -1,0 +1,222 @@
+"""Which crates a binary is made of, and the licences that they are under."""
+
+from __future__ import annotations
+
+import re
+from collections import Counter, defaultdict
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+
+class LicenceError(Exception):
+    """A crate whose licence this module cannot find."""
+
+
+@dataclass(frozen=True)
+class Crate:
+    name: str
+    version: str
+    licence: str
+    authors: tuple[str, ...]
+    home: str
+    directory: Path
+
+    def title(self) -> str:
+        return f"{self.name} {self.version}"
+
+
+# Where a crate offers several licences, the first of these is taken. They are ordered by how
+# little they ask for. Those that are not here are taken only when there is no choice.
+PREFERRED = ("MIT", "ISC", "BSD-2-Clause", "BSD-3-Clause", "Zlib", "Apache-2.0")
+
+# What a file is called that holds one licence of several, without `LICENSE`.
+NAMES = {
+    "0BSD": "0BSD",
+    "APACHE": "Apache-2.0",
+    "APACHE-2.0": "Apache-2.0",
+    "APACHE-2.0_WITH_LLVM-EXCEPTION": "Apache-2.0 WITH LLVM-exception",
+    "CC0": "CC0-1.0",
+    "GPLV2": "GPL-2.0-only",
+    "ISC": "ISC",
+    "MIT": "MIT",
+    "ZLIB": "Zlib",
+}
+
+# Licences whose text is in `lib/ui/src/about/fonts.txt`.
+OF_FONTS = {"OFL-1.1", "Ubuntu-font-1.0"}
+
+LEGAL_FILE = re.compile(r"(licen[cs]e|copying|notice|unlicense|copyright)", re.IGNORECASE)
+TAGGED_FILE = re.compile(r"LICEN[CS]E[-_](.+?)(\.MD|\.TXT)?")
+
+MIT = """\
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and \
+associated documentation files (the "Software"), to deal in the Software without restriction, including \
+without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell \
+copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the \
+following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial \
+portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT \
+LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO \
+EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER \
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR \
+THE USE OR OTHER DEALINGS IN THE SOFTWARE."""
+
+# What is linked in without being a crate, and who made it.
+NO_CRATES = {
+    "The standard library of Rust": "Copyright (c) The Rust Project Contributors",
+    "musl": "Copyright © 2005-2020 Rich Felker, et al.",
+}
+
+
+def linked_crates(metadata: Mapping[str, Any], binary: str) -> list[Crate]:
+    """The crates from elsewhere that end up in `binary`.
+
+    `metadata` is what `cargo metadata` prints. A macro runs while the binary is built, so that
+    neither it nor what it uses is in there, and the same goes for a build script.
+    """
+    packages = {package["id"]: package for package in metadata["packages"]}
+    nodes = {node["id"]: node for node in metadata["resolve"]["nodes"]}
+    waiting = [key for key, package in packages.items() if package["name"] == binary and package["source"] is None]
+    if not waiting:
+        raise LicenceError(f"the workspace has no package {binary}")
+    linked: set[str] = set()
+    while waiting:
+        key = waiting.pop()
+        if key in linked or any("proc-macro" in target["kind"] for target in packages[key]["targets"]):
+            continue
+        linked.add(key)
+        for dependency in nodes[key]["deps"]:
+            if any(kind["kind"] is None for kind in dependency["dep_kinds"]):
+                waiting.append(dependency["pkg"])
+    found = [_crate(packages[key]) for key in linked if packages[key]["source"] is not None]
+    return sorted(found, key=lambda crate: (crate.name, crate.version))
+
+
+def _crate(package: Mapping[str, Any]) -> Crate:
+    return Crate(
+        name=package["name"],
+        version=package["version"],
+        licence=package["license"] or "",
+        authors=tuple(package["authors"]),
+        home=package["repository"] or f"https://crates.io/crates/{package['name']}",
+        directory=Path(package["manifest_path"]).parent,
+    )
+
+
+def chosen_licences(expression: str) -> set[str]:
+    """The licences to follow out of an SPDX expression. An old one has `/` for `OR`."""
+    tokens = re.findall(r"[()]|[^\s()]+", expression.replace("/", " OR "))
+    tokens.reverse()
+    chosen = _any_of(tokens)
+    if tokens:
+        raise LicenceError(f"cannot read the licence {expression!r}")
+    return chosen
+
+
+def _any_of(tokens: list[str]) -> set[str]:
+    choices = [_all_of(tokens)]
+    while tokens and tokens[-1] == "OR":
+        tokens.pop()
+        choices.append(_all_of(tokens))
+    return min(choices, key=_cost)
+
+
+def _cost(licences: set[str]) -> list[int]:
+    ranks = [PREFERRED.index(licence) if licence in PREFERRED else len(PREFERRED) for licence in licences]
+    return sorted(ranks, reverse=True)
+
+
+def _all_of(tokens: list[str]) -> set[str]:
+    chosen = _one(tokens)
+    while tokens and tokens[-1] == "AND":
+        tokens.pop()
+        chosen |= _one(tokens)
+    return chosen
+
+
+def _one(tokens: list[str]) -> set[str]:
+    word = tokens.pop() if tokens else ""
+    if word == "(":
+        chosen = _any_of(tokens)
+        if not tokens or tokens.pop() != ")":
+            raise LicenceError("a parenthesis in a licence does not end")
+        return chosen
+    if word in ("", ")", "AND", "OR", "WITH"):
+        raise LicenceError(f"a licence is missing before {word!r}")
+    if tokens and tokens[-1] == "WITH":
+        tokens.pop()
+        word = f"{word} WITH {tokens.pop() if tokens else ''}"
+    return {word}
+
+
+def legal_texts(crate: Crate) -> list[str]:
+    """The texts in the package of a crate, without those of the licences that are not chosen."""
+    chosen = chosen_licences(crate.licence)
+    files = [
+        file for entry in sorted(crate.directory.iterdir()) if LEGAL_FILE.match(entry.name) for file in _files(entry)
+    ]
+    kept = [file for file in files if _is_wanted(file, chosen)]
+    return [_tidy(file.read_text(encoding="utf-8", errors="replace")) for file in kept]
+
+
+def _files(entry: Path) -> list[Path]:
+    if entry.is_dir():
+        return sorted(file for file in entry.rglob("*") if file.is_file())
+    return [entry]
+
+
+def _is_wanted(file: Path, chosen: set[str]) -> bool:
+    name = file.name.upper()
+    if name == "UNLICENSE":
+        return "Unlicense" in chosen
+    tagged = TAGGED_FILE.fullmatch(name)
+    licence = NAMES.get(tagged[1]) if tagged else None
+    return licence is None or licence in chosen
+
+
+def _tidy(text: str) -> str:
+    """The text without what nobody sees, so that two copies of it are more often the same."""
+    lines = [line.rstrip() for line in text.replace("\ufeff", "").splitlines()]
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip("\n")
+
+
+def _standard_texts(crate: Crate, apache: str) -> list[str]:
+    """The texts for a crate whose package has none."""
+    texts = []
+    for licence in sorted(chosen_licences(crate.licence) - OF_FONTS):
+        if licence == "MIT":
+            owners = ", ".join(crate.authors) or f"the authors of {crate.name}"
+            texts.append(f"Copyright (c) {owners}\n\n{MIT}")
+        elif licence == "Apache-2.0" and apache:
+            texts.append(apache)
+        else:
+            raise LicenceError(f"{crate.title()} is under {licence}, and its package has no text of it")
+    return texts
+
+
+def _apache_text(texts: Iterable[str]) -> str:
+    """The copy of the Apache License that most crates have."""
+    copies = Counter(text for text in texts if text.lstrip().startswith("Apache License") and "END OF TERMS" in text)
+    return copies.most_common(1)[0][0] if copies else ""
+
+
+def notice(crates: Iterable[Crate]) -> str:
+    """Every crate and its licences. What several crates have in common is there once."""
+    found = {crate: legal_texts(crate) for crate in crates}
+    apache = _apache_text(text for texts in found.values() for text in texts)
+    owners: defaultdict[str, list[str]] = defaultdict(list)
+    for name, copyright_line in NO_CRATES.items():
+        owners[f"{copyright_line}\n\n{MIT}"].append(name)
+    for crate, texts in found.items():
+        for text in dict.fromkeys(texts or _standard_texts(crate, apache)):
+            owners[text].append(f"{crate.title()}, {crate.home}")
+    parts = []
+    for text, names in owners.items():
+        title = "\n".join(names)
+        parts.append(f"{title}\n{'=' * max(map(len, names))}\n\n{text}\n")
+    return "\n\n".join(parts)

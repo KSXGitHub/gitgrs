@@ -18,7 +18,7 @@ _default:
   @just --list
 
 # Check everything that needs no prover
-all: check-python check-shell test-tools fmt build doc lint test
+all: check-python check-shell test-tools check-licences fmt build doc lint test
 
 # Check the formatting
 fmt:
@@ -114,6 +114,14 @@ publish-release ref:
 # Write a version into Cargo.toml and Cargo.lock
 version new:
   {{python}} tools/set_version.py '{{new}}'
+
+# Collect the licences of the crates in the binary, after a change of the dependencies
+licences:
+  {{python}} tools/collect_licences.py {{release_target}}
+
+# Check that the collected licences are up to date
+check-licences:
+  {{python}} tools/collect_licences.py {{release_target}} --check
 
 # Check the types, the lints and the formatting of the Python
 check-python:

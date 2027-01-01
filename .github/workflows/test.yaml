@@ -73,6 +73,9 @@ jobs:
       - name: Check the documentation
         run: just doc
 
+      - name: Check the licences of the crates
+        run: just check-licences
+
       - name: Leave the workspace out of the cache
         if: always()
         continue-on-error: true
