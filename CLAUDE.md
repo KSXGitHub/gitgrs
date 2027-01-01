@@ -10,7 +10,8 @@ as `AGENTS.md`, a symlink. Edit `CLAUDE.md` only.
   program of its own accord: no `libgit2`, no `git`, no `ssh`, no GUI toolkit
   behind `dlopen`. `just check-standalone` reads the built binary and fails on a
   dynamic section that names a library. The programs it may start are the ones
-  the user configured: a git hook, a custom action, an editor, a signing helper.
+  the user configured: a git hook, a filter, a custom action, a signing program, a
+  credential helper, an SSH command.
 - **No crate here uses `unsafe`.** The workspace forbids it, and a lint that is
   forbidden cannot be allowed by an attribute. Use the safe interface of a
   dependency instead, or do it another way.
@@ -36,7 +37,10 @@ tools/tests/  their unit tests
 Every crate says in its crate doc what it is for. The workspace `Cargo.toml`
 declares the members, the dependencies, the lints and the package properties,
 and a member inherits all of them. A member states a dependency as
-`name.workspace = true`.
+`name.workspace = true`. An item that no other crate uses is `pub(crate)` or tighter.
+
+The commands in `tools/` write to stdout what another program reads, and to stderr
+what they tell a person.
 
 The code in `lib/` is layered: the verified crates do no I/O, the git engine
 knows nothing of the GUI, and the GUI reaches the window system through
@@ -44,9 +48,11 @@ knows nothing of the GUI, and the GUI reaches the window system through
 
 ## Panics
 
-A GUI that panics loses what the user typed, so Clippy denies every call that
-can: indexing, slicing, unchecked arithmetic, `unwrap`, `expect`, and the
-methods that `clippy.toml` lists.
+A GUI that panics loses what the user typed, so Clippy denies indexing, slicing,
+unchecked arithmetic, `unwrap`, `expect`, and the methods that `clippy.toml` lists.
+It does not see every call that can panic. Among those to look out for are
+`map[&key]`, `clamp` with its bounds the wrong way round, `drain` beyond the end,
+`step_by(0)`, and a width of more than `u16::MAX` in a format string.
 
 - Prefer a form that cannot fail: `get`, `split_at_checked`, an iterator,
   `saturating_add`, `checked_div`.
@@ -73,8 +79,8 @@ with a million rows.
 
 ## Newtypes
 
-A primitive that means something has a type that says so: `RowIndex`,
-`LineNumber`, `BranchName`. A newtype carries its own constructor and its own
+A primitive that means something has a type that says so: `BranchName`,
+`RepoPath`, `RefreshRate`. A newtype carries its own constructor and its own
 checks, and exposes the primitive only where the primitive is needed. Two
 adjacent parameters of one primitive type are the sign that one is missing.
 
@@ -121,6 +127,12 @@ the crates.
 `just all` is the gate before committing. `just dylint` runs the perfectionist
 lints and `just verify` runs the proofs; run the first after any change to Rust
 and the second after a change to a verified crate. Do not use CI to find out.
+
+If a tool cannot be installed, do what can be done without it, and say which check
+did not run.
+
+Screenshots, logs and other scratch files go outside the repository. Stage files by
+name, so that none of them gets into a commit.
 
 A change to what the window draws needs a look as well:
 `just screenshot` runs the program against a repository under Xvfb and writes a
@@ -174,7 +186,8 @@ the sentence its reader needs.
 **Do not duplicate a fact.** Ask what would make a sentence go stale, and prefer
 the form that cannot. A count over a list that can grow is a second copy of it. A
 greppable predicate ("every crate that depends on `creusot-std`") outlives a list
-of names. Do not paste real code into a guide.
+of names. Do not paste real code into a guide, and do not describe what is still to
+be written.
 
 **Say what it does, not what it resembles.** "The guard is load-bearing" states
 nothing to check; "without the guard, an empty repository divides by zero" does.
@@ -195,6 +208,9 @@ stands on its own.
 what someone who downloaded the binary can reach. `README.md` changes audience at
 the heading that says so.
 
+**Links in `README.md` are absolute**, because it is read outside GitHub as well. Those
+in other markdown files are relative.
+
 Re-read new prose before committing, as a separate pass from writing it. The
 [`review-prose`](.claude/skills/review-prose/SKILL.md) skill is that pass.
 
@@ -203,7 +219,8 @@ Re-read new prose before committing, as a separate pass from writing it. The
 Every commit follows [Conventional Commits](https://www.conventionalcommits.org/):
 `type(scope): subject`, one line of at most 72 characters, the scope optional. One
 commit per task. The `commit-msg` hook rejects anything else;
-`just install-git-hooks` installs it.
+`just install-git-hooks` installs it. For a longer subject that is warranted,
+`GITGRS_ALLOW_LONG_SUBJECT=true` skips the check of the length.
 
 Never write a bare `#123` or a bare `@handle`: GitHub links the first to this
 repository and notifies the second. Write `owner/repo#123`, and put the handle in
@@ -215,7 +232,9 @@ Releasing is the owner's decision. Never push a version tag unless asked to.
 
 A release is a commit whose whole message is the version, with that version in
 `Cargo.toml` and in `Cargo.lock`, and a tag of the same name. `just version 1.2.3`
-writes the files, and the hooks refuse a tag that disagrees. A version with a
+writes the files. The hooks refuse a tag that disagrees, a commit that changes the
+version without announcing it, and a release commit that changes anything else. The
+first job of the deployment checks the tag again. A version with a
 suffix, such as `1.2.3-rc.1`, is published as a pre-release.
 
 ## Skills

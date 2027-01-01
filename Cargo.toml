@@ -135,7 +135,7 @@ unsafe_code = "forbid"
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(dylint_lib, values("perfectionist"))', 'cfg(creusot)'] }
 
 [workspace.lints.clippy]
-# Every way to panic that Clippy can see.
+# The ways to panic that Clippy has a lint for.
 arithmetic_side_effects = "deny"
 expect_used = "deny"
 get_unwrap = "deny"
