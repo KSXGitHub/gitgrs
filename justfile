@@ -62,6 +62,11 @@ install-creusot *args:
 verify *args:
   {{python}} tools/verify_creusot.py {{args}}
 
+# Run the program in a window that nobody sees, and write what it shows to a PNG
+screenshot output="target/screenshot.png" *args:
+  cargo build --package gitgrs {{locked}}
+  {{python}} tools/screenshot.py target/debug/gitgrs '{{output}}' -- {{args}}
+
 # Report what the tests ran, per file
 coverage:
   #!/usr/bin/env bash
