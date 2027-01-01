@@ -101,9 +101,12 @@ impl Template {
 ///
 /// Which programs hand their words to a shell cannot be known, as `ssh`, `su -c` and `watch` do.
 fn check(value: &BStr, is_for_git: bool) -> Result<(), ActionError> {
-    let is_harmless =
-        |byte: &u8| !byte.is_ascii() || byte.is_ascii_alphanumeric() || b"/._-+@=,%".contains(byte);
-    if !is_for_git && !value.iter().all(is_harmless) {
+    let is_harmless = |byte: &u8| {
+        !byte.is_ascii() || byte.is_ascii_alphanumeric() || b"/._-+@=,%#".contains(byte)
+    };
+    // Only at the start of a word does this sign begin a comment.
+    let is_comment = value.starts_with(b"#");
+    if !is_for_git && (is_comment || !value.iter().all(is_harmless)) {
         return Err(ActionError::TakenForCommand(value.to_string()));
     }
     Ok(())

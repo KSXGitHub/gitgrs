@@ -93,6 +93,27 @@ fn a_foreign_value_is_no_option() {
 }
 
 #[test]
+fn a_foreign_value_is_no_part_of_a_script() {
+    for (name, is_harmless) in [
+        ("fix/#123", true),
+        ("café-1.0_a+b@c=d,e%", true),
+        ("#123", false),
+        ("a;b", false),
+        ("a$b", false),
+        ("a`b", false),
+        ("a'b", false),
+        ("a(b", false),
+        ("a|b", false),
+    ] {
+        let values = of_ref(&format!("refs/heads/{name}"));
+        for command in ["sh -c 'echo $shortname'", "echo $shortname"] {
+            let filled = Template::parse(command).unwrap().fill(&values);
+            assert_eq!(filled.is_ok(), is_harmless, "{command} with {name}");
+        }
+    }
+}
+
+#[test]
 fn a_value_keeps_its_bytes() {
     let name = RefName::new(&b"refs/heads/caf\xe9"[..]).expect("a valid name");
     let template = Template::parse("$shortname").unwrap();
