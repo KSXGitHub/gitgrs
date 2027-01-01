@@ -115,7 +115,7 @@ impl Opening {
         let header = Header {
             title: "gitgrs",
             subtitle: "",
-            place: Place::Projects,
+            place: Place::Projects { end_width: 0.0 },
             is_searching: None,
         };
         header.show(ui, bar, env, &mut |_, _, _| {});

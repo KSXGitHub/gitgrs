@@ -1,6 +1,7 @@
 use crate::{
     env::{Env, WindowCommand},
     icon::Icon,
+    theme::HEADER_BUTTON,
     widget::{elided, header_button, header_toggle, switcher, window_button},
 };
 use egui::{
@@ -11,6 +12,9 @@ use gitgrs_settings::Activity;
 
 pub(crate) const HEIGHT: f32 = 56.0;
 const TITLE_SIZE: f32 = 15.0;
+/// The space between two buttons that have nothing to do with each other.
+pub(crate) const GAP: f32 = 8.0;
+const SWITCHER_WIDTH: f32 = 84.0;
 const ACTIVITIES: [(Activity, Icon, &str, &str); 2] = [
     (Activity::History, Icon::List, "History", "Alt+1"),
     (Activity::Commit, Icon::Save, "Commit", "Alt+2"),
@@ -26,9 +30,12 @@ pub(crate) struct Header<'text> {
 }
 
 /// What is under the header bar.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) enum Place {
-    Projects,
+    Projects {
+        /// How wide the buttons of the screen are at the end.
+        end_width: f32,
+    },
     /// It only has a history.
     BareRepository,
     Activity(Activity),
@@ -47,8 +54,7 @@ pub(crate) struct HeaderAction {
 pub(crate) enum Side {
     /// At the left.
     Start,
-    /// Between the buttons of the header bar and those of the window, drawn from right to
-    /// left.
+    /// Between the buttons of the header bar and those of the window.
     End,
 }
 
@@ -72,38 +78,52 @@ impl Header<'_> {
         let inner = rect.shrink2(vec2(10.0, 0.0));
         let layout = Layout::left_to_right(Align::Center);
         let mut left = ui.new_child(UiBuilder::new().max_rect(inner).layout(layout));
-        if self.place != Place::Projects {
+        if !matches!(self.place, Place::Projects { .. }) {
             let back = header_button(&mut left, Icon::Back, "Projects", "Alt+0", env.theme);
             action.goes_back = back.clicked();
         }
         extra(&mut left, env, Side::Start);
         let layout = Layout::right_to_left(Align::Center);
-        let mut right = ui.new_child(UiBuilder::new().max_rect(inner).layout(layout));
-        window_buttons(&mut right, env);
+        let mut end = ui.new_child(UiBuilder::new().max_rect(inner).layout(layout));
+        window_buttons(&mut end, env);
+        let room = inner.with_max_x(end.min_rect().left() - GAP / 2.0);
+        let mut right = self.right_side(ui, room);
+        self.show_right(&mut right, env, &mut action);
         extra(&mut right, env, Side::End);
-        if let Place::Activity(activity) = self.place {
-            right.scope(|ui| {
-                ui.set_width(84.0);
-                let layout = Layout::left_to_right(Align::Center);
-                ui.with_layout(layout, |ui| {
-                    action.activity = switcher(ui, activity, &ACTIVITIES, env.theme);
-                });
-            });
-        }
-        if let Some(is_searching) = self.is_searching {
-            let search = header_toggle(
-                &mut right,
-                Icon::Search,
-                "Find",
-                "Ctrl+F",
-                is_searching,
-                env.theme,
-            );
-            action.toggles_search = search.clicked();
-        }
         let free = left.min_rect().right()..=right.min_rect().left();
         self.paint_title(ui, Rect::from_x_y_ranges(free, rect.y_range()), rect, env);
         action
+    }
+
+    /// Where the buttons go that end at the right of `room`. They are drawn from left to right, so
+    /// that Tab goes through them in that order.
+    fn right_side(&self, ui: &mut Ui, room: Rect) -> Ui {
+        let search = self.is_searching.map(|_| HEADER_BUTTON.x);
+        let activities = matches!(self.place, Place::Activity(_)).then_some(SWITCHER_WIDTH);
+        let end_width = match self.place {
+            Place::Projects { end_width } => end_width,
+            Place::BareRepository | Place::Activity(_) => HEADER_BUTTON.x,
+        };
+        let widths = [search, activities, Some(end_width)];
+        let widths = widths.into_iter().flatten();
+        let width: f32 = widths.map(|width| width + GAP).sum();
+        let layout = Layout::left_to_right(Align::Center);
+        let rect = room.with_min_x(room.right() - width);
+        let mut right = ui.new_child(UiBuilder::new().max_rect(rect).layout(layout));
+        right.spacing_mut().item_spacing.x = GAP;
+        right
+    }
+
+    fn show_right(&self, ui: &mut Ui, env: &Env<'_>, action: &mut HeaderAction) {
+        if let Some(is_searching) = self.is_searching {
+            let search = header_toggle(ui, Icon::Search, "Find", "Ctrl+F", is_searching, env.theme);
+            action.toggles_search = search.clicked();
+        }
+        if let Place::Activity(activity) = self.place {
+            ui.scope(|ui| {
+                action.activity = switcher(ui, activity, &ACTIVITIES, env.theme);
+            });
+        }
     }
 
     /// Write the title in the middle of the bar, or of `free` where that is too narrow.
@@ -181,6 +201,4 @@ fn window_buttons(ui: &mut Ui, env: &mut Env<'_>) {
             env.command(command);
         }
     }
-    ui.add_space(8.0);
-    ui.spacing_mut().item_spacing.x = 8.0;
 }

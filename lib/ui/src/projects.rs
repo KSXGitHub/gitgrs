@@ -6,11 +6,12 @@ pub(crate) use clone::ask as ask_to_clone;
 use crate::{
     Start,
     env::{Effect, Env, WindowCommand},
+    header::{GAP, Place},
     icon::Icon,
     keyboard::claim_keys,
     list::{Entry, List},
     scroll::Scroll,
-    theme::{TEXT_SIZE, Theme},
+    theme::{HEADER_BUTTON, TEXT_SIZE, Theme},
     widget::{context_menu, header_toggle, inside},
 };
 use details::{AllDetails, Known};
@@ -42,6 +43,7 @@ mod welcome;
 const WIDTH: f32 = 620.0;
 const MARGIN: f32 = 28.0;
 const STRIP_HEIGHT: f32 = 56.0;
+const CANCEL_WIDTH: f32 = 72.0;
 
 /// The screen that lists the projects.
 #[derive(Default)]
@@ -127,10 +129,23 @@ impl ProjectsView {
         }
     }
 
+    /// What the header bar has to know about the buttons that it has room for.
+    pub(crate) fn place(&self, env: &Env<'_>) -> Place {
+        let menu = HEADER_BUTTON.x;
+        let end_width = if self.checked.is_some() {
+            CANCEL_WIDTH + GAP + menu
+        } else if env.files.projects.get().count() > 0 {
+            HEADER_BUTTON.x + GAP + menu
+        } else {
+            menu
+        };
+        Place::Projects { end_width }
+    }
+
     /// Draw the button that lets rows be checked.
     pub(crate) fn show_header_end(&mut self, ui: &mut Ui, env: &Env<'_>) {
         if self.checked.is_some() {
-            let cancel = Button::new("Cancel").min_size(vec2(72.0, 36.0));
+            let cancel = Button::new("Cancel").min_size(vec2(CANCEL_WIDTH, 36.0));
             if ui.add(cancel).clicked() {
                 self.checked = None;
             }
