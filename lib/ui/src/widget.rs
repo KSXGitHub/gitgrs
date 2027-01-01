@@ -20,6 +20,17 @@ pub(crate) fn header_button(ui: &mut Ui, icon: Icon, name: &str, theme: &Theme) 
     sized_icon_button(ui, icon, name, HEADER_BUTTON, theme)
 }
 
+/// A button that stands for one of the window system. Tab passes it by.
+pub(crate) fn window_button(ui: &mut Ui, icon: Icon, name: &str, theme: &Theme) -> Response {
+    let button = Button {
+        icon,
+        name,
+        size: HEADER_BUTTON,
+        is_on: false,
+    };
+    button.show_with(ui, Sense::CLICK, theme)
+}
+
 /// A button of the header bar that shows whether something is on.
 pub(crate) fn header_toggle(
     ui: &mut Ui,
@@ -57,8 +68,12 @@ struct Button<'name> {
 
 impl Button<'_> {
     fn show(&self, ui: &mut Ui, theme: &Theme) -> Response {
+        self.show_with(ui, Sense::click(), theme)
+    }
+
+    fn show_with(&self, ui: &mut Ui, sense: Sense, theme: &Theme) -> Response {
         let Self { size, name, .. } = *self;
-        let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+        let (rect, response) = ui.allocate_exact_size(size, sense);
         describe(&response, name);
         let (fill, colour) = if self.is_on {
             (theme.surface.accent, theme.ink.on_accent)

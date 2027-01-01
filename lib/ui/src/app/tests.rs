@@ -5,7 +5,7 @@ use crate::{
     testing::Stage,
 };
 use command_extra::CommandExtra;
-use egui::{Key, Modifiers, pos2};
+use egui::{Key, Memory, Modifiers, Rect, pos2};
 use gitgrs_change::ChangeError;
 use gitgrs_fixture::Fixture;
 use pretty_assertions::assert_eq;
@@ -149,6 +149,28 @@ fn keys_switch_between_the_screens() {
         stage.key(Modifiers::COMMAND, key);
         assert_eq!(stage.commands.last(), Some(&command));
     }
+}
+
+/// What Tab leads to, in that order.
+fn walk_with_tab(stage: &mut Stage, steps: usize) -> Vec<Rect> {
+    let mut passed = Vec::new();
+    for _ in 0..steps {
+        stage.key(Modifiers::NONE, Key::Tab);
+        let focused = stage.context.memory(Memory::focused);
+        let focused = focused.and_then(|id| stage.context.read_response(id));
+        passed.extend(focused.map(|response| response.rect));
+    }
+    passed
+}
+
+#[test]
+fn tab_passes_the_buttons_of_the_window_by() {
+    let fixture = Fixture::new();
+    let mut stage = opened(&fixture);
+    let passed = walk_with_tab(&mut stage, 12);
+    assert!(passed.len() > 6, "{passed:?}");
+    let is_button = |rect: &&Rect| rect.top() < 56.0 && rect.left() > 1230.0;
+    assert_eq!(passed.iter().find(is_button), None);
 }
 
 #[test]
