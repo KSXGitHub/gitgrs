@@ -95,10 +95,7 @@ fn offers(chosen: &[&Item]) -> Vec<Offer> {
         let is_same_kind = change.kind() != ChangeKind::TypeChanged;
         let has_lines = is_same_kind && !item.is_conflict() && !item.is_submodule();
         let role = match item.kind {
-            ItemKind::Conflict {
-                is_deleted_there: true,
-                ..
-            } => Role::DeletedElsewhere,
+            ItemKind::Conflict { role, .. } => role,
             _ if has_lines => Role::Lines,
             _ => Role::Shown,
         };

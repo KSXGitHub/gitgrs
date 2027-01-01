@@ -361,18 +361,24 @@ fn a_conflict_is_no_change_that_a_patch_can_have() {
 }
 
 #[test]
-fn a_file_that_the_other_side_of_a_merge_deleted_says_so() {
+fn a_file_that_one_side_of_a_merge_deleted_says_which() {
     let fixture = Fixture::new();
     fixture.commit_file("a", "one\n", "Add a file");
     fixture.git(["switch", "--quiet", "--create", "side"]);
     fixture.git(["rm", "--quiet", "a"]);
-    fixture.commit("Delete it there");
+    fixture.commit("Delete it");
     fixture.git(["switch", "--quiet", "main"]);
-    fixture.commit_file("a", "ours\n", "Change it here");
-    let merge = ["merge", "--quiet", "side"];
-    assert!(!fixture.try_git_in(fixture.path(), merge).status.success());
-    let mut stage = opened(&fixture);
-    stage.wait_for("The other side has deleted this file");
+    fixture.commit_file("a", "other\n", "Change it");
+    for (here, there, said) in [
+        ("main", "side", "The other side has deleted this file"),
+        ("side", "main", "a (deleted on this side)"),
+    ] {
+        fixture.git(["switch", "--quiet", here]);
+        let merge = ["merge", "--quiet", there];
+        assert!(!fixture.try_git_in(fixture.path(), merge).status.success());
+        opened(&fixture).wait_for(said);
+        fixture.git(["merge", "--abort"]);
+    }
 }
 
 #[test]

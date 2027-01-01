@@ -1,3 +1,4 @@
+use crate::diff::Role;
 use bstr::ByteSlice;
 use gitgrs_git::{Conflict, FileChange, FileMode, FileVersion, RepoPath, Source, Status};
 use std::sync::Arc;
@@ -35,7 +36,7 @@ pub(super) enum ItemKind {
     Conflict {
         /// From our side of the merge to what the file holds now.
         change: Arc<FileChange>,
-        is_deleted_there: bool,
+        role: Role,
     },
     /// A repository that is not a submodule.
     Nested,
@@ -113,7 +114,11 @@ impl Item {
 
     /// `is_present` tells whether the file is in the working directory.
     fn of_conflict(conflict: Conflict, is_present: bool) -> Self {
-        let is_deleted_there = conflict.ours.is_some() && conflict.theirs.is_none();
+        let role = match (&conflict.ours, &conflict.theirs) {
+            (Some(_), None) => Role::DeletedThere,
+            (None, Some(_)) if conflict.base.is_some() => Role::DeletedHere,
+            _ => Role::Shown,
+        };
         let old = conflict.ours.or(conflict.base);
         let mode = old.as_ref().or(conflict.theirs.as_ref());
         let mode = mode.map(|version| version.mode);
@@ -131,7 +136,7 @@ impl Item {
             path: conflict.path,
             kind: ItemKind::Conflict {
                 change: Arc::new(change),
-                is_deleted_there,
+                role,
             },
         }
     }

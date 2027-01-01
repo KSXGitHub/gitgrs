@@ -411,7 +411,7 @@ impl FileBlock {
     pub(crate) fn notice(&self) -> Option<&str> {
         match &self.body {
             _ if self.shows_image() => (!self.image.is_known()).then_some("Loading…"),
-            Body::Notice(_) if self.role == Role::DeletedElsewhere => {
+            Body::Notice(_) if self.role == Role::DeletedThere => {
                 Some("The other side has deleted this file. Stage it to keep it.")
             }
             Body::Large(text) | Body::Notice(text) => Some(text),

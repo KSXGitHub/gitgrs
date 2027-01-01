@@ -37,8 +37,10 @@ pub(crate) enum Role {
     Shown,
     /// The user can select lines to do something with them.
     Lines,
+    /// This side of a merge has deleted it, and the other side has changed it.
+    DeletedHere,
     /// The other side of a merge has deleted it, and this side has changed it.
-    DeletedElsewhere,
+    DeletedThere,
 }
 
 /// A file to show, and what for.
