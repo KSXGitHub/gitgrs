@@ -54,7 +54,7 @@ pub(crate) fn connect(
     let transport = match url.scheme() {
         Scheme::Http | Scheme::Https => http::connect(repository, url, version, session, &failures),
         Scheme::Ssh => ssh::connect(repository, url, purpose.service(), session, &failures),
-        Scheme::Git => daemon::connect(url, version, session),
+        Scheme::Git => daemon::connect(url, version, session, &failures),
         Scheme::File => local::connect(repository, url, purpose, session, &failures),
         scheme => Err(RemoteError::UnsupportedScheme {
             url: url.to_string(),

@@ -1,6 +1,7 @@
 use crate::{
     RemoteError, RemoteResult,
     interruptible::{POLL_INTERVAL, interruptible},
+    session::FailureSlot,
 };
 use derive_more::Display;
 use gitgrs_worker::Cancel;
@@ -88,6 +89,41 @@ impl Read for Socket {
 impl Write for Socket {
     fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
         patiently(&self.cancel, SILENCE_LIMIT, || self.stream.write(buffer))
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.stream.flush()
+    }
+}
+
+/// A stream from or to a server, which records that the server stopped answering. What
+/// the libraries make of that does not name the server.
+pub(crate) struct Attributed<Stream> {
+    pub stream: Stream,
+    pub address: Address,
+    pub failures: FailureSlot,
+}
+
+impl<Stream> Attributed<Stream> {
+    fn attribute(&self, error: io::Error) -> io::Error {
+        if error.kind() != ErrorKind::TimedOut {
+            return error;
+        }
+        self.failures.record(connection_error(&self.address, error))
+    }
+}
+
+impl<Stream: Read> Read for Attributed<Stream> {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        let outcome = self.stream.read(buffer);
+        outcome.map_err(|error| self.attribute(error))
+    }
+}
+
+impl<Stream: Write> Write for Attributed<Stream> {
+    fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
+        let outcome = self.stream.write(buffer);
+        outcome.map_err(|error| self.attribute(error))
     }
 
     fn flush(&mut self) -> io::Result<()> {

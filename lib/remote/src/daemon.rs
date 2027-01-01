@@ -1,6 +1,7 @@
 use crate::{
     RemoteResult, RemoteUrl, Session,
-    socket::{Socket, connection_error},
+    session::FailureSlot,
+    socket::{Attributed, Socket, connection_error},
 };
 use gix_transport::{
     Protocol,
@@ -9,30 +10,49 @@ use gix_transport::{
         git::{ConnectMode, blocking_io::Connection},
     },
 };
+use std::io::{Read, Write};
 
 /// Connect to a `git daemon`.
 pub(crate) fn connect(
     url: &RemoteUrl,
     version: Protocol,
     session: &Session,
+    failures: &FailureSlot,
 ) -> RemoteResult<Box<dyn Transport>> {
-    let inner = url.inner();
     let address = url.address();
     let writer = Socket::connect(&address, &session.cancel)?;
     let reader = writer
         .try_clone()
         .map_err(|source| connection_error(&address, source))?;
+    Ok(Box::new(connection(url, version, failures, reader, writer)))
+}
+
+fn connection<Reader: Read, Writer: Write>(
+    url: &RemoteUrl,
+    version: Protocol,
+    failures: &FailureSlot,
+    reader: Reader,
+    writer: Writer,
+) -> Connection<Attributed<Reader>, Attributed<Writer>> {
+    let inner = url.inner();
     let virtual_host = inner.host().map(|host| (host.to_owned(), inner.port));
-    let connection = Connection::new(
-        reader,
-        writer,
+    Connection::new(
+        Attributed {
+            stream: reader,
+            address: url.address(),
+            failures: failures.clone(),
+        },
+        Attributed {
+            stream: writer,
+            address: url.address(),
+            failures: failures.clone(),
+        },
         version,
         daemon_path(url),
         virtual_host,
         ConnectMode::Daemon,
         false,
-    );
-    Ok(Box::new(connection))
+    )
 }
 
 /// The path as the daemon takes it. The URL has no slash in front of the home
