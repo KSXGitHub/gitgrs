@@ -109,9 +109,11 @@ fn the_user_decides_about_an_unknown_server() {
             let decision = ask(scope, &mut stage, |asker| asker.trust_host(&host()));
             stage.wait_for("SHA256:abc");
             stage.picture("host-key");
+            let is_named = stage.shows("“example.com” is not known yet");
             assert!(stage.shows("This server had a key of another kind so far."));
             stage.click(button);
             assert_eq!(decision.join().expect("answer"), expected);
+            assert!(is_named);
         });
     }
 }
