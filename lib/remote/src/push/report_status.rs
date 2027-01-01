@@ -12,8 +12,6 @@ pub(super) enum Report {
     Unpack(String),
     /// What happened to each ref.
     Refs(BTreeMap<BString, Verdict>),
-    /// The server does not say what it did, which only very old ones do not.
-    Unknown,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -46,7 +44,6 @@ impl Report {
                 .get(name.as_bstr())
                 .cloned()
                 .unwrap_or_else(|| Verdict::Refused("it does not say why".to_owned())),
-            Self::Unknown => Verdict::Accepted,
         }
     }
 }
