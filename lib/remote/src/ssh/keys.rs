@@ -21,7 +21,6 @@ pub(super) enum Identity {
     File(KeyFile),
 }
 
-/// The file of a private key.
 pub(super) struct KeyFile {
     pub path: PathBuf,
     /// The public half, if it can be read without the passphrase.

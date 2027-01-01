@@ -12,7 +12,6 @@ use gix_transport::{
 };
 use std::io::{Read, Write};
 
-/// Connect to a `git daemon`.
 pub(crate) fn connect(
     url: &RemoteUrl,
     version: Protocol,

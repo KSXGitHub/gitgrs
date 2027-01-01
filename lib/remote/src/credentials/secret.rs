@@ -11,7 +11,6 @@ impl Secret {
         Self(Zeroizing::new(secret.into()))
     }
 
-    /// The secret itself.
     #[must_use]
     pub fn expose(&self) -> &str {
         &self.0

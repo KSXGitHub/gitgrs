@@ -337,7 +337,7 @@ fn wording(instructions: &str, question: &Question) -> String {
         .to_owned()
 }
 
-/// Asks a server whether it wants a signature, and never gives one.
+/// Asks a server whether it would take a signature, and never gives one.
 struct Inquiry;
 
 /// How an [`Inquiry`] ends where the server does not refuse the key.
