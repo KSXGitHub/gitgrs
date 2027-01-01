@@ -10,10 +10,11 @@
 use command_extra::CommandExtra;
 use gitgrs_fixture::{Fixture, XServer};
 use pretty_assertions::assert_eq;
+use rustix::io::{FdFlags, fcntl_setfd};
 use std::{
     fs::{self, File},
     io::{BufRead, BufReader},
-    os::unix::fs::symlink,
+    os::{fd::AsRawFd, unix::fs::symlink},
     path::Path,
     process::{Command, Output, Stdio},
     thread,
@@ -216,14 +217,25 @@ fn wait_for_window(connection: &RustConnection, name: &str) -> Window {
     }
 }
 
+/// Whether the programs that `process` starts have its descriptor `number` as well.
+fn is_inherited(process: u32, number: i32) -> bool {
+    const CLOSED: u32 = 0o2_000_000;
+    let text = fs::read_to_string(format!("/proc/{process}/fdinfo/{number}")).unwrap();
+    let flags = text.lines().find_map(|line| line.strip_prefix("flags:"));
+    u32::from_str_radix(flags.unwrap().trim(), 8).unwrap() & CLOSED == 0
+}
+
+/// While a program has the descriptors, the AppImage stays mounted.
 #[test]
-fn what_an_appimage_tells_it_is_not_inherited() {
+fn what_an_appimage_gives_it_is_not_inherited() {
     let Some(server) = XServer::start() else {
         return;
     };
     let home = Fixture::empty_directory();
     let fixture = Fixture::new();
     let name = fixture.path().file_name().unwrap().to_str().unwrap();
+    let opened = File::open("/dev/null").unwrap();
+    fcntl_setfd(&opened, FdFlags::empty()).unwrap();
     let mut program = gitgrs(home.path())
         .with_env("DISPLAY", server.display())
         .with_env("APPIMAGE", "/gitgrs.AppImage")
@@ -235,6 +247,7 @@ fn what_an_appimage_tells_it_is_not_inherited() {
     let window = wait_for_window(&connection, name);
     let variables = fs::read(format!("/proc/{}/environ", program.id())).unwrap();
     let variables = String::from_utf8(variables).unwrap();
+    let is_inherited = is_inherited(program.id(), opened.as_raw_fd());
     close(&connection, window);
     assert!(program.wait().unwrap().success());
     let mut names: Vec<_> = variables
@@ -243,6 +256,7 @@ fn what_an_appimage_tells_it_is_not_inherited() {
         .collect();
     names.sort_unstable();
     assert_eq!(names, ["DISPLAY", "HOME"]);
+    assert!(!is_inherited);
 }
 
 /// Close the window while an action runs, and let that go on. `can_save` says whether there
