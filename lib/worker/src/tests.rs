@@ -12,6 +12,8 @@ use std::{
 };
 
 const PATIENCE: Duration = Duration::from_secs(10);
+/// How often a test tries to meet the moment in which something could go wrong.
+const ROUNDS: usize = 20_000;
 
 fn spawner(threads: usize) -> Spawner {
     let threads = NonZeroUsize::new(threads).expect("a positive count");
@@ -220,4 +222,24 @@ fn whoever_waits_for_the_writers_finds_every_file_changed() {
     }
     spawner.clone().wait_for_writers();
     assert_eq!(changed.load(Ordering::Relaxed), 3);
+}
+
+/// The last item can come at any moment, also while the owner asks for the end.
+#[test]
+fn a_stream_loses_no_item_that_comes_with_its_end() {
+    let spawner = spawner(2);
+    for round in 0..ROUNDS {
+        let mut stream = spawner.stream(move |_, outbox| {
+            outbox.send(round);
+            Ok::<_, ()>(())
+        });
+        let mut found = Vec::new();
+        loop {
+            found.extend(stream.drain());
+            if stream.poll_end().is_some() {
+                break;
+            }
+        }
+        assert_eq!(found, [round]);
+    }
 }
