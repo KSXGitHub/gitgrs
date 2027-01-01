@@ -7,6 +7,7 @@ use crate::{
     Start,
     env::{Effect, Env, WindowCommand},
     icon::Icon,
+    keyboard::claim_keys,
     list::{Entry, List},
     scroll::Scroll,
     theme::{TEXT_SIZE, Theme},
@@ -150,6 +151,7 @@ impl ProjectsView {
         }
         if !env.is_blocked {
             self.react_to_keys(ui, env);
+            claim_keys(ui, Id::unique("projects"));
         }
         let mut body = rect;
         if self.finder.is_open() {

@@ -32,6 +32,7 @@ mod files;
 mod header;
 mod history;
 mod icon;
+mod keyboard;
 mod list;
 mod notice;
 mod operation;

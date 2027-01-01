@@ -1,4 +1,5 @@
 use crate::{
+    keyboard::outline_area,
     scroll::{Scroll, View},
     theme::Theme,
     widget::{describe_choice, is_menu_wanted, open_context_menu, take_focus_back},
@@ -113,6 +114,7 @@ impl List<'_> {
         }
         take_focus_back(ui, self.id);
         scroll.bar(ui, self.id, &view, content, self.theme);
+        outline_area(ui, self.rect, self.id, self.theme);
         action
     }
 
