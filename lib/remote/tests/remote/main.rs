@@ -12,6 +12,7 @@
 mod clone;
 mod daemon;
 mod fetch;
+mod full_disk;
 mod http;
 mod isolation;
 mod push;
