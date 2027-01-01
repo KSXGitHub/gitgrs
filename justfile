@@ -17,7 +17,7 @@ locked := if cargo_locked == "true" {
 _default:
   @just --list
 
-# Check everything that needs no prover
+# Check everything but `dylint`, `verify` and `check-standalone`, which take tools of their own
 all: check-python check-shell test-tools check-licences fmt build doc lint test
 
 # Check the formatting
@@ -67,13 +67,17 @@ screenshot *args:
   cargo build --package gitgrs {{locked}}
   {{python}} tools/screenshot.py target/debug/gitgrs {{args}}
 
-# Report what the tests ran, per file
+# Install the tools behind `coverage` and `mutants` into .dev-tools
+install-test-tools:
+  cargo install --locked --root .dev-tools cargo-llvm-cov@0.9.4 cargo-mutants@27.1.0
+
+# Report what the tests ran, per file. A test that fails is for `just test` to report
 coverage:
   #!/usr/bin/env bash
   set -euo pipefail
   export CARGO_TARGET_DIR="$PWD/target/coverage"
   cargo llvm-cov clean --workspace
-  cargo llvm-cov --workspace --all-targets --no-report {{locked}}
+  GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 cargo llvm-cov --workspace --all-targets --no-report --ignore-run-fail {{locked}}
   cargo llvm-cov report --lcov --output-path target/coverage/lcov.info
   cargo llvm-cov report --text --output-dir target/coverage
   cargo llvm-cov report --summary-only

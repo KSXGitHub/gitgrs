@@ -20,7 +20,7 @@ whatever was not committed.
 just mutants <revision range>
 ```
 
-It runs `cargo mutants` over the lines the range changes, in a copy of the tree,
+`just install-test-tools` installs what it needs, once. It runs `cargo mutants` over the lines the range changes, in a copy of the tree,
 and lists the mutants that no test caught in `mutants.out/missed.txt`. Without a
 range it mutates the whole workspace, which takes hours.
 
