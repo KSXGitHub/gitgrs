@@ -409,7 +409,7 @@ fn the_list_of_further_labels_has_an_end() {
     }
     let mut stage = Stage::open(&fixture);
     let count = |stage: &Stage| {
-        let texts = stage.texts().iter();
+        let texts = stage.texts().into_iter();
         texts
             .filter_map(|text| text.strip_prefix('+'))
             .next()?
