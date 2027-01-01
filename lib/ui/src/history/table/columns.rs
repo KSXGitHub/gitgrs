@@ -111,7 +111,11 @@ impl Widths {
 
     /// Draw the edges between the columns, and change what is beside one that the pointer moves.
     /// The subject gets what the others leave, so that it is always the other column that changes.
+    /// It gets no more than what leaves every column its place, since one without a place has no
+    /// edge to drag back.
     fn move_edges(&mut self, ui: &Ui, titles: Rect, columns: &[Place], stroke: Stroke) {
+        let used: f32 = columns.iter().map(|(column, _)| self.of(*column)).sum();
+        let spare = (titles.width() - used).max(0.0);
         let mut is_after_subject = false;
         for (index, (left, right)) in columns.iter().zip(columns.iter().skip(1)).enumerate() {
             is_after_subject |= left.0 == Column::Subject;
@@ -129,7 +133,7 @@ impl Widths {
                 } else {
                     (left.0, moved)
                 };
-                let width = self.of(column) + moved;
+                let width = self.of(column) + moved.min(spare);
                 self.0.insert(column, width.max(NARROWEST));
             }
         }

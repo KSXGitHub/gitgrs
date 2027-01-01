@@ -7,7 +7,7 @@ use egui::{Event, Key, Modifiers, Rect, vec2};
 use gitgrs_fixture::Fixture;
 use pretty_assertions::assert_eq;
 
-const WORDS: &str = "8\nadd/S\na\nthe\ncommit/S\nfile/S\nmessage/S\nnew\nto\n";
+const WORDS: &str = "11\nadd/S\na\nthe\ncommit/S\nend\nfile/S\nin\nis\nmessage/S\nnew\nto\n";
 
 fn fixture() -> Fixture {
     let fixture = Fixture::new();
@@ -58,8 +58,8 @@ fn unknown_words_are_underlined_where_they_are() {
     let fixture = fixture();
     let mut stage = dialog(&fixture);
     stage.write("Add the comit\n\nThe mesage of `cde` is in lib/foo, teh end ");
-    // The dictionary has neither "of" nor "is" nor "in" nor "end".
-    wait_for_waves(&mut stage, 7);
+    // The dictionary does not have "of".
+    wait_for_waves(&mut stage, 4);
     stage.settled_picture("spelling");
     let text = stage.find("Add the comit");
     let first = *waves(&stage).first().expect("it is there");
@@ -141,6 +141,28 @@ fn the_language_is_chosen_in_the_menu() {
     let preferences = stage.files.preferences.get();
     let language = preferences.commit.spelling_language.as_deref();
     assert_eq!(language, Some("vi_VN"));
+}
+
+#[test]
+fn a_message_in_another_language_is_left_alone_unless_the_user_chose_the_dictionary() {
+    let fixture = fixture();
+    let mut stage = dialog(&fixture);
+    stage.write("Sửa lỗi the ");
+    wait_for_waves(&mut stage, 2);
+    stage.write("file ");
+    settle(&mut stage);
+    // Half of them are known.
+    assert_eq!(waves(&stage).len(), 2);
+    stage.write("khi cửa sổ thay đổi ");
+    wait_for_waves(&mut stage, 0);
+    settle(&mut stage);
+    assert_eq!(waves(&stage).len(), 0);
+    stage.act(|env| {
+        env.files.preferences.update(|preferences| {
+            preferences.commit.spelling_language = Some("en_US".to_owned());
+        });
+    });
+    wait_for_waves(&mut stage, 7);
 }
 
 #[test]
