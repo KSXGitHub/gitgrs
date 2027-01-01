@@ -1,9 +1,12 @@
-use super::{ask_git, choose_in_sidebar, expand, opened, wait_to_close, with_origin, with_remote};
+use super::{
+    ask_git, cafe, choose_in_sidebar, commit_of_cafe, expand, opened, wait_to_close, with_origin,
+    with_remote,
+};
 use crate::testing::Stage;
 use egui::{Key, Modifiers};
 use gitgrs_fixture::Fixture;
 use pretty_assertions::assert_eq;
-use std::fs;
+use std::{ffi::OsStr, fs};
 
 /// The dialog for pushing a ref.
 fn pushing(stage: &mut Stage, name: &str) {
@@ -51,6 +54,18 @@ fn commits_are_only_lost_once_the_user_agrees() {
         stage.finish_jobs();
     }
     stage.wait_for("Pushed to");
+}
+
+#[test]
+fn a_branch_is_pushed_under_a_name_that_is_not_utf_8() {
+    let (fixture, remote) = with_remote();
+    fixture.git([OsStr::new("update-ref"), cafe(), OsStr::new("feature")]);
+    let mut stage = opened(&fixture);
+    pushing(&mut stage, "caf�");
+    stage.click("Smart");
+    stage.click("Push");
+    stage.wait_for("Pushed to");
+    assert_eq!(commit_of_cafe(&remote), commit_of_cafe(&fixture));
 }
 
 #[test]

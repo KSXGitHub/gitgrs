@@ -1,6 +1,6 @@
 use super::{because, checkout::checkout, job::in_form};
 use crate::{
-    dialog::{FIRST_FIELD, Form, FormDialog, Question, Readiness, text_field},
+    dialog::{FIRST_FIELD, Form, FormDialog, NameDraft, Question, Readiness, text_field},
     env::{Effect, Env},
     notice::Notice,
     operation::{self, Outcome},
@@ -19,13 +19,19 @@ use std::sync::Arc;
 /// Judge the name of a branch or a tag while it is typed.
 pub(super) fn judge<Name, Failure: std::fmt::Display>(
     text: &str,
-    parse: impl FnOnce(String) -> Result<Name, Failure>,
+    parse: impl FnOnce(BString) -> Result<Name, Failure>,
 ) -> Readiness {
-    let name = text.trim();
+    judge_name(text.trim().into(), parse)
+}
+
+pub(super) fn judge_name<Name, Failure: std::fmt::Display>(
+    name: BString,
+    parse: impl FnOnce(BString) -> Result<Name, Failure>,
+) -> Readiness {
     if name.is_empty() {
         return Readiness::Incomplete;
     }
-    match parse(name.to_owned()) {
+    match parse(name) {
         Ok(_) => Readiness::Ready,
         Err(error) => Readiness::Invalid(error.to_string()),
     }
@@ -94,14 +100,14 @@ impl Form for CreateBranch {
 struct Rename {
     repository: Repository,
     from: RefName,
-    name: String,
+    name: NameDraft,
 }
 
 pub(super) fn rename(opened: &Opened, name: &RefName, env: &mut Env<'_>) {
     let form = Rename {
         repository: opened.repository.clone(),
         from: name.clone(),
-        name: name.short().to_string(),
+        name: name.short().into(),
     };
     FormDialog::open(form, env);
 }
@@ -116,21 +122,22 @@ impl Form for Rename {
     }
 
     fn show(&mut self, ui: &mut Ui, _: &mut Env<'_>) -> bool {
-        text_field(ui, "New name", &mut self.name, *FIRST_FIELD)
+        text_field(ui, "New name", &mut self.name.text, *FIRST_FIELD)
     }
 
     fn readiness(&self) -> Readiness {
-        if self.name.trim() == self.from.short() {
+        let name = self.name.name();
+        if name == self.from.short() {
             return Readiness::Incomplete;
         }
         match self.from.kind() {
-            RefKind::Tag => judge(&self.name, TagName::new),
-            _ => judge(&self.name, BranchName::new),
+            RefKind::Tag => judge_name(name, TagName::new),
+            _ => judge_name(name, BranchName::new),
         }
     }
 
     fn submit(&mut self, env: &mut Env<'_>) -> Option<Task<Outcome, Notice>> {
-        let (from, to) = (self.from.clone(), self.name.trim().to_owned());
+        let (from, to) = (self.from.clone(), self.name.name());
         let failure = "Failed to rename";
         Some(in_form(
             &self.repository,

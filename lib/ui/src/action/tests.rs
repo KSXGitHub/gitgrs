@@ -2,6 +2,7 @@ use crate::testing::Stage;
 use egui::{Key, Modifiers, Pos2};
 use gitgrs_fixture::Fixture;
 use pretty_assertions::assert_eq;
+use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
 
 mod branches;
 mod commits;
@@ -69,6 +70,17 @@ fn with_origin() -> (Fixture, Fixture) {
     fixture.git(["push", "--quiet", "origin", "main", "feature"]);
     fixture.git(["branch", "--quiet", "--set-upstream-to=origin/main", "main"]);
     (fixture, remote)
+}
+
+/// The ref of a branch whose name is not UTF-8. It is shown as “caf�”.
+fn cafe() -> &'static OsStr {
+    OsStr::from_bytes(b"refs/heads/caf\xE9")
+}
+
+/// The commit that `cafe` is at.
+fn commit_of_cafe(fixture: &Fixture) -> String {
+    let arguments = [OsStr::new("rev-parse"), OsStr::new("--verify"), cafe()];
+    fixture.git(arguments)
 }
 
 /// Wait until the dialog with a title is gone.

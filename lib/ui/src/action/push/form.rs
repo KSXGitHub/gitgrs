@@ -1,11 +1,12 @@
 use super::Plan;
 use crate::{
-    dialog::{FIRST_FIELD, Form, Readiness, text_field},
+    dialog::{FIRST_FIELD, Form, NameDraft, Readiness, text_field},
     env::Env,
     notice::Notice,
     operation::Outcome,
     repository::Opened,
 };
+use bstr::BString;
 use egui::{ComboBox, ScrollArea, Ui};
 use gitgrs_git::{BranchName, InvalidName, RefKind, RefName, RemoteName, TagName};
 use gitgrs_remote::{PushSource, PushSpec};
@@ -26,7 +27,7 @@ pub(super) enum TargetKind {
 pub(super) struct Target {
     pub(super) remote: Option<RemoteName>,
     pub(super) kind: TargetKind,
-    pub(super) name: String,
+    pub(super) name: NameDraft,
 }
 
 pub(super) struct PushForm {
@@ -53,7 +54,7 @@ pub(super) fn suggest(opened: &Opened, source: &PushSource, is_smart: bool) -> T
         return Target {
             remote: Some(remote),
             kind: TargetKind::Branch,
-            name: branch.to_string(),
+            name: branch.as_bstr().into(),
         };
     }
     let kind = match name.map(RefName::kind) {
@@ -62,8 +63,8 @@ pub(super) fn suggest(opened: &Opened, source: &PushSource, is_smart: bool) -> T
         _ => TargetKind::Branch,
     };
     let same_name = name.map(|name| match kind {
-        TargetKind::Custom => name.as_bstr().to_string(),
-        _ => name.short().to_string(),
+        TargetKind::Custom => name.as_bstr(),
+        _ => name.short(),
     });
     let remotes = &opened.snapshot.remotes;
     let main = opened.settings.main_remote.as_ref();
@@ -75,13 +76,13 @@ pub(super) fn suggest(opened: &Opened, source: &PushSource, is_smart: bool) -> T
     Target {
         remote: remote.cloned(),
         kind,
-        name: same_name.filter(|_| is_smart).unwrap_or_default(),
+        name: same_name.filter(|_| is_smart).unwrap_or_default().into(),
     }
 }
 
 impl Target {
     fn ref_name(&self) -> Result<RefName, InvalidName> {
-        let name = self.name.trim();
+        let name = self.name.name();
         match self.kind {
             TargetKind::Branch => BranchName::new(name)?.ref_name(),
             TargetKind::Tag => TagName::new(name)?.ref_name(),
@@ -90,16 +91,16 @@ impl Target {
     }
 
     /// The refs that are likely to be meant.
-    fn choices(&self, opened: &Opened) -> Vec<String> {
+    fn choices(&self, opened: &Opened) -> Vec<BString> {
         let names = opened.snapshot.refs.iter().map(|reference| &reference.name);
         match (self.kind, &self.remote) {
             (TargetKind::Branch, Some(remote)) => {
                 let branches = names.filter_map(|name| remote.tracked_branch(name));
-                branches.map(|branch| branch.to_string()).collect()
+                branches.map(|branch| branch.as_bstr().to_owned()).collect()
             }
             (TargetKind::Tag, _) => {
                 let tags = names.filter_map(RefName::tag);
-                tags.map(|tag| tag.to_string()).collect()
+                tags.map(|tag| tag.as_bstr().to_owned()).collect()
             }
             _ => Vec::new(),
         }
@@ -174,11 +175,11 @@ impl PushForm {
         });
     }
 
-    fn show_choices(&mut self, ui: &mut Ui, choices: Vec<String>) {
+    fn show_choices(&mut self, ui: &mut Ui, choices: Vec<BString>) {
         ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
             for choice in choices {
-                if ui.button(&choice).clicked() {
-                    self.target.name = choice;
+                if ui.button(choice.to_string()).clicked() {
+                    self.target.name = choice.into();
                 }
             }
         });
@@ -223,14 +224,14 @@ impl Form for PushForm {
         self.show_source(ui);
         self.show_remotes(ui);
         let label = "Remote reference";
-        let is_entered = text_field(ui, label, &mut self.target.name, *FIRST_FIELD);
+        let is_entered = text_field(ui, label, &mut self.target.name.text, *FIRST_FIELD);
         self.show_kinds(ui);
         self.show_options(ui, env);
         is_entered
     }
 
     fn readiness(&self) -> Readiness {
-        if self.target.remote.is_none() || self.target.name.trim().is_empty() {
+        if self.target.remote.is_none() || self.target.name.name().is_empty() {
             return Readiness::Incomplete;
         }
         match self.target.ref_name() {

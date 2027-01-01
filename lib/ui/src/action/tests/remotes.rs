@@ -1,11 +1,12 @@
 use super::{
-    ask_git, choose, choose_in_sidebar, expand, fixture, in_sidebar, opened, wait_to_close,
-    with_origin,
+    ask_git, cafe, choose, choose_in_sidebar, commit_of_cafe, expand, fixture, in_sidebar, opened,
+    wait_to_close, with_origin,
 };
 use crate::testing::Stage;
 use egui::{Event, Key, Modifiers, Pos2};
 use gitgrs_fixture::Fixture;
 use pretty_assertions::assert_eq;
+use std::ffi::OsStr;
 
 /// A window on a repository with the remote `origin`, whose branches the sidebar shows.
 fn with_branches() -> (Fixture, Fixture, Stage) {
@@ -193,6 +194,23 @@ fn a_branch_of_a_remote_is_checked_out_with_a_local_one() {
         let upstream = ask_git(&fixture, &["rev-parse", "--abbrev-ref", "topic@{upstream}"]);
         assert_eq!(upstream.as_deref(), tracks.then_some("origin/topic"));
     }
+}
+
+#[test]
+fn a_branch_keeps_a_name_that_is_not_utf_8_when_it_is_checked_out() {
+    let (fixture, remote, mut stage) = with_branches();
+    let update = [OsStr::new("update-ref"), cafe(), OsStr::new("feature")];
+    remote.git(update);
+    fixture.git(["fetch", "--quiet", "origin"]);
+    stage.key(Modifiers::NONE, Key::F5);
+    stage.wait_for("origin/caf�");
+    stage.double_click("origin");
+    stage.wait_for("caf�");
+    choose_in_sidebar(&mut stage, "caf�", "Checkout…");
+    stage.wait_for("Checkout Remote Branch");
+    stage.click_last("Checkout");
+    stage.wait_for("“caf�” is checked out.");
+    assert_eq!(commit_of_cafe(&fixture), commit_of_cafe(&remote));
 }
 
 #[test]

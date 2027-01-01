@@ -1,6 +1,7 @@
 //! What the user has to answer before going on.
 
 pub(crate) use form::{FIRST_FIELD, Form, FormDialog, Readiness, SECRET_FIELD, text_field};
+pub(crate) use name_draft::NameDraft;
 pub(crate) use question::Question;
 
 use crate::{env::Env, notice::Notice};
@@ -10,6 +11,7 @@ use egui::{
 };
 
 mod form;
+mod name_draft;
 mod question;
 
 /// Something on top of the window that keeps the rest of it from being used.
