@@ -19,11 +19,13 @@ gitgrs-patch = { path = "lib/patch" }
 gitgrs-platform = { path = "lib/platform" }
 gitgrs-raster = { path = "lib/raster" }
 gitgrs-remote = { path = "lib/remote" }
+gitgrs-text = { path = "lib/text" }
 gitgrs-viewport = { path = "lib/viewport" }
 gitgrs-worker = { path = "lib/worker" }
 
 base64 = "0.23.1"
 bstr = "1.14.0"
+caseless = "0.2.2"
 creusot-std = "=0.15.0" # Exact: it has to match the release that `just install-creusot` installs.
 crossbeam-channel = "0.5.17"
 derive_more = { version = "2.1.1", features = ["as_ref", "deref", "display", "error", "from", "into"] }
@@ -40,10 +42,13 @@ gix = { version = "0.91.0", default-features = false, features = [
   "sha1",
   "sha256",
 ] }
+gix-imara-diff = { version = "0.3.4", default-features = false }
 gix-pack = { version = "0.78.0", default-features = false, features = ["generate", "streaming-input"] }
 gix-transport = { version = "0.63.0", default-features = false, features = ["blocking-client", "http-client"] }
-gix-imara-diff = { version = "0.3.4", default-features = false }
+jiff = { version = "1.2.0", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
+memchr = "2.8.4"
 pipe-trait = "0.4.0"
+regex = "1.13.2"
 ring = "0.17.14"
 russh = { version = "0.67.1", default-features = false, features = [
   "cipher-aes-ctr",
@@ -60,6 +65,8 @@ rustix = { version = "1.1.7", default-features = false, features = ["process", "
 rustls = { version = "0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
 rustls-native-certs = "0.8.5"
 tokio = { version = "1.55.1", default-features = false, features = ["io-util", "net", "rt", "time"] }
+unicode-normalization = "0.1.26"
+unicode-width = "0.2.3"
 ureq = { version = "3.6.1", default-features = false, features = [
   "gzip",
   "rustls-no-provider",
