@@ -33,7 +33,8 @@ actions of Gitg.
 **Projects.** Without a repository, gitgrs lists the ones you opened before. Add them one by
 one, or find all of them in a directory.
 
-Changes that other programs make to the repository appear by themselves.
+What other programs commit, fetch or stage appears by itself. Files that they edit are read
+again when you come back to the window, or press `F5`.
 
 ## Install
 
