@@ -17,6 +17,44 @@ const BLOCK: usize = 32;
 /// A position in a texture, in texels from its top left corner.
 pub(crate) type TexelPoint = [f32; 2];
 
+/// A texel, which may be outside of its texture.
+#[derive(Clone, Copy, Debug)]
+struct TexelPosition {
+    column: i64,
+    row: i64,
+}
+
+impl TexelPosition {
+    /// The texel that holds a point.
+    fn holding([x, y]: TexelPoint) -> Self {
+        Self {
+            column: x.floor() as i64,
+            row: y.floor() as i64,
+        }
+    }
+
+    fn next_column(self) -> Self {
+        Self {
+            column: self.column.saturating_add(1),
+            ..self
+        }
+    }
+
+    fn next_row(self) -> Self {
+        Self {
+            row: self.row.saturating_add(1),
+            ..self
+        }
+    }
+}
+
+/// A square of [`BLOCK`] by [`BLOCK`] texels, or what the texture has of it.
+#[derive(Clone, Copy, Debug)]
+struct BlockPosition {
+    column: usize,
+    row: usize,
+}
+
 /// An image with the fingerprints of its parts.
 #[derive(Debug)]
 pub(crate) struct Texture {
@@ -88,32 +126,29 @@ impl Texture {
     }
 
     /// The colour at a point, with channels from 0 to 255.
-    pub(crate) fn sample(&self, [x, y]: TexelPoint, filter: TextureFilter) -> [f32; 4] {
+    pub(crate) fn sample(&self, point: TexelPoint, filter: TextureFilter) -> [f32; 4] {
         match filter {
-            TextureFilter::Nearest => self.texel(x.floor() as i64, y.floor() as i64),
-            TextureFilter::Linear => self.sample_linear([x - 0.5, y - 0.5]),
+            TextureFilter::Nearest => self.texel(TexelPosition::holding(point)),
+            TextureFilter::Linear => {
+                let [x, y] = point;
+                self.sample_linear([x - 0.5, y - 0.5])
+            }
         }
     }
 
     /// Mix the four texels around a point that is measured from centre to centre.
     fn sample_linear(&self, [x, y]: TexelPoint) -> [f32; 4] {
         let (left, top) = (x.floor(), y.floor());
-        let (column, row) = (left as i64, top as i64);
-        let (next_column, next_row) = (column.saturating_add(1), row.saturating_add(1));
-        let upper = mix(
-            self.texel(column, row),
-            self.texel(next_column, row),
-            x - left,
-        );
-        let lower = mix(
-            self.texel(column, next_row),
-            self.texel(next_column, next_row),
-            x - left,
-        );
+        let first = TexelPosition::holding([x, y]);
+        let across = |texel: TexelPosition| {
+            let next = self.texel(texel.next_column());
+            mix(self.texel(texel), next, x - left)
+        };
+        let (upper, lower) = (across(first), across(first.next_row()));
         mix(upper, lower, y - top)
     }
 
-    fn texel(&self, column: i64, row: i64) -> [f32; 4] {
+    fn texel(&self, TexelPosition { column, row }: TexelPosition) -> [f32; 4] {
         let wrap_mode = self.options.wrap_mode;
         wrap(column, self.width, wrap_mode)
             .zip(wrap(row, self.height, wrap_mode))
@@ -158,12 +193,10 @@ impl Texture {
 
     fn refresh_blocks(&mut self, columns: Range<usize>, rows: Range<usize>) {
         let blocks_per_row = self.width.div_ceil(BLOCK);
-        for block_row in blocks(&rows) {
-            for block_column in blocks(&columns) {
-                let fingerprint = self.fingerprint_block(block_column, block_row);
-                let index = block_row
-                    .saturating_mul(blocks_per_row)
-                    .saturating_add(block_column);
+        for row in blocks(&rows) {
+            for column in blocks(&columns) {
+                let fingerprint = self.fingerprint_block(BlockPosition { column, row });
+                let index = row.saturating_mul(blocks_per_row).saturating_add(column);
                 if let Some(block) = self.blocks.get_mut(index) {
                     *block = fingerprint;
                 }
@@ -171,9 +204,9 @@ impl Texture {
         }
     }
 
-    fn fingerprint_block(&self, block_column: usize, block_row: usize) -> Fingerprint {
-        let columns = block_extent(block_column, self.width);
-        block_extent(block_row, self.height)
+    fn fingerprint_block(&self, block: BlockPosition) -> Fingerprint {
+        let columns = block_extent(block.column, self.width);
+        block_extent(block.row, self.height)
             .flat_map(|row| self.row(row, columns.clone()))
             .map(|texel| u64::from(u32::from_le_bytes(*texel)))
             .fold(Fingerprint::EMPTY, Fingerprint::with)
