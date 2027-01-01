@@ -1,5 +1,7 @@
 use super::{Look, cut, margins};
-use egui::{Color32, FontId};
+use crate::testing::Stage;
+use egui::{Color32, FontId, Key, Modifiers};
+use gitgrs_fixture::Fixture;
 use gitgrs_settings::CommitPreferences;
 use pretty_assertions::assert_eq;
 
@@ -40,8 +42,30 @@ fn the_preferences_say_what_is_too_long() {
     let text = format!("{}S\n\n{}B", "s".repeat(50), "b".repeat(72));
     let mut preferences = CommitPreferences::default();
     assert_eq!(marked(&text, &preferences), ["S", "B"]);
+    preferences.show_markup = false;
+    assert_eq!(marked(&text, &preferences), [""; 0]);
+    preferences.show_markup = true;
     preferences.subject_margin.is_shown = false;
     assert_eq!(marked(&text, &preferences), ["B"]);
     preferences.body_margin.is_shown = false;
     assert_eq!(marked(&text, &preferences), [""; 0]);
+}
+
+/// There is no bold font, so that a bold text is drawn twice.
+#[test]
+fn the_subject_is_bold_if_the_preferences_ask_for_markup() {
+    let fixture = Fixture::new();
+    fixture.commit_file("file", "1", "Begin");
+    fixture.write("file", "2");
+    fixture.git(["add", "file"]);
+    let mut stage = Stage::open_to_commit(&fixture);
+    stage.wait_for("Staged (1)");
+    stage.key(Modifiers::COMMAND, Key::Enter);
+    stage.wait_for("Commit message");
+    stage.write("Go on");
+    assert_eq!(stage.find_all("Go on").len(), 2);
+    let preferences = &stage.files.preferences;
+    preferences.update(|preferences| preferences.commit.show_markup = false);
+    stage.frame();
+    assert_eq!(stage.find_all("Go on").len(), 1);
 }

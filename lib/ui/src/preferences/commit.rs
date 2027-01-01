@@ -8,18 +8,23 @@ pub(super) fn show(
 ) {
     let commit = &page.env.preferences.commit;
     page.section("Commit message", |page| {
-        show_margin(
-            page,
-            "Mark what is too long for the subject",
-            commit.subject_margin,
-            |preferences| &mut preferences.commit.subject_margin,
-        );
-        show_margin(
-            page,
-            "Mark what is too long for the other lines",
-            commit.body_margin,
-            |preferences| &mut preferences.commit.body_margin,
-        );
+        page.check("Show markup", commit.show_markup, |preferences, is_on| {
+            preferences.commit.show_markup = is_on
+        });
+        page.only_if(commit.show_markup, |page| {
+            show_margin(
+                page,
+                "Mark what is too long for the subject",
+                commit.subject_margin,
+                |preferences| &mut preferences.commit.subject_margin,
+            );
+            show_margin(
+                page,
+                "Mark what is too long for the other lines",
+                commit.body_margin,
+                |preferences| &mut preferences.commit.body_margin,
+            );
+        });
         spelling.show(page);
     });
     page.section("Earlier messages to remember", |page| {

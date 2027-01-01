@@ -40,7 +40,8 @@ struct Look {
 }
 
 fn margins(preferences: &CommitPreferences) -> Margins {
-    let column = |margin: Margin| margin.is_shown.then(|| margin.column.get());
+    let shows = |margin: Margin| preferences.show_markup && margin.is_shown;
+    let column = |margin| shows(margin).then(|| margin.column.get());
     Margins {
         subject: column(preferences.subject_margin),
         body: column(preferences.body_margin),
@@ -126,8 +127,10 @@ impl Editor {
                 .desired_rows(ROWS)
                 .layouter(&mut layouter);
             let output = field.show(ui);
-            self.paint_subject(ui, &output);
-            paint_margin(ui, &output, &grid, env);
+            if env.preferences.commit.show_markup {
+                self.paint_subject(ui, &output);
+                paint_margin(ui, &output, &grid, env);
+            }
             self.spelling.show(ui, &mut self.text, &output, env);
         });
     }
