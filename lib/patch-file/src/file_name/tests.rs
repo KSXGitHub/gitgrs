@@ -11,5 +11,5 @@ fn only_letters_digits_and_dashes_are_left() {
 #[test]
 fn a_long_subject_still_makes_a_valid_name() {
     let name = file_name(&"ế".repeat(500));
-    assert!((200..=255).contains(&name.len()), "{}", name.len());
+    assert_eq!(name, format!("0001-{}.patch", "ế".repeat(80)));
 }

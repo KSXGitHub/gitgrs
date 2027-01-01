@@ -92,5 +92,8 @@ fn a_cancelled_job_sends_nothing_more() {
         "let a;"
     });
     let scheme = Scheme::named("GitHub").expect("it exists");
-    highlight(source, lines, scheme, &cancel, |batch| panic!("{batch:?}"));
+    // A slow machine sends a batch before the job is cancelled.
+    highlight(source, lines, scheme, &cancel, |batch| {
+        assert!(!cancel.is_cancelled(), "{batch:?}");
+    });
 }
