@@ -127,6 +127,18 @@ fn a_reload_leaves_the_list_where_it_is() {
     assert!(stage.shows(&shown) && !stage.shows("Commit 290"));
 }
 
+#[test]
+fn a_commit_that_is_gone_gives_way_to_the_newest() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    stage.wait_until("the details", |stage| shows_details(stage, "Merge side"));
+    fixture.git(["reset", "--quiet", "--hard", "HEAD~1"]);
+    stage.key(Modifiers::COMMAND, Key::R);
+    stage.wait_until("the details of another", |stage| {
+        shows_details(stage, "Extend the first file")
+    });
+}
+
 /// Nothing is shown about a commit that is not in the list.
 #[test]
 fn a_filter_that_leaves_nothing_shows_nothing() {

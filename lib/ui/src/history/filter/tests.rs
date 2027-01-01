@@ -66,13 +66,13 @@ fn a_range_takes_the_place_of_the_sidebar() {
     stage.write("old");
     stage.key(Modifiers::NONE, Key::Tab);
     stage.key(Modifiers::NONE, Key::Tab);
-    stage.write("main");
+    stage.write("main~1");
     stage.click("None");
     stage.wait_for("..");
     stage.click("..");
     stage.wait_until("fewer commits", |stage| !stage.shows("Add the first file"));
     assert!(stage.shows("Add the second file"));
-    assert!(stage.shows("Extend the first file"));
+    assert!(!stage.shows("Extend the first file"));
 }
 
 #[test]
