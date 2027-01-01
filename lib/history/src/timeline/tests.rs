@@ -1,9 +1,9 @@
-use crate::{History, HistoryEvent, HistoryRequest, load};
+use crate::{CommitRow, GraphRow, History, HistoryEvent, HistoryRequest, load};
 use gitgrs_fixture::Fixture;
 use gitgrs_git::{CommitId, Repository, WalkRequest};
 use gitgrs_worker::Cancel;
 use pretty_assertions::assert_eq;
-use std::{fmt::Write, str::FromStr, sync::LazyLock};
+use std::{fmt::Write, ops::Range, str::FromStr, sync::LazyLock};
 
 const COUNT: usize = 6000;
 
@@ -47,16 +47,20 @@ static HISTORY: LazyLock<History> = LazyLock::new(|| {
     history
 });
 
+fn graph(history: &History, rows: Range<usize>) -> Vec<GraphRow> {
+    history.graph(CommitRow(rows.start)..CommitRow(rows.end))
+}
+
 #[test]
 fn every_row_has_the_commit_whose_position_it_is() {
     assert_eq!(HISTORY.row_count(), COUNT);
     assert!(HISTORY.chunks().len() > 1);
     for row in 0..COUNT {
-        let commit = HISTORY.commit(row).expect("a commit");
+        let commit = HISTORY.commit(CommitRow(row)).expect("a commit");
         assert_eq!(commit.committed.seconds, (1000 + COUNT - row) as i64);
-        assert_eq!(HISTORY.position(commit.id), Some(row));
+        assert_eq!(HISTORY.position(commit.id), Some(CommitRow(row)));
     }
-    assert_eq!(HISTORY.commit(COUNT), None);
+    assert_eq!(HISTORY.commit(CommitRow(COUNT)), None);
 }
 
 #[test]
@@ -69,7 +73,7 @@ fn an_absent_commit_has_no_position() {
 /// A part of the graph looks the same whichever row it starts at.
 #[test]
 fn a_part_of_the_graph_equals_that_part_of_the_whole() {
-    let whole = HISTORY.graph(0..COUNT);
+    let whole = graph(&HISTORY, 0..COUNT);
     assert_eq!(whole.len(), COUNT);
     assert!(whole.iter().any(|graph| graph.row.dot > 0));
     let second = HISTORY.first_row(1);
@@ -84,14 +88,14 @@ fn a_part_of_the_graph_equals_that_part_of_the_whole() {
         COUNT - 10,
     ] {
         let end = COUNT.min(start + 30);
-        assert_eq!(HISTORY.graph(start..end), whole[start..end], "{start}");
+        assert_eq!(graph(&HISTORY, start..end), whole[start..end], "{start}");
     }
 }
 
 #[test]
 fn a_graph_ends_with_the_list() {
-    assert_eq!(HISTORY.graph(COUNT - 2..COUNT + 5).len(), 2);
-    assert_eq!(HISTORY.graph(COUNT..COUNT + 5), []);
-    assert_eq!(HISTORY.graph(5..5), []);
-    assert_eq!(History::default().graph(0..5), []);
+    assert_eq!(graph(&HISTORY, COUNT - 2..COUNT + 5).len(), 2);
+    assert_eq!(graph(&HISTORY, COUNT..COUNT + 5), []);
+    assert_eq!(graph(&HISTORY, 5..5), []);
+    assert_eq!(graph(&History::default(), 0..5), []);
 }

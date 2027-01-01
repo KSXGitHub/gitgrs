@@ -14,7 +14,7 @@ use areas::Areas;
 use egui::{Id, Key, KeyboardShortcut, Modifiers, Rect, Response, RichText, Ui, vec2};
 use filter::FilterBar;
 use gitgrs_git::{CommitId, RefName, WalkOrder, WalkRequest};
-use gitgrs_history::HistoryRequest;
+use gitgrs_history::{CommitRow, HistoryRequest};
 use gitgrs_settings::HistoryPreferences;
 use gitgrs_worker::JobFailure;
 use inspector::Inspector;
@@ -61,7 +61,7 @@ pub(crate) struct HistoryView {
 #[derive(Clone, Copy, Debug)]
 struct Selected {
     commit: CommitId,
-    row: usize,
+    row: CommitRow,
 }
 
 /// What to select once it has been loaded.
@@ -213,9 +213,9 @@ impl HistoryView {
         let history = self.loader.history();
         let row = match commit {
             Some(commit) => history.position(commit),
-            None => Some(0),
+            None => Some(CommitRow::FIRST),
         };
-        let row = row.or_else(|| (!self.loader.is_loading()).then_some(0));
+        let row = row.or_else(|| (!self.loader.is_loading()).then_some(CommitRow::FIRST));
         let commit = row.and_then(|row| Some((row, history.commit(row)?.id)));
         if let Some((row, commit)) = commit {
             let is_new = self
@@ -226,7 +226,7 @@ impl HistoryView {
             if is_new {
                 self.table
                     .scroll
-                    .reveal_row(CommitTable::rows(history), row);
+                    .reveal_row(CommitTable::rows(history), row.0);
             }
         } else if !self.loader.is_loading() {
             self.selected = None;
@@ -235,13 +235,13 @@ impl HistoryView {
     }
 
     /// The row of the selected commit, if the list still has it.
-    fn selected_row(&self) -> Option<usize> {
+    fn selected_row(&self) -> Option<CommitRow> {
         let selected = self.selected?;
         let commit = self.loader.history().commit(selected.row)?;
         (commit.id == selected.commit).then_some(selected.row)
     }
 
-    fn select_row(&mut self, row: usize, env: &mut Env<'_>) {
+    fn select_row(&mut self, row: CommitRow, env: &mut Env<'_>) {
         let history = self.loader.history();
         let Some(commit) = history.commit(row) else {
             return;
@@ -251,7 +251,7 @@ impl HistoryView {
         self.selected = Some(Selected { commit, row });
         self.table
             .scroll
-            .reveal_row(CommitTable::rows(history), row);
+            .reveal_row(CommitTable::rows(history), row.0);
         env.command(WindowCommand::SetPrimarySelection(commit.to_string()));
     }
 

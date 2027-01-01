@@ -14,7 +14,7 @@ use crate::{
 use columns::Widths;
 use egui::{Color32, FontId, Id, Rect, Response, Ui};
 use gitgrs_git::CommitSummary;
-use gitgrs_history::{GraphRow, History};
+use gitgrs_history::{CommitRow, GraphRow, History};
 use gitgrs_settings::Column;
 use gitgrs_viewport::Rows;
 use std::collections::BTreeSet;
@@ -39,12 +39,29 @@ pub(crate) struct Contents<'frame> {
     pub(crate) columns: &'frame [Column],
     /// Whether the names of the columns are above the list.
     pub(crate) has_titles: bool,
-    pub(crate) selected: Option<usize>,
+    pub(crate) selected: Option<CommitRow>,
     /// The rows that a search has found.
-    pub(crate) found: &'frame BTreeSet<usize>,
+    pub(crate) found: &'frame BTreeSet<CommitRow>,
     /// The current time, in seconds since 1970.
     pub(crate) now: i64,
     pub(crate) theme: &'frame Theme,
+}
+
+/// What the user did to the table.
+pub(crate) struct TableAction {
+    /// The row that is selected now, if that is another one than before.
+    pub(crate) selected: Option<CommitRow>,
+    /// The row that was double-clicked, or selected when Enter was pressed.
+    pub(crate) activated: Option<CommitRow>,
+}
+
+impl From<ListAction> for TableAction {
+    fn from(action: ListAction) -> Self {
+        Self {
+            selected: action.selected.map(CommitRow),
+            activated: action.activated.map(CommitRow),
+        }
+    }
 }
 
 /// A row or a label that the pointer is over, for the one who draws its menu.
@@ -94,7 +111,7 @@ impl CommitTable {
         rect: Rect,
         contents: &Contents<'_>,
         mut menu: impl FnMut(Target<'_>, &Response),
-    ) -> ListAction {
+    ) -> TableAction {
         let columns = self.widths.arrange(contents.columns, rect.width());
         let rect = if contents.has_titles {
             let widths = &mut self.widths;
@@ -109,14 +126,15 @@ impl CommitTable {
             id: Id::unique("commits"),
             rect,
             rows: Self::rows(contents.history),
-            selected: contents.selected,
+            selected: contents.selected.map(|row| row.0),
             theme: contents.theme,
         };
         let ui = &inside(ui, rect);
         let mut graph = GraphWindow::default();
         list.show(ui, &mut self.scroll, |ui, entry| {
-            graph.load(contents.history, entry.index, list.rows_on_screen());
-            let Some(commit) = contents.history.commit(entry.index) else {
+            let row = CommitRow(entry.index);
+            graph.load(contents.history, row, list.rows_on_screen());
+            let Some(commit) = contents.history.commit(row) else {
                 return;
             };
             entry.describe(&commit.subject);
@@ -127,7 +145,7 @@ impl CommitTable {
                 let right = rect.left() + range.end;
                 let cell = Rect::from_x_y_ranges(left..=right, entry.rect.y_range());
                 if *column == Column::Subject {
-                    let cell = graph.paint(ui, cell, entry.index);
+                    let cell = graph.paint(ui, cell, row);
                     let rest = contents.paint_labels(
                         ui,
                         cell,
@@ -141,6 +159,7 @@ impl CommitTable {
                 }
             }
         })
+        .into()
     }
 }
 
@@ -160,7 +179,7 @@ impl Contents<'_> {
     fn paint_background(&self, ui: &Ui, entry: &Entry) {
         let fill = if entry.is_selected {
             self.theme.surface.accent
-        } else if self.found.contains(&entry.index) {
+        } else if self.found.contains(&CommitRow(entry.index)) {
             self.theme.surface.selected
         } else if entry.response.hovered() {
             self.theme.surface.hovered
@@ -223,31 +242,32 @@ impl Contents<'_> {
 /// The graph of the rows on screen and of the one above them.
 #[derive(Default)]
 struct GraphWindow {
-    first: usize,
+    first: CommitRow,
     rows: Vec<GraphRow>,
 }
 
 impl GraphWindow {
     /// Work out the graph, the first time that a row is about to be drawn.
-    fn load(&mut self, history: &History, row: usize, count: usize) {
+    fn load(&mut self, history: &History, row: CommitRow, count: usize) {
         if self.rows.is_empty() {
-            self.first = row.saturating_sub(1);
-            let end = row.saturating_add(count);
+            self.first = CommitRow(row.0.saturating_sub(1));
+            let end = CommitRow(row.0.saturating_add(count));
             self.rows = history.graph(self.first..end);
         }
     }
 
-    fn get(&self, row: usize) -> Option<&GraphRow> {
-        self.rows.get(row.checked_sub(self.first)?)
+    fn get(&self, row: CommitRow) -> Option<&GraphRow> {
+        self.rows.get(row.0.checked_sub(self.first.0)?)
     }
 
     /// Draw the graph of a row, and return what it leaves of the cell.
-    fn paint(&self, ui: &Ui, cell: Rect, row: usize) -> Rect {
+    fn paint(&self, ui: &Ui, cell: Rect, row: CommitRow) -> Rect {
         let Some(graph) = self.get(row) else {
             return cell;
         };
         let painter = ui.painter_at(cell);
-        let above = row.checked_sub(1).and_then(|above| self.get(above));
+        let above = row.0.checked_sub(1);
+        let above = above.and_then(|above| self.get(CommitRow(above)));
         if let Some(above) = above {
             let cell = cell.translate(egui::vec2(0.0, -cell.height()));
             paint_lines(&painter, cell, above);
