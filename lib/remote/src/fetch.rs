@@ -101,7 +101,6 @@ pub fn fetch(
     if !missing_tags.is_empty() {
         let transfer = Transfer {
             remote: only_tags(configured, &missing_tags)?,
-            prune: false,
             ..transfer
         };
         let tags = transfer.run(session)?.in_this_format(&local)?;

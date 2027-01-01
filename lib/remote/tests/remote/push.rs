@@ -4,7 +4,12 @@ use gitgrs_remote::{
     PushOptions, PushReport, PushSource, PushSpec, PushStatus, Rejection, RemoteError, push,
 };
 use pretty_assertions::assert_eq;
-use std::{fs, os::unix::fs::chown, sync::Arc};
+use std::{
+    fs,
+    io::{Write, stderr},
+    os::unix::fs::chown,
+    sync::Arc,
+};
 
 /// A repository with one commit, and the empty one that it pushes to.
 struct Pair {
@@ -360,8 +365,12 @@ fn the_hooks_of_a_local_remote_decide_and_their_output_is_reported() {
 fn a_repository_of_another_user_is_not_pushed_to() {
     let pair = Pair::new();
     let git_dir = fs::canonicalize(pair.remote.path()).expect("it exists");
-    if chown(&git_dir, Some(4321), None).is_err() {
-        // Only root can give a directory away.
+    if let Err(error) = chown(&git_dir, Some(4321), None) {
+        // The test harness hides what `eprintln!` writes, and not this.
+        let _ = writeln!(
+            stderr(),
+            "no owner was changed, so nothing was checked: {error}",
+        );
         return;
     }
     let specs = [spec("refs/heads/main", "refs/heads/main")];
