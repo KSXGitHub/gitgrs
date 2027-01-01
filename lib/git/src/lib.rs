@@ -20,7 +20,7 @@ pub use file::{ChangeKind, FileChange, FileMode, FileVersion, Source};
 pub use id::{AbbreviatedId, BlobId, CommitId, TagObjectId, TreeId};
 pub use name::{BranchName, InvalidName, RefKind, RefName, RemoteName, RepoPath, TagName};
 pub use path_filter::{PathFilter, PathMatcher};
-pub use person::{Identity, MissingIdentity, Role, Signature, Timestamp};
+pub use person::{Identity, MissingIdentity, MissingPart, Role, Signature, Timestamp};
 pub use range::{Range, RangeKind, WalkEnds};
 pub use reference::{Divergence, Head, Ref, RefSnapshot, Stash, Tag};
 pub use repository::{Location, Repository};

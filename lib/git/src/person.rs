@@ -116,18 +116,33 @@ pub enum Role {
 
 /// The configuration names nobody to sign with.
 #[derive(Clone, Copy, Debug, Display, Eq, Error, PartialEq)]
-#[display("the {role} has no {}", missing_part(*has_name, *has_email))]
+#[display("the {role} has no {part}")]
 pub struct MissingIdentity {
     pub role: Role,
-    pub has_name: bool,
-    pub has_email: bool,
+    pub part: MissingPart,
 }
 
-fn missing_part(has_name: bool, has_email: bool) -> &'static str {
-    match (has_name, has_email) {
-        (true, _) => "e-mail address",
-        (false, true) => "name",
-        (false, false) => "name and no e-mail address",
+/// What an identity lacks.
+#[derive(Clone, Copy, Debug, Display, Eq, PartialEq)]
+pub enum MissingPart {
+    #[display("name")]
+    Name,
+    #[display("e-mail address")]
+    Email,
+    #[display("name and no e-mail address")]
+    Both,
+}
+
+impl MissingPart {
+    /// Nothing for an identity that is complete.
+    fn of(identity: &Identity) -> Option<Self> {
+        let is_blank = |text: &BString| text.trim().is_empty();
+        match (is_blank(&identity.name), is_blank(&identity.email)) {
+            (false, false) => None,
+            (true, false) => Some(Self::Name),
+            (false, true) => Some(Self::Email),
+            (true, true) => Some(Self::Both),
+        }
     }
 }
 
@@ -150,13 +165,8 @@ impl Repository {
             .transpose()?
             .map(Signature::from)
             .unwrap_or_default();
-        let missing = MissingIdentity {
-            role,
-            has_name: !signature.identity.name.trim().is_empty(),
-            has_email: !signature.identity.email.trim().is_empty(),
-        };
-        if !(missing.has_name && missing.has_email) {
-            return Ok(Err(missing));
+        if let Some(part) = MissingPart::of(&signature.identity) {
+            return Ok(Err(MissingIdentity { role, part }));
         }
         // The library reads the clock once, when it opens the repository.
         let timestamp = if Sys::var_os(date_variable).is_some() {

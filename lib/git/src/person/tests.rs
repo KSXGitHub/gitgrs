@@ -1,4 +1,4 @@
-use crate::{Identity, MissingIdentity, Repository, Role, Signature, Timestamp};
+use crate::{Identity, MissingIdentity, MissingPart, Repository, Role, Signature, Timestamp};
 use gitgrs_fixture::Fixture;
 use gitgrs_host::{Clock, EnvVar};
 use pretty_assertions::{assert_eq, assert_ne};
@@ -132,8 +132,7 @@ fn an_empty_identity_is_missing() {
         .expect("read the configuration");
     let expected = MissingIdentity {
         role: Role::Committer,
-        has_name: false,
-        has_email: true,
+        part: MissingPart::Name,
     };
     assert_eq!(missing, Err(expected));
     assert_eq!(expected.to_string(), "the committer has no name");
