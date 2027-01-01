@@ -457,6 +457,19 @@ impl Stage {
         self.frame();
     }
 
+    /// Press and release the button within one frame, as a touchpad does.
+    pub(crate) fn tap_at(&mut self, pos: Pos2) {
+        self.send(Event::PointerMoved(pos));
+        let button = |pressed: bool| Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        self.events.extend([true, false].map(button));
+        self.frame();
+    }
+
     pub(crate) fn click_at(&mut self, position: Pos2) {
         self.press(position, PointerButton::Primary);
     }

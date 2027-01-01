@@ -126,7 +126,10 @@ impl Picks {
             (pointer.primary_pressed(), pointer.primary_down(), extends)
         });
         let position = response.interact_pointer_pos();
-        let position = position.filter(|_| is_down && response.is_pointer_button_down_on());
+        // A quick click is pressed and released within one frame.
+        let is_tap = is_pressed && response.clicked();
+        let is_held = is_down && response.is_pointer_button_down_on();
+        let position = position.filter(|_| is_held || is_tap);
         let Some(row) = position.map(|position| row_at(position.y)) else {
             return;
         };

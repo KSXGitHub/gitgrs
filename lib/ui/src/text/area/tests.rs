@@ -48,6 +48,20 @@ fn a_second_click_selects_a_word_and_a_third_a_line() {
 }
 
 #[test]
+fn quick_clicks_select_as_well() {
+    let fixture = fixture("one two\nthree four\n");
+    let mut stage = opened(&fixture, "file.txt", "one two");
+    let text = stage.find("one two");
+    let position = pos2(text.right() - 4.0, text.center().y);
+    for expected in [None, Some("two"), Some("one two")] {
+        stage.tap_at(position);
+        stage.copied = None;
+        stage.send(Event::Copy);
+        assert_eq!(stage.copied.as_deref(), expected);
+    }
+}
+
+#[test]
 fn a_long_line_can_be_scrolled_sideways() {
     let line = format!("start {} end", "-".repeat(400));
     let fixture = fixture(&line);
