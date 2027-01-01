@@ -270,6 +270,30 @@ fn keys_run_an_action_if_its_check_allows_it() {
 }
 
 #[test]
+fn the_same_key_with_others_held_down_is_another_one() {
+    let keys = [("Plain", "F7"), ("Alt", "<Alt>F7"), ("Shift", "<Shift>F8")];
+    let actions = keys.map(|(name, keys)| {
+        let keys = format!("command = touch {name}\nshortcut = {keys}");
+        action("global", name, &keys)
+    });
+    let fixture = repository(&actions.concat());
+    let mut stage = opened(&fixture);
+    // Nothing is for this one.
+    stage.key(Modifiers::NONE, Key::F8);
+    for (modifiers, key, name) in [
+        (Modifiers::ALT, Key::F7, "Alt"),
+        (Modifiers::NONE, Key::F7, "Plain"),
+    ] {
+        stage.key(modifiers, key);
+        stage.wait_until(name, |_| fixture.join(name).exists());
+    }
+    stage.finish_jobs();
+    assert!(!fixture.join("Shift").exists());
+    stage.key(Modifiers::SHIFT, Key::F8);
+    stage.wait_until("the last one", |_| fixture.join("Shift").exists());
+}
+
+#[test]
 fn keys_in_a_field_run_no_action() {
     let fixture = repository(&action(
         "global",
