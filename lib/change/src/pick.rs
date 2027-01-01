@@ -5,7 +5,7 @@ use crate::{
     head::tree_of,
     message::{self, Encoded, subject},
     place::{Addition, Log, Place},
-    three_way::{merge_trees, plain_labels},
+    three_way::{Names, OURS, merge_trees},
     transition::check,
 };
 use bstr::BString;
@@ -36,9 +36,11 @@ pub fn cherry_pick(
     let text = message_of(&local, commit)?;
     let original = local.find_commit(commit.object_id())?;
     let original = original.decode()?;
+    let name = name(&local, commit, &text)?;
     let pick = Pick {
         base: before,
         theirs: after,
+        names: [before_name(repository, commit, &name)?, name],
         stopped: Stopped::CherryPick(commit),
         addition: Addition {
             tree: after,
@@ -70,11 +72,14 @@ pub fn revert(
 ) -> ChangeResult<PickOutcome> {
     let local = repository.local();
     let (before, after) = change(&local, repository, commit)?;
-    let title = title_of_revert(subject(&message_of(&local, commit)?));
+    let reverted = message_of(&local, commit)?;
+    let name = name(&local, commit, &reverted)?;
+    let title = title_of_revert(subject(&reverted));
     let text = format!("{title}\n\nThis reverts commit {commit}.\n");
     let pick = Pick {
         base: after,
         theirs: before,
+        names: [name.clone(), before_name(repository, commit, &name)?],
         stopped: Stopped::Revert(commit),
         addition: Addition {
             tree: before,
@@ -88,6 +93,22 @@ pub fn revert(
         text,
     };
     pick.run(repository, &local, destination, cancel)
+}
+
+/// How markers call a commit.
+fn name(local: &gix::Repository, commit: CommitId, message: &str) -> ChangeResult<String> {
+    let id = local.find_commit(commit.object_id())?.id().shorten_or_id();
+    Ok(format!("{id} ({})", subject(message)))
+}
+
+/// How markers call what was there before a commit with this name.
+fn before_name(repository: &Repository, commit: CommitId, name: &str) -> ChangeResult<String> {
+    let is_first = repository.commit(commit)?.parents.is_empty();
+    Ok(if is_first {
+        "(empty tree)".to_owned()
+    } else {
+        format!("parent of {name}")
+    })
 }
 
 /// Reverting a revert brings the change back, which git calls a reapplication the
@@ -121,6 +142,8 @@ fn change(
 struct Pick {
     base: TreeId,
     theirs: TreeId,
+    /// What the markers call the two trees.
+    names: [String; 2],
     stopped: Stopped,
     /// The commit to add, whose tree is yet to be found.
     addition: Addition,
@@ -137,7 +160,13 @@ impl Pick {
     ) -> ChangeResult<PickOutcome> {
         let place = Place::resolve(local, destination)?;
         let ours = tree_of(local, place.tip)?;
-        let merged = merge_trees(local, self.base, ours, self.theirs, plain_labels())?;
+        let [base, theirs] = &self.names;
+        let names = Names {
+            base,
+            ours: OURS,
+            theirs,
+        };
+        let merged = merge_trees(local, self.base, ours, self.theirs, names)?;
         check(cancel)?;
         if !merged.is_clean {
             let conflicts = Conflicts::new(place, merged, self.stopped, self.text);
