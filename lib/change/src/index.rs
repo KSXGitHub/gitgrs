@@ -353,7 +353,7 @@ pub(crate) fn entries_below<'state>(state: &'state State, directory: &RepoPath) 
     state.prefixed_entries(prefix.as_ref()).unwrap_or_default()
 }
 
-/// Whether the entry is for a file that the working directory leaves out.
+/// Whether the entry is marked as one whose file the working directory leaves out.
 pub(crate) fn is_skipped(entry: &Entry) -> bool {
     entry.flags.contains(Flags::SKIP_WORKTREE)
 }

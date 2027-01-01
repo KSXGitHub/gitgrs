@@ -13,14 +13,22 @@ use gix::{
 };
 use std::collections::BTreeSet;
 
+/// Whether the patterns of a sparse checkout decide which files there are.
+pub(crate) fn is_enabled(repository: &gix::Repository) -> bool {
+    flag(repository, "core.sparseCheckout")
+}
+
+fn flag(repository: &gix::Repository, key: &str) -> bool {
+    let config = repository.config_snapshot();
+    config.boolean(key).unwrap_or_default()
+}
+
 /// Those of the paths that the patterns of a sparse checkout leave out.
 pub(crate) fn left_out<'path>(
     repository: &gix::Repository,
     paths: impl Iterator<Item = (&'path RepoPath, Mode)>,
 ) -> ChangeResult<BTreeSet<RepoPath>> {
-    let config = repository.config_snapshot();
-    let flag = |key| config.boolean(key).unwrap_or_default();
-    if !flag("core.sparseCheckout") {
+    if !is_enabled(repository) {
         return Ok(BTreeSet::new());
     }
     let source = repository.git_dir().join("info/sparse-checkout");
@@ -43,7 +51,7 @@ pub(crate) fn left_out<'path>(
         &mut index,
         &patterns,
         &source,
-        flag("core.sparseCheckoutCone"),
+        flag(repository, "core.sparseCheckoutCone"),
         case,
     )?;
     Ok(index

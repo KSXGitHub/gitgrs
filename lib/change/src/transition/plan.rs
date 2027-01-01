@@ -16,7 +16,7 @@ use gix::{
     AttributeStack,
     index::{
         Entry, State,
-        entry::{Mode, Stat},
+        entry::{Flags, Mode, Stat},
     },
     worktree::stack::state::ignore::Source,
 };
@@ -131,7 +131,7 @@ impl Planner<'_, '_> {
         }
         let entry = staged_entry(self.index, path.as_bstr());
         let before = match entry {
-            Some(entry) => self.tracked_file(path, entry)?,
+            Some(entry) => self.tracked_file(path, entry, after)?,
             // The markers of a conflict are nothing to protect.
             None if self.is_known(path) => Some(self.whatever(path)?),
             None if after.is_none() => return self.expect_no_file(path),
@@ -141,7 +141,8 @@ impl Planner<'_, '_> {
             self.collide(path.clone(), LocalChange::Unstaged);
             return Ok(());
         };
-        if before == Before::Nothing && entry.is_some_and(is_skipped) {
+        let is_sparse = self.inspector.is_sparse;
+        if before == Before::Nothing && is_sparse && entry.is_some_and(is_skipped) {
             return Ok(());
         }
         if let Some(content) = after {
@@ -169,8 +170,15 @@ impl Planner<'_, '_> {
     }
 
     /// What stands at a tracked path, unless the user changed it.
-    fn tracked_file(&mut self, path: &RepoPath, entry: &Entry) -> ChangeResult<Option<Before>> {
-        if self.local_changes == LocalChanges::Overwrite {
+    fn tracked_file(
+        &mut self,
+        path: &RepoPath,
+        entry: &Entry,
+        after: Option<Content>,
+    ) -> ChangeResult<Option<Before>> {
+        if self.local_changes == LocalChanges::Overwrite
+            && !self.is_kept_back(path, entry, after)?
+        {
             return self.whatever(path).map(Some);
         }
         Ok(match self.inspector.file_state(path, entry, self.index)? {
@@ -181,6 +189,19 @@ impl Planner<'_, '_> {
                 stat,
             }),
         })
+    }
+
+    /// Whether the user marked the entry so that git sees no change of its file. Git
+    /// puts no other version in the place of such a change, not even in a hard reset.
+    fn is_kept_back(
+        &self,
+        path: &RepoPath,
+        entry: &Entry,
+        after: Option<Content>,
+    ) -> ChangeResult<bool> {
+        let is_marked =
+            entry.flags.contains(Flags::ASSUME_VALID) || self.inspector.is_left_out(path, entry)?;
+        Ok(is_marked && after != Some(entry.into()))
     }
 
     fn whatever(&self, path: &RepoPath) -> ChangeResult<Before> {

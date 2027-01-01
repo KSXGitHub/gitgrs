@@ -1,7 +1,7 @@
 use super::{StashOutcome, apply_stash, drop_stash, pop_stash, save_stash};
 use crate::{
     ChangeError,
-    testing::{new_fixture, open, revision, snapshot, state},
+    testing::{copy, new_fixture, open, revision, snapshot, state},
 };
 use gitgrs_fixture::Fixture;
 use gitgrs_git::{CommitId, Stash};
@@ -316,6 +316,51 @@ fn a_file_that_only_the_index_lost_is_saved_too() {
     assert_eq!(fixture.read("a"), b"1\n");
     assert!(is_restored(pop(&fixture, &newest(&fixture)), true));
     assert_eq!(snapshot(&fixture, fixture.path()), before);
+}
+
+/// What a stash holds of `a` and `b`, and what it leaves of them, here or with git.
+fn divided(fixture: &Fixture) -> [String; 4] {
+    let stashed = ["stash:a", "stash:b"].map(|name| fixture.git(["show", name]));
+    let [a, b] = stashed;
+    let left = ["a", "b"].map(|name| String::from_utf8(fixture.read(name)).unwrap());
+    let [left_a, left_b] = left;
+    [a, b, left_a, left_b]
+}
+
+#[test]
+fn an_edit_that_the_user_hides_from_git_stays_where_it_is() {
+    let fixture = changed();
+    fixture.git(["restore", "--staged", "a"]);
+    fixture.git(["update-index", "--skip-worktree", "a"]);
+    let reference = Fixture::empty_directory();
+    copy(&fixture, &reference);
+    save(&fixture, None).unwrap();
+    reference.git(["stash"]);
+    assert_eq!(divided(&fixture), ["1", "2", "3\n", "1\n"]);
+    assert_eq!(divided(&fixture), divided(&reference));
+    let outcome = save(&fixture, None);
+    assert!(
+        matches!(outcome, Err(ChangeError::NothingToStash)),
+        "{outcome:?}",
+    );
+}
+
+/// Git takes the mark of `a` off once the file is there, and leaves that of `c`.
+#[test]
+fn an_edit_that_a_sparse_checkout_would_hide_is_saved() {
+    let fixture = new_fixture();
+    for name in ["a", "b", "c"] {
+        fixture.write(name, "1\n");
+    }
+    fixture.commit("first");
+    fixture.git(["sparse-checkout", "set", "--no-cone", "/b"]);
+    fixture.write("a", "2\n");
+    save(&fixture, None).unwrap();
+    assert_eq!(
+        fixture.git(["diff", "--name-status", "stash^", "stash"]),
+        "M\ta",
+    );
+    assert_eq!(fixture.git(["status", "--porcelain"]), "");
 }
 
 /// The program of the user runs while `a` goes back to what the commit holds.

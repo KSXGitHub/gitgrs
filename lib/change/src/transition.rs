@@ -57,7 +57,8 @@ pub(crate) struct Step {
 pub(crate) enum LocalChanges {
     Protect,
     /// The user asked for the tracked files to be replaced. Untracked ones are
-    /// protected all the same.
+    /// protected all the same, and so are those that the user marked with
+    /// `git update-index`, unless the index has the version to write.
     Overwrite,
 }
 
@@ -232,3 +233,6 @@ pub(crate) fn check(cancel: &Cancel) -> ChangeResult<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

@@ -22,7 +22,8 @@ pub enum ResetMode {
     Soft,
     /// The index.
     Mixed,
-    /// The index and the tracked files, whose local changes are lost.
+    /// The index and the tracked files, whose local changes are lost. A file that
+    /// `git update-index` marked as one to skip keeps its own.
     Hard,
 }
 
@@ -31,7 +32,9 @@ pub enum ResetMode {
 /// [`ResetMode::Mixed`] and [`ResetMode::Hard`] give up a merge, a cherry-pick or a
 /// revert that waits for the user. An untracked file that is in the way is
 /// [`ChangeError::Collisions`](crate::ChangeError::Collisions) even for
-/// [`ResetMode::Hard`], unless it is ignored.
+/// [`ResetMode::Hard`], unless it is ignored. So is a local change to a file that
+/// `git update-index` marked as one to skip or to assume unchanged, if the commit has
+/// another version of it.
 pub fn reset(
     repository: &Repository,
     to: CommitId,
@@ -77,7 +80,7 @@ pub fn reset(
     }
 }
 
-/// The steps that make the index and every tracked file what the tree holds.
+/// The steps that make the index and the tracked files what the tree holds.
 fn overwrite(
     local: &gix::Repository,
     tree: TreeId,
@@ -97,7 +100,7 @@ fn overwrite(
     for entry in index.state().entries() {
         check(cancel)?;
         let path = RepoPath::from(entry.path(index.state()));
-        if steps.contains_key(&path) {
+        if steps.contains_key(&path) || inspector.is_left_out(&path, entry)? {
             continue;
         }
         let state = inspector.file_state(&path, entry, index.state())?;
