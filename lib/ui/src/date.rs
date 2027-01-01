@@ -22,9 +22,8 @@ pub(crate) fn describe(date: Timestamp, now: i64) -> String {
     };
     match age {
         0..30 => "Now".to_owned(),
-        30..1770 => many(in_units(MINUTE), "A minute ago", "minutes"),
-        1770..2700 => "Half an hour ago".to_owned(),
-        2700..84600 => many(in_units(HOUR), "An hour ago", "hours"),
+        30..3570 => many(in_units(MINUTE), "A minute ago", "minutes"),
+        3570..84600 => many(in_units(HOUR), "An hour ago", "hours"),
         _ => many(in_units(DAY), "A day ago", "days"),
     }
 }
