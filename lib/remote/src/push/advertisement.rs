@@ -72,7 +72,10 @@ impl Advertisement {
             }
             Some(Advertised::Other(id)) => self.others.push(id),
             Some(Advertised::Nothing) => {}
-            None => return Err(broken(format!("“{line}” does not name a ref"))),
+            None => {
+                let line = take_until_capabilities(line).as_bstr();
+                return Err(broken(format!("“{line}” does not name a ref")));
+            }
         }
         Ok(())
     }

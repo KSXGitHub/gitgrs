@@ -1,3 +1,4 @@
+mod abilities;
 mod refusal;
 
 use crate::support::{Hooks, bare, follower, object_id, open, origin, ref_name, refs, session};

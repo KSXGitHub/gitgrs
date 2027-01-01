@@ -9,7 +9,7 @@ use crate::{
 };
 use gix::{
     Repository,
-    bstr::{BString, ByteSlice},
+    bstr::{BStr, BString, ByteSlice},
 };
 use gix_transport::{
     client::{
@@ -48,7 +48,7 @@ impl Request<'_> {
         let (output, input) = request.into_parts();
         let mut output = Output {
             inner: output,
-            is_broken: false,
+            is_broken: commands.is_err(),
         };
         let sent = commands
             .map_err(gix::Error::from_error)
@@ -59,10 +59,15 @@ impl Request<'_> {
         // A server that refuses a push while it is being sent hangs up, and may
         // have said why.
         if sent.is_ok() || is_broken {
-            let response = self.read_response(input);
-            return match (sent, response) {
-                (Ok(()), Err(error)) | (Err(error), Err(_)) => Err(failures.prefer(session, error)),
-                (_, Ok(response)) => Ok(response),
+            let mut messages = BString::default();
+            let report = self.read_report(input, &mut messages);
+            return match (sent, report) {
+                (_, Ok(report)) => Ok(Response { report, messages }),
+                (_, Err(said @ RemoteError::Server { .. })) => Err(said),
+                (Ok(()), Err(error)) | (Err(error), Err(_)) => Err(after_messages(
+                    messages.as_bstr(),
+                    failures.prefer(session, error),
+                )),
             };
         }
         sent.map_err(|error| failures.prefer(session, error))?;
@@ -71,9 +76,16 @@ impl Request<'_> {
 
     /// What of the server's abilities this push makes use of.
     fn capabilities(&self) -> RemoteResult<String> {
-        if self.atomic && !self.advertisement.supports("atomic") {
+        let missing = [
+            ("report-status", "it does not report what becomes of a push"),
+            ("atomic", "it cannot update either all refs or none"),
+        ]
+        .into_iter()
+        .filter(|(name, _)| self.atomic || *name != "atomic")
+        .find(|(name, _)| !self.advertisement.supports(name));
+        if let Some((_, reason)) = missing {
             return Err(RemoteError::Protocol {
-                reason: "it cannot update either all refs or none".to_owned(),
+                reason: reason.to_owned(),
             });
         }
         let used = ["report-status", "side-band-64k", "ofs-delta", "atomic"]
@@ -128,27 +140,39 @@ impl Request<'_> {
         output.flush().map_err(io_error)
     }
 
-    fn read_response(&self, mut input: impl ReadLines) -> RemoteResult<Response> {
-        let has_bands = self.advertisement.supports("side-band-64k");
-        let has_report = self.advertisement.supports("report-status");
-        let mut bands = Bands::default();
+    /// Read the answer, and add what the server says along with it to `messages`.
+    fn read_report(
+        &self,
+        mut input: impl ReadLines,
+        messages: &mut BString,
+    ) -> RemoteResult<Report> {
+        if self.advertisement.supports("side-band-64k") {
+            let mut bands = Bands {
+                data: Vec::new(),
+                messages,
+            };
+            while let Some(line) = input.next_line()? {
+                bands.add(&line)?;
+            }
+            return Report::parse(parse_packet_lines(&bands.data)?);
+        }
         let mut lines = Vec::new();
         while let Some(line) = input.next_line()? {
-            if has_bands {
-                bands.add(&line)?;
-            } else {
-                lines.push(line);
-            }
+            lines.push(line);
         }
-        let report = match (has_report, has_bands) {
-            (false, _) => Report::Unknown,
-            (true, true) => Report::parse(parse_packet_lines(&bands.data)?)?,
-            (true, false) => Report::parse(lines.iter().map(|line| line.as_bstr()))?,
-        };
-        Ok(Response {
-            report,
-            messages: bands.messages,
-        })
+        Report::parse(lines.iter().map(|line| line.as_bstr()))
+    }
+}
+
+/// An error along with what the server said before it, which may be the reason.
+fn after_messages(messages: &BStr, error: RemoteError) -> RemoteError {
+    let messages = messages.to_str_lossy();
+    let messages = messages.trim();
+    if messages.is_empty() || matches!(error, RemoteError::Cancelled) {
+        return error;
+    }
+    RemoteError::Server {
+        message: format!("{messages}\n{error}"),
     }
 }
 
@@ -173,13 +197,12 @@ impl<Inner: Write> Write for Output<Inner> {
 }
 
 /// The streams that one connection is divided into.
-#[derive(Default)]
-struct Bands {
+struct Bands<'a> {
     data: Vec<u8>,
-    messages: BString,
+    messages: &'a mut BString,
 }
 
-impl Bands {
+impl Bands<'_> {
     fn add(&mut self, line: &[u8]) -> RemoteResult<()> {
         match line.split_first() {
             Some((1, data)) => self.data.extend_from_slice(data),
