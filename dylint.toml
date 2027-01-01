@@ -6,6 +6,11 @@ libraries = [
 [perfectionist]
 enable = ["core_instead_of_std", "import_grouping_mismatch", "unordered_derives"]
 
+# One word in backticks, such as `main`, is more often a value than an item.
+["perfectionist::bare_identifier_reference"]
+min_words = 2
+reference_scope = "module_tree"
+
 ["perfectionist::bare_issue_reference"]
 include_plain_comments = true
 

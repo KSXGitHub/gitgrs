@@ -43,6 +43,11 @@ test *args:
 dylint:
   RUSTFLAGS='-D warnings' cargo dylint --all -- --workspace --all-targets {{locked}}
 
+# Apply what the perfectionist lints can fix, then reformat
+fix-dylint:
+  cargo dylint --all --fix -- --workspace --all-targets --allow-dirty --allow-staged
+  cargo fmt
+
 # Install the pinned Creusot release, its nightly and its solvers
 install-creusot *args:
   {{python}} tools/install_creusot.py {{args}}
