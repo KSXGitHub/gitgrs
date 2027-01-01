@@ -41,6 +41,14 @@ impl Selection {
     }
 }
 
+/// The repository as it is without the replacements below `refs/replace/`, which
+/// another repository does not have.
+pub(crate) fn without_replacements(repository: &gix::Repository) -> gix::Repository {
+    let mut repository = repository.clone();
+    repository.objects.ignore_replacements = true;
+    repository
+}
+
 /// The objects that `wanted` needs and that a repository with everything that
 /// `known` needs may lack. An id in `known` that is not here is ignored.
 pub(crate) fn missing_objects(
@@ -50,7 +58,7 @@ pub(crate) fn missing_objects(
     session: &Session,
 ) -> RemoteResult<Selection> {
     let mut walk = Walk {
-        repository,
+        repository: &without_replacements(repository),
         session,
         seen: HashSet::default(),
         selection: Selection::default(),

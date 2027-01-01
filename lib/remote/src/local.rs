@@ -1,7 +1,8 @@
 //! Repositories on the same machine, which are read without starting a program.
 
 use crate::{
-    RemoteError, RemoteResult, RemoteUrl, Session, session::FailureSlot, transport::Purpose,
+    RemoteError, RemoteResult, RemoteUrl, Session, objects::without_replacements,
+    session::FailureSlot, transport::Purpose,
 };
 use gix::{ObjectId, bstr::ByteSlice, sec::Trust, utils::io::pipe};
 use gix_transport::{
@@ -75,7 +76,8 @@ pub(crate) fn connect(
         .spawn(move || {
             let input = Arrived(request_reader);
             let output = BufWriter::new(response_writer);
-            if let Err(error) = server.serve(served.to_thread_local(), input, output) {
+            let served = without_replacements(&served.to_thread_local());
+            if let Err(error) = server.serve(served, input, output) {
                 // The client sees that the connection ends and asks here why.
                 server_failures.record(error);
             }

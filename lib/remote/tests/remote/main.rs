@@ -15,6 +15,7 @@ mod fetch;
 mod http;
 mod isolation;
 mod push;
+mod replacement;
 mod ssh;
 mod submodule;
 mod support;
