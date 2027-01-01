@@ -1,20 +1,27 @@
 use super::sidebar::RowKey;
 use crate::{
     theme::{SMALL_TEXT_SIZE, Theme},
-    widget::describe,
+    widget::{describe, elide_middle},
 };
 use egui::{
-    Align2, Color32, FontId, Id, Rect, Response, Sense, Stroke, StrokeKind, Ui,
+    Align2, Color32, FontId, Galley, Id, Painter, Rect, Response, Sense, Stroke, StrokeKind, Ui,
+    Vec2,
     text::{LayoutJob, TextFormat},
     vec2,
 };
 use gitgrs_git::{CommitId, Head, RefKind, RefSnapshot};
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::Arc};
 
 const TEXT: Color32 = Color32::from_rgb(238, 238, 236);
 const HEAD_TEXT: Color32 = Color32::from_rgb(52, 226, 226);
 /// What is between two labels.
 const GAP: f32 = 4.0;
+/// What is around the text of a label.
+const PADDING: Vec2 = vec2(6.0, 2.0);
+/// A name that needs more than this is cut in the middle.
+const MOST_WIDTH: f32 = 240.0;
+/// The part of a row that the labels may take, so that the subject is seen as well.
+const MOST_OF_ROW: f32 = 0.6;
 
 /// The name of something that points at a commit.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -94,9 +101,26 @@ pub(crate) fn labels(snapshot: &RefSnapshot) -> Labels {
     labels
 }
 
+/// Draw the background of a label around its text. Returns where it is.
+fn paint_badge(
+    painter: &Painter,
+    rect: Rect,
+    text: Arc<Galley>,
+    fill: Color32,
+    theme: &Theme,
+) -> Rect {
+    let size = text.size() + 2.0 * PADDING;
+    let badge = Align2::LEFT_CENTER.anchor_size(rect.left_center(), size);
+    let stroke = Stroke::new(1.0, theme.surface.pane);
+    painter.rect(badge, 6.0, fill, stroke, StrokeKind::Outside);
+    painter.galley(badge.min + PADDING, text, TEXT);
+    badge
+}
+
 impl Label {
-    /// The text, in which the word for what is checked out stands out.
-    fn job(&self) -> LayoutJob {
+    /// The text, in which the word for what is checked out stands out. `text` is as much of the
+    /// name as there is room for.
+    fn job(&self, text: &str) -> LayoutJob {
         let font = FontId::proportional(SMALL_TEXT_SIZE);
         let format = |colour| TextFormat::simple(font.clone(), colour);
         let mut job = LayoutJob::default();
@@ -106,7 +130,7 @@ impl Label {
         if self.is_head && !self.text.is_empty() {
             job.append(" -> ", 0.0, format(TEXT));
         }
-        job.append(&self.text, 0.0, format(TEXT));
+        job.append(text, 0.0, format(TEXT));
         job
     }
 
@@ -118,23 +142,22 @@ impl Label {
         }
     }
 
-    /// Draw the label at the left of `rect`, and return its response.
-    pub(crate) fn show(&self, ui: &Ui, rect: Rect, id: Id, theme: &Theme) -> Response {
-        let galley = ui.painter().layout_job(self.job());
-        let size = galley.size() + vec2(12.0, 4.0);
-        let badge = Align2::LEFT_CENTER.anchor_size(rect.left_center(), size);
-        let stroke = Stroke::new(1.0, theme.surface.pane);
-        let painter = ui.painter_at(rect);
-        painter.rect(badge, 6.0, self.kind.colour(), stroke, StrokeKind::Outside);
-        painter.galley(badge.min + vec2(6.0, 2.0), galley, TEXT);
-        let id = id.with(&self.key);
-        let response = ui.interact(badge.intersect(rect), id, Sense::click());
-        describe(&response, self.name());
-        response
+    /// The text in at most `width`, and whether it is the whole name.
+    fn lay_out(&self, painter: &Painter, width: f32) -> (Arc<Galley>, bool) {
+        let whole = painter.layout_job(self.job(&self.text));
+        let excess = whole.size().x - width;
+        if excess <= 0.0 {
+            return (whole, true);
+        }
+        let font = FontId::proportional(SMALL_TEXT_SIZE);
+        let name = painter.layout_no_wrap(self.text.clone(), font.clone(), TEXT);
+        let text = elide_middle(painter, &self.text, &font, name.size().x - excess);
+        (painter.layout_job(self.job(&text)), false)
     }
 }
 
-/// Draw labels side by side. Returns where they end, and the response of each.
+/// Draw labels side by side, and how many there are beyond those that fit. Returns where they
+/// end, and the response of each.
 pub(crate) fn show_labels<'label>(
     ui: &Ui,
     rect: Rect,
@@ -142,17 +165,47 @@ pub(crate) fn show_labels<'label>(
     labels: &'label [Label],
     theme: &Theme,
 ) -> (f32, Vec<(&'label Label, Response)>) {
+    let painter = ui.painter_at(rect);
+    let end = rect.left() + rect.width() * MOST_OF_ROW;
+    let most = MOST_WIDTH.min(end - rect.left()) - 2.0 * PADDING.x;
     let mut left = rect.left();
     let mut responses = Vec::new();
-    for label in labels {
-        if left >= rect.right() {
+    for (index, label) in labels.iter().enumerate() {
+        let rest = rect.with_min_x(left);
+        let (text, is_whole) = label.lay_out(&painter, most);
+        if index > 0 && left + text.size().x + 2.0 * PADDING.x > end {
+            let hidden = labels.get(index..).unwrap_or_default();
+            left = show_count(ui, rest, id.with("hidden"), hidden, theme);
             break;
         }
-        let response = label.show(ui, rect.with_min_x(left), id, theme);
-        left = response.rect.right() + GAP;
+        let badge = paint_badge(&painter, rest, text, label.kind.colour(), theme);
+        let area = badge.intersect(rect);
+        let mut response = ui.interact(area, id.with(&label.key), Sense::click());
+        describe(&response, label.name());
+        if !is_whole {
+            response = response.on_hover_text(label.name());
+        }
+        left = badge.right() + GAP;
         responses.push((label, response));
     }
     (left, responses)
+}
+
+/// Draw how many labels there is no room for. Returns where that ends.
+fn show_count(ui: &Ui, rect: Rect, id: Id, hidden: &[Label], theme: &Theme) -> f32 {
+    let painter = ui.painter_at(rect);
+    let text = format!("+{}", hidden.len());
+    let font = FontId::proportional(SMALL_TEXT_SIZE);
+    let galley = painter.layout_no_wrap(text.clone(), font, TEXT);
+    let badge = paint_badge(&painter, rect, galley, Kind::Other.colour(), theme);
+    let response = ui.interact(badge.intersect(rect), id, Sense::hover());
+    describe(&response, &text);
+    response.on_hover_ui(|ui| {
+        for label in hidden {
+            ui.label(label.name());
+        }
+    });
+    badge.right() + GAP
 }
 
 #[cfg(test)]

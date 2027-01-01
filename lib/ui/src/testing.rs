@@ -9,7 +9,7 @@ use crate::{
 };
 use egui::{
     Color32, Context, Event, Key, Modifiers, MouseWheelUnit, OutputCommand, PointerButton, Pos2,
-    RawInput, Rect, Shape, TouchPhase, ViewportInfo, epaint::ClippedShape, pos2, vec2,
+    RawInput, Rect, Shape, TouchPhase, Vec2, ViewportInfo, epaint::ClippedShape, pos2, vec2,
 };
 use gitgrs_avatar::Avatars;
 use gitgrs_fixture::Fixture;
@@ -100,6 +100,8 @@ pub(crate) struct Stage {
 pub(crate) struct Screen {
     rasterizer: Rasterizer,
     pub(crate) window: WindowInfo,
+    /// How much of it the window covers.
+    pub(crate) size: Vec2,
     lines: Vec<Line>,
 }
 
@@ -191,6 +193,7 @@ impl Stage {
                     prefers_dark: Some(true),
                     ..WindowInfo::default()
                 },
+                size: vec2(WIDTH.into(), HEIGHT.into()),
                 lines: Vec::new(),
             },
             clock: Clock::start(),
@@ -306,9 +309,8 @@ impl Stage {
 
     /// Draw one frame.
     pub(crate) fn frame(&mut self) {
-        let size = vec2(WIDTH.into(), HEIGHT.into());
         let mut input = RawInput {
-            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.screen.size)),
             time: Some(self.clock.seconds()),
             events: std::mem::take(&mut self.events),
             focused: true,

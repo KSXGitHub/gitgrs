@@ -1,5 +1,5 @@
 use crate::testing::Stage;
-use egui::{Key, Modifiers};
+use egui::{Key, Modifiers, vec2};
 use gitgrs_fixture::Fixture;
 use pretty_assertions::assert_eq;
 use std::{fs, path::Path};
@@ -345,4 +345,21 @@ fn nothing_is_staged_instead_of_a_file_that_is_gone() {
     let after = ["MM b", "D  c", "?? d"];
     assert_eq!(before, ["MM b", " D c", "?? d"]);
     assert_eq!(status(&fixture), after);
+}
+
+#[test]
+fn the_buttons_have_room_in_a_small_window() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    stage.screen.size = vec2(800.0, 600.0);
+    stage.click("a");
+    stage.wait_for("Skip hooks");
+    stage.frame();
+    stage.picture("small-commit");
+    let labels = ["Skip hooks", "Stash", "Discard", "Stage", "Commit"];
+    let places: Vec<_> = labels.map(|label| stage.find(label)).into();
+    let pairs = places.iter().zip(places.iter().skip(1));
+    for (left, right) in pairs {
+        assert!(left.right() + 8.0 < right.left(), "{places:?}");
+    }
 }

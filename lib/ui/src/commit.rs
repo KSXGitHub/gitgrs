@@ -7,7 +7,7 @@ use crate::{
     operation::{self, Outcome},
     patch,
     repository::Opened,
-    split::{Axis, split},
+    split::{Axis, Divider},
     theme::TEXT_SIZE,
 };
 use bar::{BarAction, BarState};
@@ -238,9 +238,12 @@ impl CommitView {
         self.poll(env);
         let mut sizes = *env.files.window.get();
         let before = sizes;
-        let id = Id::unique("commit");
-        let width = &mut sizes.staging_sidebar;
-        let (left, right) = split(ui, id, rect, Axis::Horizontal, width, env.theme);
+        let divider = Divider {
+            id: Id::unique("commit"),
+            axis: Axis::Horizontal,
+            least: [120.0, bar::LEAST_WIDTH],
+        };
+        let (left, right) = divider.split(ui, rect, &mut sizes.staging_sidebar, env.theme);
         if sizes != before {
             env.files.window.update(move |window| *window = sizes);
         }

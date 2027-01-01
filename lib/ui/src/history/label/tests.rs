@@ -9,7 +9,7 @@ fn texts(fixture: &Fixture) -> Vec<String> {
     let labels = labels(&repository.refs().expect("read the refs"));
     labels[&commit]
         .iter()
-        .map(|label| label.job().text)
+        .map(|label| label.job(&label.text).text)
         .collect()
 }
 

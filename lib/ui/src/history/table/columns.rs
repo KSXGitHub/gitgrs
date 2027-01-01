@@ -56,7 +56,7 @@ impl Widths {
     }
 
     /// Where each column goes. The last ones are left out if there is no room, and the subject
-    /// gets what is left over, or the last column without a subject.
+    /// gets what the others leave, or the last column without a subject.
     pub(super) fn arrange(&self, columns: &[Column], width: f32) -> Vec<Place> {
         let mut kept: Vec<Column> = Vec::new();
         let mut used = 0.0;
@@ -70,14 +70,14 @@ impl Widths {
         let has_subject = kept.contains(&Column::Subject);
         let elastic = has_subject.then_some(Column::Subject);
         let elastic = elastic.or_else(|| kept.last().copied());
-        let spare = (width - used).max(0.0);
         let mut left = 0.0;
         let place = |column: Column| {
             let start = left;
-            left += self.of(column);
-            if Some(column) == elastic {
-                left += spare;
-            }
+            left += if Some(column) == elastic {
+                (self.of(column) + width - used).max(NARROWEST)
+            } else {
+                self.of(column)
+            };
             (column, start..left)
         };
         kept.into_iter().map(place).collect()

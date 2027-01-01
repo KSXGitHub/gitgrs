@@ -372,3 +372,28 @@ fn a_change_does_not_take_the_user_back_from_another_branch() {
         shows_details(stage, "Add the second file")
     });
 }
+
+#[test]
+fn subjects_are_seen_beside_long_names_in_a_small_window() {
+    let fixture = Fixture::new();
+    let subject = "Measure the wind";
+    fixture.commit_file("file", "1", subject);
+    let long = "rework-the-synchronisation-of-the-measurement-stations";
+    for name in ["a", "b", "c"] {
+        fixture.git(["branch", &format!("{name}/{long}")]);
+    }
+    let mut stage = Stage::open(&fixture);
+    stage.screen.size = vec2(800.0, 600.0);
+    stage.wait_for("+3");
+    stage.frame();
+    stage.picture("small-window");
+    let in_list = |text: &str| {
+        let places = stage.find_all(text).into_iter();
+        places.max_by(|one, other| one.left().total_cmp(&other.left()))
+    };
+    let (label, subject) = (in_list("+3").unwrap(), in_list(subject).unwrap());
+    assert!(label.right() < subject.left() && subject.width() > 60.0);
+    assert!(subject.right() <= 800.0);
+    stage.hover("+3");
+    stage.wait_for(&format!("a/{long}"));
+}

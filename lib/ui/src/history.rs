@@ -8,7 +8,7 @@ use crate::{
     env::{Env, WindowCommand},
     notice::{Notice, sentence},
     repository::{Opened, now},
-    split::{Axis, split},
+    split::{Axis, Divider},
     widget::{inside, typed_text},
 };
 use egui::{Id, Key, KeyboardShortcut, Modifiers, Rect, Response, RichText, Ui, vec2};
@@ -280,17 +280,22 @@ impl HistoryView {
         let mut sizes = *env.files.window.get();
         let before = sizes;
         let theme = env.theme;
-        let id = Id::unique("history");
-        let sidebar_width = &mut sizes.history_sidebar;
-        let (sidebar, rest) = split(ui, id.with(0), rect, Axis::Horizontal, sidebar_width, theme);
+        let divider = |name, axis, least| Divider {
+            id: Id::unique("history").with(name),
+            axis,
+            least,
+        };
+        let beside_sidebar = divider("sidebar", Axis::Horizontal, [120.0, 240.0]);
+        let (sidebar, rest) = beside_sidebar.split(ui, rect, &mut sizes.history_sidebar, theme);
         let (list, details) = match env.preferences.interface.orientation {
             Orientation::Horizontal => {
-                let width = &mut sizes.details;
-                let (details, list) = split(ui, id.with(1), rest, Axis::Horizontal, width, theme);
+                let beside_details = divider("details", Axis::Horizontal, [240.0, 240.0]);
+                let (details, list) = beside_details.split(ui, rest, &mut sizes.details, theme);
                 (list, details)
             }
             Orientation::Vertical => {
-                split(ui, id.with(2), rest, Axis::Vertical, &mut sizes.list, theme)
+                let under_list = divider("list", Axis::Vertical, [120.0, 120.0]);
+                under_list.split(ui, rest, &mut sizes.list, theme)
             }
         };
         if sizes != before {
