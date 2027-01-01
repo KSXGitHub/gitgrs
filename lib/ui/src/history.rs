@@ -66,7 +66,8 @@ struct Selected {
 /// What to select once it has been loaded.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Goal {
-    First,
+    /// The one that the selected ref points at, or else the first of the list.
+    Newest,
     Commit(CommitId),
 }
 
@@ -112,7 +113,9 @@ impl HistoryView {
 
     /// Load the commits of the selected row again, and stay where the user is.
     fn reload(&mut self, env: &Env<'_>) {
-        self.goal = self.selected.map(|selected| Goal::Commit(selected.commit));
+        // What is still to be selected goes before what was.
+        let selected = self.selected.map(|selected| Goal::Commit(selected.commit));
+        self.goal = self.goal.or(selected).or(Some(Goal::Newest));
         self.load(env);
     }
 
@@ -125,11 +128,7 @@ impl HistoryView {
 
     /// Load the commits of the selected row, and go to the newest.
     fn select_ref(&mut self, env: &Env<'_>) {
-        let tip = match self.refs.selected() {
-            RowKey::Ref(_) => self.tips(env).first().copied(),
-            _ => None,
-        };
-        self.goal = Some(tip.map(Goal::Commit).unwrap_or(Goal::First));
+        self.goal = Some(Goal::Newest);
         self.load(env);
     }
 
@@ -183,7 +182,7 @@ impl HistoryView {
             self.search.restart();
         }
         if progress.is_replaced || progress.has_grown || progress.end.is_some() {
-            self.reach_goal();
+            self.reach_goal(env);
         }
         match &progress.end {
             Some(Err(JobFailure::Failed(error))) if self.filter.range().is_some() => {
@@ -203,12 +202,17 @@ impl HistoryView {
     }
 
     /// Select what was wanted, if it has been loaded or never will be.
-    fn reach_goal(&mut self) {
+    fn reach_goal(&mut self, env: &Env<'_>) {
+        let commit = match (self.goal, self.refs.selected()) {
+            (None, _) => return,
+            (Some(Goal::Commit(commit)), _) => Some(commit),
+            (Some(Goal::Newest), RowKey::Ref(_)) => self.tips(env).first().copied(),
+            (Some(Goal::Newest), _) => None,
+        };
         let history = self.loader.history();
-        let row = match self.goal {
-            None => return,
-            Some(Goal::First) => Some(0),
-            Some(Goal::Commit(commit)) => history.position(commit),
+        let row = match commit {
+            Some(commit) => history.position(commit),
+            None => Some(0),
         };
         let row = row.or_else(|| (!self.loader.is_loading()).then_some(0));
         let commit = row.and_then(|row| Some((row, history.commit(row)?.id)));

@@ -321,3 +321,53 @@ fn the_buttons_of_the_search_bar_go_from_match_to_match() {
     stage.click_at(filter - vec2(56.0, 0.0));
     assert!(stage.shows("1 of 2"));
 }
+
+/// Whether the details are those of the commit, whose subject the list has as well.
+fn shows_details(stage: &Stage, subject: &str) -> bool {
+    stage.find_all(subject).len() == 2
+}
+
+#[test]
+fn a_change_before_the_history_is_first_shown_leaves_the_newest_commit_selected() {
+    let fixture = fixture();
+    let mut stage = Stage::open_to_commit(&fixture);
+    stage.finish_jobs();
+    fixture.commit_file("three.txt", "three\n", "Add the third file");
+    stage.key(Modifiers::COMMAND, Key::R);
+    stage.finish_jobs();
+    stage.key(Modifiers::ALT, Key::Num1);
+    stage.wait_until("the newest commit", |stage| {
+        shows_details(stage, "Add the third file")
+    });
+}
+
+#[test]
+fn the_first_commit_of_all_is_selected() {
+    let fixture = Fixture::new();
+    let mut stage = Stage::open(&fixture);
+    stage.finish_jobs();
+    fixture.commit_file("one.txt", "one\n", "Add the first file");
+    stage.key(Modifiers::COMMAND, Key::R);
+    stage.wait_until("the only commit", |stage| {
+        shows_details(stage, "Add the first file")
+    });
+}
+
+/// The commits of the branch are still being read when the repository changes.
+#[test]
+fn a_change_does_not_take_the_user_back_from_another_branch() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    stage.click("Add the first file");
+    stage.wait_until("the details", |stage| {
+        shows_details(stage, "Add the first file")
+    });
+    let jobs = stage.hold_jobs();
+    stage.click("side");
+    stage.key(Modifiers::COMMAND, Key::R);
+    drop(jobs);
+    stage.finish_jobs();
+    stage.wait_until("the newest commit of the branch", |stage| {
+        shows_details(stage, "Add the second file")
+    });
+}
