@@ -206,3 +206,17 @@ fn nothing_is_deleted_through_a_symbolic_link() {
     run_delete(&fixture, &["link/file"]).unwrap();
     assert!(outside.join("file").exists());
 }
+
+/// What it holds may be nowhere else.
+#[test]
+fn a_repository_in_the_place_of_a_file_is_kept() {
+    let fixture = new_fixture();
+    fixture.commit_file("file", "1", "first");
+    fs::remove_file(fixture.join("file")).unwrap();
+    fixture.git(["init", "--quiet", "file"]);
+    fixture.write("file/work", "2");
+    let error = run_discard(&fixture, &["file"]).unwrap_err();
+    assert!(matches!(error, ChangeError::Collisions(_)), "{error:?}");
+    assert_eq!(fixture.read("file/work"), b"2");
+    assert!(fixture.join("file/.git/HEAD").exists());
+}
