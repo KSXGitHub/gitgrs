@@ -22,7 +22,11 @@ use gix::{
 use std::{
     collections::{BTreeMap, HashSet},
     fs, io,
+    time::Duration,
 };
+
+/// How long another program may keep the index, such as a `git status` that an editor runs.
+const PATIENCE: Duration = Duration::from_secs(1);
 
 pub(crate) struct LockedIndex {
     lock: lock::File,
@@ -66,7 +70,7 @@ impl LockedIndex {
         let path = repository.index_path();
         let lock = lock::File::acquire(
             &path,
-            Fail::Immediately,
+            Fail::AfterDurationWithBackoff(PATIENCE),
             None,
             repository.refs.shared_repository_permissions,
             None,
