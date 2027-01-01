@@ -97,6 +97,14 @@ build-release:
 check-standalone: build-release
   {{python}} tools/check_standalone.py target/{{release_target}}/release/gitgrs
 
+# Collect the release binary and its checksum in dist
+package: check-standalone
+  {{python}} tools/package_release.py target/{{release_target}}/release/gitgrs {{release_target}} dist
+
+# Create the GitHub Release of a tag from dist. CI runs this, and nobody else should
+publish-release ref:
+  {{python}} tools/publish_release.py '{{ref}}' dist
+
 # Write a version into Cargo.toml and Cargo.lock
 version new:
   {{python}} tools/set_version.py '{{new}}'

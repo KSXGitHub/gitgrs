@@ -1,0 +1,105 @@
+name: Deploy
+
+on:
+  push:
+    tags:
+      # The shape is checked in full by `just verify-release`.
+      - '[0-9]+.[0-9]+.[0-9]+'
+      - '[0-9]+.[0-9]+.[0-9]+-*'
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: '0'
+  CARGO_TERM_COLOR: always
+  GITGRS_CARGO_LOCKED: 'true'
+
+jobs:
+  verify:
+    name: Verify the release commit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install just
+        uses: taiki-e/install-action@v2
+        with:
+          tool: just
+
+      - name: Check that the tag, the commit, Cargo.toml and Cargo.lock agree
+        env:
+          RELEASE_REF: ${{ github.ref }}
+        run: just verify-release "$RELEASE_REF"
+
+  test:
+    name: Test
+    needs: verify
+    uses: ./.github/workflows/test.yaml
+
+  build:
+    name: Build
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write # for actions/attest-build-provenance
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+
+      # A release takes nothing from a cache, which other workflows can write.
+      - name: Install the toolchain that rust-toolchain pins
+        run: rustup toolchain install --no-self-update
+
+      - name: Install just
+        uses: taiki-e/install-action@v2
+        with:
+          tool: just
+
+      - name: Install the C compiler for musl
+        run: sudo apt-get install --yes --no-install-recommends musl-tools
+
+      - name: Build the binary and collect what is uploaded
+        run: just package
+
+      - name: Attest the provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: dist/*
+
+      - name: Hand the files to the release job
+        uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    name: Publish the release
+    needs: [test, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Take the files from the build job
+        uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: dist
+
+      - name: Install just
+        uses: taiki-e/install-action@v2
+        with:
+          tool: just
+
+      - name: Create the release and upload every file
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: just publish-release "$RELEASE_TAG"
