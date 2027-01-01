@@ -108,3 +108,16 @@ fn a_directory_that_is_not_there_cannot_be_opened() {
     stage.key(Modifiers::NONE, Key::Escape);
     assert!(!stage.shows("Open Repository"));
 }
+
+#[test]
+fn an_empty_list_says_why() {
+    let mut stage = choosing();
+    stage.write("nowhere");
+    stage.wait_for("No directory has such a name, unless it is hidden");
+    stage.key(Modifiers::COMMAND, Key::A);
+    stage.write("~/file/");
+    stage.wait_until("the reason", |stage| {
+        let texts = stage.texts();
+        texts.iter().any(|text| text.starts_with("Not a directory"))
+    });
+}
