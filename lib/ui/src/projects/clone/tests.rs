@@ -101,6 +101,19 @@ fn a_bare_clone_goes_to_the_chosen_folder() {
     assert_eq!(preferred.map(PathBuf::from), Some(folder));
 }
 
+/// Both dialogs have a field with the same id, and the cursor is in the one of the URL.
+#[test]
+fn what_is_typed_while_browsing_goes_behind_the_path() {
+    let mut stage = Stage::with_home();
+    fs::create_dir(stage.user_home().join("mirrors")).expect("make a directory");
+    asked(&mut stage, "x");
+    stage.click("Browse…");
+    stage.wait_for("mirrors");
+    stage.write("mir");
+    let path = stage.user_home().join("mir").display().to_string();
+    stage.wait_for(&path);
+}
+
 #[test]
 fn a_form_with_a_mistake_stays() {
     let origin = origin();

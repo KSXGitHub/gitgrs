@@ -106,9 +106,14 @@ impl Form for CloneForm {
         self.target = target(&self.url, &folder, self.is_bare);
         self.shown_target = match &self.target {
             Some(target) => env.user.abbreviate(target),
-            None => "…".to_owned(),
+            None => String::new(),
         };
-        let text = format!("Clones to {}", self.shown_target);
+        // The line is there from the start, so that the dialog keeps its size.
+        let text = if self.target.is_some() {
+            format!("Clones to {}", self.shown_target)
+        } else {
+            String::new()
+        };
         ui.add(Label::new(RichText::new(text).color(env.theme.ink.dim)).wrap());
         in_url
     }

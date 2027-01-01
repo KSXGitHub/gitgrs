@@ -65,6 +65,34 @@ fn a_typed_path_is_completed() {
     stage.wait_for("All commits");
 }
 
+/// The fields of two dialogs have the same id, and egui remembers a cursor by that.
+#[test]
+fn the_cursor_starts_at_the_end_whatever_was_written_before() {
+    let mut stage = choosing();
+    stage.key(Modifiers::COMMAND, Key::A);
+    stage.write("~/");
+    stage.key(Modifiers::NONE, Key::Escape);
+    stage.key(Modifiers::COMMAND, Key::O);
+    stage.wait_for("Music");
+    stage.write("Mus");
+    assert_eq!(field(&stage), "~/Mus");
+    let undo = (Modifiers::COMMAND, Key::Z);
+    stage.key(undo.0, undo.1);
+    stage.key(undo.0, undo.1);
+    assert!(field(&stage).starts_with("~/"), "the other path is gone");
+}
+
+#[test]
+fn an_empty_directory_says_so() {
+    let mut stage = Stage::with_home();
+    stage.key(Modifiers::COMMAND, Key::O);
+    stage.wait_for("There is no directory in here");
+    fs::create_dir(stage.user_home().join(".hidden")).expect("make a directory");
+    stage.key(Modifiers::NONE, Key::Escape);
+    stage.key(Modifiers::COMMAND, Key::O);
+    stage.wait_for("There is no directory in here, unless it is hidden");
+}
+
 #[test]
 fn a_directory_that_is_not_there_cannot_be_opened() {
     let mut stage = choosing();
@@ -73,7 +101,9 @@ fn a_directory_that_is_not_there_cannot_be_opened() {
     stage.key(Modifiers::NONE, Key::Enter);
     assert!(stage.shows("Open Repository"));
     stage.write("/else/");
-    stage.wait_for("No such file or directory");
+    stage.wait_until("the answer", |stage| !stage.shows("Reading…"));
+    assert!(stage.shows("There is no such directory."));
+    assert!(!stage.shows("os error"), "one sentence is enough");
     stage.settled_picture("no-directory");
     stage.key(Modifiers::NONE, Key::Escape);
     assert!(!stage.shows("Open Repository"));
