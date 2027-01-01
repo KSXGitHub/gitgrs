@@ -77,7 +77,7 @@ fn is_trailer_block(paragraph: &str) -> bool {
             others = others.saturating_add(1);
         }
     }
-    trailers > 0 && (others == 0 || (has_own && trailers.saturating_mul(3) >= others))
+    others == 0 || (has_own && trailers.saturating_mul(3) >= others)
 }
 
 fn is_trailer(line: &str) -> bool {

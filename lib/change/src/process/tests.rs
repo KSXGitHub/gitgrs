@@ -1,9 +1,10 @@
-use super::{Ending, run};
+use super::{CHUNK_BYTES, Ending, Group, OUTPUT_LIMIT, run};
 use command_extra::CommandExtra;
 use gitgrs_worker::Cancel;
 use std::{
     io,
     process::Command,
+    sync::mpsc,
     thread,
     time::{Duration, Instant},
 };
@@ -43,6 +44,35 @@ fn more_output_and_input_than_a_pipe_holds_does_not_block() {
 fn a_program_need_not_read_its_input() {
     let input = vec![b'x'; 300_000];
     assert_eq!(output("echo done", &input), (true, "done\n".to_owned()));
+}
+
+#[test]
+fn what_goes_over_the_limit_is_read_and_dropped() {
+    let (is_success, text) = output("yes | head -c 3000000", b"");
+    assert!(is_success);
+    let most = OUTPUT_LIMIT + CHUNK_BYTES;
+    assert!((OUTPUT_LIMIT..most).contains(&text.len()), "{}", text.len());
+}
+
+/// As from a process that the program left running.
+#[test]
+fn output_that_arrives_after_the_end_is_not_lost() {
+    let mut leader = Command::new("true").spawn().unwrap();
+    leader.wait().unwrap();
+    let mut group = Group {
+        leader,
+        is_running: true,
+    };
+    let (sender, chunks) = mpsc::channel();
+    for chunk in ["early\n", "late\n"] {
+        sender.send(chunk.into()).unwrap();
+    }
+    drop(sender);
+    let ending = group.watch(&chunks, &Cancel::default());
+    assert!(
+        matches!(&ending, Ok(Ending::Exited { output, .. }) if output == "early\nlate\n"),
+        "{ending:?}",
+    );
 }
 
 #[test]

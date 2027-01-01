@@ -1,6 +1,6 @@
 use super::{decode, sign_off, subject, tidy_message};
 use command_extra::CommandExtra;
-use gitgrs_fixture::Fixture;
+use gitgrs_fixture::{Fixture, isolation};
 use gitgrs_git::Identity;
 use pretty_assertions::assert_eq;
 use std::{
@@ -13,6 +13,7 @@ fn piped_through_git(arguments: &[&str], input: &str) -> String {
     let mut child = Command::new("git")
         .with_current_dir(directory.path())
         .with_args(arguments)
+        .with_envs(isolation())
         .with_stdin(Stdio::piped())
         .with_stdout(Stdio::piped())
         .spawn()
@@ -65,6 +66,7 @@ fn the_sign_off_joins_trailers_and_starts_a_paragraph_after_anything_else() {
         "subject\n\nReviewed-by: A\n",
         "subject\n\nReviewed-by: A\n and B\n",
         "subject\n\n one: 1\n",
+        "subject\n\n one\nReviewed-by: A\n",
         "subject\n\ntext\nmore\ntext\nSigned-off-by: A <a>\n",
         "subject\n\ntext\nmore\ntext\neven\nSigned-off-by: A <a>\n",
         "subject\n\n(cherry picked from commit 1234)\n",

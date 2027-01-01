@@ -10,12 +10,13 @@ use gitgrs_worker::Cancel;
 use pretty_assertions::assert_eq;
 use std::{
     ffi::OsStr,
-    fs::{self, Permissions},
+    fs::{self, File, Permissions},
     os::unix::{
         ffi::OsStrExt,
         fs::{PermissionsExt, symlink},
         net::UnixListener,
     },
+    time::{Duration, SystemTime},
 };
 
 fn status(fixture: &Fixture) -> String {
@@ -116,6 +117,7 @@ fn changed_in_every_way() -> Fixture {
         "edit",
         "delete",
         "chmod",
+        "chmod-back",
         "link",
         "to-link",
         "to-directory",
@@ -124,6 +126,8 @@ fn changed_in_every_way() -> Fixture {
     ] {
         fixture.write(name, name);
     }
+    fs::set_permissions(fixture.join("chmod-back"), Permissions::from_mode(0o755)).unwrap();
+    symlink("edit", fixture.join("from-link")).unwrap();
     fixture.write("link", "");
     fs::remove_file(fixture.join("link")).unwrap();
     symlink("edit", fixture.join("link")).unwrap();
@@ -132,6 +136,9 @@ fn changed_in_every_way() -> Fixture {
     fixture.write("edit", "one\r\ntwo\r\n");
     fs::remove_file(fixture.join("delete")).unwrap();
     fs::set_permissions(fixture.join("chmod"), Permissions::from_mode(0o755)).unwrap();
+    fs::set_permissions(fixture.join("chmod-back"), Permissions::from_mode(0o644)).unwrap();
+    fs::remove_file(fixture.join("from-link")).unwrap();
+    fixture.write("from-link", "edit");
     for name in ["link", "to-link"] {
         fs::remove_file(fixture.join(name)).unwrap();
         symlink("no where", fixture.join(name)).unwrap();
@@ -144,10 +151,12 @@ fn changed_in_every_way() -> Fixture {
     fixture
 }
 
-const EVERY: [&str; 11] = [
+const EVERY: [&str; 13] = [
     "edit",
     "delete",
     "chmod",
+    "chmod-back",
+    "from-link",
     "link",
     "to-link",
     "to-directory",
@@ -347,6 +356,29 @@ fn a_file_outside_of_the_sparse_checkout_is_not_deleted_by_staging() {
 }
 
 #[test]
+fn a_file_that_is_there_stays_there_outside_of_the_sparse_checkout() {
+    let fixture = new_fixture();
+    fixture.write("in/a", "1");
+    fixture.commit_file("out/b", "1", "first");
+    fixture.git(["sparse-checkout", "set", "in"]);
+    fixture.git(["update-index", "--no-skip-worktree", "out/b"]);
+    fixture.write("out/b", "2");
+    run(stage, &fixture, &["out/b"]).unwrap();
+    run(unstage, &fixture, &["out/b"]).unwrap();
+    assert_eq!(fixture.git(["ls-files", "-t", "out/b"]), "H out/b");
+    assert_eq!(short(&fixture), [".M out/b"]);
+}
+
+/// The files below it are left for the user to stage.
+#[test]
+fn a_directory_in_the_place_of_a_file_is_staged_as_its_deletion() {
+    let fixture = changed_in_every_way();
+    run(stage, &fixture, &["to-directory"]).unwrap();
+    let staged = ["diff", "--cached", "--name-status"];
+    assert_eq!(fixture.git(staged), "D\tto-directory");
+}
+
+#[test]
 fn a_locked_index_is_named() {
     let fixture = edited();
     fixture.write(".git/index.lock", "");
@@ -369,4 +401,29 @@ fn a_cancelled_operation_stages_nothing() {
         assert!(matches!(outcome, Err(ChangeError::Cancelled)));
     }
     assert_eq!(short(&fixture), [".M a", "MM b", ".D c"]);
+}
+
+/// Nothing but its content tells that `file` has changed since the index was written.
+#[test]
+fn a_change_in_the_instant_of_the_old_index_is_not_hidden_by_the_new_one() {
+    let fixture = new_fixture();
+    fixture.git(["config", "core.trustCTime", "false"]);
+    fixture.write("file", "1");
+    fixture.write("same", "1");
+    let instant = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+    let set_time = |name: &str| {
+        let file = File::options().write(true).open(fixture.join(name));
+        file.unwrap().set_modified(instant).unwrap();
+    };
+    for name in ["file", "same"] {
+        set_time(name);
+    }
+    fixture.commit("first");
+    fixture.write("file", "2");
+    set_time("file");
+    set_time(".git/index");
+    fixture.write("new", "1");
+    run(stage, &fixture, &["new"]).unwrap();
+    assert_eq!(fixture.git(["diff-files", "--name-only"]), "file");
+    assert_eq!(short(&fixture), [".M file", "A. new"]);
 }

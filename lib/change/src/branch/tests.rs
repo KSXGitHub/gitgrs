@@ -8,6 +8,7 @@ use crate::{
 };
 use gitgrs_fixture::Fixture;
 use pretty_assertions::assert_eq;
+use std::fs;
 
 const NAMED: &str = "A U Thor <author@example.com>";
 
@@ -192,6 +193,31 @@ fn a_branch_of_another_worktree_is_neither_renamed_nor_deleted() {
         &branch("other")
     )));
     assert!(in_use(delete_branch(&repository, &linked)));
+}
+
+#[test]
+fn another_worktree_is_no_obstacle_to_the_other_branches() {
+    let (_origin, clone) = cloned();
+    clone.git(["branch", "free"]);
+    clone.git(["worktree", "add", "--quiet", "-b", "linked", "linked"]);
+    for (from, to) in [("main", "trunk"), ("free", "freed")] {
+        rename_branch(&open(&clone), &branch(from), &branch(to)).unwrap();
+    }
+    assert_eq!(clone.git(["branch", "--show-current"]), "trunk");
+}
+
+#[test]
+fn a_branch_whose_log_cannot_be_read_keeps_its_name() {
+    let (_origin, clone) = cloned();
+    fs::remove_file(clone.join(".git/logs/refs/heads/main")).unwrap();
+    clone.write(".git/logs/refs/heads/main/file", "");
+    let before = refs(&clone);
+    let outcome = rename_branch(&open(&clone), &branch("main"), &branch("trunk"));
+    assert!(
+        matches!(outcome, Err(ChangeError::File { .. })),
+        "{outcome:?}",
+    );
+    assert_eq!(refs(&clone), before);
 }
 
 #[test]

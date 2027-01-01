@@ -117,3 +117,16 @@ fn a_bisection_and_a_series_of_patches_are_not_for_this_program_to_end() {
         Err(ChangeError::Unfinished(Unfinished::Patches))
     ));
 }
+
+#[test]
+fn a_file_of_the_operation_that_cannot_be_deleted_is_reported() {
+    let fixture = conflicting();
+    stop(&fixture, &["merge", "theirs"]);
+    std::fs::remove_file(fixture.join(".git/MERGE_MSG")).unwrap();
+    fixture.write(".git/MERGE_MSG/file", "");
+    let outcome = run(&fixture);
+    assert!(
+        matches!(&outcome, Err(ChangeError::File { path, .. }) if path.ends_with("MERGE_MSG")),
+        "{outcome:?}",
+    );
+}
