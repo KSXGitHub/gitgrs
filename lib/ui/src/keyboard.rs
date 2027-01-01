@@ -20,7 +20,7 @@ fn is_navigation(key: Key) -> bool {
             | Key::PageUp
             | Key::PageDown
             | Key::Home
-            | Key::End
+            | Key::End,
     )
 }
 

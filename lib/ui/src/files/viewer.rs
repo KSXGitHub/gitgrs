@@ -141,7 +141,7 @@ impl Viewer {
         match &mut self.content {
             Content::Nothing => {}
             Content::Notice(text) => {
-                paint_remark(ui, rect, text, env.theme);
+                paint_remark(ui, rect, &*text, env.theme);
             }
             Content::Picture(exhibit) => exhibit.show(ui, rect, &mut self.scroll, env),
             Content::Text(code) => {

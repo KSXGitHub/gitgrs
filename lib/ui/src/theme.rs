@@ -1,6 +1,6 @@
 use egui::{
     Color32, Context, CornerRadius, FontFamily, FontId, Margin, Stroke, Style, TextStyle, Vec2,
-    Visuals, vec2,
+    Visuals, style::Widgets, vec2,
 };
 
 /// The size of ordinary text, in points.
@@ -195,7 +195,6 @@ impl Theme {
         } else {
             Visuals::light()
         };
-        let radius = CornerRadius::same(6);
         let mut visuals = Visuals {
             window_fill: self.surface.raised,
             window_stroke: Stroke::new(1.0, self.surface.border),
@@ -219,41 +218,35 @@ impl Theme {
         };
         visuals.selection.bg_fill = fill;
         visuals.selection.stroke = Stroke::new(1.0, ink);
-        let widgets = &mut visuals.widgets;
+        self.colour_widgets(&mut visuals.widgets);
+        visuals
+    }
+
+    fn colour_widgets(&self, widgets: &mut Widgets) {
+        let Surfaces {
+            pane,
+            hovered,
+            border,
+            outline,
+            ..
+        } = self.surface;
         let states = [
-            (
-                &mut widgets.noninteractive,
-                self.surface.pane,
-                self.surface.border,
-            ),
-            (
-                &mut widgets.inactive,
-                self.surface.hovered,
-                self.surface.outline,
-            ),
-            (
-                &mut widgets.hovered,
-                self.surface.border,
-                self.surface.outline,
-            ),
+            (&mut widgets.noninteractive, pane, border),
+            (&mut widgets.inactive, hovered, outline),
+            (&mut widgets.hovered, border, outline),
             // egui writes bold text in the colour of this state, so that it has to be one that
             // can be read on a page.
-            (
-                &mut widgets.active,
-                self.surface.border,
-                self.surface.outline,
-            ),
-            (&mut widgets.open, self.surface.border, self.surface.outline),
+            (&mut widgets.active, border, outline),
+            (&mut widgets.open, border, outline),
         ];
         for (state, fill, outline) in states {
             state.bg_fill = fill;
             state.weak_bg_fill = fill;
             state.bg_stroke = Stroke::new(1.0, outline);
             state.fg_stroke = Stroke::new(1.0, self.ink.text);
-            state.corner_radius = radius;
+            state.corner_radius = CornerRadius::same(6);
             state.expansion = 0.0;
         }
-        visuals
     }
 }
 
