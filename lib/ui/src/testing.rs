@@ -20,7 +20,7 @@ use gitgrs_trash::Trash;
 use gitgrs_worker::Task;
 use lines::{Line, lines};
 use std::{
-    env, fs,
+    env, fs, mem,
     path::{Path, PathBuf},
     sync::{
         Arc,
@@ -323,7 +323,7 @@ impl Stage {
         let mut input = RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.screen.size)),
             time: Some(self.clock.seconds()),
-            events: std::mem::take(&mut self.events),
+            events: mem::take(&mut self.events),
             focused: true,
             ..RawInput::default()
         };
@@ -474,8 +474,22 @@ impl Stage {
         self.press(position, PointerButton::Primary);
     }
 
+    /// Point at a text, which moves as long as what is above it is still being loaded.
+    fn point_at(&mut self, text: &str) -> Pos2 {
+        let mut position = self.find(text).center();
+        for _ in 0..100 {
+            self.send(Event::PointerMoved(position));
+            let pointed = mem::replace(&mut position, self.find(text).center());
+            if pointed == position {
+                return position;
+            }
+        }
+        panic!("{text:?} does not stop moving");
+    }
+
     pub(crate) fn click(&mut self, text: &str) {
-        self.click_at(self.find(text).center());
+        let position = self.point_at(text);
+        self.click_at(position);
     }
 
     /// Click on a text that was drawn on top of others like it.
@@ -494,11 +508,12 @@ impl Stage {
 
     /// Move the pointer to a text, and leave it there.
     pub(crate) fn hover(&mut self, text: &str) {
-        self.send(Event::PointerMoved(self.find(text).center()));
+        self.point_at(text);
     }
 
     pub(crate) fn secondary_click(&mut self, text: &str) {
-        self.secondary_click_at(self.find(text).center());
+        let position = self.point_at(text);
+        self.secondary_click_at(position);
     }
 
     pub(crate) fn secondary_click_at(&mut self, position: Pos2) {
@@ -506,7 +521,7 @@ impl Stage {
     }
 
     pub(crate) fn double_click(&mut self, text: &str) {
-        let position = self.find(text).center();
+        let position = self.point_at(text);
         // However long a frame takes on a busy computer, the two clicks belong together.
         self.clock.stop();
         self.click_at(position);
