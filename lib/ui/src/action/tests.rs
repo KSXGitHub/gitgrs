@@ -278,7 +278,7 @@ fn a_branch_is_renamed() {
     let mut stage = opened(&fixture);
     choose(&mut stage, "feature", "Rename…");
     stage.wait_for("New name");
-    stage.key(Modifiers::COMMAND, Key::A);
+    // It takes the place of the name that was there.
     stage.write("better");
     stage.key(Modifiers::NONE, Key::Enter);
     wait_to_close(&mut stage, "New name");

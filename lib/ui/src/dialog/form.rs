@@ -3,6 +3,7 @@ use crate::{
     env::{Effect, Env},
     notice::Notice,
     operation::Outcome,
+    widget::select_whole,
 };
 use egui::{Id, Key, Label, Memory, RichText, TextEdit, Ui};
 use gitgrs_worker::{JobFailure, Task};
@@ -148,6 +149,11 @@ pub(crate) fn text_field(ui: &mut Ui, label: &str, text: &mut String, id: Id) ->
         .id(id)
         .desired_width(f32::INFINITY);
     let response = ui.add(field).labelled_by(label.id);
+    let is_pointed_at = ui.input(|input| input.pointer.any_down() || input.pointer.any_released());
+    if response.gained_focus() && !is_pointed_at {
+        // What is typed takes the place of what was filled in.
+        select_whole(ui, id, text);
+    }
     let is_entered = response.lost_focus() && ui.input(|input| input.key_pressed(Key::Enter));
     if is_entered {
         // If the form stays, there is something to change in it.
