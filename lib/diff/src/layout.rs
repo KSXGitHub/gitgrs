@@ -1,5 +1,5 @@
 use crate::{Block, Hunk, Line, LineRange};
-use gitgrs_viewport::block_at;
+use gitgrs_viewport::{block_at, start_of};
 use std::collections::BTreeSet;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -225,18 +225,10 @@ impl Layout {
     pub fn row(&self, index: usize) -> Option<Row> {
         let index = index as u64;
         let part = block_at(&self.ends, index);
-        let start = self.start_of(part);
+        let start = start_of(&self.ends, part);
         let offset = index.saturating_sub(start);
         let part = self.parts.get(part)?;
         Some(part.row(u32::try_from(offset).ok()?))
-    }
-
-    fn start_of(&self, part: usize) -> u64 {
-        let previous = part.checked_sub(1);
-        previous
-            .and_then(|previous| self.ends.get(previous))
-            .copied()
-            .unwrap_or_default()
     }
 
     /// The first row of this block.
@@ -244,7 +236,7 @@ impl Layout {
     pub fn row_of(&self, block: usize) -> Option<usize> {
         let is_block = |part: &Part| matches!(part, Part::Changed { index, .. } if *index == block);
         let part = self.parts.iter().position(is_block)?;
-        usize::try_from(self.start_of(part)).ok()
+        usize::try_from(start_of(&self.ends, part)).ok()
     }
 
     /// The row that has the header of this hunk.
@@ -252,7 +244,7 @@ impl Layout {
     pub fn header_of(&self, hunk: usize) -> Option<usize> {
         let mut parts = self.parts.iter();
         let part = parts.position(|part| *part == Part::Header(hunk))?;
-        usize::try_from(self.start_of(part)).ok()
+        usize::try_from(start_of(&self.ends, part)).ok()
     }
 }
 

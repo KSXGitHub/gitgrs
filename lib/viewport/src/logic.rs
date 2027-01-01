@@ -40,3 +40,15 @@ pub fn sorted(ends: Seq<u64>) -> bool {
             ==> ends[left]@ <= ends[right]@
     }
 }
+
+/// Where a block starts, which is where the block before it ends.
+#[logic(open(crate))]
+pub fn start(ends: Seq<u64>, block: Int) -> Int {
+    pearlite! {
+        if 0 < block && block <= ends.len() {
+            ends[block - 1]@
+        } else {
+            0
+        }
+    }
+}

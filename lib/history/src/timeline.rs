@@ -1,5 +1,6 @@
 use crate::{Chunk, GraphRow};
 use gitgrs_git::{CommitId, CommitSummary};
+use gitgrs_viewport::{block_at, start_of};
 use std::{ops::Range, sync::Arc};
 
 /// A row of the whole list of commits, counted from 0. Within a [`Chunk`], rows count from its
@@ -16,19 +17,20 @@ impl CommitRow {
 pub struct History {
     chunks: Vec<Arc<Chunk>>,
     /// The row after each chunk.
-    ends: Vec<usize>,
+    ends: Vec<u64>,
 }
 
 impl History {
     pub fn push(&mut self, chunk: Arc<Chunk>) {
-        let end = self.row_count().saturating_add(chunk.commits().len());
-        self.ends.push(end);
+        let end = start_of(&self.ends, self.ends.len());
+        self.ends
+            .push(end.saturating_add(chunk.commits().len() as u64));
         self.chunks.push(chunk);
     }
 
     #[must_use]
     pub fn row_count(&self) -> usize {
-        self.ends.last().copied().unwrap_or_default()
+        self.first_row(self.ends.len())
     }
 
     #[must_use]
@@ -73,15 +75,11 @@ impl History {
     /// The first row of a chunk.
     #[must_use]
     pub fn first_row(&self, chunk: usize) -> usize {
-        let previous = chunk.checked_sub(1);
-        previous
-            .and_then(|previous| self.ends.get(previous))
-            .copied()
-            .unwrap_or_default()
+        usize::try_from(start_of(&self.ends, chunk)).unwrap_or(usize::MAX)
     }
 
     fn chunk_at(&self, row: usize) -> usize {
-        self.ends.partition_point(|end| *end <= row)
+        block_at(&self.ends, row as u64)
     }
 }
 
