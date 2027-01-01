@@ -4,6 +4,8 @@ use gitgrs_fixture::Fixture;
 use gitgrs_settings::{Bounded, RefOrder};
 use pretty_assertions::assert_eq;
 
+mod list;
+
 /// `main` and the branch `side`, which was merged, and `old` from the first commit.
 pub(super) fn fixture() -> Fixture {
     let fixture = Fixture::new();

@@ -93,3 +93,6 @@ fn paint_arrow(painter: &Painter, start: Pos2, length: f32, colour: Color32) {
         painter.line_segment([tip, tip + back], stroke);
     }
 }
+
+#[cfg(test)]
+mod tests;

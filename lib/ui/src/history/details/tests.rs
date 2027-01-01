@@ -1,5 +1,5 @@
 use crate::{env::WindowCommand, testing::Stage};
-use egui::{lerp, pos2, vec2};
+use egui::{Key, Modifiers, lerp, pos2, vec2};
 use gitgrs_fixture::Fixture;
 use pretty_assertions::assert_eq;
 use std::time::{Duration, Instant};
@@ -177,4 +177,65 @@ fn the_path_of_a_file_can_be_read_in_a_narrow_window() {
         stage.wait_for("notes.txt");
         assert_eq!(stage.shows("Split"), has_tabs, "{width}");
     }
+}
+
+#[test]
+fn a_merge_is_compared_with_the_parent_that_is_chosen() {
+    let fixture = Fixture::new();
+    fixture.commit_file("base", "1\n", "Begin");
+    fixture.git(["switch", "--quiet", "--create", "side"]);
+    fixture.commit_file("from-side", "1\n", "On side");
+    fixture.git(["switch", "--quiet", "main"]);
+    fixture.commit_file("from-main", "1\n", "On main");
+    fixture.git(["merge", "--quiet", "--no-ff", "-m", "Join", "side"]);
+    let mut stage = Stage::open(&fixture);
+    stage.wait_for("from-side");
+    assert!(stage.shows("Parents") && !stage.shows("from-main"));
+    let parent = |revision: &str| {
+        let id = fixture.git(["rev-parse", revision]);
+        id.chars().take(6).collect::<String>()
+    };
+    let (first, second) = (parent("HEAD^1"), parent("HEAD^2"));
+    stage.click(&format!("{first}: On main"));
+    stage.wait_for("from-side");
+    stage.click(&format!("{second}: On side"));
+    stage.wait_for("from-main");
+    assert!(!stage.shows("from-side"));
+    stage.key(Modifiers::NONE, Key::Escape);
+    stage.click_last("On main");
+    stage.wait_until("another commit", |stage| !stage.shows("Parents"));
+}
+
+#[test]
+fn whoever_committed_for_another_one_is_named() {
+    let fixture = Fixture::new();
+    fixture.commit_file("one", "1\n", "Begin");
+    fixture.write("two", "2\n");
+    fixture.git(["add", "two"]);
+    let author = "--author=Ada <ada@example.com>";
+    fixture.git(["commit", "--quiet", "-m", "Add two", author]);
+    let mut stage = Stage::open(&fixture);
+    stage.wait_for("Committed by A U Thor");
+    assert!(stage.shows("Ada <"));
+    stage.click("ada@example.com");
+    let mail = WindowCommand::OpenUri("mailto:ada@example.com".to_owned());
+    assert!(stage.commands.contains(&mail));
+    stage.click("Begin");
+    stage.wait_until("the other commit", |stage| !stage.shows("Ada <"));
+    assert!(stage.shows("A U Thor <") && !stage.shows("Committed by"));
+}
+
+/// The rest of it is among the lines of the message.
+#[test]
+fn a_subject_without_an_end_is_cut() {
+    let fixture = Fixture::new();
+    fixture.commit_file("one", "1\n", "Short\n\nThe reason.");
+    fixture.commit_file("one", "2\n", &format!("{}end", "word ".repeat(90)));
+    let mut stage = Stage::open(&fixture);
+    stage.wait_for("word …");
+    stage.wait_for("end");
+    stage.click("Short");
+    stage.wait_for("The reason.");
+    assert!(!stage.shows("Short…"));
+    assert!(!stage.shows("Expand all") && !stage.shows("Collapse all"));
 }

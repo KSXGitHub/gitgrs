@@ -7,6 +7,7 @@ use crate::{
     App, Start, WindowCommand, WindowInfo, app::job_threads, avatar, credentials::Questions,
     env::Env, user::User,
 };
+use clock::Clock;
 use egui::{
     Color32, Context, CursorIcon, Event, Key, Modifiers, MouseWheelUnit, OutputCommand,
     PointerButton, Pos2, RawInput, Rect, Shape, TouchPhase, Vec2, ViewportInfo,
@@ -33,6 +34,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod clock;
+
 const WIDTH: u16 = 1366;
 const HEIGHT: u16 = 960;
 const PATIENCE: Duration = Duration::from_secs(20);
@@ -47,40 +50,6 @@ pub(crate) struct Shown {
 /// Jobs that keep every thread busy.
 #[must_use]
 pub(crate) struct HeldJobs(Vec<(Sender<()>, Task<(), RecvError>)>);
-
-/// The time that the frames are drawn at.
-struct Clock {
-    started: Instant,
-    /// How many seconds it is ahead.
-    skipped: f64,
-    /// The time that it stands still at, while it does.
-    stopped: Option<f64>,
-}
-
-impl Clock {
-    fn start() -> Self {
-        Self {
-            started: Instant::now(),
-            skipped: 0.0,
-            stopped: None,
-        }
-    }
-
-    fn seconds(&self) -> f64 {
-        let running = self.started.elapsed().as_secs_f64() + self.skipped;
-        self.stopped.unwrap_or(running)
-    }
-
-    /// Stand still, so long after the last click that the next one is the first of two.
-    fn stop(&mut self) {
-        self.skipped += 1.0;
-        self.stopped = Some(self.seconds());
-    }
-
-    fn go_on(&mut self) {
-        self.stopped = None;
-    }
-}
 
 /// An [`App`] on a screen of its own, and the user in front of it.
 pub(crate) struct Stage {
@@ -219,6 +188,15 @@ impl Stage {
         }
     }
 
+    /// Let no time pass from one frame to the next, until [`Self::go_on`].
+    pub(crate) fn stand_still(&mut self) {
+        self.clock.stop();
+    }
+
+    pub(crate) fn go_on(&mut self) {
+        self.clock.go_on();
+    }
+
     pub(crate) fn listen_to(&mut self, questions: Questions) {
         self.app.listen_to(questions);
     }
@@ -265,10 +243,12 @@ impl Stage {
 
     /// Turn the wheel in the middle of the window.
     pub(crate) fn scroll(&mut self, points: f32) {
-        self.send(Event::PointerMoved(pos2(
-            f32::from(WIDTH) / 2.0,
-            f32::from(HEIGHT) / 2.0,
-        )));
+        let middle = pos2(f32::from(WIDTH) / 2.0, f32::from(HEIGHT) / 2.0);
+        self.scroll_at(middle, points);
+    }
+
+    pub(crate) fn scroll_at(&mut self, place: Pos2, points: f32) {
+        self.send(Event::PointerMoved(place));
         self.send(Event::MouseWheel {
             unit: MouseWheelUnit::Point,
             delta: vec2(0.0, points),
@@ -436,6 +416,13 @@ impl Stage {
         self.shown.iter().any(|shown| shown.text.contains(text))
     }
 
+    /// A text with this end that had no room for its middle.
+    pub(crate) fn find_cut(&self, end: &str) -> Option<String> {
+        let ends = self.shown.iter().filter(|shown| shown.text.ends_with(end));
+        let mut texts = ends.map(|shown| &shown.text);
+        texts.find(|text| text.contains('…')).cloned()
+    }
+
     /// Where a text is, as a whole if possible.
     pub(crate) fn find(&self, text: &str) -> Rect {
         let whole = self.shown.iter().find(|shown| shown.text == text);
@@ -548,7 +535,7 @@ impl Stage {
     /// Move the pointer to a text, and leave it there.
     pub(crate) fn hover(&mut self, text: &str) {
         // egui shows no tooltip if the pointer moves right after a click.
-        self.clock.skipped += 1.0;
+        self.clock.skip_a_second();
         self.point_at(text);
     }
 

@@ -93,3 +93,16 @@ fn an_edge_leaves_every_column_its_place() {
     assert_eq!(edge(&stage, "Subject"), subject);
     assert_eq!(edge(&stage, "Author date"), date);
 }
+
+#[test]
+fn a_name_is_above_what_its_column_holds() {
+    let fixture = Fixture::new();
+    let stage = listed(&fixture);
+    let id: String = fixture
+        .git(["rev-parse", "HEAD"])
+        .chars()
+        .take(10)
+        .collect();
+    let distance = stage.find("ID").left() - stage.find(&id).left();
+    assert!(distance.abs() < 2.0, "{distance}");
+}
