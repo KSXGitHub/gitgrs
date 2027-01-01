@@ -31,7 +31,7 @@ pub(super) enum Before {
         content: Content,
         stat: Stat,
     },
-    /// A file that the user wants replaced, whatever it holds.
+    /// A file that the user wants replaced. Its content may exist nowhere else.
     Whatever,
 }
 
@@ -133,7 +133,7 @@ impl Planner<'_, '_> {
         let before = match entry {
             Some(entry) => self.tracked_file(path, entry, after)?,
             // The markers of a conflict are nothing to protect.
-            None if self.is_known(path) => Some(self.whatever(path)?),
+            None if self.is_known(path) => Some(self.expendable_file(path, None)?),
             None if after.is_none() => return self.expect_no_file(path),
             None => Some(Before::Nothing),
         };
@@ -179,7 +179,7 @@ impl Planner<'_, '_> {
         if self.local_changes == LocalChanges::Overwrite
             && !self.is_kept_back(path, entry, after)?
         {
-            return self.whatever(path).map(Some);
+            return self.expendable_file(path, Some(entry)).map(Some);
         }
         Ok(match self.inspector.file_state(path, entry, self.index)? {
             FileState::Missing => Some(Before::Nothing),
@@ -204,10 +204,22 @@ impl Planner<'_, '_> {
         Ok(is_marked && after != Some(entry.into()))
     }
 
-    fn whatever(&self, path: &RepoPath) -> ChangeResult<Before> {
-        Ok(match self.worktree.occupant(path)? {
-            Occupant::Entry(_) => Before::Whatever,
-            _ => Before::Nothing,
+    /// What stands at a path that the user gave up, as far as that can be told
+    /// without reading the file.
+    fn expendable_file(&self, path: &RepoPath, entry: Option<&Entry>) -> ChangeResult<Before> {
+        let Occupant::Entry(metadata) = self.worktree.occupant(path)? else {
+            return Ok(Before::Nothing);
+        };
+        let unchanged = entry.filter(|entry| {
+            self.inspector
+                .is_known_unchanged(&metadata, entry, self.index)
+        });
+        Ok(match unchanged {
+            Some(entry) => Before::Unchanged {
+                content: entry.into(),
+                stat: Stat::from_fs(&metadata).unwrap_or_default(),
+            },
+            None => Before::Whatever,
         })
     }
 
