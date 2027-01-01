@@ -365,16 +365,30 @@ fn an_edit_that_a_sparse_checkout_would_hide_is_saved() {
 
 /// The program of the user runs while `a` goes back to what the commit holds.
 #[test]
-fn changes_come_back_if_the_list_cannot_be_written_in_the_end() {
+fn a_stash_is_in_the_list_before_a_file_is_replaced() {
     let fixture = changed();
+    fixture.write(".git/info/attributes", "a filter=witness\n");
+    let seen = fixture.join(".git/seen");
+    let program = format!("git rev-parse stash > '{}'; cat", seen.display());
+    fixture.git(["config", "filter.witness.smudge", &program]);
+    let saved = save(&fixture, None).unwrap();
+    assert_eq!(fixture.read(".git/seen"), format!("{saved}\n").as_bytes());
+}
+
+#[test]
+fn a_stash_that_could_not_be_finished_leaves_the_list_as_it_was() {
+    let fixture = changed();
+    save(&fixture, Some("earlier")).unwrap();
+    fixture.write("a", "changed again\n");
+    fixture.write("b", "changed again\n");
     fixture.write(".git/info/attributes", "a filter=meddle\n");
-    let lock = fixture.join(".git/refs/stash.lock");
-    let program = format!("rm '{}'; cat", lock.display());
+    let program = format!("echo mine > '{}'; cat", fixture.join("b").display());
     fixture.git(["config", "filter.meddle.smudge", &program]);
-    let before = state(&fixture, fixture.path());
-    save(&fixture, None).unwrap_err();
-    assert_eq!(state(&fixture, fixture.path()), before);
-    assert!(!fixture.join(".git/refs/stash").exists());
+    let log = ".git/logs/refs/stash";
+    let before = (list(&fixture), fixture.read(log));
+    save(&fixture, Some("later")).unwrap_err();
+    assert_eq!((list(&fixture), fixture.read(log)), before);
+    assert_eq!(fixture.read("a"), b"changed again\n");
 }
 
 #[test]
@@ -391,6 +405,7 @@ fn a_file_that_the_user_edits_while_a_stash_is_saved_is_kept() {
     assert_eq!(fixture.git(["status", "--porcelain"]), "MM a\n M b");
     assert_eq!(fixture.read("a"), b"3\n");
     assert_eq!(fixture.read("b"), b"mine\n");
+    assert_eq!(list(&fixture), "");
 }
 
 #[test]

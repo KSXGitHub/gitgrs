@@ -6,7 +6,7 @@ use crate::{
     refs::{delete, prepare, update},
 };
 use bstr::ByteSlice;
-use gitgrs_git::{Repository, Stash};
+use gitgrs_git::{CommitId, Repository, Stash};
 use gix::{
     ObjectId, actor,
     refs::{Target, store::WriteReflog},
@@ -84,18 +84,34 @@ fn without(entries: &[Entry<'_>], position: usize) -> Vec<u8> {
 
 /// Take a stash off the list, and with it the changes that it holds.
 pub fn drop_stash(repository: &Repository, stash: &Stash) -> ChangeResult<()> {
+    remove(repository, |entries| locate(entries, stash))
+}
+
+/// Take a stash off the list that could not be finished, whatever was added since.
+pub(super) fn withdraw(repository: &Repository, stash: CommitId) -> ChangeResult<()> {
+    remove(repository, |entries| {
+        let mut commits = entries.iter().map(|entry| entry.commit);
+        let position = commits.rposition(|commit| commit == stash.object_id());
+        position.ok_or(ChangeError::NoSuchStash(0))
+    })
+}
+
+fn remove(
+    repository: &Repository,
+    find: impl FnOnce(&[Entry<'_>]) -> ChangeResult<usize>,
+) -> ChangeResult<()> {
     let mut local = repository.local();
     // The log is rewritten here, and the library must not add to it.
     local.refs.write_reflog = WriteReflog::Disable;
     let name = ref_name()?;
     let log = read(&local)?;
     let entries = parse(&log)?;
-    let remaining = without(&entries, locate(&entries, stash)?);
+    let remaining = without(&entries, find(&entries)?);
     let newest = |entries: &[Entry<'_>]| entries.last().map(|entry| entry.commit);
     let edit = match (newest(&entries), newest(&parse(&remaining)?)) {
         (Some(from), None) => delete(name.clone(), Target::Object(from)),
         (Some(from), Some(to)) => update(name.clone(), Some(from), to, ""),
-        (None, _) => return Err(ChangeError::NoSuchStash(stash.index)),
+        (None, _) => return Err(ChangeError::NoSuchStash(0)),
     };
     let prepared = prepare(&local, [edit])?;
     // Another program can have added a stash before the lock was taken.
