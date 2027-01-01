@@ -303,3 +303,31 @@ fn a_file_with_very_many_changes_is_shown_when_asked_for() {
     stage.wait_for("line 00001");
     assert!(!stage.shows("Show the changes"));
 }
+
+/// Files in the same directory differ at the end of their paths.
+#[test]
+fn a_long_path_is_cut_in_its_middle() {
+    let fixture = Fixture::new();
+    let long = "directory-with-a-name/".repeat(8);
+    let content = "one\ntwo\nthree\nfour\n";
+    fixture.commit_file(format!("{long}old.txt"), content, "Begin");
+    fixture.git(["mv", &format!("{long}old.txt"), &format!("{long}new.txt")]);
+    fixture.git(["commit", "--quiet", "--message=Move a file"]);
+    fixture.commit_file(format!("{long}last.txt"), "", "Add a file");
+    let mut stage = Stage::open(&fixture);
+    let named = |stage: &Stage, ends: &[&str]| {
+        let texts = stage.texts();
+        let found = texts
+            .iter()
+            .find(|text| ends.iter().all(|end| text.contains(end)));
+        found.map(|text| (*text).to_owned())
+    };
+    stage.wait_until("the end of the path", |stage| {
+        named(stage, &["directory", "…", "/last.txt"]).is_some()
+    });
+    stage.click("Move a file");
+    stage.wait_until("the ends of both paths", |stage| {
+        named(stage, &["/new.txt <- directory", "/old.txt"]).is_some()
+    });
+    stage.picture("long-paths");
+}
