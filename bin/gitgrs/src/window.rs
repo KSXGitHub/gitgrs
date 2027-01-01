@@ -11,6 +11,7 @@ use gitgrs_platform::{
     App as PlatformApp, Environment, Portal, PortalError, ThemePreference, Window, WindowHandle,
     WindowOptions, run,
 };
+use gitgrs_settings::Files;
 use gitgrs_ui::{App, Start, WindowCommand, WindowInfo};
 use gitgrs_worker::{Spawner, Task, Waker};
 use std::{
@@ -30,19 +31,24 @@ const MOST_ZOOM: f32 = 4.0;
 
 /// Show a window on the display of the user, and return when it has closed.
 pub(crate) fn show(start: Start, seat: Seat<WindowHandle>) -> Result<(), WindowError> {
-    let last = seat.files.window.get();
-    let options = WindowOptions {
-        size: vec2(last.width, last.height),
-        min_size: vec2(640.0, 400.0),
-        is_maximized: last.is_maximized,
-        icons: icons(),
-        ..WindowOptions::new("gitgrs", "gitgrs")
-    };
+    let options = options(&seat.files);
     let environment = options.environment.clone();
     run(options, |context, handle| {
         seat.take(handle.clone());
         AppWindow::new(context, start, seat, &environment)
     })
+}
+
+/// A window as large as the last one.
+fn options(files: &Files) -> WindowOptions {
+    let last = files.window.get();
+    WindowOptions {
+        size: vec2(last.width, last.height),
+        min_size: vec2(640.0, 400.0),
+        is_maximized: last.is_maximized,
+        icons: icons(),
+        ..WindowOptions::new("gitgrs", "gitgrs")
+    }
 }
 
 /// The picture of the program in several sizes.
