@@ -49,7 +49,10 @@ pub(crate) struct Shown {
 
 /// Jobs that keep every thread busy.
 #[must_use]
-pub(crate) struct HeldJobs(Vec<(Sender<()>, Task<(), RecvError>)>);
+pub(crate) struct HeldJobs {
+    jobs: Vec<(Sender<()>, Task<(), RecvError>)>,
+    _hold: Arc<()>,
+}
 
 /// An [`App`] on a screen of its own, and the user in front of it.
 pub(crate) struct Stage {
@@ -62,6 +65,8 @@ pub(crate) struct Stage {
     clock: Clock,
     events: Vec<Event>,
     shown: Vec<Shown>,
+    /// Something else has it as well while the jobs are held.
+    hold: Arc<()>,
     /// What the app has asked of the window system.
     pub(crate) commands: Vec<WindowCommand>,
     /// What is in the clipboard.
@@ -183,6 +188,7 @@ impl Stage {
             clock: Clock::start(),
             events: Vec::new(),
             shown: Vec::new(),
+            hold: Arc::default(),
             commands: Vec::new(),
             copied: None,
         }
@@ -234,9 +240,10 @@ impl Stage {
         }
     }
 
+    /// Let a second pass in small steps, in which every movement comes to its end.
     fn settle(&mut self) {
-        let start = Instant::now();
-        while start.elapsed() < Duration::from_millis(300) {
+        for _ in 0..20 {
+            self.clock.skip(0.05);
             self.frame();
         }
     }
@@ -290,7 +297,10 @@ impl Stage {
 
     /// Hold the jobs, and do something on each thread once it has nothing else to do.
     fn hold_jobs_and(&mut self, begin: impl Fn() + Clone + Send + 'static) -> HeldJobs {
-        let mut held = HeldJobs(Vec::new());
+        let mut held = HeldJobs {
+            jobs: Vec::new(),
+            _hold: Arc::clone(&self.hold),
+        };
         self.act(|env| {
             for _ in 0..job_threads().get() {
                 let (hold, released) = mpsc::channel();
@@ -299,7 +309,7 @@ impl Stage {
                     begin();
                     released.recv()
                 });
-                held.0.push((hold, job));
+                held.jobs.push((hold, job));
             }
         });
         held
@@ -505,6 +515,10 @@ impl Stage {
         let mut position = self.find(text).center();
         for _ in 0..100 {
             self.send(Event::PointerMoved(position));
+            if Arc::strong_count(&self.hold) == 1 {
+                // What a job finds can move the text.
+                self.finish_jobs();
+            }
             let pointed = mem::replace(&mut position, self.find(text).center());
             if pointed == position {
                 return position;
@@ -535,7 +549,7 @@ impl Stage {
     /// Move the pointer to a text, and leave it there.
     pub(crate) fn hover(&mut self, text: &str) {
         // egui shows no tooltip if the pointer moves right after a click.
-        self.clock.skip_a_second();
+        self.clock.skip(1.0);
         self.point_at(text);
     }
 

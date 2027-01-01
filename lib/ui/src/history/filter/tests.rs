@@ -70,9 +70,10 @@ fn a_range_takes_the_place_of_the_sidebar() {
     stage.click("None");
     stage.wait_for("..");
     stage.click("..");
-    stage.wait_until("fewer commits", |stage| !stage.shows("Add the first file"));
+    stage.wait_until("fewer commits", |stage| {
+        !stage.shows("Add the first file") && !stage.shows("Extend the first file")
+    });
     assert!(stage.shows("Add the second file"));
-    assert!(!stage.shows("Extend the first file"));
 }
 
 #[test]
