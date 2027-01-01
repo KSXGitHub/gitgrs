@@ -1,10 +1,8 @@
-use crate::{Colour, Scheme};
+use crate::{Colour, Scheme, syntax::Syntax};
 use gitgrs_worker::Cancel;
 use std::{
-    ffi::OsStr,
     mem,
     path::Path,
-    sync::LazyLock,
     time::{Duration, Instant},
 };
 use syntect::{
@@ -13,11 +11,9 @@ use syntect::{
     parsing::{ParseState, ScopeStack, SyntaxReference, SyntaxSet},
 };
 
-static SYNTAXES: LazyLock<SyntaxSet> = LazyLock::new(two_face::syntax::extra_newlines);
-
 /// How many bytes of a line to look at. Nobody reads a longer one for its colours, and it
 /// would hold up the lines after it.
-const LONGEST_LINE: usize = 4096;
+pub(crate) const LONGEST_LINE: usize = 4096;
 /// How long to wait before the colours of the lines so far are sent.
 const BATCH_TIME: Duration = Duration::from_millis(40);
 
@@ -54,19 +50,6 @@ impl Span {
     }
 }
 
-impl Source<'_> {
-    /// The syntax of a file by its name, its extension or its first line.
-    fn syntax(&self) -> Option<&'static SyntaxReference> {
-        let names = [self.path.file_name(), self.path.extension()];
-        let names = names.into_iter().flatten().filter_map(OsStr::to_str);
-        names
-            .filter_map(|name| SYNTAXES.find_syntax_by_extension(name))
-            .next()
-            .or_else(|| SYNTAXES.find_syntax_by_first_line(self.first_line))
-            .filter(|syntax| syntax.name != "Plain Text")
-    }
-}
-
 /// Send the colours of `lines`, which have no line ending, a few at a time and in order.
 ///
 /// Nothing is sent for a file whose syntax is not known.
@@ -77,10 +60,10 @@ pub fn highlight<'text>(
     cancel: &Cancel,
     mut emit: impl FnMut(Vec<Line>),
 ) {
-    let Some(syntax) = source.syntax() else {
+    let Some((set, syntax)) = Syntax::of(&source).and_then(Syntax::linked) else {
         return;
     };
-    let mut painter = Painter::new(syntax, scheme);
+    let mut painter = Painter::new(set, syntax, scheme);
     let mut batch = Vec::new();
     let mut started = Instant::now();
     for line in lines {
@@ -104,6 +87,7 @@ pub fn highlight<'text>(
 /// Goes through a file line by line.
 struct Painter {
     highlighter: Highlighter<'static>,
+    set: &'static SyntaxSet,
     parser: ParseState,
     state: HighlightState,
     /// The line with its ending, which the syntaxes ask for.
@@ -111,9 +95,10 @@ struct Painter {
 }
 
 impl Painter {
-    fn new(syntax: &SyntaxReference, scheme: Scheme) -> Self {
+    fn new(set: &'static SyntaxSet, syntax: &SyntaxReference, scheme: Scheme) -> Self {
         let highlighter = Highlighter::new(scheme.theme());
         Self {
+            set,
             parser: ParseState::new(syntax),
             state: HighlightState::new(&highlighter, ScopeStack::new()),
             highlighter,
@@ -127,7 +112,7 @@ impl Painter {
         self.buffer.clear();
         self.buffer.push_str(line);
         self.buffer.push('\n');
-        let operations = self.parser.parse_line(&self.buffer, &SYNTAXES)?;
+        let operations = self.parser.parse_line(&self.buffer, self.set)?;
         let parts = HighlightIterator::new(
             &mut self.state,
             &operations,

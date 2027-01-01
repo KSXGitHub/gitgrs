@@ -1,0 +1,9 @@
+⟦C(* A grammar (* inside *) of it *)⟧
+⟦Fnumber⟧ = digit, { digit } ⟦K|⟧ ⟦S"0"⟧ ;
+⟦Fwhite space⟧ = ⟦E? any blank ?⟧ ;
+⟦Ftext⟧ = ⟦S"'"⟧, { character - ⟦S"'"⟧ }, ⟦S'"'⟧ ;
+⟦Fpair⟧ = ⟦N3⟧ ⟦K*⟧ digit ;
+⟦C/* As the W3C writes it */⟧
+[4] ⟦FName⟧ ::= NameStart (NameChar)⟦K*⟧ ⟦K|⟧ ⟦N#x20⟧
+⟦FNameStart⟧ ::= ⟦S[A-Z_a-z]⟧ ⟦K|⟧ ⟦S[^<&]⟧
+⟦F<expr>⟧ ::= <term> ⟦S"+"⟧ <expr>

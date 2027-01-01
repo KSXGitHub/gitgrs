@@ -1,0 +1,17 @@
+⟦C// The app⟧
+⟦C/* one /* inside */ another */⟧
+⟦A@react.component⟧
+⟦Klet⟧ make = (⟦A~name⟧: ⟦Nstring⟧, ⟦A~count⟧=⟦N3⟧) => {
+  ⟦Klet⟧ text = ⟦S`Hello⟧ ${{⟦Klet⟧ a = {b: ⟦N1⟧}; name}} ⟦E\n⟧ ⟦S// no comment`⟧
+  ⟦Kswitch⟧ state {
+  | ⟦NSome⟧(⟦N#red⟧) => ⟦NReact⟧.⟦Nstring⟧(text)
+  | ⟦NNone⟧ ⟦Kif⟧ count > ⟦N0x1F⟧ => ⟦NReact⟧.null
+  }
+}
+⟦Ktype⟧ ⟦Krec⟧ tree<⟦N'a⟧> = ⟦NLeaf⟧ | ⟦NNode⟧(⟦N'a⟧, tree<⟦N'a⟧>)
+⟦Kexternal⟧ now: ⟦Nunit⟧ => ⟦Nfloat⟧ = ⟦S"Date.now"⟧
+⟦Klet⟧ key = ⟦S'k'⟧
+⟦Klet⟧ quoted = ⟦S"a⟧ ⟦E\"⟧⟦Sb⟧⟦E\"⟧⟦S"⟧
+⟦Klet⟧ isOn = ⟦Ntrue⟧
+⟦NJs⟧.⟦Flog⟧(⟦S"x"⟧)
+⟦A%%raw⟧(⟦S"x"⟧)

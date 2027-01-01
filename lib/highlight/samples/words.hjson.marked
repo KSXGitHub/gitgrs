@@ -1,0 +1,8 @@
+{
+  ⟦C# A comment⟧
+  ⟦Atext⟧: ⟦S'''⟧
+    ⟦Sit's "long" # no comment⟧
+    ⟦S'''⟧
+  ⟦C/* one /* inside */⟧
+  ⟦A"key"⟧: ⟦S"a⟧ ⟦E\"⟧⟦Sb⟧⟦E\"⟧⟦S"⟧, ⟦Acount⟧: ⟦N3⟧
+}

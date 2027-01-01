@@ -1,0 +1,12 @@
+⟦C// A layout⟧
+⟦C/* one /* inside */ another */⟧
+⟦Tlayout⟧ ⟦Aversion⟧=⟦N2⟧ {
+    ⟦Tpane⟧ ⟦Asize⟧=⟦S"50%"⟧ ⟦Aborderless⟧=⟦N#true⟧
+    ⟦C/-⟧pane ⟦S"off"⟧
+    ⟦Ttab⟧ (⟦Nstyle⟧)⟦S"main"⟧ ⟦Afocus⟧=⟦Ntrue⟧; ⟦Tother⟧ ⟦N0x1F⟧ -⟦N1.5⟧
+    ⟦Ttitle⟧ ⟦S"a⟧ ⟦E\"⟧⟦Sb⟧⟦E\"⟧⟦S"⟧ ⟦Sr#"raw "text" \"#⟧
+    ⟦Traw⟧ ⟦Sr##"raw "#" text"##⟧
+    ⟦Tnote⟧ ⟦S"""⟧
+      ⟦S// no comment⟧
+      ⟦S"""⟧
+}

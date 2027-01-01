@@ -1,0 +1,24 @@
+⟦K%global⟧ commit abc
+⟦AName⟧:           tool
+⟦AVersion⟧:        ⟦N1.2⟧
+⟦ARequires(post)⟧: systemd >= ⟦N250⟧
+⟦AURL⟧:            https://example.org/⟦V%{name}⟧
+⟦C# A comment⟧
+
+⟦K%description⟧
+A tool for people who don't like ⟦S"others"⟧ if they can.
+
+⟦K%prep⟧
+⟦V%autosetup⟧ -p1 -n ⟦V%{name}⟧-⟦V%{version}⟧
+
+⟦K%build⟧
+⟦K%if⟧ ⟦N0⟧⟦V%{?fedora}⟧ >= ⟦N40⟧
+export FLAGS=⟦S"-O2⟧ ⟦E\"⟧⟦V%{optflags}⟧⟦E\"⟧⟦S"⟧
+⟦K%endif⟧
+⟦Kif⟧ [ -n ⟦S"$FLAGS"⟧ ]; ⟦Kthen⟧ make ⟦V%{?_smp_mflags}⟧; ⟦Kfi⟧
+echo ⟦S'done'⟧ %(date (⟦S"now"⟧) if) ⟦V${PWD}⟧
+do-if this
+
+⟦K%changelog⟧
+⟦F* Mon Jan 01 2024 A Person <a@example.org> - 1.2-1⟧
+- First

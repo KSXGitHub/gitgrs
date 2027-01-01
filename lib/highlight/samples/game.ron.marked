@@ -1,0 +1,12 @@
+⟦A#![enable(implicit_some)]⟧
+⟦C// Settings⟧
+⟦C/* one /* inside */ another */⟧
+⟦NGame⟧(
+    ⟦Atitle⟧: ⟦S"PAC-⟧⟦E\"⟧⟦SMAN⟧⟦E\"⟧⟦S"⟧, ⟦C// the title⟧
+    ⟦Araw⟧: ⟦Sr#"a "quoted" \ thing"#⟧,
+    ⟦Aother⟧: ⟦Sbr##"a "# b"##⟧, ⟦Ashort⟧: ⟦Sr"a\"⟧, ⟦C// the end⟧
+    ⟦Akey⟧: ⟦S'a'⟧, ⟦Aquote⟧: ⟦S'\''⟧, ⟦Abytes⟧: ⟦Sb"abc"⟧,
+    ⟦Asize⟧: (⟦N800⟧, ⟦N0xFF_u16⟧), ⟦Aspeed⟧: ⟦N1.5⟧,
+    ⟦Ais_full⟧: ⟦Nfalse⟧, ⟦Alevel⟧: ⟦NSome⟧(⟦N3⟧), ⟦Anext⟧: ⟦NNone⟧,
+    ⟦Akeys⟧: { ⟦S"up"⟧: ⟦NUp⟧ },
+)

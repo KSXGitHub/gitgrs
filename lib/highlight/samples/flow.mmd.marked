@@ -1,0 +1,17 @@
+⟦A%%{init: {"theme": "dark"}}%%⟧
+⟦C%% A diagram⟧
+⟦Kflowchart⟧ ⟦KLR⟧
+    A[Start] ⟦K-->⟧ B{Is it?}
+    B ⟦K-->⟧⟦S|Yes|⟧ C[⟦S"Done -- here"⟧]
+    B ⟦K-.->⟧ D((End))
+    ⟦Kstyle⟧ A fill:⟦N#f9f⟧,stroke-width:⟦N4px⟧
+    ⟦Ksubgraph⟧ one
+        C ⟦K==>⟧ D
+    ⟦Kend⟧
+⟦KsequenceDiagram⟧
+    ⟦Kparticipant⟧ A ⟦Kas⟧ Alice
+    A⟦K->>⟧+B: Hello
+    ⟦Knote⟧ over A,B: Words
+    ⟦Kloop⟧ Every ⟦N3⟧ minutes
+        B⟦K-->>⟧-A: Hi
+    ⟦Kend⟧

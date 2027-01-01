@@ -1,0 +1,17 @@
+⟦C// Storage for the site⟧
+⟦KtargetScope⟧ = ⟦S'resourceGroup'⟧
+
+⟦C/* The name⟧
+   ⟦Cof it */⟧
+⟦A@minLength⟧(⟦N3⟧)
+⟦Kparam⟧ ⟦VsiteName⟧ ⟦Nstring⟧ = ⟦S'site-⟧${⟦FuniqueString⟧(⟦FresourceGroup⟧().id)}⟦S'⟧
+⟦Kparam⟧ ⟦VisPublic⟧ ⟦Nbool⟧ = ⟦Ntrue⟧
+⟦Kvar⟧ ⟦Vscript⟧ = ⟦S'''⟧
+⟦Secho 'hi' // no comment⟧
+⟦S'''⟧
+
+⟦Kresource⟧ ⟦Vstore⟧ ⟦S'Microsoft.Storage/storageAccounts@2023-01-01'⟧ = ⟦Kif⟧ (isPublic) {
+  ⟦Aname⟧: ⟦S'it⟧⟦E\'⟧⟦Ss⟧ ${siteName}⟦S'⟧ ⟦C// a name⟧
+  ⟦Asku⟧: { ⟦Acapacity⟧: ⟦N10⟧ }
+}
+⟦Koutput⟧ ⟦Vids⟧ ⟦Narray⟧ = [⟦Kfor⟧ i ⟦Kin⟧ ⟦Frange⟧(⟦N0⟧, ⟦N3⟧): store.id]

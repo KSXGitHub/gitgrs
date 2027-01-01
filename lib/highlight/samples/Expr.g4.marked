@@ -1,0 +1,15 @@
+⟦C// Expressions⟧
+⟦Kgrammar⟧ Expr;
+⟦Koptions⟧ { language = Java; }
+⟦A@header⟧ { package a; }
+⟦C/* several⟧
+   ⟦Clines */⟧
+⟦Fprog⟧ : (stat ⟦NNL⟧)⟦K+⟧ ⟦NEOF⟧ ;
+⟦Fstat⟧ : ⟦NID⟧ ⟦S'='⟧ expr ⟦A# assign⟧
+     ⟦K|⟧ <assoc=right> expr ⟦S'^'⟧ expr
+     ;
+⟦NNL⟧ : ⟦S'⟧⟦E\r⟧⟦S'⟧⟦K?⟧ ⟦S'⟧⟦E\n⟧⟦S'⟧ ;
+⟦NID⟧ : ⟦S[a-zA-Z⟧⟦E\]⟧⟦S']⟧ ⟦S[0-9]⟧⟦K*⟧ ;
+⟦NSTRING⟧ : ⟦S'⟧⟦E\'⟧⟦S'⟧ ⟦K~⟧⟦S['⟧⟦E\\⟧⟦S]⟧⟦K*⟧ ⟦S'⟧⟦E\'⟧⟦S'⟧ ⟦K->⟧ ⟦Ktype⟧(⟦NID⟧) ;
+⟦Kfragment⟧ ⟦NHEX⟧ : ⟦S[0-9a-f]⟧ {⟦N2⟧} ;
+⟦NWS⟧ : ⟦S[⟧ ⟦E\t⟧⟦S]⟧⟦K+⟧ ⟦K->⟧ ⟦Kskip⟧ ;

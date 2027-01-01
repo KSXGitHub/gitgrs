@@ -1,0 +1,9 @@
+⟦C; A part⟧
+⟦C(over the top)⟧ ⟦KG21⟧ ⟦C; in millimetres⟧
+⟦AN⟧⟦N10⟧ ⟦KG1⟧ ⟦AX⟧⟦N10.5⟧ ⟦AY⟧⟦N-3.2⟧ ⟦AF⟧⟦N1500⟧
+⟦V#<depth>⟧ = ⟦N5⟧
+⟦V#1⟧=[⟦V#<depth>⟧ * ⟦N2⟧]
+⟦KM117⟧ ⟦S"Almost (done)"⟧
+⟦Fo100⟧ ⟦Kif⟧ [⟦V#1⟧ ⟦KGT⟧ ⟦N3⟧]
+⟦Kg0⟧ z⟦V#1⟧
+⟦Fo100⟧ ⟦Kendif⟧

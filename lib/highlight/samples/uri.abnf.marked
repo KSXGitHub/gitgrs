@@ -1,0 +1,5 @@
+⟦C; Addresses⟧
+⟦FURI⟧         = scheme-ALPHA ⟦S":"⟧ hier-part [ ⟦S"?"⟧ query ] ⟦C; a comment⟧
+⟦Fscheme⟧      = ⟦NALPHA⟧ ⟦K*⟧( ⟦NALPHA⟧ / ⟦NDIGIT⟧ / ⟦S"+"⟧ )
+⟦Fhier-part⟧   = ⟦K1*3⟧⟦NDIGIT⟧ ⟦N%x41-5A⟧ / ⟦S%s"Abc;"⟧
+⟦Fquery⟧       =/ ⟦S<">⟧ / ⟦N2DIGIT⟧

@@ -1,0 +1,13 @@
+⟦C; Shortcuts⟧
+⟦K#Requires⟧ AutoHotkey v2.⟦N0⟧
+⟦C/* over⟧
+   ⟦Clines */⟧
+⟦F^!n⟧::Run ⟦S"notepad.exe"⟧ ⟦C; starts it⟧
+⟦F::btw⟧::⟦Sby the way⟧
+⟦Fgreet⟧(name := ⟦S"it's"⟧, size := ⟦N0x1F⟧) {
+    ⟦Kglobal⟧ last
+    ⟦Kif⟧ (name = ⟦S'⟧⟦E`n⟧⟦S'⟧ ⟦Kand⟧ ⟦Ntrue⟧)
+        ⟦Kreturn⟧ ⟦S"a⟧ ⟦E""⟧⟦Sb⟧⟦E""⟧ ⟦E``⟧⟦S"⟧ . ⟦VA_Now⟧
+    MsgBox % ⟦S"x"⟧ ⟦V%name%⟧
+    ⟦FSend⟧(⟦S"a;b"⟧)
+}

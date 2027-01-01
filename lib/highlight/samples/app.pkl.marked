@@ -1,0 +1,19 @@
+⟦C/// The app⟧
+⟦Kmodule⟧ com.example.⟦NApp⟧
+⟦Kimport⟧ ⟦S"pkl:json"⟧
+⟦C/* one /* inside */⟧
+   ⟦Canother */⟧
+⟦A@Deprecated⟧ { message = ⟦S"old"⟧ }
+⟦Kclass⟧ ⟦NServer⟧ {
+  ⟦Khidden⟧ port: ⟦NInt⟧(⟦FisBetween⟧(⟦N1⟧, ⟦N65535⟧)) = ⟦N8080⟧
+  name: ⟦NString⟧? = ⟦Nnull⟧
+}
+⟦Kfunction⟧ ⟦Fgreet⟧(who) = ⟦S"Hi⟧ \(who.⟦Ftrim⟧(⟦N1⟧))⟦S,⟧ ⟦E\"⟧⟦Syou⟧⟦E\"⟧⟦S"⟧
+⟦Klocal⟧ raw = ⟦S#"a \n b"#⟧
+⟦Klocal⟧ long = ⟦S#"""⟧
+  ⟦S"raw" \n // no comment⟧
+  ⟦S"""#⟧
+text = ⟦S"""⟧
+  ⟦S// no comment⟧ \(⟦Fgreet⟧((⟦S"a"⟧)))
+  ⟦S"""⟧
+⟦S`odd name`⟧ = ⟦Ntrue⟧ ⟦C// yes⟧

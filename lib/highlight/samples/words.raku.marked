@@ -1,0 +1,18 @@
+⟦C#!/usr/bin/env raku⟧
+⟦C# Words⟧
+⟦C=begin pod⟧
+⟦CDocumentation with "quotes"⟧
+⟦C=end pod⟧
+⟦C=head1 A heading⟧
+⟦Kuse⟧ v6.d;
+⟦Kmy⟧ ⟦V$half⟧ = ⟦Npi⟧ / ⟦N2⟧;
+⟦Kclass⟧ ⟦NWord⟧ ⟦Kis⟧ ⟦NStr⟧ {
+    ⟦Khas⟧ ⟦NInt⟧ ⟦V$.size⟧ = ⟦N0x1F⟧;
+    ⟦Kmethod⟧ ⟦Fshout⟧(⟦NStr⟧:⟦ND⟧ ⟦V$text⟧ --> ⟦NStr⟧) { ⟦Kreturn⟧ ⟦S"⟧⟦V$text⟧⟦S,⟧ ⟦E\"⟧⟦Snow⟧⟦E\"⟧ {⟦V$.size⟧ + {⟦N1⟧}}⟦S!"⟧ }
+}
+⟦C#`( over⟧
+⟦Clines )⟧
+⟦Kmy⟧ ⟦V@words⟧ = ⟦S'it'⟧, ⟦NWord⟧.⟦Fnew⟧(:⟦Fsize⟧(⟦N3⟧));
+⟦Ksub⟧ ⟦Fsay-if⟧ { ⟦NNil⟧ }
+say-if <<a>>, ⟦S«it's»⟧;
+say ⟦S'a # b'⟧ ⟦Kif⟧ ⟦V@words⟧.elems > ⟦N2⟧ ⟦Kand⟧ ⟦NTrue⟧;

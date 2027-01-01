@@ -1,0 +1,15 @@
+⟦C/* The layout⟧
+   ⟦Cof it */⟧
+⟦K#include⟧ ⟦S"config.h"⟧
+⟦KENTRY⟧(_start)
+⟦KMEMORY⟧ { ⟦FRAM⟧ (rwx) : ⟦FORIGIN⟧ = ⟦N0x80000000⟧, ⟦FLENGTH⟧ = ⟦N128M⟧ }
+⟦KSECTIONS⟧
+{
+  . = ⟦FALIGN⟧(⟦N4K⟧);
+  ⟦T.text⟧ : { ⟦KKEEP⟧(*(⟦T.text.boot⟧)) *(⟦T.text⟧ ⟦T.text.⟧*) } > RAM
+  _end = ⟦FMAX⟧(., ⟦N16⟧);
+  ⟦T/DISCARD/⟧ : { *(⟦T.comment⟧) }
+}
+⟦KINCLUDE⟧ ⟦S"other.ld"⟧
+⟦C# a comment⟧
+⟦C// another⟧

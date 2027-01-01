@@ -1,0 +1,12 @@
+⟦C(* Addition (* inside *)⟧
+   ⟦Cof numbers *)⟧
+⟦KRequire⟧ ⟦KImport⟧ Arith.
+
+⟦KTheorem⟧ ⟦Fplus_zero⟧ : ⟦Kforall⟧ n : ⟦Nnat⟧, n + ⟦N0⟧ = n.
+⟦KProof⟧.
+  ⟦Fintros⟧ n. ⟦Finduction⟧ n ⟦Kas⟧ [| n' IH].
+  - ⟦Freflexivity⟧. ⟦C(* easy *)⟧
+  - ⟦Fsimpl⟧. ⟦Frewrite⟧ IH. ⟦Freflexivity⟧.
+⟦KQed⟧.
+⟦KDefinition⟧ ⟦Fname⟧ := ⟦S"a⟧ ⟦E""⟧⟦Sb⟧⟦E""⟧⟦S"⟧.
+⟦KCheck⟧ ⟦Ntrue⟧.

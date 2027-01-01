@@ -1,0 +1,15 @@
+⟦C// Operations⟧
+⟦Kinclude⟧ ⟦S"Base.td"⟧
+⟦K#ifndef⟧ OPS
+⟦Kclass⟧ ⟦NOp⟧<⟦Nstring⟧ name, ⟦Nint⟧ size = ⟦N4⟧> {
+  ⟦Nstring⟧ Name = name;
+  ⟦Klet⟧ isPure = ⟦Ntrue⟧;
+  ⟦C/* over⟧
+     ⟦Clines */⟧
+  ⟦Ncode⟧ body = ⟦S[{⟧
+    ⟦Sreturn "a"; // in C++⟧
+  ⟦S}]⟧;
+}
+⟦Kdef⟧ ⟦NAddOp⟧ : Op<⟦S"add"⟧> { ⟦Klet⟧ args = (ins I32:⟦V$left⟧); }
+⟦Kforeach⟧ i = [⟦N1⟧, ⟦N2⟧] ⟦Kin⟧ ⟦Kdef⟧ ⟦S"R"⟧#i : Op<⟦F!strconcat⟧(⟦S"r"⟧, ⟦S"⟧⟦E\"⟧⟦Sx"⟧)>;
+⟦K#endif⟧

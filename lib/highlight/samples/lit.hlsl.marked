@@ -1,0 +1,13 @@
+⟦C// A shader⟧
+⟦K#include⟧ ⟦S"common.hlsl"⟧
+⟦K#define⟧ COUNT ⟦N4⟧
+⟦C/* over⟧
+   ⟦Clines */⟧
+⟦Kcbuffer⟧ ⟦NScene⟧ : ⟦Kregister⟧(b0) { ⟦Nfloat4x4⟧ world; };
+⟦NTexture2D⟧<⟦Nfloat4⟧> albedo : ⟦Kregister⟧(t0);
+⟦Kstruct⟧ ⟦NInput⟧ { ⟦Nfloat3⟧ position : ⟦NPOSITION⟧; ⟦Nfloat2⟧ uv : ⟦NTEXCOORD0⟧; };
+⟦Nfloat4⟧ ⟦Fmain⟧(Input input) : ⟦NSV_Target⟧ {
+    ⟦Kif⟧ (input.uv.x > ⟦N0.5f⟧) ⟦Kdiscard⟧;
+    ⟦Kreturn⟧ ⟦Fmul⟧(world, ⟦Nfloat4⟧(input.position, ⟦N1⟧));
+}
+⟦Ktechnique⟧ ⟦S"Lit⟧ ⟦E\"⟧⟦Sx⟧⟦E\"⟧⟦S"⟧ {}

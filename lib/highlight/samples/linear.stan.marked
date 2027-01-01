@@ -1,0 +1,18 @@
+⟦C// A line⟧
+⟦Kfunctions⟧ {
+  ⟦Nreal⟧ ⟦Ftwice⟧(⟦Nreal⟧ x) { ⟦Kreturn⟧ ⟦N2⟧ * x; }
+}
+⟦Kdata⟧ {
+  ⟦Nint⟧<⟦Klower⟧=⟦N0⟧> N;
+  ⟦Nvector⟧[N] y;
+}
+⟦C/* over⟧
+   ⟦Clines */⟧
+⟦Ktransformed parameters⟧ {
+  ⟦Nreal⟧ a = ⟦N1.5⟧;
+}
+⟦Kmodel⟧ {
+  ⟦Kfor⟧ (n ⟦Kin⟧ ⟦N1⟧:N) ⟦Ktarget⟧ += ⟦Fnormal_lpdf⟧(y[n] | a, ⟦N1⟧);
+  ⟦Kprint⟧(⟦S"a #⟧ ⟦E\"⟧⟦Sb⟧⟦E\"⟧⟦S"⟧, a);
+⟦K#include⟧ other.stan
+}

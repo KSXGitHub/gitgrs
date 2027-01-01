@@ -1,0 +1,12 @@
+⟦C{{!-- A post⟧
+  ⟦Cwith {{mustaches}} --}}⟧
+⟦C{{! a short comment }}⟧
+⟦C<!-- for the page⟧ {{⟦Vtitle⟧}} ⟦C-->⟧
+<⟦Tarticle⟧ ⟦Aclass⟧=⟦S"post⟧ {{⟦Vclass⟧}}⟦S"⟧ ⟦Aid⟧=⟦S'a'⟧ ⟦Adata-x⟧={{⟦Vx⟧}}>
+  {{⟦K#if⟧ ⟦V@root.isBig⟧}}
+    {{{⟦Vbody⟧}}} isn't "plain"
+  {{⟦Kelse⟧}}
+    {{⟦K>⟧ ⟦Vfooter⟧ ⟦Asize⟧=⟦S"sm⟧⟦E\"⟧⟦Sall"⟧ ⟦Aname⟧=⟦S'a⟧⟦E\'⟧⟦Sb'⟧ ⟦Acount⟧=⟦N3⟧ ⟦AisOn⟧=⟦Ntrue⟧}}
+  {{⟦K/if⟧}}
+  {{⟦K#each⟧ ⟦Vitems⟧ ⟦Kas⟧ |⟦Vitem⟧|}}{{⟦Vitem.name⟧}}{{⟦K/each⟧}}
+</⟦Tarticle⟧>

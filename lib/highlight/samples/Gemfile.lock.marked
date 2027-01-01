@@ -1,0 +1,23 @@
+⟦KGIT⟧
+  ⟦Aremote⟧: ⟦Shttps://github.com/a/b.git⟧
+  ⟦Arevision⟧: ⟦S0123abc⟧
+  ⟦Aspecs⟧:
+    b (⟦N1.0⟧)
+
+⟦KGEM⟧
+  ⟦Aremote⟧: ⟦Shttps://rubygems.org/⟧
+  ⟦Aspecs⟧:
+    actioncable (⟦N7.0.4⟧)
+      actionpack (= ⟦N7.0.4⟧)
+      nio4r (~> ⟦N2.0⟧)
+    nokogiri (⟦N1.15.4-x86_64-linux⟧)
+
+⟦KPLATFORMS⟧
+  x86_64-linux
+
+⟦KDEPENDENCIES⟧
+  b!
+  rails (~> ⟦N7.0⟧)
+
+⟦KBUNDLED WITH⟧
+   ⟦N2.4.10⟧

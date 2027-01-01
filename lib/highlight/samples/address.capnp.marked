@@ -1,0 +1,13 @@
+⟦C# People⟧
+⟦N@0xdbb9ad1f14bf0b36⟧;
+⟦Kusing⟧ ⟦NCxx⟧ = ⟦Kimport⟧ ⟦S"/c++.capnp"⟧;
+⟦A$Cxx.namespace⟧(⟦S"a⟧ ⟦E\"⟧⟦Sb⟧⟦E\"⟧⟦S"⟧);
+
+⟦Kstruct⟧ ⟦NPerson⟧ {
+  id ⟦N@0⟧ :⟦NUInt32⟧ = ⟦N3⟧;
+  name ⟦N@1⟧ :⟦NText⟧; ⟦C# the name⟧
+  isOn ⟦N@2⟧ :⟦NBool⟧ = ⟦Ntrue⟧;
+  ⟦Kannotation⟧ ⟦Nold⟧(⟦Kstruct⟧) :⟦NVoid⟧;
+  ⟦Kenum⟧ ⟦NKind⟧ { home ⟦N@0⟧; work ⟦N@1⟧; }
+  ⟦Kunion⟧ { one ⟦N@3⟧ :⟦NVoid⟧; more ⟦N@4⟧ :⟦NList⟧(⟦NKind⟧); }
+}

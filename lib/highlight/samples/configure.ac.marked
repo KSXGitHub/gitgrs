@@ -1,0 +1,11 @@
+⟦C# Process this file with autoconf.⟧
+⟦FAC_INIT⟧([foo], [⟦N1.2⟧], [bugs@example.org])
+⟦Cdnl A comment of m4⟧
+⟦FAC_DEFUN⟧([⟦FFOO_CHECK⟧], [
+  ⟦Fm4_define⟧([foo], [⟦V$1⟧])⟦Cdnl⟧
+  ⟦Kif⟧ ⟦Ktest⟧ ⟦S"x$enable_foo⟧⟦E\"⟧⟦S"⟧ = xyes; ⟦Kthen⟧
+    ⟦FAC_MSG_RESULT⟧([⟦Nyes⟧])
+    CFLAGS=⟦S'-O2'⟧
+  ⟦Kfi⟧
+])
+⟦Fifdef⟧(`foo', `⟦Fdefine⟧(`bar', ⟦N3⟧)')
