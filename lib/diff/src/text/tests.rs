@@ -50,3 +50,10 @@ fn an_added_line_ends_like_the_first() {
     assert_eq!(text("one\ntwo\r\n").usual_ending(), b"\n");
     assert_eq!(text("one").usual_ending(), b"\n");
 }
+
+#[test]
+fn a_text_gives_its_bytes_back() {
+    let text = text("one\r\ntwo");
+    assert_eq!(text.bytes(), b"one\r\ntwo");
+    assert_eq!(format!("{text:?}"), r#"Text("one\r\ntwo")"#);
+}

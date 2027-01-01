@@ -82,3 +82,6 @@ impl LineRange {
         (self.start.0..self.end.0).map(Line)
     }
 }
+
+#[cfg(test)]
+mod tests;
