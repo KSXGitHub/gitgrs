@@ -11,6 +11,8 @@ use std::{
     sync::Arc,
 };
 
+const TOPIC: &str = "refs/heads/topic";
+
 /// Hooks that write their names, apart from the one that cannot be started.
 struct Unstartable(&'static str);
 
@@ -96,4 +98,27 @@ fn a_hook_may_remove_what_protects_the_new_pack() {
     let report = pair.push_with(&[spec(MAIN, MAIN)], &options);
     assert_eq!(report.messages, "removed\n");
     assert_eq!(statuses(&report), [PushStatus::Updated]);
+}
+
+#[test]
+fn a_tracking_ref_that_cannot_be_moved_does_not_hide_that_the_push_succeeded() {
+    for (script, said) in [("echo one", "one\n"), ("printf one", "one\n"), (":", "")] {
+        let pair = Pair::new();
+        Hooks::install(&pair.remote.join("hooks"), "post-receive", script);
+        pair.local.write(".git/refs/remotes/origin/main.lock", "");
+        let options = PushOptions {
+            hooks: Some(Arc::new(Hooks)),
+            ..PushOptions::default()
+        };
+        let report = pair.push_with(&[spec(MAIN, MAIN), spec(MAIN, TOPIC)], &options);
+        assert_eq!(
+            statuses(&report),
+            [PushStatus::Updated, PushStatus::Updated],
+        );
+        let messages = report.messages.to_string();
+        let error = format!("{said}error: cannot move refs/remotes/origin/main: ");
+        assert!(messages.starts_with(&error), "{messages}");
+        assert!(messages.ends_with('\n'), "{messages}");
+        assert_eq!(pair.local_tip("origin/topic"), pair.local_tip("main"));
+    }
 }

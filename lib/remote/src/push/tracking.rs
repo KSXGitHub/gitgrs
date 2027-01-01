@@ -1,8 +1,9 @@
 use super::{PushStatus, PushedRef};
-use crate::RemoteResult;
+use crate::{RemoteError, RemoteResult};
+use derive_more::Display;
 use gix::{
-    Remote,
-    bstr::ByteSlice,
+    Remote, Repository,
+    bstr::{BStr, BString, ByteSlice},
     refs::{
         FullName, Target,
         transaction::{Change, LogChange, PreviousValue, RefEdit, RefLog},
@@ -11,16 +12,24 @@ use gix::{
     remote::Direction,
 };
 
+/// A ref that stays where it was although a pushed one that it follows has moved.
+#[derive(Display)]
+#[display("cannot move {name}: {reason}")]
+pub(super) struct LeftBehind {
+    name: BString,
+    reason: RemoteError,
+}
+
 /// Move the refs that the fetch refspecs of `remote` keep for the pushed ones, as
-/// if they had been fetched.
-pub(super) fn follow(remote: &Remote<'_>, pushed: &[PushedRef]) -> RemoteResult<()> {
-    let repository = remote.repo();
+/// if they had been fetched. The push has succeeded whatever happens here, and the
+/// next fetch moves the refs that are left behind.
+pub(super) fn follow(remote: &Remote<'_>, pushed: &[PushedRef]) -> Vec<LeftBehind> {
     let specs = remote
         .refspecs(Direction::Fetch)
         .iter()
         .map(RefSpec::to_ref);
     let group = MatchGroup::from_fetch_specs(specs);
-    let mut edits = Vec::new();
+    let mut left_behind = Vec::new();
     for pushed in pushed {
         if matches!(pushed.status, PushStatus::Rejected(_)) {
             continue;
@@ -33,23 +42,29 @@ pub(super) fn follow(remote: &Remote<'_>, pushed: &[PushedRef]) -> RemoteResult<
         let matched = group.clone().match_lhs([item].into_iter());
         for name in matched
             .mappings
-            .iter()
-            .filter_map(|mapping| mapping.rhs.as_ref())
+            .into_iter()
+            .filter_map(|mapping| mapping.rhs)
         {
-            let current = repository
-                .try_find_reference(name.as_bstr())?
-                .and_then(|reference| reference.try_id().map(gix::Id::detach));
-            if current == pushed.new {
-                continue;
+            if let Err(reason) = set(remote.repo(), name.as_bstr(), pushed) {
+                let name = name.into_owned();
+                left_behind.push(LeftBehind { name, reason });
             }
-            edits.push(RefEdit {
-                change: change(pushed),
-                name: FullName::try_from(name.as_bstr()).map_err(gix::Error::from_error)?,
-                deref: false,
-            });
         }
     }
-    repository.edit_references(edits)?;
+    left_behind
+}
+
+fn set(repository: &Repository, name: &BStr, pushed: &PushedRef) -> RemoteResult<()> {
+    let current = repository
+        .try_find_reference(name)?
+        .and_then(|reference| reference.try_id().map(gix::Id::detach));
+    if current != pushed.new {
+        repository.edit_reference(RefEdit {
+            change: change(pushed),
+            name: FullName::try_from(name).map_err(gix::Error::from_error)?,
+            deref: false,
+        })?;
+    }
     Ok(())
 }
 

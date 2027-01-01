@@ -25,5 +25,14 @@ impl Messages {
     }
 }
 
+/// Add a line to what a server said, which may end in the middle of a line.
+pub(super) fn add_line(messages: &mut BString, line: &str) {
+    if messages.last().is_some_and(|last| *last != b'\n') {
+        messages.push(b'\n');
+    }
+    messages.extend_from_slice(line.as_bytes());
+    messages.push(b'\n');
+}
+
 #[cfg(test)]
 mod tests;
