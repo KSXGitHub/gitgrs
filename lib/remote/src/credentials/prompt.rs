@@ -24,6 +24,9 @@ pub struct PasswordRequest {
     pub question: Option<String>,
     /// Whether the server refused what was given to an earlier request.
     pub refused: bool,
+    /// Whether the credential helpers that git is configured with get a password that is
+    /// [remembered](PasswordAnswer::is_remembered). They may keep it for good.
+    pub has_helper: bool,
 }
 
 /// What the user gave for a server.

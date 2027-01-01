@@ -65,9 +65,15 @@ impl Prompt for Script {
         let mut state = self.0.lock().expect("no panic");
         let user = request.user.as_deref().unwrap_or("anyone");
         let question = request.question.as_deref().unwrap_or("password");
-        state
-            .questions
-            .push(format!("{question} of {user}{}", again(request.refused)));
+        let reach = if request.has_helper {
+            ", also for the helpers"
+        } else {
+            ""
+        };
+        state.questions.push(format!(
+            "{question} of {user}{}{reach}",
+            again(request.refused),
+        ));
         let (user, password) = state.logins.pop_front()?;
         Some(PasswordAnswer {
             credential: Credential {

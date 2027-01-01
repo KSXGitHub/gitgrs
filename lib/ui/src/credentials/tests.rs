@@ -165,17 +165,20 @@ fn a_secret_is_forgotten_with_its_dialog() {
 
 #[test]
 fn the_user_decides_whether_a_password_is_remembered() {
-    let box_label = "Remember until gitgrs ends";
-    for (question, is_unchecked, is_remembered) in [
-        (None, false, true),
-        (None, true, false),
-        (Some("Code from your phone:"), false, false),
+    let until_the_end = "Remember until gitgrs ends";
+    let with_helper = "Remember, and give to the credential helper of git";
+    for (question, box_label, is_unchecked, is_remembered) in [
+        (None, until_the_end, false, true),
+        (None, until_the_end, true, false),
+        (None, with_helper, true, false),
+        (Some("Code from your phone:"), until_the_end, false, false),
     ] {
         let request = PasswordRequest {
             url: RemoteUrl::parse("https://example.com/project.git").unwrap(),
             user: Some("ada".to_owned()),
             question: question.map(str::to_owned),
             refused: false,
+            has_helper: box_label == with_helper,
         };
         let mut stage = Stage::start(Start::default());
         thread::scope(|scope| {
