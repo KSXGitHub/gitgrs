@@ -3,16 +3,21 @@ use crate::{
     date,
     icon::Icon,
     list::Entry,
-    theme::{SMALL_TEXT_SIZE, Theme},
-    widget::{elide_middle, line},
+    theme::{SMALL_TEXT_SIZE, TEXT_SIZE, Theme},
+    widget::{elide_middle, elided, line},
 };
 use egui::{Align2, Color32, FontId, Painter, Rect, Stroke, StrokeKind, Ui, pos2, vec2};
+use gitgrs_doap::Project;
 use gitgrs_git::Timestamp;
 
 pub(super) const HEIGHT: u32 = 64;
 const PADDING: f32 = 14.0;
 const NAME_SIZE: f32 = 16.0;
 const TIME_WIDTH: f32 = 130.0;
+/// How much room a description needs to say anything.
+const LEAST_DESCRIPTION: f32 = 40.0;
+/// How wide the name of a language can be.
+const CHIP_WIDTH: f32 = 100.0;
 
 /// What a row of the list of projects shows.
 pub(super) struct Row<'row> {
@@ -46,19 +51,34 @@ impl Row<'_> {
         }
         let (top, bottom) = rest.split_top_bottom_at_fraction(0.52);
         let (name, time) = top.split_left_right_at_x(top.right() - TIME_WIDTH);
-        line(
-            &painter,
-            name,
-            &self.name,
-            FontId::proportional(NAME_SIZE),
-            ink,
-        );
+        self.paint_name(&painter, name, ink, dim);
         if let Some(opened) = self.opened {
             let text = date::describe(opened, now);
             let font = FontId::proportional(SMALL_TEXT_SIZE);
             painter.text(time.right_center(), Align2::RIGHT_CENTER, text, font, dim);
         }
         self.paint_place(&painter, bottom, dim, theme);
+    }
+
+    /// Write the name, and the description if there is room.
+    fn paint_name(&self, painter: &Painter, rect: Rect, ink: Color32, dim: Color32) {
+        let project = self.project();
+        let name = project.and_then(|project| project.name.as_deref());
+        let font = FontId::proportional(NAME_SIZE);
+        let end = line(painter, rect, name.unwrap_or(&self.name), font, ink);
+        let rest = rect.with_min_x(end + 12.0).with_max_x(rect.right() - 12.0);
+        let description = project.and_then(|project| project.description.as_deref());
+        if let Some(text) = description.filter(|_| rest.width() > LEAST_DESCRIPTION) {
+            line(painter, rest, text, FontId::proportional(TEXT_SIZE), dim);
+        }
+    }
+
+    /// What the project says about itself.
+    fn project(&self) -> Option<&Project> {
+        match self.known {
+            Known::Read(read) => Some(&read.project),
+            Known::Nothing | Known::Missing(_) => None,
+        }
     }
 
     fn is_missing(&self) -> bool {
@@ -86,7 +106,10 @@ impl Row<'_> {
         let font = FontId::proportional(SMALL_TEXT_SIZE);
         let (text, colour) = match self.known {
             Known::Nothing => ("", dim),
-            Known::Branch(branch) => (branch, theme.ink.on_selected),
+            Known::Read(read) => {
+                let branch = read.branch.as_deref().unwrap_or_default();
+                (branch, theme.ink.on_selected)
+            }
             Known::Missing(_) => ("Cannot be opened", theme.ink.warning),
         };
         let mut left = rect.left();
@@ -94,10 +117,32 @@ impl Row<'_> {
             let (label, _) = rect.split_left_right_at_fraction(0.4);
             left = line(painter, label, text, font.clone(), colour) + 10.0;
         }
-        let path = elide_middle(painter, &self.path, &font, rect.right() - left);
+        let languages = self.project().map(|project| project.languages.as_slice());
+        let end = paint_chips(painter, rect, languages.unwrap_or_default(), theme);
+        let path = elide_middle(painter, &self.path, &font, end - left);
         let position = pos2(left, rect.center().y);
         painter.text(position, Align2::LEFT_CENTER, path, font, dim);
     }
+}
+
+/// Draw a chip for each language at the right, as long as they leave half of the room. Returns
+/// where the first one starts.
+fn paint_chips(painter: &Painter, rect: Rect, languages: &[String], theme: &Theme) -> f32 {
+    let mut right = rect.right();
+    for language in languages.iter().rev() {
+        let font = FontId::proportional(SMALL_TEXT_SIZE);
+        let text = elided(painter, language, font, theme.ink.text, CHIP_WIDTH);
+        let size = text.size() + vec2(10.0, 4.0);
+        if right - size.x < rect.center().x {
+            break;
+        }
+        let corner = pos2(right - size.x, rect.center().y - size.y / 2.0);
+        let chip = Rect::from_min_size(corner, size);
+        painter.rect_filled(chip, 4.0, theme.surface.border);
+        painter.galley(corner + vec2(5.0, 2.0), text, theme.ink.text);
+        right = chip.left() - 6.0;
+    }
+    right
 }
 
 fn paint_check(painter: &Painter, rect: Rect, is_checked: bool, theme: &Theme) {

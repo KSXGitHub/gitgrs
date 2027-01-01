@@ -1,0 +1,19 @@
+[package]
+name = "gitgrs-doap"
+description = "Reading what a project says about itself in a DOAP file"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+derive_more.workspace = true
+roxmltree.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+text-block-macros.workspace = true
+
+[lints]
+workspace = true

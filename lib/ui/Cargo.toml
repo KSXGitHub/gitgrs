@@ -16,6 +16,7 @@ gitgrs-avatar.workspace = true
 gitgrs-change.workspace = true
 gitgrs-custom-action.workspace = true
 gitgrs-diff.workspace = true
+gitgrs-doap.workspace = true
 gitgrs-git.workspace = true
 gitgrs-highlight.workspace = true
 gitgrs-history.workspace = true
