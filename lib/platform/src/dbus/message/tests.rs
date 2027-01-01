@@ -54,11 +54,8 @@ fn a_call_says_how_many_files_come_with_it() {
     assert!(has_count(&CALL.encode(1, &Body::new(), 2)));
     let key_of_the_field = b"\x09\x01u\x00";
     let bytes = encoded();
-    assert!(
-        !bytes
-            .array_windows()
-            .any(|window| window == key_of_the_field)
-    );
+    let mut windows = bytes.array_windows();
+    assert!(!windows.any(|window| window == key_of_the_field));
 }
 
 #[test]
