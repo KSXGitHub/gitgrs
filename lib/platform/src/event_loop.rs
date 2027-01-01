@@ -41,6 +41,8 @@ use x11rb::{
 
 mod dispatch;
 mod frame;
+#[cfg(test)]
+mod tests;
 
 /// How long a closing window waits for the clipboard manager to take the copied text.
 const HANDOVER_PATIENCE: Duration = Duration::from_secs(1);

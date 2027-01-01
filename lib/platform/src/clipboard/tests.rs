@@ -1,5 +1,6 @@
 use super::{
-    Clipboard, MOST_TRANSFERS, Offer, PART_BYTES, Selection, hidden_window, target::TextTarget,
+    Clipboard, MOST_TRANSFERS, Offer, PART_BYTES, Selection, hidden_window, outgoing::Outgoing,
+    target::TextTarget,
 };
 use crate::{display::Display, input::Paste, options::Environment};
 use gitgrs_fixture::XServer;
@@ -14,7 +15,9 @@ use x11rb::{
     connection::Connection,
     protocol::{
         Event,
-        xproto::{Atom, SELECTION_REQUEST_EVENT, SelectionRequestEvent, Window},
+        xproto::{
+            Atom, ConnectionExt as _, SELECTION_REQUEST_EVENT, SelectionRequestEvent, Window,
+        },
     },
 };
 
@@ -110,6 +113,31 @@ fn a_program_that_asks_again_gets_one_answer() {
         assert!(request(&mut clipboard, requestor, property));
     }
     assert_eq!(clipboard.outgoing.len(), 3);
+}
+
+#[test]
+fn a_reader_that_is_gone_is_sent_nothing_more() {
+    let Some(server) = XServer::start() else {
+        return;
+    };
+    let display = connect(&server);
+    let mut clipboard = clipboard_with_long_text(&display);
+    let [gone, other] = [(); 2].map(|()| hidden_window(&display).unwrap());
+    for reader in [gone, other] {
+        assert!(request(&mut clipboard, reader, display.atoms.INCR));
+    }
+    display.connection.destroy_window(gone).unwrap();
+    display.connection.flush().unwrap();
+    let end = loop {
+        let event = display.connection.wait_for_event().unwrap();
+        if matches!(event, Event::DestroyNotify(_)) {
+            break event;
+        }
+    };
+    assert_eq!(clipboard.handle(&end).unwrap(), None);
+    let readers = clipboard.outgoing.iter();
+    let readers: Vec<_> = readers.map(Outgoing::requestor).collect();
+    assert_eq!(readers, [other]);
 }
 
 /// Each property that an answer may go to is another transfer.
