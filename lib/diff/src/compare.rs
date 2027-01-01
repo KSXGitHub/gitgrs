@@ -71,7 +71,8 @@ fn blocks_of<'text, Token: AsRef<[u8]> + Eq + Hash>(
     };
     input.update_before(old.all_lines().iter().map(|line| token(old.raw_line(line))));
     input.update_after(new.all_lines().iter().map(|line| token(new.raw_line(line))));
-    let mut diff = Diff::compute(Algorithm::Histogram, &input);
+    // The histogram takes time that is quadratic in the number of changes.
+    let mut diff = Diff::compute(Algorithm::Myers, &input);
     diff.postprocess_lines(&input);
     diff.hunks()
         .map(|hunk| Block {
