@@ -11,7 +11,7 @@ use crate::{
     output::OutputDialog,
     repository::Opened,
 };
-use egui::{Key, KeyboardShortcut, Modifiers, Ui};
+use egui::{Event, Key, KeyboardShortcut, Modifiers, Ui};
 use gitgrs_custom_action::{Accelerator, ActionError, CustomAction, Finished, Values};
 use gitgrs_git::Repository;
 use prompt::{ask_for_consent, ask_for_input};
@@ -102,12 +102,32 @@ fn report(action: &CustomAction, finished: Finished) -> Result<Outcome, Notice> 
     }
 }
 
-/// The action whose keys are pressed, if there is one.
+/// The action whose keys were pressed. Shift or Alt may be held down in addition, because some
+/// keyboards need them for a character, unless another action has just these keys.
 fn pressed<'action>(ui: &Ui, actions: &'action [CustomAction]) -> Option<&'action CustomAction> {
-    actions.iter().find(|action| {
-        let keys = action.item.accelerator.as_ref().and_then(shortcut);
-        keys.is_some_and(|keys| ui.input_mut(|input| input.consume_shortcut(&keys)))
-    })
+    let with_keys = || {
+        actions.iter().filter_map(|action| {
+            let accelerator = action.item.accelerator.as_ref()?;
+            Some((action, shortcut(accelerator)?))
+        })
+    };
+    let exact = with_keys().filter(|(_, keys)| is_pressed_exactly(ui, keys));
+    exact
+        .chain(with_keys())
+        .find(|(_, keys)| ui.input_mut(|input| input.consume_shortcut(keys)))
+        .map(|(action, _)| action)
+}
+
+/// Whether no other modifier is held down.
+fn is_pressed_exactly(ui: &Ui, keys: &KeyboardShortcut) -> bool {
+    let is_it = |event: &Event| {
+        matches!(
+            event,
+            Event::Key { key, pressed: true, modifiers, .. }
+                if *key == keys.logical_key && modifiers.matches_exact(keys.modifiers),
+        )
+    };
+    ui.input(|input| input.events.iter().any(is_it))
 }
 
 /// Run the action whose keys are pressed, if it can be chosen from the menu too.
