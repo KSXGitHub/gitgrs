@@ -118,7 +118,6 @@ pub(crate) fn target(local: &gix::Repository, name: &RefName) -> ChangeResult<Op
     Ok(reference.map(|reference| reference.inner().target.clone()))
 }
 
-/// The commit that a branch is at.
 pub(crate) fn branch_commit(
     local: &gix::Repository,
     branch: &BranchName,

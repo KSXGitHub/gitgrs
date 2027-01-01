@@ -9,7 +9,6 @@ use std::{borrow::Cow, sync::Arc};
 /// How many bytes of a row are searched for links, which happens in every frame.
 const SEARCHED: usize = 4096;
 
-/// The lines of a text.
 pub(crate) struct PlainRows(pub(crate) Text);
 
 impl PlainRows {
@@ -116,7 +115,6 @@ impl AreaStyle for CodeStyle<'_> {
     }
 }
 
-/// A text area for the lines of a text.
 pub(crate) fn plain_area(text: Text) -> (Arc<PlainRows>, super::TextArea) {
     let rows = Arc::new(PlainRows(text));
     let area = super::TextArea::new(Arc::clone(&rows) as Arc<_>);

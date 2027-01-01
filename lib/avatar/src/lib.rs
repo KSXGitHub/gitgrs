@@ -58,7 +58,6 @@ impl AvatarKey {
     }
 }
 
-/// What was found.
 #[derive(Debug)]
 pub struct Found {
     /// The bytes of a PNG or a JPEG, or nothing if the person has no picture.

@@ -4,7 +4,6 @@ use kbvm::{Keycode, Keysym, syms};
 #[cfg(test)]
 mod tests;
 
-/// The key that a keysym stands for.
 pub(super) fn logical_key(keysym: Keysym) -> Option<Key> {
     editing_key(keysym)
         .or_else(|| modifier_key(keysym))

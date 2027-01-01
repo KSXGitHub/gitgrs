@@ -32,7 +32,6 @@ pub(super) struct Sources {
     pub(super) tags: Vec<RefName>,
 }
 
-/// A menu of refs in another menu.
 fn refs_menu(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui)) {
     ui.menu_button(label, |ui| {
         ScrollArea::vertical()
@@ -93,7 +92,6 @@ pub(crate) fn activate(row: &RowKey, opened: &Opened) -> Option<Action> {
     is_remote.then(|| Action::CheckoutRemote(name.clone()))
 }
 
-/// The menu of a row in the sidebar.
 pub(crate) fn sidebar_menu(
     response: &Response,
     row: &Row,

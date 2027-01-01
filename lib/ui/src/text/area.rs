@@ -143,7 +143,6 @@ impl TextArea {
         line.saturating_mul(grid.row_height().into())
     }
 
-    /// Forget what is selected.
     pub(crate) fn clear_selection(&mut self) {
         self.selection = None;
     }

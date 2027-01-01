@@ -11,7 +11,6 @@ use gitgrs_host::FsRemoveFile;
 use gix::index::State;
 use std::path::PathBuf;
 
-/// What undoes one step.
 pub(super) enum Undo {
     /// Delete a new file, or the directory of a new submodule.
     Remove,

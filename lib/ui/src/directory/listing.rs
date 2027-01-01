@@ -77,7 +77,6 @@ impl Listing {
         self.files.contains(name)
     }
 
-    /// Whether there is a directory of this name.
     pub(super) fn has_directory(&self, name: &OsStr) -> bool {
         self.entries.iter().any(|entry| entry.name == name)
     }

@@ -16,7 +16,6 @@ static FONTS: LazyLock<FontdbResolver> = LazyLock::new(FontdbResolver::system);
 /// How a file holds a picture.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Format {
-    /// As pixels.
     Pixels(ImageFormat),
     /// As an SVG drawing.
     Drawing,

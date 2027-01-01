@@ -56,7 +56,6 @@ pub enum Position {
     Replacing(CommitId),
 }
 
-/// A commit that was made.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Committed {
     pub commit: CommitId,

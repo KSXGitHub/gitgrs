@@ -4,7 +4,6 @@ use std::io::Cursor;
 pub(crate) const RED: [u8; 3] = [200, 0, 0];
 pub(crate) const BLUE: [u8; 3] = [0, 0, 200];
 
-/// A PNG of one colour.
 pub(crate) fn png(width: u32, height: u32, colour: [u8; 3]) -> Vec<u8> {
     let image = RgbImage::from_pixel(width, height, Rgb(colour));
     let mut bytes = Cursor::new(Vec::new());

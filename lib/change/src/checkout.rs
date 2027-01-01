@@ -14,7 +14,6 @@ use gitgrs_host::Host;
 use gitgrs_worker::Cancel;
 use gix::ObjectId;
 
-/// What to check out.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CheckoutTarget {
     Branch(BranchName),

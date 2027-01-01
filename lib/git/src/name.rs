@@ -128,7 +128,6 @@ macro_rules! short_name {
                 self.0.as_bstr()
             }
 
-            /// The full name of the ref.
             pub fn ref_name(&self) -> Result<RefName, InvalidName> {
                 full_name($prefix, &self.0)
             }

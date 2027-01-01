@@ -56,7 +56,6 @@ pub(crate) fn now() -> i64 {
     Timestamp::now(0).seconds
 }
 
-/// The current time in the timezone of the user.
 pub(crate) fn local_time() -> ZonedDateTime {
     ZonedDateTime::now()
 }
@@ -75,7 +74,6 @@ impl Opened {
         self.snapshot != other.snapshot || self.settings != other.settings
     }
 
-    /// Every branch of every remote.
     pub(crate) fn remote_branches(&self) -> Vec<RefName> {
         let names = self.snapshot.refs.iter().map(|reference| &reference.name);
         let branches = names.filter(|name| name.kind() == RefKind::RemoteBranch);
