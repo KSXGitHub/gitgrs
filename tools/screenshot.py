@@ -25,7 +25,7 @@ from lib.framebuffer import FramebufferError, read_xwd, write_png
 def screen(directory: Path, size: str) -> Iterator[str]:
     """Run an X server that keeps its screen in `directory`, and give its name."""
     reading, writing = os.pipe()
-    command = ["Xvfb", "-displayfd", str(writing), "-nolisten", "tcp"]
+    command = ["Xvfb", "-displayfd", str(writing), "-nolisten", "tcp", "-nocursor"]
     command += ["-screen", "0", f"{size}x24", "-fbdir", str(directory)]
     with subprocess.Popen(command, pass_fds=[writing], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as server:
         os.close(writing)
