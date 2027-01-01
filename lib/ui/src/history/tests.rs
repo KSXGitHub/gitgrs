@@ -1,5 +1,5 @@
-use crate::{Start, StartSelection, testing::Stage};
-use egui::{Event, Key, Modifiers, MouseWheelUnit, Rect, TouchPhase, pos2, vec2};
+use crate::{Start, StartSelection, testing::Stage, theme::Theme};
+use egui::{Event, Key, Modifiers, MouseWheelUnit, Pos2, Rect, TouchPhase, pos2, vec2};
 use gitgrs_fixture::Fixture;
 use gitgrs_settings::{Bounded, RefOrder};
 use pretty_assertions::assert_eq;
@@ -430,7 +430,12 @@ fn the_list_of_further_labels_has_an_end() {
 #[test]
 fn a_repository_without_commits_says_so() {
     let fixture = Fixture::new();
-    Stage::open(&fixture).wait_for("There are no commits yet");
+    Stage::open(&fixture).wait_for("There are no commits yet.\nPress Alt+2");
+    let bare = Fixture::empty_directory();
+    bare.git(["init", "--quiet", "--bare", "."]);
+    let mut stage = Stage::open(&bare);
+    stage.wait_for("There are no commits yet");
+    assert!(!stage.shows("Alt+2"));
 }
 
 /// Whether there is an arrow down among the lines at the left of a subject.
@@ -549,4 +554,47 @@ fn a_line_ends_the_branches_that_do_not_fit() {
     }
     let mut stage = opened_at(&fixture, "Begin");
     assert!(has_line(&mut stage));
+}
+
+/// The brightest shade of grey in a square that is 16 points wide.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "it is on screen"
+)]
+fn brightest(stage: &Stage, middle: Pos2) -> u8 {
+    let (left, top) = (middle.x as usize - 8, middle.y as usize - 8);
+    let places = (0..256).map(|place| [left + place % 16, top + place / 16]);
+    let shades = places.map(|place| stage.pixel(place)[0]);
+    shades.max().unwrap_or_default()
+}
+
+#[test]
+fn the_buttons_between_matches_are_pale_without_a_match() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    let ink = Theme::dark().ink.text.r();
+    for (letters, summary, can_step) in [("first", "1 of 2", true), ("zzz", "No commit", false)] {
+        stage.write(letters);
+        stage.wait_for(summary);
+        let filter = stage.find("Filter…").left_center();
+        for distance in [26.0, 56.0] {
+            let button = filter - vec2(distance, 0.0);
+            let shade = brightest(&stage, button);
+            assert_eq!(shade > ink / 2, can_step, "{letters}: {shade}");
+        }
+    }
+}
+
+#[test]
+fn a_box_in_a_menu_has_an_outline() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    stage.secondary_click("side");
+    stage.wait_for("Mainline");
+    stage.settled_picture("menu-box");
+    let middle = stage.find("Mainline").left_center() - vec2(14.0, 0.0);
+    let surface = Theme::dark().surface;
+    let shade = brightest(&stage, middle);
+    assert!(shade > surface.border.r(), "{shade}");
 }
