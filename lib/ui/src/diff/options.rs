@@ -1,4 +1,8 @@
-use crate::{env::Env, icon::Icon, widget::icon_button};
+use crate::{
+    env::Env,
+    icon::Icon,
+    widget::{icon_button, outline_boxes},
+};
 use egui::{Grid, Popup, PopupCloseBehavior, Slider, Ui};
 use gitgrs_settings::{Bounded, DiffPreferences, DiffText, TextDiffMode};
 
@@ -8,7 +12,10 @@ pub(crate) fn show_options(ui: &mut Ui, env: &Env<'_>) {
     let mut options = env.preferences.diff;
     Popup::menu(&button)
         .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
-        .show(|ui| choose(ui, &mut options));
+        .show(|ui| {
+            outline_boxes(ui);
+            choose(ui, &mut options);
+        });
     if options != env.preferences.diff {
         let preferences = &env.files.preferences;
         preferences.update(move |preferences| preferences.diff = options);
@@ -22,6 +29,7 @@ pub(crate) fn show_staging_options(ui: &mut Ui, env: &Env<'_>) {
     Popup::menu(&button)
         .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
         .show(|ui| {
+            outline_boxes(ui);
             choose_mode(ui, &mut options.mode);
             ui.separator();
             choose_text(ui, &mut options.text);

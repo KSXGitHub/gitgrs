@@ -3,7 +3,7 @@ use crate::{
     custom::{Offers, Subject},
     history::{Row, RowKey, Section, Target, column_title},
     repository::Opened,
-    widget::{context_menu, shortened},
+    widget::{context_menu, outline_boxes, shortened},
 };
 use egui::{Button, Response, ScrollArea, Ui};
 use gitgrs_change::CheckoutTarget;
@@ -229,7 +229,11 @@ impl Menu<'_> {
     /// An item that is either on or off.
     fn check(&mut self, ui: &mut Ui, label: &str, is_on: bool, action: impl FnOnce() -> Action) {
         let mut is_ticked = is_on;
-        if ui.checkbox(&mut is_ticked, label).clicked() {
+        let show = |ui: &mut Ui| {
+            outline_boxes(ui);
+            ui.checkbox(&mut is_ticked, label)
+        };
+        if ui.scope(show).inner.clicked() {
             *self.chosen = Some(action());
         }
     }

@@ -334,6 +334,16 @@ pub(crate) fn put_cursor_at_end(ui: &Ui, field: Id, text: &str) {
 /// How far to the right of itself a text is drawn again to look bold, as there is no bold font.
 pub(crate) const BOLDNESS: f32 = 0.6;
 
+/// Draw the boxes that can be ticked in a menu as elsewhere. egui leaves out their outlines
+/// there.
+pub(crate) fn outline_boxes(ui: &mut Ui) {
+    let usual = ui.ctx().global_style().visuals.widgets.clone();
+    let widgets = &mut ui.visuals_mut().widgets;
+    widgets.inactive.bg_stroke = usual.inactive.bg_stroke;
+    widgets.hovered.bg_stroke = usual.hovered.bg_stroke;
+    widgets.active.bg_stroke = usual.active.bg_stroke;
+}
+
 /// Draw the texts that `add_contents` adds in bold.
 pub(crate) fn bold(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui)) {
     let (context, layer) = (ui.ctx().clone(), ui.layer_id());
