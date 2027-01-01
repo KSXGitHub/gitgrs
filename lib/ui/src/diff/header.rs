@@ -1,4 +1,4 @@
-use super::{content::Extent, file::FileBlock};
+use super::{content::Extent, file::FileBlock, selection::Role};
 use crate::{
     icon::Icon,
     theme::{SMALL_TEXT_SIZE, TEXT_SIZE, Theme},
@@ -82,17 +82,18 @@ fn path_text(file: &FileBlock) -> String {
     format!("{path}{old}{mode}")
 }
 
-/// The path, the one that the file had before, and how its mode changed.
+/// The path, the one that the file had before, and what else there is to know about it.
 fn parts(file: &FileBlock) -> (String, String, String) {
     let change = &file.change;
     let path = change.path().map(ToString::to_string);
     let old = change.renamed_from().map(|old| format!("{BEFORE}{old}"));
     let mode = change.mode_change();
     let mode = mode.map(|(old, new)| format!(" ({} → {})", old.octal(), new.octal()));
+    let deletion = (file.role == Role::DeletedHere).then(|| " (deleted on this side)".to_owned());
     (
         path.unwrap_or_default(),
         old.unwrap_or_default(),
-        mode.unwrap_or_default(),
+        mode.or(deletion).unwrap_or_default(),
     )
 }
 
