@@ -25,7 +25,7 @@ fn an_error_tells_each_of_its_causes_once_on_one_line() {
         assert_eq!(
             text.matches(&message).count(),
             expected,
-            "{message:?} in {text:?}"
+            "{message:?} in {text:?}",
         );
         count += expected;
         cause = next.source();
