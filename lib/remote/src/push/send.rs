@@ -1,5 +1,6 @@
 use super::{
     advertisement::Advertisement,
+    messages::Messages,
     plan::{Plan, Planned},
     report_status::{Report, parse_packet_lines},
 };
@@ -19,6 +20,12 @@ use gix_transport::{
     packetline::PacketLineRef,
 };
 use std::io::{self, Write};
+
+/// How long a line of the protocol can be.
+const LONGEST_LINE: usize = 65520;
+/// The lines of a report that are about no ref: the one about the objects, and the
+/// one that ends the report.
+const LINES_BESIDES: usize = 2;
 
 /// What goes to the server once the plan is made.
 pub(super) struct Request<'a> {
@@ -59,11 +66,14 @@ impl Request<'_> {
         // A server that refuses a push while it is being sent hangs up, and may
         // have said why.
         if sent.is_ok() || is_broken {
-            let mut messages = BString::default();
+            let mut messages = Messages::default();
             let report = self.read_report(input, &mut messages);
+            let messages = messages.finish();
             return match (sent, report) {
                 (_, Ok(report)) => Ok(Response { report, messages }),
-                (_, Err(said @ RemoteError::Server { .. })) => Err(said),
+                (_, Err(said @ RemoteError::Server { .. })) => {
+                    Err(after_messages(messages.as_bstr(), said))
+                }
                 (Ok(()), Err(error)) | (Err(error), Err(_)) => Err(after_messages(
                     messages.as_bstr(),
                     failures.prefer(session, error),
@@ -144,23 +154,49 @@ impl Request<'_> {
     fn read_report(
         &self,
         mut input: impl ReadLines,
-        messages: &mut BString,
+        messages: &mut Messages,
     ) -> RemoteResult<Report> {
+        let lines_at_most = self.plan.commands().count().saturating_add(LINES_BESIDES);
+        let mut space = Space(lines_at_most.saturating_mul(LONGEST_LINE));
         if self.advertisement.supports("side-band-64k") {
-            let mut bands = Bands {
-                data: Vec::new(),
-                messages,
-            };
+            let mut data = Vec::new();
             while let Some(line) = input.next_line()? {
-                bands.add(&line)?;
+                match take_band(&line)? {
+                    Band::Report(part) => {
+                        space.take(part)?;
+                        data.extend_from_slice(part);
+                    }
+                    Band::Message(text) => messages.add(text),
+                    Band::Failure(reason) => {
+                        return Err(RemoteError::Server {
+                            message: reason.to_str_lossy().into_owned(),
+                        });
+                    }
+                }
             }
-            return Report::parse(parse_packet_lines(&bands.data)?);
+            return Report::parse(parse_packet_lines(&data)?);
         }
         let mut lines = Vec::new();
         while let Some(line) = input.next_line()? {
+            space.take(&line)?;
             lines.push(line);
         }
         Report::parse(lines.iter().map(|line| line.as_bstr()))
+    }
+}
+
+/// How much longer a report may get before it is too long for what was pushed.
+struct Space(usize);
+
+impl Space {
+    fn take(&mut self, part: &[u8]) -> RemoteResult<()> {
+        self.0 = self
+            .0
+            .checked_sub(part.len())
+            .ok_or_else(|| RemoteError::Protocol {
+                reason: "its answer is too long".to_owned(),
+            })?;
+        Ok(())
     }
 }
 
@@ -168,11 +204,16 @@ impl Request<'_> {
 fn after_messages(messages: &BStr, error: RemoteError) -> RemoteError {
     let messages = messages.to_str_lossy();
     let messages = messages.trim();
-    if messages.is_empty() || matches!(error, RemoteError::Cancelled) {
+    if messages.is_empty() {
         return error;
     }
+    let reason = match error {
+        RemoteError::Cancelled => return error,
+        RemoteError::Server { message } => message,
+        error => error.to_string(),
+    };
     RemoteError::Server {
-        message: format!("{messages}\n{error}"),
+        message: format!("{messages}\n{reason}"),
     }
 }
 
@@ -197,29 +238,20 @@ impl<Inner: Write> Write for Output<Inner> {
 }
 
 /// The streams that one connection is divided into.
-struct Bands<'a> {
-    data: Vec<u8>,
-    messages: &'a mut BString,
+enum Band<'a> {
+    Report(&'a [u8]),
+    Message(&'a [u8]),
+    Failure(&'a [u8]),
 }
 
-impl Bands<'_> {
-    fn add(&mut self, line: &[u8]) -> RemoteResult<()> {
-        match line.split_first() {
-            Some((1, data)) => self.data.extend_from_slice(data),
-            Some((2, text)) => self.messages.extend_from_slice(text),
-            Some((3, text)) => {
-                self.messages.extend_from_slice(text);
-                return Err(RemoteError::Server {
-                    message: self.messages.to_string(),
-                });
-            }
-            _ => {
-                return Err(RemoteError::Protocol {
-                    reason: "its answer is not divided into bands".to_owned(),
-                });
-            }
-        }
-        Ok(())
+fn take_band(line: &[u8]) -> RemoteResult<Band<'_>> {
+    match line.split_first() {
+        Some((1, part)) => Ok(Band::Report(part)),
+        Some((2, text)) => Ok(Band::Message(text)),
+        Some((3, reason)) => Ok(Band::Failure(reason)),
+        _ => Err(RemoteError::Protocol {
+            reason: "its answer is not divided into bands".to_owned(),
+        }),
     }
 }
 

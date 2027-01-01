@@ -18,6 +18,7 @@ use std::sync::Arc;
 
 mod advertisement;
 mod command;
+mod messages;
 mod plan;
 mod report_status;
 mod send;

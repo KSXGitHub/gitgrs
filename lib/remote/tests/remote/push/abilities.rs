@@ -123,12 +123,12 @@ fn say(band: u8, text: &str) -> String {
 #[test]
 fn a_server_that_fails_is_quoted() {
     let too_large = say(2, "it is too large");
-    let careful = say(2, "careful, ");
+    let careful = say(2, "careful");
     let disk_full = say(3, "the disk is full");
     for (answer, expected) in [
         (
             format!("{careful}; {disk_full}"),
-            "the server reported: careful, the disk is full",
+            "the server reported: careful\nthe disk is full",
         ),
         (
             too_large,
@@ -141,6 +141,39 @@ fn a_server_that_fails_is_quoted() {
     ] {
         let scene = Scene::new(&format!("{ADVERTISEMENT}; {answer}"));
         assert_eq!(scene.error(&PushOptions::default()), expected);
+    }
+}
+
+#[test]
+fn a_talkative_server_is_cut_short() {
+    const LIMIT: usize = 1 << 20;
+    const NOTE: &str = "\nThe rest was left out because it is too long.\n";
+    for (length, end) in [(LIMIT, ""), (LIMIT + 1, NOTE), (3 * LIMIT, NOTE)] {
+        let scene = Scene::new("exec git receive-pack $1");
+        Hooks::install(
+            &scene.remote.join("hooks"),
+            "pre-receive",
+            &format!(r"head -c {length} /dev/zero | tr '\0' x >&2"),
+        );
+        let report = scene.push();
+        assert_eq!(statuses(&report), [const { PushStatus::Updated }; 2]);
+        let expected = format!("{}{end}", "x".repeat(LIMIT));
+        assert!(report.messages == expected, "{}", report.messages.len());
+    }
+}
+
+/// Two refs were pushed, so a server has little to report.
+#[test]
+fn a_report_without_an_end_is_an_error() {
+    let endless = |line: &str| format!(r#"yes "$(printf '{line}')" | tr -d '\n'"#);
+    let no_bands = without(&["side-band-64k"]);
+    let (no_bands, _) = no_bands.split_once(';').expect("two commands");
+    for (advertisement, line) in [(ADVERTISEMENT, r"0006\001x"), (no_bands, "0005x")] {
+        let scene = Scene::new(&format!("{advertisement}; {}", endless(line)));
+        assert_eq!(
+            scene.error(&PushOptions::default()),
+            "the server broke the protocol: its answer is too long",
+        );
     }
 }
 
