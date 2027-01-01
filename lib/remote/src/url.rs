@@ -1,0 +1,181 @@
+use crate::{RemoteError, RemoteResult};
+use bstr::{BStr, BString, ByteSlice};
+use gix::{error::Message, url::Scheme};
+use std::{fmt, path};
+
+/// Where a remote repository is.
+///
+/// What it displays leaves out the password, and the user name of an HTTP URL as
+/// well, because access tokens are written in either place.
+#[derive(Clone, Eq, PartialEq)]
+pub struct RemoteUrl(gix::Url);
+
+impl RemoteUrl {
+    /// Read a URL, an `scp`-like `user@host:path`, or a path.
+    pub fn parse(text: impl AsRef<[u8]>) -> RemoteResult<Self> {
+        let text = text.as_ref().trim().as_bstr();
+        gix::url::parse(text)
+            .map(Self)
+            .map_err(|error| RemoteError::InvalidUrl {
+                url: without_user_info(text),
+                reason: reason_alone(&error),
+            })
+    }
+
+    pub(crate) fn inner(&self) -> &gix::Url {
+        &self.0
+    }
+
+    pub(crate) fn scheme(&self) -> &Scheme {
+        &self.0.scheme
+    }
+
+    /// The host, or an empty string where the URL has none.
+    pub(crate) fn host(&self) -> &str {
+        self.0.host_unbracketed().unwrap_or_default()
+    }
+
+    /// The URL as it is written to a configuration file.
+    pub(crate) fn without_password(&self) -> BString {
+        let mut url = self.0.clone();
+        url.set_password(None);
+        url.to_bstring()
+    }
+
+    /// The URL with a path that does not depend on the current directory.
+    pub(crate) fn absolute(&self) -> RemoteResult<Self> {
+        let path = gix::path::from_bstr(&self.0.path)?;
+        if *self.scheme() != Scheme::File || path.is_absolute() {
+            return Ok(self.clone());
+        }
+        let path = path::absolute(&path).map_err(|source| RemoteError::File {
+            path: path.into_owned(),
+            source,
+        })?;
+        let mut url = self.0.clone();
+        url.path = gix::path::into_bstr(path)?.into_owned();
+        Ok(Self(url))
+    }
+
+    /// The URL with neither a user name nor a password.
+    pub(crate) fn anonymous(&self) -> Self {
+        let mut url = self.0.clone();
+        url.set_user(None);
+        url.set_password(None);
+        Self(url)
+    }
+
+    /// The scheme, the host and the port, which are what a password is for.
+    pub(crate) fn origin(&self) -> String {
+        let port = self.0.port_or_default().unwrap_or_default();
+        format!("{}://{}:{port}", self.0.scheme, self.host())
+    }
+
+    /// The address that `relative` has when this repository refers to it. Only a
+    /// path that starts with `./` or `../` is relative.
+    pub(crate) fn join(&self, relative: &BStr) -> RemoteResult<Self> {
+        if !relative.starts_with(b"./") && !relative.starts_with(b"../") {
+            return Self::parse(relative);
+        }
+        let mut url = self.0.clone();
+        url.path = join_path(url.path.as_bstr(), relative);
+        Ok(Self(url))
+    }
+}
+
+impl From<gix::Url> for RemoteUrl {
+    fn from(url: gix::Url) -> Self {
+        Self(url)
+    }
+}
+
+impl fmt::Display for RemoteUrl {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut url = self.0.clone();
+        url.set_password(None);
+        if matches!(url.scheme, Scheme::Http | Scheme::Https) {
+            url.set_user(None);
+        }
+        write!(formatter, "{}", url.to_bstring())
+    }
+}
+
+impl fmt::Debug for RemoteUrl {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "RemoteUrl({self})")
+    }
+}
+
+/// What an error says without the values that go with it, one of which is the URL
+/// and the password in it.
+fn reason_alone(error: &gix::Error) -> String {
+    let messages = error
+        .iter_errors()
+        .filter_map(|error| error.downcast_ref::<Message>())
+        .map(|message| message.message.as_ref());
+    messages.collect::<Vec<_>>().join(": ")
+}
+
+/// The text of a URL that could not be read, which may still hold a password.
+fn without_user_info(text: &BStr) -> String {
+    let text = text.to_str_lossy();
+    let Some((scheme, rest)) = text.split_once("://") else {
+        return text.into_owned();
+    };
+    let authority = rest.split('/').next().unwrap_or(rest);
+    match authority.rsplit_once('@') {
+        Some((user_info, _)) => {
+            let shown = rest.strip_prefix(user_info).unwrap_or_default();
+            format!("{scheme}://{}", shown.trim_start_matches('@'))
+        }
+        None => text.into_owned(),
+    }
+}
+
+fn join_path(base: &BStr, relative: &BStr) -> BString {
+    let mut base = trim_slashes(base);
+    let mut rest = relative.as_bytes();
+    loop {
+        if let Some(below) = rest.strip_prefix(b"./") {
+            rest = below;
+        } else if let Some(below) = rest.strip_prefix(b"../") {
+            rest = below;
+            base = base.rsplit_once_str("/").map(|(up, _)| up).unwrap_or(b"");
+        } else {
+            break;
+        }
+    }
+    let mut joined = BString::from(base);
+    joined.push(b'/');
+    joined.extend_from_slice(trim_slashes(rest.as_bstr()));
+    joined
+}
+
+fn trim_slashes(path: &BStr) -> &[u8] {
+    path.trim_end_with(|character| character == '/')
+}
+
+/// The name of the directory that a clone of `url` goes into, as `git clone`
+/// picks it. Nothing if the URL has no name to take.
+#[must_use]
+pub fn target_directory_name(url: &str, bare: bool) -> Option<String> {
+    let url = trim_end(url);
+    let url = url.strip_suffix(".git").map(trim_end).unwrap_or(url);
+    let name = url.rsplit(['/', ':']).next().map(str::trim)?;
+    if matches!(name, "" | "." | "..") {
+        return None;
+    }
+    Some(if bare {
+        format!("{name}.git")
+    } else {
+        name.to_owned()
+    })
+}
+
+fn trim_end(url: &str) -> &str {
+    url.trim()
+        .trim_end_matches(|character: char| character == '/' || character.is_whitespace())
+}
+
+#[cfg(test)]
+mod tests;

@@ -1,0 +1,76 @@
+use super::{Credential, Secret};
+use crate::RemoteUrl;
+use std::path::PathBuf;
+
+/// How a connection asks the user.
+///
+/// Every function is called on the thread of the operation and may take as long
+/// as the user does. Nothing as an answer means that the user gave up.
+pub trait Prompt: Send + Sync {
+    fn user_password(&self, request: &PasswordRequest) -> Option<Credential>;
+    fn passphrase(&self, request: &PassphraseRequest) -> Option<Secret>;
+    fn trust_host(&self, request: &HostKeyRequest) -> HostDecision;
+}
+
+/// A server that needs a password.
+#[derive(Clone, Debug)]
+pub struct PasswordRequest {
+    pub url: RemoteUrl,
+    /// The user name that the server refused, or else the one that the URL or the
+    /// configuration says. An SSH connection keeps to this one whatever the answer
+    /// says.
+    pub user: Option<String>,
+    /// What an SSH server asks for, if it says so in its own words.
+    pub question: Option<String>,
+    /// Whether the server refused what was given to an earlier request.
+    pub refused: bool,
+}
+
+/// A private key that is encrypted.
+#[derive(Clone, Debug)]
+pub struct PassphraseRequest {
+    pub key_file: PathBuf,
+    /// Whether an earlier passphrase did not decrypt the key.
+    pub refused: bool,
+}
+
+/// An SSH server whose key is in no `known_hosts` file.
+#[derive(Clone, Debug)]
+pub struct HostKeyRequest {
+    pub host: String,
+    pub port: u16,
+    /// The kind of the key, such as `ssh-ed25519`.
+    pub algorithm: String,
+    /// The fingerprint as OpenSSH shows it, such as `SHA256:…`.
+    pub fingerprint: String,
+    /// Whether a key of another kind is known for this server. That is either a
+    /// new key of the server or another server in its place.
+    pub has_other_key: bool,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum HostDecision {
+    /// Connect, and add the key to the `known_hosts` file.
+    TrustAlways,
+    /// Connect this time alone.
+    TrustOnce,
+    Refuse,
+}
+
+/// A prompt that gives up every time, for an operation that nobody watches.
+#[derive(Clone, Copy, Debug)]
+pub struct NoPrompt;
+
+impl Prompt for NoPrompt {
+    fn user_password(&self, _: &PasswordRequest) -> Option<Credential> {
+        None
+    }
+
+    fn passphrase(&self, _: &PassphraseRequest) -> Option<Secret> {
+        None
+    }
+
+    fn trust_host(&self, _: &HostKeyRequest) -> HostDecision {
+        HostDecision::Refuse
+    }
+}

@@ -1,0 +1,190 @@
+use super::{RefUpdate, RefUpdateKind, prune};
+use crate::{
+    RemoteError, RemoteResult, RemoteUrl, Session,
+    transfer_progress::TransferProgress,
+    transport::{Link, Purpose, connect},
+};
+use gitgrs_git::RefName;
+use gix::{
+    ObjectId, Remote,
+    bstr::BString,
+    hash::Kind,
+    protocol::handshake::Ref,
+    refspec::RefSpec,
+    remote::{
+        fetch::{
+            RefLogMessage, RefMap, Status, Tags,
+            refmap::{Source, SpecIndex},
+            refs::update::{Mode, Outcome},
+        },
+        ref_map,
+    },
+};
+use std::collections::BTreeMap;
+
+/// One fetch, as an operation prepared it.
+pub(crate) struct Transfer<'a> {
+    pub remote: Remote<'a>,
+    /// Where to connect to, which may differ from what the remote says.
+    pub url: RemoteUrl,
+    pub reflog: String,
+    /// What to fetch besides the refspecs of the remote.
+    pub extra_refspecs: Vec<RefSpec>,
+    pub prune: bool,
+    /// Whether the refs go into one file, which is quicker for a new repository.
+    pub into_packed_refs: bool,
+}
+
+/// What a fetch did.
+pub(crate) struct Received {
+    pub ref_map: RefMap,
+    pub updates: Vec<RefUpdate>,
+    /// The annotated tags that the remote did not send along, because what they
+    /// point at was here before.
+    pub missing_tags: Vec<BString>,
+}
+
+/// How far a fetch got.
+pub(crate) enum Transferred {
+    Done(Received),
+    /// The remote has object ids of another kind, and nothing was fetched.
+    OtherFormat(Kind),
+}
+
+impl Transferred {
+    pub(crate) fn in_this_format(self, repository: &gix::Repository) -> RemoteResult<Received> {
+        match self {
+            Self::Done(received) => Ok(received),
+            Self::OtherFormat(theirs) => Err(RemoteError::Protocol {
+                reason: format!(
+                    "it has {theirs} object ids, and this repository has {} ones",
+                    repository.object_hash(),
+                ),
+            }),
+        }
+    }
+}
+
+impl Transfer<'_> {
+    pub(crate) fn run(&self, session: &Session) -> RemoteResult<Transferred> {
+        let repository = self.remote.repo();
+        let Link {
+            transport,
+            failures,
+        } = connect(repository, &self.url, &Purpose::Fetch, session)?;
+        let explain = |error| failures.explain(session, error);
+        let progress = TransferProgress::new(&session.progress);
+        let options = ref_map::Options {
+            extra_refspecs: self.extra_refspecs.clone(),
+            ..Default::default()
+        };
+        // The transport sees to the passwords, and the library asks for one only
+        // after the transport failed.
+        let prepared = self
+            .remote
+            .to_connection_with_transport(transport)
+            .with_credentials(|_| Ok(None))
+            .prepare_fetch(progress.sink(), options)
+            .map_err(explain)?;
+        let ref_map = prepared.ref_map().clone();
+        if ref_map.object_hash != repository.object_hash() {
+            return Ok(Transferred::OtherFormat(ref_map.object_hash));
+        }
+        let mut updates = if self.prune {
+            prune::delete_stale_refs(&self.remote, &ref_map)?
+        } else {
+            Vec::new()
+        };
+        let before = current_targets(repository, &ref_map)?;
+        let outcome = prepared
+            .with_reflog_message(RefLogMessage::Override {
+                message: self.reflog.as_str().into(),
+            })
+            .with_write_packed_refs_only(self.into_packed_refs)
+            .receive(progress.sink(), session.cancel.flag())
+            .map_err(explain)?;
+        session.check_cancelled()?;
+        let (Status::NoPackReceived { update_refs, .. } | Status::Change { update_refs, .. }) =
+            outcome.status;
+        updates.extend(self.describe(&update_refs, &ref_map, &before)?);
+        let missing_tags = missing_tags(repository, &update_refs, &ref_map);
+        Ok(Transferred::Done(Received {
+            ref_map,
+            updates,
+            missing_tags,
+        }))
+    }
+
+    fn describe(
+        &self,
+        outcome: &Outcome,
+        ref_map: &RefMap,
+        before: &BTreeMap<BString, ObjectId>,
+    ) -> RemoteResult<Vec<RefUpdate>> {
+        let mut updates = Vec::new();
+        for (update, mapping) in outcome.updates.iter().zip(&ref_map.mappings) {
+            let is_tag_on_the_side = matches!(mapping.spec_index, SpecIndex::Implicit(_))
+                && self.remote.fetch_tags() != Tags::All;
+            let kind = match update.mode {
+                Mode::NoChangeNeeded | Mode::ImplicitTagNotSentByRemote => continue,
+                Mode::RejectedTagUpdate if is_tag_on_the_side => continue,
+                Mode::New => RefUpdateKind::New,
+                Mode::FastForward => RefUpdateKind::FastForward,
+                Mode::Forced => RefUpdateKind::Forced,
+                _ => RefUpdateKind::Rejected,
+            };
+            let Some(name) = &mapping.local else {
+                continue;
+            };
+            updates.push(RefUpdate {
+                name: ref_name(name)?,
+                old: before.get(name).copied(),
+                new: mapping.remote.as_id().map(ToOwned::to_owned),
+                kind,
+            });
+        }
+        Ok(updates)
+    }
+}
+
+fn missing_tags(repository: &gix::Repository, outcome: &Outcome, ref_map: &RefMap) -> Vec<BString> {
+    outcome
+        .updates
+        .iter()
+        .zip(&ref_map.mappings)
+        .filter(|(update, _)| update.mode == Mode::ImplicitTagNotSentByRemote)
+        .filter_map(|(_, mapping)| match &mapping.remote {
+            Source::Ref(Ref::Peeled {
+                full_ref_name,
+                object,
+                ..
+            }) if repository.has_object(object) => Some(full_ref_name.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// What the refs that a fetch may change point at before it does.
+fn current_targets(
+    repository: &gix::Repository,
+    ref_map: &RefMap,
+) -> RemoteResult<BTreeMap<BString, ObjectId>> {
+    let mut targets = BTreeMap::new();
+    for name in ref_map
+        .mappings
+        .iter()
+        .filter_map(|mapping| mapping.local.as_ref())
+    {
+        let reference = repository.try_find_reference(name)?;
+        if let Some(id) = reference.as_ref().and_then(gix::Reference::try_id) {
+            targets.insert(name.clone(), id.detach());
+        }
+    }
+    Ok(targets)
+}
+
+pub(super) fn ref_name(name: &BString) -> RemoteResult<RefName> {
+    RefName::new(name.clone()).map_err(|error| RemoteError::Protocol {
+        reason: error.to_string(),
+    })
+}

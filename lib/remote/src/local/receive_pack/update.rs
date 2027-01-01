@@ -1,0 +1,50 @@
+use super::Received;
+use crate::push::Command;
+use gix::{
+    Repository,
+    refs::{
+        FullName, Target,
+        transaction::{Change, LogChange, PreviousValue, RefEdit, RefLog},
+    },
+};
+
+/// Carry out the commands that are not refused, either all of them or none.
+pub(super) fn apply(repository: &Repository, commands: &mut [Received]) {
+    let accepted = commands.iter().filter(|received| !received.is_refused());
+    let edits = accepted.map(|received| edit(&received.command));
+    let Err(error) = repository.edit_references(edits.collect::<Vec<_>>()) else {
+        return;
+    };
+    let reason = format!("failed to update ref: {error}");
+    for received in commands {
+        received.refusal.get_or_insert_with(|| reason.clone());
+    }
+}
+
+fn edit(command: &Command) -> RefEdit {
+    let expected = match command.old {
+        Some(old) => PreviousValue::MustExistAndMatch(Target::Object(old)),
+        None => PreviousValue::MustNotExist,
+    };
+    let change = match command.new {
+        Some(new) => Change::Update {
+            log: LogChange {
+                mode: RefLog::AndReference,
+                force_create_reflog: false,
+                message: "push".into(),
+            },
+            expected,
+            new: Target::Object(new),
+        },
+        None => Change::Delete {
+            expected,
+            log: RefLog::AndReference,
+        },
+    };
+    RefEdit {
+        // Pushing to a symbolic ref updates what it points at.
+        deref: command.new.is_some(),
+        change,
+        name: FullName::from(command.name.clone()),
+    }
+}
