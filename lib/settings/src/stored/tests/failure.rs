@@ -6,6 +6,9 @@ use std::{
     fs::{self, File, OpenOptions},
     io::{self, ErrorKind},
     path::Path,
+    sync::atomic::{AtomicBool, Ordering},
+    thread,
+    time::Duration,
 };
 use tempfile::TempDir;
 
@@ -119,4 +122,33 @@ fn nothing_is_written_without_the_lock() {
     }
     let (directory, stored) = changed(BEFORE);
     assert_untouched(stored.save_on::<LocksNothing>(), &directory, BEFORE);
+}
+
+/// The last thing that the program does is to save, and a window may have begun to do so just
+/// before it closed.
+#[test]
+fn saving_waits_for_what_another_thread_is_writing() {
+    static IS_WRITING: AtomicBool = AtomicBool::new(false);
+    struct SlowDisk;
+    delegate_to_host!(
+        SlowDisk: FsCanonicalize, FsCopy, FsLock, FsOpen, FsReadToString, FsRemoveFile, FsRename,
+    );
+    impl FsSyncAll for SlowDisk {
+        fn sync_all(file: &File) -> io::Result<()> {
+            IS_WRITING.store(true, Ordering::Release);
+            thread::sleep(Duration::from_millis(200));
+            Host::sync_all(file)
+        }
+    }
+    let (directory, stored) = changed(BEFORE);
+    thread::scope(|scope| {
+        let window = scope.spawn(|| stored.save_on::<SlowDisk>());
+        while !IS_WRITING.load(Ordering::Acquire) {
+            thread::yield_now();
+        }
+        stored.save().unwrap();
+        let content = fs::read_to_string(directory.path().join("ages.toml")).unwrap();
+        assert_eq!(content, "new = 2\nold = 1\n");
+        window.join().unwrap().unwrap();
+    });
 }
