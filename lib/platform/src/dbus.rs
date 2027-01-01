@@ -5,8 +5,8 @@
 pub(crate) mod fake;
 
 pub(crate) use body::Body;
-pub(crate) use connection::{Connection, Wait};
-pub(crate) use message::{Call, Kind, Message};
+pub(crate) use connection::{Connection, NAME_OWNER_CHANGED, Wait};
+pub(crate) use message::{Call, Kind, Message, Signal};
 pub(crate) use value::Value;
 
 mod address;

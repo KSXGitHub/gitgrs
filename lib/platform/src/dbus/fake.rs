@@ -1,9 +1,9 @@
 //! The other side of a D-Bus connection, which a test plays itself.
 
 use super::{
-    Body, Message,
+    Body, Message, Signal,
     body::{align, length_of, write_array, write_signature, write_text, write_u32},
-    message::take_message,
+    message::{Extent, read_message},
 };
 use rustix::{
     event::{PollFd, PollFlags, Timespec, poll},
@@ -23,10 +23,14 @@ const PATH: u8 = 1;
 const INTERFACE: u8 = 2;
 const MEMBER: u8 = 3;
 const REPLY_SERIAL: u8 = 5;
+const SENDER: u8 = 7;
 const SIGNATURE: u8 = 8;
 
 const RETURN: u8 = 2;
 const SIGNAL: u8 = 4;
+
+/// The unique name of whoever answers the calls.
+pub(crate) const ANSWERER: &str = ":1.7";
 
 /// How long a test waits for a client before it fails.
 const PATIENCE: Duration = Duration::from_secs(20);
@@ -97,10 +101,11 @@ fn socket(directory: &Path) -> std::path::PathBuf {
 impl Peer {
     pub(crate) fn take_call(&mut self) -> Message {
         loop {
-            if let Some((message, rest)) = take_message(&self.unread).unwrap() {
-                self.unread = rest.to_vec();
+            let extent = Extent::of(&self.unread).unwrap();
+            if let Some(extent) = extent.filter(|extent| extent.whole <= self.unread.len()) {
+                let message: Vec<_> = self.unread.drain(..extent.whole).collect();
                 self.serial = self.serial.saturating_add(1);
-                return message;
+                return read_message(&message, extent).unwrap();
             }
             self.read_more();
         }
@@ -136,16 +141,19 @@ impl Peer {
         let message = encode(RETURN, body, |bytes| {
             begin_field(bytes, REPLY_SERIAL, "u");
             write_u32(bytes, serial);
+            begin_field(bytes, SENDER, "s");
+            write_text(bytes, ANSWERER);
         });
         self.stream.write_all(&message).unwrap();
     }
 
-    pub(crate) fn signal(&mut self, path: &str, interface: &str, member: &str, body: &Body) {
+    pub(crate) fn signal(&mut self, signal: Signal<'_>, body: &Body) {
         let message = encode(SIGNAL, body, |bytes| {
             let texts = [
-                (PATH, "o", path),
-                (INTERFACE, "s", interface),
-                (MEMBER, "s", member),
+                (PATH, "o", signal.path),
+                (INTERFACE, "s", signal.interface),
+                (MEMBER, "s", signal.member),
+                (SENDER, "s", signal.sender),
             ];
             for (code, kind, text) in texts {
                 begin_field(bytes, code, kind);

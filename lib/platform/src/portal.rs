@@ -4,7 +4,7 @@
 pub(crate) use settings::SettingsWatch;
 
 use crate::{
-    dbus::{Body, Call, Connection, Kind, Message, Value, Wait},
+    dbus::{Body, Call, Connection, Kind, Message, Signal, Value, Wait},
     options::Environment,
 };
 use derive_more::{Display, Error, From};
@@ -114,12 +114,18 @@ impl Portal {
             member,
         };
         let body = body.options(&[("handle_token", REQUEST_TOKEN)]);
-        let request = handle(&connection.call(call, &body, files, wait)?)?;
+        let reply = connection.call(call, &body, files, wait)?;
+        let response = Signal {
+            sender: &reply.sender,
+            path: &handle(&reply)?,
+            interface: "org.freedesktop.portal.Request",
+            member: "Response",
+        };
         // The portal gives a request up when the connection that made it closes.
         let wait = patience(USER_PATIENCE);
         loop {
             let signal = connection.next_signal(wait)?;
-            if signal.member == "Response" && signal.path == request {
+            if signal.is(response) {
                 return outcome(&signal);
             }
         }

@@ -11,8 +11,8 @@ mod tests;
 /// The protocol version that every message names.
 const VERSION: u8 = 1;
 
-/// A longer message is no answer of a portal.
-const MOST_BYTES: usize = 16 * 1024 * 1024;
+/// The longest message that the specification allows.
+const MOST_BYTES: usize = 128 * 1024 * 1024;
 
 /// What a message with its serial but without its fields takes.
 const FIXED_HEADER_BYTES: usize = 12;
@@ -24,6 +24,7 @@ const MEMBER: u8 = 3;
 const ERROR_NAME: u8 = 4;
 const REPLY_SERIAL: u8 = 5;
 const DESTINATION: u8 = 6;
+const SENDER: u8 = 7;
 const SIGNATURE: u8 = 8;
 const FILES: u8 = 9;
 
@@ -31,6 +32,16 @@ const FILES: u8 = 9;
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Call<'name> {
     pub(crate) destination: &'name str,
+    pub(crate) path: &'name str,
+    pub(crate) interface: &'name str,
+    pub(crate) member: &'name str,
+}
+
+/// Which signal of which object.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Signal<'name> {
+    /// The unique name of a connection, or the name of the bus itself.
+    pub(crate) sender: &'name str,
     pub(crate) path: &'name str,
     pub(crate) interface: &'name str,
     pub(crate) member: &'name str,
@@ -48,7 +59,10 @@ pub(crate) enum Kind {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Message {
     pub(crate) kind: Kind,
+    /// Who sent it. The bus fills this in, so that no program can pass for another.
+    pub(crate) sender: String,
     pub(crate) path: String,
+    pub(crate) interface: String,
     pub(crate) member: String,
     pub(crate) error_name: String,
     /// The serial of the call that this answers.
@@ -59,6 +73,26 @@ pub(crate) struct Message {
 /// The bytes do not follow the protocol, and neither will those after them.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct Malformed;
+
+/// How many bytes a message takes.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct Extent {
+    order: ByteOrder,
+    header: usize,
+    pub(super) whole: usize,
+}
+
+impl Message {
+    /// Whether this is the signal. Any program may send any other to this one, whatever this
+    /// one has subscribed to.
+    pub(crate) fn is(&self, signal: Signal<'_>) -> bool {
+        self.kind == Kind::Signal
+            && self.sender == signal.sender
+            && self.path == signal.path
+            && self.interface == signal.interface
+            && self.member == signal.member
+    }
+}
 
 impl Call<'_> {
     /// Write the message, which says that `files` files come with it.
@@ -98,29 +132,27 @@ fn begin_field(bytes: &mut Vec<u8>, code: u8, kind: &str) {
     write_signature(bytes, kind);
 }
 
-/// Take one message off the bytes that have arrived. `Ok(None)` if the rest of it has
-/// yet to come.
-pub(super) fn take_message(input: &[u8]) -> Result<Option<(Message, &[u8])>, Malformed> {
-    let Some((body_length, fields_length, order)) = lengths(input)? else {
-        return Ok(None);
-    };
-    let header_length = FIXED_HEADER_BYTES
-        .checked_add(size_of::<u32>())
-        .and_then(|length| length.checked_add(fields_length))
-        .and_then(|length| length.checked_next_multiple_of(8));
-    let length = header_length.and_then(|length| length.checked_add(body_length));
-    let (Some(header_length), Some(length)) = (header_length, length) else {
-        return Err(Malformed);
-    };
-    if length > MOST_BYTES {
-        return Err(Malformed);
+impl Extent {
+    /// Read the extent of the message that the input begins with. `Ok(None)` if the bytes
+    /// that say so have yet to come.
+    pub(super) fn of(input: &[u8]) -> Result<Option<Self>, Malformed> {
+        let Some((body, fields, order)) = lengths(input)? else {
+            return Ok(None);
+        };
+        let header = FIXED_HEADER_BYTES
+            .checked_add(size_of::<u32>())
+            .and_then(|length| length.checked_add(fields))
+            .and_then(|length| length.checked_next_multiple_of(8));
+        let whole = header.and_then(|header| header.checked_add(body));
+        match (header, whole) {
+            (Some(header), Some(whole)) if whole <= MOST_BYTES => Ok(Some(Self {
+                order,
+                header,
+                whole,
+            })),
+            _ => Err(Malformed),
+        }
     }
-    let Some((message, rest)) = take_bytes(input, length) else {
-        return Ok(None);
-    };
-    let (header, body) = take_bytes(message, header_length).ok_or(Malformed)?;
-    let message = read_message(header, body, order).ok_or(Malformed)?;
-    Ok(Some((message, rest)))
 }
 
 /// How long the body and the fields of the header are, once the bytes that say so are
@@ -146,20 +178,15 @@ fn lengths(input: &[u8]) -> Result<Option<(usize, usize, ByteOrder)>, Malformed>
     Ok(lengths())
 }
 
-fn read_message(header: &[u8], body: &[u8], order: ByteOrder) -> Option<Message> {
-    let (_order, rest) = take_u8(header)?;
-    let (kind, _) = take_u8(rest)?;
-    let kind = match kind {
-        1 => Kind::Call,
-        2 => Kind::Return,
-        3 => Kind::Error,
-        4 => Kind::Signal,
-        _ => return None,
-    };
-    let fields = Reader::new(header, order).values("yyyyuua(yv)")?;
+/// Read a whole message. `None` if it is of a kind or holds a value that nobody here reads.
+pub(super) fn read_message(bytes: &[u8], extent: Extent) -> Option<Message> {
+    let (header, body) = take_bytes(bytes, extent.header)?;
+    let fields = Reader::new(header, extent.order).values("yyyyuua(yv)")?;
     let mut message = Message {
-        kind,
+        kind: kind_of(header)?,
+        sender: String::new(),
         path: String::new(),
+        interface: String::new(),
         member: String::new(),
         error_name: String::new(),
         reply_serial: None,
@@ -172,13 +199,27 @@ fn read_message(header: &[u8], body: &[u8], order: ByteOrder) -> Option<Message>
         };
         match (*code, value) {
             (PATH, Value::Text(path)) => message.path.clone_from(path),
+            (INTERFACE, Value::Text(interface)) => message.interface.clone_from(interface),
             (MEMBER, Value::Text(member)) => message.member.clone_from(member),
             (ERROR_NAME, Value::Text(name)) => message.error_name.clone_from(name),
             (REPLY_SERIAL, Value::U32(serial)) => message.reply_serial = Some(*serial),
+            (SENDER, Value::Text(sender)) => message.sender.clone_from(sender),
             (SIGNATURE, Value::Text(text)) => signature = text,
             _ => {}
         }
     }
-    message.values = Reader::new(body, order).values(signature)?;
+    message.values = Reader::new(body, extent.order).values(signature)?;
     Some(message)
+}
+
+fn kind_of(header: &[u8]) -> Option<Kind> {
+    let (_order, rest) = take_u8(header)?;
+    let (kind, _) = take_u8(rest)?;
+    Some(match kind {
+        1 => Kind::Call,
+        2 => Kind::Return,
+        3 => Kind::Error,
+        4 => Kind::Signal,
+        _ => return None,
+    })
 }
