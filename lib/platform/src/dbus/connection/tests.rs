@@ -1,4 +1,4 @@
-use super::{Connection, NAME_OWNER_CHANGED, Wait};
+use super::{Connection, LONGEST_LINE, LONGEST_MESSAGE, NAME_OWNER_CHANGED, Wait};
 use crate::dbus::{Body, Call, Kind, Value, fake::FakeBus};
 use command_extra::CommandExtra;
 use pretty_assertions::assert_eq;
@@ -198,4 +198,45 @@ fn a_bus_that_does_not_read_is_given_up() {
     let _peer = bus.accept();
     let result = result.recv_timeout(Duration::from_secs(10)).unwrap();
     assert_eq!(result.unwrap_err().kind(), ErrorKind::TimedOut);
+}
+
+/// Connect in the background to a bus that answers the first line with this.
+fn turned_away(answer: &str) -> ErrorKind {
+    let bus = FakeBus::start();
+    let address = bus.address();
+    thread::scope(|scope| {
+        let client = scope.spawn(|| Connection::open(&address, patience()).map(drop));
+        bus.turn_away(answer);
+        client.join().unwrap().unwrap_err().kind()
+    })
+}
+
+#[test]
+fn a_bus_can_refuse_the_user() {
+    let kind = turned_away("REJECTED EXTERNAL\r\n");
+    assert_eq!(kind, ErrorKind::PermissionDenied);
+}
+
+#[test]
+fn a_line_without_an_end_is_not_collected_for_ever() {
+    let line = "x".repeat(LONGEST_LINE + 1);
+    assert_eq!(turned_away(&line), ErrorKind::InvalidData);
+}
+
+#[test]
+fn a_message_that_is_too_long_is_skipped() {
+    let bus = FakeBus::start();
+    let address = bus.address();
+    let signal = thread::scope(|scope| {
+        let client = scope.spawn(|| {
+            let mut connection = Connection::open(&address, patience()).unwrap();
+            connection.next_signal(patience()).unwrap()
+        });
+        let mut peer = bus.accept();
+        let too_long = "x".repeat(LONGEST_MESSAGE);
+        peer.signal(NAME_OWNER_CHANGED, &Body::new().text(&too_long));
+        peer.signal(NAME_OWNER_CHANGED, &Body::new().text("short"));
+        client.join().unwrap()
+    });
+    assert_eq!(signal.values, [Value::Text("short".to_owned())]);
 }

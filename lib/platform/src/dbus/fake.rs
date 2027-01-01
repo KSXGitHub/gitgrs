@@ -63,13 +63,26 @@ impl FakeBus {
         format!("unix:path={}", socket(self.directory.path()).display())
     }
 
-    /// Wait for a client, and go through what every connection begins with.
-    pub(crate) fn accept(&self) -> Peer {
+    fn wait_for_client(&self) -> UnixStream {
         let mut clients = [PollFd::new(&self.listener, PollFlags::IN)];
         let patience = Timespec::try_from(PATIENCE).unwrap();
         assert_eq!(poll(&mut clients, Some(&patience)), Ok(1), "no client came");
-        let (mut stream, _) = self.listener.accept().unwrap();
+        let (stream, _) = self.listener.accept().unwrap();
         stream.set_read_timeout(Some(PATIENCE)).unwrap();
+        stream
+    }
+
+    /// Wait for a client, and say something else than that it is welcome.
+    pub(crate) fn turn_away(&self, answer: &str) {
+        let mut stream = self.wait_for_client();
+        stream.write_all(answer.as_bytes()).unwrap();
+        // The client would find an error in the place of the answer if this did not read.
+        std::io::copy(&mut stream, &mut std::io::sink()).unwrap();
+    }
+
+    /// Wait for a client, and go through what every connection begins with.
+    pub(crate) fn accept(&self) -> Peer {
+        let mut stream = self.wait_for_client();
         let mut lines = BufReader::new(stream.try_clone().unwrap());
         let mut read_line = || {
             let mut line = String::new();

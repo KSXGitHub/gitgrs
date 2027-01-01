@@ -8,7 +8,8 @@ use gitgrs_raster::{Canvas, PixelRect, PixelSize};
 use pieces::pieces;
 use rustix::net::{AddressFamily, getsockname};
 use segment::{Segment, bytes_of};
-use std::{iter::once, mem::take};
+use stale::Stale;
+use std::iter::once;
 use x11rb::{
     connection::{Connection, RequestConnection},
     errors::ConnectionError,
@@ -24,6 +25,7 @@ use x11rb::{
 
 mod pieces;
 mod segment;
+mod stale;
 
 /// Passing memory to the server by file descriptor came with this version of MIT-SHM.
 const SHM_WITH_DESCRIPTORS: (u16, u16) = (1, 2);
@@ -35,17 +37,13 @@ const REQUEST_HEADER_BYTES: usize = 32;
 /// its other clients waiting.
 const MOST_PIXELS_PER_REQUEST: usize = 256 * 1024;
 
-/// More areas than this take longer to ask for than the area around them.
-const MOST_AREAS: usize = 64;
-
 pub(crate) struct Presenter<'display> {
     display: &'display Display,
     window: Window,
     gc: Gcontext,
     /// `None` where pixels have to travel through the connection.
     segment: Option<Segment>,
-    /// The areas of the canvas that the window does not show yet.
-    stale: Vec<PixelRect>,
+    stale: Stale,
     /// Whether the server is still drawing what it was last given.
     is_drawing: bool,
 }
@@ -65,7 +63,7 @@ impl<'display> Presenter<'display> {
             window,
             gc,
             segment,
-            stale: Vec::new(),
+            stale: Stale::default(),
             is_drawing: false,
         })
     }
@@ -76,11 +74,7 @@ impl<'display> Presenter<'display> {
     }
 
     pub(crate) fn mark_stale(&mut self, areas: impl IntoIterator<Item = PixelRect>) {
-        self.stale.extend(areas);
-        if self.stale.len() > MOST_AREAS {
-            let around = take(&mut self.stale).into_iter().reduce(union);
-            self.stale.extend(around);
-        }
+        self.stale.add(areas);
     }
 
     /// Show the stale areas, or keep them for later while the server is still drawing.
@@ -88,11 +82,7 @@ impl<'display> Presenter<'display> {
         if self.is_drawing {
             return Ok(());
         }
-        let areas: Vec<_> = take(&mut self.stale)
-            .into_iter()
-            .map(|area| area.intersect(canvas.size().into()))
-            .filter(|area| !area.is_empty())
-            .collect();
+        let areas = self.stale.take_within(canvas.size());
         let Some(last) = areas.len().checked_sub(1) else {
             return Ok(());
         };
@@ -236,15 +226,6 @@ fn shares_memory(display: &Display) -> Result<bool, ConnectionError> {
     Ok(version.is_some_and(|version| {
         (version.major_version, version.minor_version) >= SHM_WITH_DESCRIPTORS
     }))
-}
-
-fn union(one: PixelRect, other: PixelRect) -> PixelRect {
-    PixelRect {
-        left: one.left.min(other.left),
-        top: one.top.min(other.top),
-        right: one.right.max(other.right),
-        bottom: one.bottom.max(other.bottom),
-    }
 }
 
 fn coordinate(pixel: u16) -> i16 {
