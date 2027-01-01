@@ -27,6 +27,9 @@ pub struct CommitRequest {
     /// It is cleaned with [`tidy_message`] first.
     pub message: String,
     pub position: Position,
+    /// The [`staged_tree`] that the user has seen. If the index makes another one by now, the
+    /// commit fails with [`ChangeError::IndexMoved`]. What a hook stages after that is in it.
+    pub tree: Option<TreeId>,
     /// Without one, it is the author of the commit that is amended or picked, or else
     /// the configured one.
     pub author: Option<Signature>,
@@ -61,6 +64,13 @@ pub struct Committed {
     pub hook: HookOutcome,
 }
 
+/// What the index holds now, as the tree of a commit that no hook has changed.
+pub fn staged_tree(repository: &Repository) -> ChangeResult<TreeId> {
+    let local = repository.local();
+    let index = snapshot(&local)?;
+    write_tree(&local, &index)
+}
+
 /// Commit the index to the branch that is checked out, or to a detached `HEAD`.
 ///
 /// During a merge, a cherry-pick or a revert, this finishes it.
@@ -71,6 +81,11 @@ pub fn commit(
 ) -> ChangeResult<Committed> {
     let local = repository.local();
     let run = Run::prepare(repository, &local, request, cancel)?;
+    if let Some(seen) = request.tree
+        && seen != staged_tree(repository)?
+    {
+        return Err(ChangeError::IndexMoved);
+    }
     run.pre_commit()?;
     let tree = run.tree()?;
     let message = run.encoded(&run.message()?)?;

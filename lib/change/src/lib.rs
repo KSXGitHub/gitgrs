@@ -11,7 +11,9 @@ pub use branch::{
     unset_upstream,
 };
 pub use checkout::{CheckoutTarget, checkout};
-pub use commit::{CommitRequest, Committed, InitialMessage, Position, commit, initial_message};
+pub use commit::{
+    CommitRequest, Committed, InitialMessage, Position, commit, initial_message, staged_tree,
+};
 pub use commit_object::Signing;
 pub use config::{ConfigFile, UserConfig, set_config_value, set_config_values};
 pub use conflict::{Conflicts, checkout_conflicts};

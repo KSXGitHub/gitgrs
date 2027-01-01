@@ -51,6 +51,8 @@ pub enum ChangeError {
         expected: Option<CommitId>,
         found: Option<CommitId>,
     },
+    #[display("another program changed what is staged in the meantime")]
+    IndexMoved,
     #[display("the file {_0} changed in the meantime")]
     #[error(ignore)]
     ContentMoved(RepoPath),
