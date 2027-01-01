@@ -1,8 +1,8 @@
 use super::{RefUpdate, RefUpdateKind, prune};
 use crate::{
     RemoteError, RemoteResult, RemoteUrl, Session,
+    ancestry::{Ancestry, commit_graph},
     keep_file::{KeepFile, KeepFiles},
-    push::is_ancestor,
     transfer_progress::TransferProgress,
     transport::{Link, Purpose, connect},
 };
@@ -111,7 +111,7 @@ impl Transfer<'_> {
             .map_err(explain)?;
         let update_refs = updated_refs(outcome.status);
         session.check_cancelled()?;
-        updates.extend(self.describe(&update_refs, &ref_map, &before)?);
+        updates.extend(self.describe(&update_refs, &ref_map, &before, session)?);
         let missing_tags = missing_tags(repository, &update_refs, &ref_map);
         Ok(Transferred::Done(Received {
             ref_map,
@@ -125,7 +125,10 @@ impl Transfer<'_> {
         outcome: &Outcome,
         ref_map: &RefMap,
         before: &BTreeMap<BString, ObjectId>,
+        session: &Session,
     ) -> RemoteResult<Vec<RefUpdate>> {
+        let commit_graph = commit_graph(self.remote.repo());
+        let mut ancestry = Ancestry::new(self.remote.repo(), commit_graph.as_ref(), session);
         let mut updates = Vec::new();
         for (update, mapping) in outcome.updates.iter().zip(&ref_map.mappings) {
             let is_tag_on_the_side = matches!(mapping.spec_index, SpecIndex::Implicit(_))
@@ -140,9 +143,11 @@ impl Transfer<'_> {
                 Mode::RejectedTagUpdate if is_tag_on_the_side => continue,
                 Mode::New => RefUpdateKind::New,
                 Mode::FastForward => RefUpdateKind::FastForward,
-                Mode::Forced if self.loses_nothing(old, new)? => RefUpdateKind::FastForward,
+                Mode::Forced if self.loses_nothing(&mut ancestry, old, new)? => {
+                    RefUpdateKind::FastForward
+                }
                 Mode::Forced => RefUpdateKind::Forced,
-                Mode::RejectedNonFastForward if self.loses_nothing(old, new)? => {
+                Mode::RejectedNonFastForward if self.loses_nothing(&mut ancestry, old, new)? => {
                     self.move_ref(name, old, new)?;
                     RefUpdateKind::FastForward
                 }
@@ -160,7 +165,12 @@ impl Transfer<'_> {
 
     /// Whether the old commit is still reachable from the new one. The library misses that if
     /// a commit claims to be older than its parents.
-    fn loses_nothing(&self, old: Option<ObjectId>, new: Option<ObjectId>) -> RemoteResult<bool> {
+    fn loses_nothing(
+        &self,
+        ancestry: &mut Ancestry<'_>,
+        old: Option<ObjectId>,
+        new: Option<ObjectId>,
+    ) -> RemoteResult<bool> {
         let (Some(old), Some(new)) = (old, new) else {
             return Ok(false);
         };
@@ -170,7 +180,7 @@ impl Transfer<'_> {
                 return Ok(false);
             }
         }
-        is_ancestor(repository, old, new)
+        ancestry.is_ancestor(old, new)
     }
 
     fn move_ref(

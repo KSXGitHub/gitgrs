@@ -3,7 +3,10 @@ use super::{
     advertisement::Advertisement,
     report_status::{Report, Verdict},
 };
-use crate::RemoteResult;
+use crate::{
+    RemoteResult, Session,
+    ancestry::{Ancestry, commit_graph},
+};
 use gitgrs_git::{RefKind, RefName};
 use gix::{ObjectId, Repository, bstr::BString, objs::Kind};
 
@@ -43,10 +46,13 @@ impl Plan {
         repository: &Repository,
         specs: &[PushSpec],
         advertisement: &Advertisement,
+        session: &Session,
     ) -> RemoteResult<Self> {
+        let commit_graph = commit_graph(repository);
+        let mut ancestry = Ancestry::new(repository, commit_graph.as_ref(), session);
         specs
             .iter()
-            .map(|spec| Planned::new(repository, spec, advertisement))
+            .map(|spec| Planned::new(repository, spec, advertisement, &mut ancestry))
             .collect::<RemoteResult<_>>()
             .map(Self)
     }
@@ -107,6 +113,7 @@ impl Planned {
         repository: &Repository,
         spec: &PushSpec,
         advertisement: &Advertisement,
+        ancestry: &mut Ancestry<'_>,
     ) -> RemoteResult<Self> {
         let (source, new) = match &spec.source {
             None => ("(delete)".into(), None),
@@ -126,7 +133,8 @@ impl Planned {
         let status = if old == new && new.is_some() {
             Some(PushStatus::UpToDate)
         } else {
-            rejection(repository, spec, &command, advertisement)?.map(PushStatus::Rejected)
+            rejection(repository, spec, &command, advertisement, ancestry)?
+                .map(PushStatus::Rejected)
         };
         Ok(Self {
             command,
@@ -141,6 +149,7 @@ fn rejection(
     spec: &PushSpec,
     command: &Command,
     advertisement: &Advertisement,
+    ancestry: &mut Ancestry<'_>,
 ) -> RemoteResult<Option<Rejection>> {
     let is_stale = spec
         .expected
@@ -156,7 +165,7 @@ fn rejection(
         return Ok((!can_delete).then_some(Rejection::CannotDelete));
     };
     match command.old {
-        Some(old) if !spec.force => lost_commits(repository, &command.name, old, new),
+        Some(old) if !spec.force => lost_commits(repository, ancestry, &command.name, old, new),
         _ => Ok(None),
     }
 }
@@ -164,6 +173,7 @@ fn rejection(
 /// Why a ref must not move from `old` to `new` unless this is forced.
 fn lost_commits(
     repository: &Repository,
+    ancestry: &mut Ancestry<'_>,
     name: &RefName,
     old: ObjectId,
     new: ObjectId,
@@ -179,15 +189,6 @@ fn lost_commits(
             return Ok(Some(Rejection::NotACommit));
         }
     }
-    let is_fast_forward = is_ancestor(repository, old, new)?;
+    let is_fast_forward = ancestry.is_ancestor(old, new)?;
     Ok((!is_fast_forward).then_some(Rejection::NonFastForward))
-}
-
-pub(crate) fn is_ancestor(
-    repository: &Repository,
-    ancestor: ObjectId,
-    descendant: ObjectId,
-) -> RemoteResult<bool> {
-    let bases = repository.merge_bases_many(ancestor, &[descendant])?;
-    Ok(bases.iter().any(|base| *base == ancestor))
 }

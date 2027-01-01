@@ -22,6 +22,7 @@ pub use push::{
 pub use session::Session;
 pub use url::{RemoteUrl, target_directory_name};
 
+mod ancestry;
 mod clone;
 mod config;
 mod credentials;

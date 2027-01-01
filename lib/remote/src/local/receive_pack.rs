@@ -1,6 +1,7 @@
 use super::tips;
 use crate::{
     HookCall, HookRunner, RemoteError, RemoteResult, Session,
+    ancestry::{Ancestry, commit_graph},
     hook::{self, HookOutcome},
     keep_file::KeepFile,
     objects::{Selection, missing_objects},
@@ -143,9 +144,11 @@ impl ReceivePack {
         if !hooks.run("pre-receive", Vec::new(), request.lines(hash))? {
             request.refuse_all("pre-receive hook declined");
         }
+        let commit_graph = commit_graph(repository);
+        let mut ancestry = Ancestry::new(repository, commit_graph.as_ref(), &self.session);
         for received in request.accepted() {
             let Command { name, .. } = &received.command;
-            received.refusal = rules::refusal(repository, &received.command)?;
+            received.refusal = rules::refusal(repository, &mut ancestry, &received.command)?;
             let arguments = vec![
                 name.as_bstr().to_owned(),
                 received.command.old_id(hash).to_string().into(),
