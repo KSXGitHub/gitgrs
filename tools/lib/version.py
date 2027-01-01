@@ -51,6 +51,19 @@ def manifest_version(text: str) -> str:
     return version
 
 
+def with_version(text: str, chosen: str) -> str:
+    """The manifest with `workspace.package.version` set to `chosen`."""
+    if not is_version(chosen):
+        raise VersionError(f"{chosen!r} is not a version")
+    stated = manifest_version(text)
+    opening, heading, section = text.partition("[workspace.package]\n")
+    replaced = section.replace(f'version = "{stated}"', f'version = "{chosen}"', 1)
+    changed = f"{opening}{heading}{replaced}"
+    if manifest_version(changed) != chosen:
+        raise VersionError(f"{MANIFEST} spells its version in a way this tool does not replace")
+    return changed
+
+
 def lockfile_versions(text: str) -> dict[str, str]:
     """The locked version of each workspace member, which are the packages without a source."""
     packages = _parse(text, LOCKFILE).get("package", [])

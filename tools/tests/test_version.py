@@ -73,6 +73,21 @@ class ManifestVersion(unittest.TestCase):
             version.manifest_version("[workspace")
 
 
+class WithVersion(unittest.TestCase):
+    def test_replaces_the_workspace_version_alone(self) -> None:
+        before = '[other]\nversion = "1.2.3"\n[workspace.package]\nrust-version = "1.9"\nversion = "1.2.3"\n'
+        after = '[other]\nversion = "1.2.3"\n[workspace.package]\nrust-version = "1.9"\nversion = "1.2.4-rc.1"\n'
+        self.assertEqual(version.with_version(before, "1.2.4-rc.1"), after)
+
+    def test_refuses_what_is_not_a_version(self) -> None:
+        with self.assertRaises(VersionError):
+            version.with_version('[workspace.package]\nversion = "1.2.3"\n', "v1.2.4")
+
+    def test_refuses_a_spelling_it_cannot_replace(self) -> None:
+        with self.assertRaises(VersionError):
+            version.with_version("[workspace.package]\nversion = '1.2.3'\n", "1.2.4")
+
+
 class LockfileVersions(unittest.TestCase):
     def test_reads_the_members_and_leaves_the_dependencies_out(self) -> None:
         self.assertEqual(version.lockfile_versions(LOCKFILE), {"gitgrs": "1.2.3-rc.1"})
