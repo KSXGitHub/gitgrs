@@ -89,12 +89,17 @@ pub(super) fn paint_extent(painter: &Painter, rect: Rect, extent: Option<Extent>
     let font = FontId::proportional(TEXT_SIZE);
     let stat = match extent {
         None => return,
-        Some(Extent::Binary) => {
+        Some(extent @ (Extent::Binary | Extent::Large)) => {
+            let text = if extent == Extent::Binary {
+                "binary"
+            } else {
+                "large"
+            };
             let font = FontId::proportional(SMALL_TEXT_SIZE);
             painter.text(
                 rect.center(),
                 Align2::CENTER_CENTER,
-                "binary",
+                text,
                 font,
                 theme.ink.dim,
             );
@@ -150,7 +155,7 @@ fn show_tabs(
     theme: &Theme,
 ) -> f32 {
     let image = file.shows_image();
-    let current = (!image).then(|| file.mode.unwrap_or(mode));
+    let current = (!image).then(|| file.wishes.mode.unwrap_or(mode));
     let has_image = file.has_drawing();
     let tabs = TABS.into_iter();
     let tabs = tabs.filter(|(mode, _)| mode.is_some() || has_image);

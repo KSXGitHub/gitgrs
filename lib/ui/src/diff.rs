@@ -14,7 +14,7 @@ use crate::{
     widget::inside,
 };
 use content::{DiffOptions, Extent};
-use egui::{Align2, Event, FontId, Id, Pos2, Rect, Response, Ui, pos2, vec2};
+use egui::{Align2, Button, Event, FontId, Id, Pos2, Rect, Response, TextWrapMode, Ui, pos2, vec2};
 use file::{FileBlock, FileStyle};
 use gitgrs_diff::{Text, Whitespace};
 use gitgrs_git::{FileChange, GitError, Repository};
@@ -110,11 +110,24 @@ impl DiffSettings<'_> {
     }
 }
 
-/// Draw what is said in the place of the lines of a file.
-fn paint_notice(ui: &Ui, position: Pos2, notice: &str, theme: &Theme) {
+/// Draw what is said in the place of the lines of a file, and a button if they wait for the user
+/// to ask for them.
+fn show_notice(ui: &mut Ui, file: &mut FileBlock, position: Pos2, theme: &Theme) {
+    let Some(notice) = file.notice() else {
+        return;
+    };
     let font = FontId::proportional(TEXT_SIZE);
     let painter = ui.painter();
-    painter.text(position, Align2::LEFT_CENTER, notice, font, theme.ink.dim);
+    let place = painter.text(position, Align2::LEFT_CENTER, notice, font, theme.ink.dim);
+    if !file.is_held_back() {
+        return;
+    }
+    let corner = pos2(place.right() + 12.0, place.center().y - 13.0);
+    let rect = Rect::from_min_size(corner, vec2(150.0, 26.0));
+    let button = Button::new("Show the changes").wrap_mode(TextWrapMode::Extend);
+    if ui.put(rect, button).clicked() {
+        file.show_all();
+    }
 }
 
 impl DiffView {
@@ -344,10 +357,8 @@ impl DiffView {
                 let rect = Rect::from_x_y_ranges(rect, view.y(body_top)..=view.y(bottom));
                 file.image.show(ui, rect, env);
             }
-            if let Some(notice) = file.notice() {
-                let position = pos2(view.rect.left() + 116.0, view.y(body_top) + grid.cell.y);
-                paint_notice(ui, position, notice, env.theme);
-            }
+            let position = pos2(view.rect.left() + 116.0, view.y(body_top) + grid.cell.y);
+            show_notice(ui, file, position, env.theme);
         }
         // The header stays in sight as long as any of the lines under it.
         let lowest = span.end.saturating_sub(header::HEIGHT.into());

@@ -208,7 +208,7 @@ impl PickedFile {
         let is_same = |content: &Content, text: &Text| match content {
             Content::Missing => text.bytes().is_empty(),
             Content::Text(bytes) => bytes == text.bytes(),
-            Content::Converted(_) | Content::Binary { .. } => false,
+            Content::Converted(_) | Content::Binary { .. } | Content::TooLarge { .. } => false,
         };
         is_same(old, &self.diff.old) && is_same(new, &self.diff.new)
     }

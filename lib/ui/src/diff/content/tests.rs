@@ -1,4 +1,4 @@
-use super::{Comparison, DiffOptions, Extent, measure, read};
+use super::{Comparison, DiffOptions, Extent, MOST_BYTES, MOST_LINES, measure, read};
 use gitgrs_diff::{LineStat, Whitespace};
 use gitgrs_fixture::Fixture;
 use gitgrs_git::{FileChange, Repository};
@@ -17,13 +17,22 @@ fn changes(fixture: &Fixture) -> (Repository, Vec<FileChange>) {
     (repository, changes)
 }
 
+/// How much of the only file of the last commit has changed.
+fn extent(fixture: &Fixture) -> Extent {
+    let (repository, changes) = changes(fixture);
+    let mut reader = repository.content_reader().expect("read contents");
+    let extent = measure(&mut reader, &changes[0], Whitespace::Compare);
+    extent.expect("read the file")
+}
+
 /// Say what there is to see about each file of the last commit.
 fn outline(fixture: &Fixture, options: DiffOptions) -> Vec<String> {
     let (repository, changes) = changes(fixture);
     let mut reader = repository.content_reader().expect("read contents");
-    let describe = |change: &FileChange| match read(&mut reader, change, options) {
+    let describe = |change: &FileChange| match read(&mut reader, change, options, false) {
         Ok(Comparison::Text(diff)) => format!("{} changes", diff.blocks.len()),
         Ok(Comparison::Picture) => "a picture".to_owned(),
+        Ok(Comparison::Large(text)) => format!("large: {text}"),
         Ok(Comparison::Notice(notice)) => notice,
         Err(error) => error.to_string(),
     };
@@ -92,4 +101,61 @@ fn lines_are_counted_on_both_sides() {
         removed: 2,
     };
     assert_eq!(extents, [Extent::Binary, Extent::Lines(stat)]);
+}
+
+#[test]
+fn a_pdf_is_binary_even_if_it_looks_like_text() {
+    let fixture = Fixture::new();
+    fixture.commit("Begin");
+    fixture.commit_file("manual", "%PDF-1.7\ntext\n", "Add a manual");
+    assert_eq!(outline(&fixture, DiffOptions::default()), ["Binary file"]);
+    assert_eq!(extent(&fixture), Extent::Binary);
+}
+
+#[test]
+fn a_file_that_git_does_not_look_at_is_called_too_large() {
+    let fixture = Fixture::new();
+    fixture.git(["config", "core.bigFileThreshold", "1m"]);
+    fixture.commit("Begin");
+    fixture.commit_file("large", "text\n".repeat(700_000), "Add a large file");
+    let expected = "The file is too large to be compared: 3 MB";
+    assert_eq!(outline(&fixture, DiffOptions::default()), [expected]);
+    assert_eq!(extent(&fixture), Extent::Large);
+}
+
+/// The lines are only compared, or handed over, once the user asks for it.
+#[test]
+fn a_file_with_very_much_to_show_waits() {
+    let most = MOST_LINES as usize;
+    let bytes = "line\n".len();
+    for (lines, old, expected) in [
+        (most, 0, None),
+        (most + 1, 0, Some("10001 lines differ.")),
+        // All but one of these are as they were.
+        (MOST_BYTES / 2 / bytes, MOST_BYTES / 2 / bytes - 1, None),
+        (
+            MOST_BYTES / 2 / bytes + 2,
+            MOST_BYTES / 2 / bytes + 1,
+            Some("Both versions together have 32 MB."),
+        ),
+    ] {
+        let fixture = Fixture::new();
+        fixture.commit_file("file", "line\n".repeat(old), "Begin");
+        fixture.commit_file("file", "line\n".repeat(lines), "Change it");
+        let (repository, changes) = changes(&fixture);
+        let mut reader = repository.content_reader().expect("read contents");
+        let options = DiffOptions::default();
+        let mut read = |is_wanted| {
+            let read = read(&mut reader, &changes[0], options, is_wanted);
+            match read.expect("read the file") {
+                Comparison::Large(text) => Some(text),
+                Comparison::Text(_) => None,
+                other => panic!("{other:?}"),
+            }
+        };
+        assert_eq!(read(false).as_deref(), expected);
+        assert_eq!(read(true), None);
+        let is_large = extent(&fixture) == Extent::Large;
+        assert_eq!(is_large, expected.is_some_and(|text| text.contains("MB")));
+    }
 }

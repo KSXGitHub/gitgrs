@@ -1,5 +1,5 @@
 use super::{
-    content::{Comparison, DiffOptions, Extent, TextDiff, read},
+    content::{Comparison, DiffOptions, Extent, MOST_LINES, TextDiff, read},
     image::{ImageDiff, Pane},
     rows::{Colours, DiffRows, DiffStyle, Side},
     selection::Picks,
@@ -22,8 +22,7 @@ pub(crate) struct FileBlock {
     pub(crate) change: Arc<FileChange>,
     pub(crate) extent: Option<Extent>,
     pub(crate) is_open: bool,
-    /// How the user wants to see this one, if not like the others.
-    pub(crate) mode: Option<TextDiffMode>,
+    pub(super) wishes: Wishes,
     /// The block that the keyboard is at.
     pub(crate) current: Option<usize>,
     body: Body,
@@ -32,6 +31,15 @@ pub(crate) struct FileBlock {
     pub(crate) picks: Picks,
     pub(super) renewal: Renewal,
     pub(super) image: ImageDiff,
+}
+
+/// What the user has asked for about one file.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct Wishes {
+    /// How to show this one, if not like the others.
+    pub(super) mode: Option<TextDiffMode>,
+    /// Show it however much there is.
+    shows_all: bool,
 }
 
 /// Whether the body shows what the file holds now.
@@ -52,6 +60,8 @@ enum Body {
     Text(Box<TextBody>),
     /// There is nothing but the pictures.
     Picture,
+    /// It waits for the user to ask for it.
+    Large(String),
     Notice(String),
 }
 
@@ -193,7 +203,7 @@ impl FileBlock {
             change: change.into(),
             extent: None,
             is_open,
-            mode: None,
+            wishes: Wishes::default(),
             current: None,
             body: Body::Unread,
             has_lines: false,
@@ -230,7 +240,7 @@ impl FileBlock {
     pub(super) fn choose(&mut self, mode: Option<TextDiffMode>) {
         self.image.is_chosen = mode.is_none();
         match mode {
-            Some(_) => self.mode = mode,
+            Some(_) => self.wishes.mode = mode,
             // Nobody sees what is selected behind a picture.
             None => self.picks.clear(),
         }
@@ -254,8 +264,10 @@ impl FileBlock {
                 let (repository, change) = (repository.clone(), Arc::clone(&self.change));
                 let (shown, options) = (self.diff().cloned(), style.options);
                 let is_picture = matches!(self.body, Body::Picture);
+                let shows_all = self.wishes.shows_all;
                 let job = move |_: &_, _: &_| {
-                    let comparison = read(&mut repository.content_reader()?, &change, options)?;
+                    let reader = &mut repository.content_reader()?;
+                    let comparison = read(reader, &change, options, shows_all)?;
                     let is_same = match (&comparison, shown) {
                         (Comparison::Text(diff), Some(shown)) => diff.is_like(&shown),
                         (Comparison::Picture, _) => is_picture,
@@ -282,6 +294,7 @@ impl FileBlock {
         self.body = match result {
             Ok(Comparison::Text(diff)) => Body::Text(Box::new(TextBody::new(diff, look))),
             Ok(Comparison::Picture) => Body::Picture,
+            Ok(Comparison::Large(text)) => Body::Large(text),
             Ok(Comparison::Notice(text)) => Body::Notice(text),
             Err(error) => Body::Notice(error.to_string()),
         };
@@ -297,7 +310,7 @@ impl FileBlock {
         match &self.body {
             _ if self.shows_image() => Some(0),
             Body::Text(body) => Some(body.diff.blocks.len()),
-            Body::Picture | Body::Notice(_) => Some(0),
+            Body::Picture | Body::Large(_) | Body::Notice(_) => Some(0),
             Body::Unread | Body::Reading(_) => None,
         }
     }
@@ -330,10 +343,12 @@ impl FileBlock {
                 let heights = body.columns.iter().map(|column| column.area.height(grid));
                 heights.max().unwrap_or_default()
             }
-            Body::Picture | Body::Notice(_) => rows(2),
+            Body::Picture | Body::Large(_) | Body::Notice(_) => rows(2),
             Body::Unread | Body::Reading(_) => match self.extent {
-                Some(Extent::Lines(stat)) => rows(stat.total().saturating_add(7)),
-                Some(Extent::Binary) | None => rows(2),
+                Some(Extent::Lines(stat)) if stat.total() <= MOST_LINES => {
+                    rows(stat.total().saturating_add(7))
+                }
+                _ => rows(2),
             },
         }
     }
@@ -344,9 +359,15 @@ impl FileBlock {
         if matches!(self.body, Body::Unread) {
             let (repository, change) = (repository.clone(), Arc::clone(&self.change));
             let options = style.options;
-            let task = env
-                .spawner
-                .spawn(move |_, _| read(&mut repository.content_reader()?, &change, options));
+            let shows_all = self.wishes.shows_all;
+            let task = env.spawner.spawn(move |_, _| {
+                read(
+                    &mut repository.content_reader()?,
+                    &change,
+                    options,
+                    shows_all,
+                )
+            });
             self.body = Body::Reading(task);
         }
         let look = self.look(style);
@@ -360,7 +381,7 @@ impl FileBlock {
                 body.colour(env, &self.change, style.scheme);
                 None
             }
-            Body::Unread | Body::Picture | Body::Notice(_) => None,
+            Body::Unread | Body::Picture | Body::Large(_) | Body::Notice(_) => None,
         };
         if let Some(result) = result {
             self.show(result, look);
@@ -372,16 +393,27 @@ impl FileBlock {
 
     fn look(&self, style: &FileStyle) -> Look {
         Look {
-            mode: self.mode.unwrap_or(style.mode),
+            mode: self.wishes.mode.unwrap_or(style.mode),
             folds: style.folds,
         }
+    }
+
+    /// Whether the lines wait until the user asks for them.
+    pub(super) fn is_held_back(&self) -> bool {
+        matches!(self.body, Body::Large(_))
+    }
+
+    /// Show the lines, however many there are.
+    pub(super) fn show_all(&mut self) {
+        self.wishes.shows_all = true;
+        self.forget();
     }
 
     /// What to say instead of showing lines.
     pub(crate) fn notice(&self) -> Option<&str> {
         match &self.body {
             _ if self.shows_image() => (!self.image.is_known()).then_some("Loading…"),
-            Body::Notice(text) => Some(text),
+            Body::Large(text) | Body::Notice(text) => Some(text),
             Body::Unread | Body::Reading(_) => Some("Loading…"),
             Body::Text(_) | Body::Picture => None,
         }
