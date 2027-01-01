@@ -139,6 +139,8 @@ pub enum RefOrder {
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct CommitPreferences {
+    /// Set the subject apart, and mark what is past a margin.
+    pub show_markup: bool,
     pub subject_margin: Margin,
     pub body_margin: Margin,
     pub check_spelling: bool,
@@ -258,6 +260,7 @@ impl Default for CommitPreferences {
             column: Bounded::new(column),
         };
         Self {
+            show_markup: true,
             subject_margin: margin(50),
             body_margin: margin(72),
             check_spelling: true,
