@@ -1500,6 +1500,7 @@ dependencies = [
  "gitgrs-settings",
  "gitgrs-text",
  "gitgrs-viewport",
+ "gitgrs-watch",
  "gitgrs-worker",
  "jiff",
  "pipe-trait",

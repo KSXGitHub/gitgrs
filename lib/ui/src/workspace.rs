@@ -8,6 +8,7 @@ use bstr::BString;
 use egui::{Rect, Ui};
 use gitgrs_git::{GitError, Head, RefName, RefSnapshot};
 use gitgrs_settings::{Activity, DefaultSelection};
+use gitgrs_watch::{Watch, WatchError};
 use gitgrs_worker::Task;
 use std::sync::Arc;
 
@@ -17,7 +18,23 @@ pub(crate) struct Workspace {
     pub(crate) heading: Heading,
     pub(crate) activity: Activity,
     pub(crate) history: HistoryView,
-    refresh: Option<Task<Opened, GitError>>,
+    refresh: Option<Refresh>,
+    watching: Watching,
+}
+
+/// Reading the repository again.
+struct Refresh {
+    job: Task<Opened, GitError>,
+    /// Whether to show it even if nothing is different.
+    is_asked_for: bool,
+}
+
+/// Whether the repository is watched for what other programs do to it.
+enum Watching {
+    Off,
+    Starting(Task<Watch, WatchError>),
+    On(Watch),
+    Failed,
 }
 
 /// What the sidebar of the history starts with.
@@ -95,32 +112,81 @@ impl Workspace {
             heading,
             history: HistoryView::new(Arc::clone(&opened), row, env),
             refresh: None,
+            watching: Watching::Off,
             opened,
         }
     }
 
     /// Read the repository again, in the background.
     pub(crate) fn refresh(&mut self, env: &Env<'_>) {
+        self.read_again(env, true);
+    }
+
+    fn read_again(&mut self, env: &Env<'_>, is_asked_for: bool) {
         let repository = self.opened.repository.clone();
-        self.refresh = Some(
-            env.spawner
-                .spawn(move |_, _| Opened::read(repository.reopen()?)),
-        );
+        let job = env
+            .spawner
+            .spawn(move |_, _| Opened::read(repository.reopen()?));
+        let was_asked_for = self.refresh.as_ref().is_some_and(|last| last.is_asked_for);
+        self.refresh = Some(Refresh {
+            job,
+            is_asked_for: is_asked_for || was_asked_for,
+        });
     }
 
     pub(crate) fn poll(&mut self, env: &mut Env<'_>) {
-        let Some(result) = self.refresh.as_mut().and_then(Task::poll) else {
+        self.watch(env);
+        let Some(refresh) = &mut self.refresh else {
             return;
         };
+        let Some(result) = refresh.job.poll() else {
+            return;
+        };
+        let is_asked_for = refresh.is_asked_for;
         self.refresh = None;
         match result {
             Ok(opened) => {
-                self.opened = Arc::new(opened);
-                self.heading = self.opened.heading();
-                self.history.update(Arc::clone(&self.opened), env);
+                if is_asked_for || opened.differs_from(&self.opened) {
+                    self.opened = Arc::new(opened);
+                    self.heading = self.opened.heading();
+                    self.history.update(Arc::clone(&self.opened), env);
+                }
             }
             Err(error) => env.report(Notice::error("The repository could not be read", &error)),
         }
+    }
+
+    /// Notice what other programs do to the repository, if the preferences ask for it.
+    fn watch(&mut self, env: &mut Env<'_>) {
+        if !env.preferences.interface.watch_repository {
+            self.watching = Watching::Off;
+            return;
+        }
+        match &mut self.watching {
+            Watching::Off => {
+                let location = self.opened.repository.location();
+                let waker = env.spawner.waker().clone();
+                let start = move |_: &_, _: &_| Watch::start(location, waker);
+                self.watching = Watching::Starting(env.spawner.spawn(start));
+            }
+            Watching::Starting(task) => match task.poll() {
+                Some(Ok(watch)) => self.watching = Watching::On(watch),
+                Some(Err(error)) => {
+                    self.watching = Watching::Failed;
+                    let title = "Changes made by other programs will not be noticed";
+                    env.report(Notice::error(title, &error));
+                }
+                None => {}
+            },
+            Watching::On(watch) if watch.poll().is_empty() => {}
+            Watching::On(_) => self.read_again(env, false),
+            Watching::Failed => {}
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn is_watching(&self) -> bool {
+        matches!(self.watching, Watching::On(_))
     }
 
     /// Whether the search bar is there, or nothing where there is nothing to search.
@@ -135,3 +201,6 @@ impl Workspace {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

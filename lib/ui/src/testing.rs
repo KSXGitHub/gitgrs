@@ -86,6 +86,10 @@ impl Stage {
         self.app.listen_to(questions);
     }
 
+    pub(crate) fn is_watching(&self) -> bool {
+        self.app.is_watching()
+    }
+
     /// Draw one frame.
     pub(crate) fn frame(&mut self) {
         let size = vec2(WIDTH.into(), HEIGHT.into());

@@ -67,6 +67,12 @@ impl Spawner {
         Ok(Self { queue, waker })
     }
 
+    /// What tells the owner of the jobs to look for results.
+    #[must_use]
+    pub fn waker(&self) -> &Waker {
+        &self.waker
+    }
+
     /// Run a job that computes: it waits for a free thread and gives one answer.
     pub fn spawn<Value, Failure>(
         &self,

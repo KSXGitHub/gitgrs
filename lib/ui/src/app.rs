@@ -131,6 +131,11 @@ impl App {
         self.overlay.questions = questions;
     }
 
+    #[cfg(test)]
+    pub(crate) fn is_watching(&self) -> bool {
+        matches!(&self.screen, Screen::Workspace(workspace) if workspace.is_watching())
+    }
+
     fn open(&mut self, path: PathBuf) {
         let read = move |_: &_, _: &_| Opened::read(Repository::discover(&path)?);
         self.screen = Screen::Opening(self.tools.spawner.spawn(read));

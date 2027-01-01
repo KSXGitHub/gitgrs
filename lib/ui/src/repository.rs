@@ -68,6 +68,11 @@ impl Opened {
         })
     }
 
+    /// Whether there is anything new to show.
+    pub(crate) fn differs_from(&self, other: &Self) -> bool {
+        self.snapshot != other.snapshot || self.settings != other.settings
+    }
+
     /// Every branch of every remote.
     pub(crate) fn remote_branches(&self) -> Vec<RefName> {
         let names = self.snapshot.refs.iter().map(|reference| &reference.name);
