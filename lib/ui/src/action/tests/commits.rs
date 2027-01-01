@@ -80,7 +80,7 @@ fn a_merge_is_neither_picked_nor_made_a_patch() {
     stage.finish_jobs();
     stage.finish_jobs();
     assert_eq!(stage.opened_file(), None);
-    assert!(!stage.shows("Create Patch"), "the item is off");
+    assert!(!stage.shows("Create patch"), "the item is off");
 }
 
 #[test]
@@ -94,7 +94,7 @@ fn a_commit_is_pushed_to_a_branch_of_another_name() {
     stage.click("Smart");
     // There is no name that could be guessed.
     stage.click("Push");
-    assert!(stage.shows("Push Reference"));
+    assert!(stage.shows("Push reference"));
     assert!(!stage.shows("is not a valid name"));
     let label = stage.find("Remote reference").left_bottom();
     stage.click_at(label + egui::vec2(60.0, 20.0));
@@ -121,8 +121,8 @@ fn a_column_is_shown_or_hidden_from_the_menu() {
     ] {
         stage.key(Modifiers::NONE, Key::Escape);
         stage.secondary_click_at(egui::pos2(1340.0, 69.0));
-        stage.wait_for("Visible Columns");
-        stage.click("Visible Columns");
+        stage.wait_for("Visible columns");
+        stage.click("Visible columns");
         stage.frame();
         stage.click_last(column);
         stage.frame();

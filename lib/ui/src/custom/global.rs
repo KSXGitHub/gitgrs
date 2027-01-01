@@ -26,7 +26,7 @@ pub(crate) fn show(opened: &Arc<Opened>, env: &mut Env<'_>) {
 
 impl Dialog for GlobalActions {
     fn title(&self) -> String {
-        "Global Actions".to_owned()
+        "Global actions".to_owned()
     }
 
     fn show(&mut self, ui: &mut Ui, env: &mut Env<'_>) -> Step {

@@ -129,8 +129,8 @@ impl AuthorForm {
 impl Form for AuthorForm {
     fn title(&self) -> String {
         match &self.local {
-            Some(local) => format!("{}: Author Details", local.name),
-            None => "Author Details".to_owned(),
+            Some(local) => format!("{}: Author details", local.name),
+            None => "Author details".to_owned(),
         }
     }
 

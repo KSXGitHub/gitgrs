@@ -117,10 +117,10 @@ impl Sidebar {
             let spinner = if is_reading { 26.0 } else { 0.0 };
             let field = TextEdit::singleline(&mut self.filter)
                 .id(*FILTER)
-                .hint_text("Filter Files")
+                .hint_text("Filter files")
                 .desired_width(ui.available_width() - spinner);
             let response = ui.add(field);
-            response.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, "Filter Files"));
+            response.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, "Filter files"));
             if is_reading {
                 ui.add(Spinner::new().size(16.0));
             }

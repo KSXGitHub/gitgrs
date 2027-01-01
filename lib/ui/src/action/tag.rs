@@ -31,7 +31,7 @@ pub(super) fn create(opened: &Opened, at: CommitId, env: &mut Env<'_>) {
 
 impl Form for CreateTag {
     fn title(&self) -> String {
-        "Create Tag".to_owned()
+        "Create tag".to_owned()
     }
 
     fn confirm(&self) -> &'static str {

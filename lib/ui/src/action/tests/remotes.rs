@@ -129,7 +129,7 @@ fn a_remote_needs_a_url_and_a_name_that_is_free() {
     stage.click("Cancel");
     wait_to_close(&mut stage, "Edit “origin”");
     choose(&mut stage, "Remotes", "Add a new remote…");
-    stage.wait_for("Create Remote");
+    stage.wait_for("Create remote");
     stage.write("taken");
     stage.key(Modifiers::NONE, Key::Enter);
     stage.finish_jobs();
@@ -182,7 +182,7 @@ fn a_branch_of_a_remote_is_checked_out_with_a_local_one() {
         stage.double_click("origin");
         stage.wait_for("topic");
         choose_in_sidebar(&mut stage, "topic", "Checkout…");
-        stage.wait_for("Checkout Remote Branch");
+        stage.wait_for("Checkout remote branch");
         stage.picture("checkout-remote");
         if !tracks {
             stage.click("Track remote branch");
@@ -207,7 +207,7 @@ fn a_branch_keeps_a_name_that_is_not_utf_8_when_it_is_checked_out() {
     stage.double_click("origin");
     stage.wait_for("caf�");
     choose_in_sidebar(&mut stage, "caf�", "Checkout…");
-    stage.wait_for("Checkout Remote Branch");
+    stage.wait_for("Checkout remote branch");
     stage.click_last("Checkout");
     stage.wait_for("“caf�” is checked out.");
     assert_eq!(commit_of_cafe(&fixture), commit_of_cafe(&remote));
@@ -221,7 +221,7 @@ fn a_local_branch_is_not_overwritten_by_that_of_a_remote() {
     stage.secondary_click_at(place);
     stage.wait_for("Checkout…");
     stage.click("Checkout…");
-    stage.wait_for("Checkout Remote Branch");
+    stage.wait_for("Checkout remote branch");
     stage.click_last("Checkout");
     stage.wait_for("Failed to create branch");
     assert_eq!(fixture.git(["rev-parse", "feature"]), before);
@@ -260,7 +260,7 @@ fn nothing_is_pushed_from_a_repository_without_remotes() {
     stage.click("Push “feature”…");
     stage.frame();
     assert!(
-        !stage.shows("Push Reference"),
+        !stage.shows("Push reference"),
         "there is nowhere to push to",
     );
 }

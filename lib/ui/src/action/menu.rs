@@ -273,7 +273,7 @@ impl Menu<'_> {
             Action::CreateBranch(reference.commit)
         });
         if let Some(branch) = &branch {
-            self.item(ui, "Set Upstream branch…", None, || {
+            self.item(ui, "Set upstream branch…", None, || {
                 Action::SetUpstream(branch.clone())
             });
         }
@@ -422,7 +422,7 @@ impl Menu<'_> {
     }
 
     fn choose_columns(&mut self, ui: &mut Ui) {
-        ui.menu_button("Visible Columns", |ui| {
+        ui.menu_button("Visible columns", |ui| {
             for column in Column::ALL {
                 let is_shown = self.columns.contains(&column);
                 self.check(ui, column_title(column), is_shown, || {

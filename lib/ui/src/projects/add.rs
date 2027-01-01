@@ -15,7 +15,7 @@ use std::{
 
 /// Let the user choose a directory to add to the list.
 pub(crate) fn choose(env: &mut Env<'_>) {
-    DirectoryDialog::new("Add Repository", "Add", env.user.home.clone())
+    DirectoryDialog::new("Add repository", "Add", env.user.home.clone())
         .with_option("Scan for all git repositories from this directory")
         .may_be_new()
         .then(add, env);
@@ -23,7 +23,7 @@ pub(crate) fn choose(env: &mut Env<'_>) {
 
 /// Let the user choose a repository to open in this window.
 pub(crate) fn choose_to_open(env: &mut Env<'_>) {
-    DirectoryDialog::new("Open Repository", "Open", env.user.home.clone())
+    DirectoryDialog::new("Open repository", "Open", env.user.home.clone())
         .then(|chosen, env| env.emit(Effect::Open(chosen.path)), env);
 }
 

@@ -150,7 +150,7 @@ fn a_repository_that_is_gone_is_told_in_the_place_of_the_files() {
     stage.picture("gone");
     fs::rename(&away, &git_dir).expect("move it back");
     stage.key(Modifiers::NONE, Key::Escape);
-    stage.click("Try Again");
+    stage.click("Try again");
     stage.wait_for("Unstaged (3)");
 }
 

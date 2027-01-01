@@ -188,7 +188,7 @@ impl PushForm {
     fn show_options(&mut self, ui: &mut Ui, env: &Env<'_>) {
         let can_follow = self.follower().is_some();
         ui.add_enabled_ui(can_follow, |ui| {
-            ui.checkbox(&mut self.sets_upstream, "Set Upstream");
+            ui.checkbox(&mut self.sets_upstream, "Set upstream");
         });
         ui.checkbox(&mut self.force, "Force");
         ui.horizontal(|ui| {
@@ -209,7 +209,7 @@ impl PushForm {
 
 impl Form for PushForm {
     fn title(&self) -> String {
-        "Push Reference".to_owned()
+        "Push reference".to_owned()
     }
 
     fn confirm(&self) -> &'static str {

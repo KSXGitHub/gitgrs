@@ -39,16 +39,16 @@ fn the_menu_of_a_repository_does_what_it_says() {
     let fixture = Fixture::new();
     let mut stage = opened(&fixture);
     stage.key(Modifiers::NONE, Key::F10);
-    stage.wait_for("Open Externally");
+    stage.wait_for("Open externally");
     stage.settled_picture("menu");
     stage.key(Modifiers::NONE, Key::F10);
-    assert!(!stage.shows("Open Externally"), "F10 closes the menu again");
-    choose(&mut stage, "Open Externally");
+    assert!(!stage.shows("Open externally"), "F10 closes the menu again");
+    choose(&mut stage, "Open externally");
     assert_eq!(stage.opened_file(), Some(fixture.path()));
     fixture.commit_file("two.txt", "", "Go on");
     choose(&mut stage, "Reload");
     stage.wait_for("Go on");
-    choose(&mut stage, "New Window");
+    choose(&mut stage, "New window");
     assert!(
         stage
             .commands
@@ -68,10 +68,10 @@ fn the_menu_shows_the_dialogs_as_well() {
     }
     let mut stage = opened(&fixture);
     for (item, text) in [
-        ("Global Actions", "Build"),
+        ("Global actions", "Build"),
         ("Preferences", "Fill in the push dialog with a guess"),
-        ("Author Details", "E-mail"),
-        ("Keyboard Shortcuts", "Back to the projects"),
+        ("Author details", "E-mail"),
+        ("Keyboard shortcuts", "Back to the projects"),
         ("About gitgrs", "Version"),
     ] {
         choose(&mut stage, item);
@@ -127,7 +127,7 @@ fn a_bare_repository_opens_externally_as_well() {
         let mut commands = stage.commands.iter();
         commands.any(|command| matches!(command, WindowCommand::SetTitle(_)))
     });
-    choose(&mut stage, "Open Externally");
+    choose(&mut stage, "Open externally");
     assert_eq!(stage.opened_file(), Some(fixture.path() as &Path));
 }
 
@@ -177,7 +177,7 @@ fn tab_passes_the_buttons_of_the_window_by() {
 fn a_key_that_deletes_a_word_elsewhere_does_not_close_the_window_under_a_dialog() {
     let mut stage = Stage::start(Start::default());
     stage.key(Modifiers::COMMAND, Key::Questionmark);
-    stage.wait_for("Keyboard Shortcuts");
+    stage.wait_for("Keyboard shortcuts");
     stage.key(Modifiers::COMMAND, Key::W);
     assert!(!stage.commands.contains(&WindowCommand::Close));
 }
@@ -209,11 +209,11 @@ fn a_window_closes_once_a_change_has_been_taken_back() {
 fn keys_show_one_dialog_at_a_time() {
     let mut stage = Stage::start(Start::default());
     stage.key(Modifiers::COMMAND, Key::Questionmark);
-    stage.wait_for("Keyboard Shortcuts");
+    stage.wait_for("Keyboard shortcuts");
     stage.settled_picture("shortcuts");
     stage.key(Modifiers::COMMAND, Key::Comma);
     stage.key(Modifiers::NONE, Key::Escape);
-    assert!(!stage.shows("Keyboard Shortcuts") && !stage.shows("Preferences"));
+    assert!(!stage.shows("Keyboard shortcuts") && !stage.shows("Preferences"));
 }
 
 #[test]
@@ -243,7 +243,7 @@ fn a_missing_name_leads_to_the_author_details() {
     stage.wait_for("Missing author details");
     stage.settled_picture("missing-author");
     assert!(stage.shows("The committer has no name"));
-    stage.click("Author Details…");
+    stage.click("Author details…");
     stage.wait_for("Override global details");
 }
 

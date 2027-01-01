@@ -11,7 +11,7 @@ use std::{ffi::OsStr, fs};
 /// The dialog for pushing a ref.
 fn pushing(stage: &mut Stage, name: &str) {
     choose_in_sidebar(stage, name, &format!("Push “{name}”…"));
-    stage.wait_for("Push Reference");
+    stage.wait_for("Push reference");
 }
 
 /// `feature` has another commit here than on the remote, so that neither has both.
@@ -41,7 +41,7 @@ fn commits_are_only_lost_once_the_user_agrees() {
     let (fixture, remote, there) = diverged();
     let mut stage = opened(&fixture);
     let here = fixture.git(["rev-parse", "feature"]);
-    for (button, expected) in [("Cancel", &there), ("Push force", &here)] {
+    for (button, expected) in [("Cancel", &there), ("Force push", &here)] {
         pushing(&mut stage, "feature");
         stage.click("Force");
         stage.click("Push");
@@ -93,7 +93,7 @@ fn the_target_is_spelled_in_full_if_the_user_wants_to() {
     stage.click("Custom");
     // A short name is none in full.
     stage.click("Push");
-    assert!(stage.shows("Push Reference"));
+    assert!(stage.shows("Push reference"));
     let fields = stage.find_all("refs/heads/feature");
     assert!(fields.is_empty());
     let label = stage.find("Remote reference").left_bottom();
@@ -135,7 +135,7 @@ fn the_only_remote_is_chosen_from_the_start() {
     assert!(stage.shows("origin"));
     stage.write("elsewhere");
     stage.click("Push");
-    wait_to_close(&mut stage, "Push Reference");
+    wait_to_close(&mut stage, "Push reference");
     stage.wait_until("the branch", |_| {
         ask_git(&remote, &["rev-parse", "--verify", "elsewhere"]).is_some()
     });
@@ -163,7 +163,7 @@ fn the_guess_is_remembered_and_can_be_had_again() {
     stage.click("Restart");
     stage.frame();
     stage.click("Cancel");
-    wait_to_close(&mut stage, "Push Reference");
+    wait_to_close(&mut stage, "Push reference");
     pushing(&mut stage, "feature");
     assert_eq!(fields(&stage), 1, "the next dialog guesses at once");
 }
@@ -176,7 +176,7 @@ fn what_a_server_says_about_a_push_that_it_takes_can_be_read() {
     pushing(&mut stage, "feature");
     stage.click("Smart");
     stage.click("Push");
-    stage.wait_for("Push Output");
+    stage.wait_for("Push output");
     assert!(stage.shows("deployed to staging"));
     assert!(!remote.git(["branch", "--list", "feature"]).is_empty());
 }
@@ -196,7 +196,7 @@ fn with_two_remotes() -> (Fixture, [Fixture; 2]) {
 fn push_and_follow(stage: &mut Stage) {
     pushing(stage, "feature");
     stage.click("Smart");
-    stage.click("Set Upstream");
+    stage.click("Set upstream");
     stage.click("Push");
 }
 

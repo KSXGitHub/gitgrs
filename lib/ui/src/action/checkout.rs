@@ -64,7 +64,7 @@ pub(super) fn checkout_remote(opened: &Arc<Opened>, name: &RefName, env: &mut En
 
 impl Form for CheckoutRemote {
     fn title(&self) -> String {
-        "Checkout Remote Branch".to_owned()
+        "Checkout remote branch".to_owned()
     }
 
     fn confirm(&self) -> &'static str {

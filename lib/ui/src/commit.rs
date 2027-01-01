@@ -460,7 +460,7 @@ fn show_problem(
         let reason = RichText::new(&problem.text).color(env.theme.ink.dim);
         ui.add(Label::new(reason).selectable(true).wrap());
         ui.add_space(8.0);
-        let again = Button::new("Try Again");
+        let again = Button::new("Try again");
         ui.add_enabled(!is_reading, again).clicked()
     });
     shown.inner

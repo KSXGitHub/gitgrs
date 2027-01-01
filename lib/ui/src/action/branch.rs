@@ -56,7 +56,7 @@ pub(super) fn create(opened: &Arc<Opened>, at: CommitId, env: &mut Env<'_>) {
 
 impl Form for CreateBranch {
     fn title(&self) -> String {
-        "Create Branch".to_owned()
+        "Create branch".to_owned()
     }
 
     fn confirm(&self) -> &'static str {
@@ -206,11 +206,11 @@ pub(super) fn ref_field(
 
 impl Form for SetUpstream {
     fn title(&self) -> String {
-        format!("Set Upstream of “{}”", self.branch)
+        format!("Set upstream of “{}”", self.branch)
     }
 
     fn confirm(&self) -> &'static str {
-        "Set Upstream"
+        "Set upstream"
     }
 
     fn show(&mut self, ui: &mut Ui, _: &mut Env<'_>) -> bool {

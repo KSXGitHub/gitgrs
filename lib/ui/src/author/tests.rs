@@ -14,8 +14,8 @@ fn global(stage: &Stage) -> String {
 /// Show the dialog through the menu.
 fn show(stage: &mut Stage) {
     stage.key(Modifiers::NONE, Key::F10);
-    stage.wait_for("Author Details");
-    stage.click("Author Details");
+    stage.wait_for("Author details");
+    stage.click("Author details");
     stage.wait_for("E-mail address");
 }
 
@@ -93,8 +93,8 @@ fn a_broken_configuration_is_reported() {
     let mut stage = Stage::with_home();
     fs::write(stage.user_home().join(".gitconfig"), "[user\n").expect("write the file");
     stage.key(Modifiers::NONE, Key::F10);
-    stage.wait_for("Author Details");
-    stage.click("Author Details");
+    stage.wait_for("Author details");
+    stage.click("Author details");
     stage.wait_for("The author details could not be read");
 }
 
