@@ -48,7 +48,7 @@ pub(crate) struct FailedLink {
 impl WindowHandle {
     /// Bring the window to the front and give it the focus.
     pub fn raise(&self) {
-        self.tell(|news| news.is_raised = true);
+        self.change_news(|news| news.is_raised = true);
     }
 
     /// Draw a frame soon.
@@ -65,7 +65,7 @@ impl WindowHandle {
     }
 
     pub(crate) fn want_frame_at(&self, time: Instant) {
-        self.tell(|news| {
+        self.change_news(|news| {
             news.frame_at = Some(news.frame_at.map_or(time, |earlier| earlier.min(time)));
         });
     }
@@ -81,8 +81,8 @@ impl WindowHandle {
         });
     }
 
-    /// Change the news and wake the window.
-    pub(crate) fn tell(&self, change: impl FnOnce(&mut News)) {
+    /// Change what [`Self::take_news`] returns, and wake the window.
+    pub(crate) fn change_news(&self, change: impl FnOnce(&mut News)) {
         change(&mut self.news());
         // It fails only when the counter is full, and then the window wakes anyway.
         let _ = write(&self.shared.wake, &1_u64.to_ne_bytes());

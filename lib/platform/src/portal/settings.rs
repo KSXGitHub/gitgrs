@@ -62,7 +62,7 @@ fn watch(bus: &str, handle: &WindowHandle, stop: &PipeReader) -> io::Result<()> 
     let mut portal = reply.sender;
     loop {
         let current = settings.clone();
-        handle.tell(|news| news.portal_settings = Some(current));
+        handle.change_news(|news| news.portal_settings = Some(current));
         loop {
             let signal = connection.next_signal(Wait {
                 deadline: None,

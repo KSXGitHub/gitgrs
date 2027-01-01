@@ -208,7 +208,7 @@ impl EventLoop<'_> {
             .spawn(move || {
                 if let Err(error) = portal.open_uri(&uri) {
                     let reason = error.to_string();
-                    handle.tell(|news| news.failed_links.push(FailedLink { uri, reason }));
+                    handle.change_news(|news| news.failed_links.push(FailedLink { uri, reason }));
                 }
             });
     }

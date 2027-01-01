@@ -76,7 +76,7 @@ impl Shared {
         let fonts = self.fonts.get_or_init(self.load);
         while let Some(wanted) = self.take_wanted() {
             if fonts.search(&wanted) {
-                self.window.tell(|news| news.has_new_fonts = true);
+                self.window.change_news(|news| news.has_new_fonts = true);
             }
         }
     }
