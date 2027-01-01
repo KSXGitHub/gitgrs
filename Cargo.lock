@@ -1827,6 +1827,7 @@ dependencies = [
  "jiff",
  "pipe-trait",
  "pretty_assertions",
+ "rustix",
  "tempfile",
  "text-block-macros",
  "unicode-segmentation",

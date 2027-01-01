@@ -7,10 +7,12 @@ use crate::{
 use gitgrs_git::looks_like_repository;
 use gitgrs_worker::Cancel;
 use std::{
-    fs::{self, DirEntry},
-    io,
+    fs, io,
     path::{Path, PathBuf},
 };
+use tree::delete_repository;
+
+mod tree;
 
 /// How many paths a question names before the rest is only counted.
 const LISTED: usize = 10;
@@ -94,29 +96,7 @@ fn delete_sources(path: &Path, home: &Path, cancel: &Cancel) -> io::Result<()> {
     if fs::symlink_metadata(path)?.is_symlink() {
         return fs::remove_file(path);
     }
-    delete_directory(path, cancel)
-}
-
-/// What is in a directory, the git directory last, so that a repository of which a part
-/// cannot be deleted stays one.
-fn in_order_of_deletion(path: &Path) -> io::Result<Vec<DirEntry>> {
-    let mut entries = fs::read_dir(path)?.collect::<io::Result<Vec<_>>>()?;
-    entries.sort_by_key(|entry| entry.file_name() == ".git");
-    Ok(entries)
-}
-
-fn delete_directory(path: &Path, cancel: &Cancel) -> io::Result<()> {
-    for entry in in_order_of_deletion(path)? {
-        if cancel.is_cancelled() {
-            return Err(io::Error::other("cancelled with a part of it deleted"));
-        }
-        if entry.file_type()?.is_dir() {
-            fs::remove_dir_all(entry.path())?;
-        } else {
-            fs::remove_file(entry.path())?;
-        }
-    }
-    fs::remove_dir(path)
+    delete_repository(path, &|| !cancel.is_cancelled())
 }
 
 #[cfg(test)]
