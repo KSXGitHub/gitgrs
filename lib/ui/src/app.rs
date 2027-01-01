@@ -90,6 +90,12 @@ enum Screen {
     Workspace(Box<Workspace>),
 }
 
+/// One more than there are processors, because some of the jobs wait for the disk.
+pub(crate) fn job_threads() -> NonZeroUsize {
+    let processors = thread::available_parallelism();
+    processors.unwrap_or(NonZeroUsize::MIN).saturating_add(1)
+}
+
 impl App {
     /// # Errors
     ///
@@ -97,10 +103,6 @@ impl App {
     pub fn new(context: &Context, files: Arc<Files>, start: Start) -> Result<Self, SpawnError> {
         let waker = context.clone();
         let waker = Waker::new(move || waker.request_repaint());
-        // One more than there are processors, because some of the jobs wait for the disk.
-        let threads = thread::available_parallelism()
-            .unwrap_or(NonZeroUsize::MIN)
-            .saturating_add(1);
         let theme = Theme::dark();
         theme.apply(context);
         let (credentials, questions) = credentials(waker.clone());
@@ -109,7 +111,7 @@ impl App {
             files,
             user: Arc::new(User::current()),
             background: Spawner::new(BACKGROUND_THREADS, waker.clone())?,
-            spawner: Spawner::new(threads, waker)?,
+            spawner: Spawner::new(job_threads(), waker)?,
             theme,
         };
         Ok(Self {

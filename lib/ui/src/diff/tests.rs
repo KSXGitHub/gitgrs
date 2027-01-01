@@ -118,6 +118,36 @@ fn the_keyboard_goes_from_change_to_change() {
 }
 
 #[test]
+fn a_step_waits_for_the_one_before_it() {
+    let fixture = Fixture::new();
+    change_lines(&fixture, &["one", "two"], &[5, 30]);
+    let mut stage = Stage::open(&fixture);
+    stage.wait_for("Expand all");
+    let jobs = stage.hold_jobs();
+    for _ in 0..3 {
+        stage.key(Modifiers::ALT, Key::ArrowDown);
+    }
+    stage.wait_for("Loading");
+    drop(jobs);
+    stage.wait_for("two after 05");
+}
+
+#[test]
+fn a_file_that_is_closed_while_it_is_read_is_not_gone_to() {
+    let fixture = Fixture::new();
+    change_lines(&fixture, &["one", "two"], &[5]);
+    let mut stage = Stage::open(&fixture);
+    stage.wait_for("Expand all");
+    let jobs = stage.hold_jobs();
+    stage.key(Modifiers::ALT, Key::ArrowDown);
+    stage.wait_for("Loading");
+    stage.click("one");
+    stage.key(Modifiers::ALT, Key::ArrowDown);
+    drop(jobs);
+    stage.wait_for("one after 05");
+}
+
+#[test]
 fn a_file_is_found_in_the_working_directory() {
     let fixture = Fixture::new();
     fixture.commit_file("directory/name", "text\n", "Begin");
