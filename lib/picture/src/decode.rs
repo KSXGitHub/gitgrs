@@ -55,7 +55,7 @@ impl Bitmap {
     }
 }
 
-fn check_size(width: u32, height: u32) -> Result<(), PictureError> {
+pub(crate) fn check_size(width: u32, height: u32) -> Result<(), PictureError> {
     let count = u64::from(width).saturating_mul(height.into());
     if count > MOST_PIXELS {
         return Err(PictureError::TooLarge { width, height });
