@@ -1,7 +1,7 @@
-use crate::{RemoteError, RemoteResult, RemoteUrl, Session, transport::ChosenBy};
+use crate::{RemoteError, RemoteResult, RemoteUrl, Session, local, transport::ChosenBy};
 use destination::Destination;
 use gitgrs_git::Repository;
-use gix::{bstr::BString, create};
+use gix::{bstr::BString, create, url::Scheme};
 use receive::Source;
 use std::{io, path::Path};
 
@@ -49,6 +49,10 @@ pub fn clone(
     session.check_cancelled()?;
     let url = url.absolute()?;
     let destination = Destination::claim(destination)?;
+    if *url.scheme() == Scheme::File {
+        // Once the new repository is there, a URL of the same place would lead to it.
+        local::open(&url)?;
+    }
     let kind = if options.bare {
         create::Kind::Bare
     } else {
