@@ -30,8 +30,12 @@ fn the_activity_is_up_to_the_preferences_unless_it_is_named() {
             "{arguments:?}",
         );
     }
-    let unknown = parse(&["--activity", "dance"]).unwrap_err();
-    assert_eq!(unknown.kind(), ErrorKind::InvalidValue);
+    for (name, unknown) in [("dance", Some("dance")), ("", None), ("commit", None)] {
+        let arguments = parse(&["--activity", name]).unwrap();
+        assert_eq!(arguments.unknown_activity(), unknown);
+    }
+    let unknown = parse(&["--activity", "dance"]).unwrap();
+    assert_eq!(unknown.activity(), None);
 }
 
 #[test]
@@ -56,8 +60,15 @@ fn one_part_of_the_history_is_chosen() {
             "{arguments:?}",
         );
     }
-    let several = parse(&["--all", "--tags"]).unwrap_err();
-    assert_eq!(several.kind(), ErrorKind::ArgumentConflict);
+    for (arguments, selection) in [
+        (["-s", "topic", "-t"], StartSelection::Tags),
+        (["-s", "topic", "-r"], StartSelection::Remotes),
+        (["-t", "-r", "-b"], StartSelection::Branches),
+        (["-t", "-b", "-a"], StartSelection::AllCommits),
+    ] {
+        let first = parse(&arguments).unwrap().selection();
+        assert_eq!(first, selection, "{arguments:?}");
+    }
 }
 
 #[test]

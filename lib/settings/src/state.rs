@@ -7,6 +7,9 @@ pub struct WindowState {
     pub width: f32,
     pub height: f32,
     pub is_maximized: bool,
+    /// How much larger everything is drawn than the desktop asks for. The sizes here are
+    /// those without it.
+    pub zoom: f32,
     pub history_sidebar: f32,
     pub staging_sidebar: f32,
     /// The width of the details beside the list of commits.
@@ -22,6 +25,7 @@ impl Default for WindowState {
             width: 1366.0,
             height: 960.0,
             is_maximized: false,
+            zoom: 1.0,
             history_sidebar: 250.0,
             staging_sidebar: 315.0,
             details: 700.0,

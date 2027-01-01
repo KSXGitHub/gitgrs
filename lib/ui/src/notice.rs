@@ -18,6 +18,30 @@ pub(crate) struct Notice {
     pub(crate) remedy: Option<Remedy>,
 }
 
+/// The notices that the user has not closed yet.
+#[derive(Default)]
+pub(crate) struct Notices(Vec<Notice>);
+
+impl Notices {
+    /// Show a notice before the others, which come back once it is closed.
+    pub(crate) fn push(&mut self, notice: Notice) {
+        self.0.retain(|known| *known != notice);
+        self.0.push(notice);
+    }
+
+    pub(crate) fn top(&self) -> Option<&Notice> {
+        self.0.last()
+    }
+
+    pub(crate) fn close(&mut self) {
+        self.0.pop();
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.0.clear();
+    }
+}
+
 /// What the user can do about a [`Notice`].
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Remedy {

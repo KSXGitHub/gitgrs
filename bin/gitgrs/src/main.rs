@@ -24,7 +24,7 @@ use std::{
     process::ExitCode,
     sync::Arc,
 };
-use windows::{Desktop, Windows};
+use windows::{Desktop, Problem, Windows};
 
 mod arguments;
 mod edge;
@@ -40,7 +40,14 @@ mod windows;
 static ALLOCATOR: MiMalloc = MiMalloc;
 
 fn main() -> ExitCode {
-    let arguments = Arguments::parse();
+    let arguments = match Arguments::try_parse() {
+        Ok(arguments) => arguments,
+        Err(answer) => {
+            drop(answer.print());
+            // The help and the version are answers of this kind too.
+            return ExitCode::from(u8::from(answer.use_stderr()));
+        }
+    };
     let place = Place {
         directory: Path::new("."),
         git_dir: env::var_os("GIT_DIR").filter(|value| !value.is_empty()),
@@ -58,7 +65,16 @@ fn main() -> ExitCode {
     if startup.windows.is_empty() {
         return ExitCode::FAILURE;
     }
-    match show(startup.windows) {
+    let mut problems = Vec::new();
+    if let Some(name) = arguments.unknown_activity() {
+        let problem = Problem {
+            title: format!("There is no activity called {name}"),
+            text: "There are “history” and “commit”.".to_owned(),
+        };
+        complain(&problem.title);
+        problems.push(problem);
+    }
+    match show(startup.windows, problems) {
         Ok(more) if failures.saturating_add(more) == 0 => ExitCode::SUCCESS,
         Ok(_) => ExitCode::FAILURE,
         Err(failure) => {
@@ -73,10 +89,16 @@ fn complain(failure: &(impl Display + ?Sized)) {
 }
 
 /// Show windows until the last one has closed, and count what went wrong.
-fn show(starts: Vec<Start>) -> Result<usize, Box<dyn Error>> {
+fn show(starts: Vec<Start>, mut problems: Vec<Problem>) -> Result<usize, Box<dyn Error>> {
     let (files, broken) = Files::of_user()?;
     broken.iter().for_each(complain);
-    let problems = broken.iter().map(ToString::to_string).collect();
+    if !broken.is_empty() {
+        let reasons: Vec<_> = broken.iter().map(ToString::to_string).collect();
+        problems.push(Problem {
+            title: "Some settings could not be read".to_owned(),
+            text: reasons.join("\n"),
+        });
+    }
     let files = Arc::new(files);
     let failures = Windows::<Desktop>::new(Arc::clone(&files), problems).run(starts);
     failures.iter().for_each(complain);

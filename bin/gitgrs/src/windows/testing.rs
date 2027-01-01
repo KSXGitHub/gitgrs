@@ -1,6 +1,6 @@
 //! A window's view of the other windows, for the tests of a window.
 
-use super::{News, Seat, WindowId};
+use super::{News, Problem, Seat, WindowId};
 use crossbeam_channel::{Receiver, unbounded};
 use gitgrs_settings::Files;
 use std::{
@@ -26,13 +26,13 @@ pub(crate) struct Told {
 }
 
 /// A seat in a program without a window.
-pub(crate) fn seat(files: Arc<Files>, problems: &[&str]) -> (Seat<()>, Others) {
+pub(crate) fn seat(files: Arc<Files>, problems: &[Problem]) -> (Seat<()>, Others) {
     let (sender, news) = unbounded();
     let is_quitting = Arc::new(AtomicBool::new(false));
     let seat = Seat {
         id: 1,
         files,
-        problems: problems.iter().map(ToString::to_string).collect(),
+        problems: problems.to_vec(),
         news: sender,
         is_quitting: Arc::clone(&is_quitting),
     };

@@ -43,6 +43,9 @@ pub enum WindowCommand {
     ShowFile(PathBuf),
     /// Offer a text to the middle mouse button.
     SetPrimarySelection(String),
+    /// Name the fonts that the contents of files can be shown in, with
+    /// [`App::offer_text_fonts`](crate::App::offer_text_fonts).
+    ListTextFonts,
     /// Show the contents of files in a font of this family, or in the one of the desktop.
     UseTextFont(Option<String>),
 }

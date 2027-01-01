@@ -5,10 +5,11 @@ use crate::{
     env::{Effect, Env, WindowCommand, WindowInfo},
     external::External,
     header::{self, Header, Place, Side},
-    notice::Notice,
+    notice::{Notice, Notices},
     operation::{self, Operation, Outcome},
     projects::ProjectsView,
     repository::Opened,
+    text_font,
     theme::Theme,
     user::User,
     workspace::{StartSelection, Workspace},
@@ -69,7 +70,7 @@ struct Tools {
 /// What is shown on top of the screen.
 struct Overlay {
     questions: Questions,
-    notice: Option<Notice>,
+    notices: Notices,
     dialogs: Vec<Box<dyn Dialog>>,
     operations: Vec<Operation>,
     /// Jobs that are not shown.
@@ -80,7 +81,7 @@ impl Overlay {
     fn new(questions: Questions) -> Self {
         Self {
             questions,
-            notice: None,
+            notices: Notices::default(),
             dialogs: Vec::new(),
             operations: Vec::new(),
             awaited: Vec::new(),
@@ -195,7 +196,7 @@ impl App {
 
     /// Show the user that something outside of the app went wrong.
     pub fn report(&mut self, title: impl Into<String>, reason: &(impl Display + 'static)) {
-        self.overlay.notice = Some(Notice::error(title, reason));
+        self.overlay.notices.push(Notice::error(title, reason));
     }
 
     /// The directory of the repository that is open.
@@ -203,6 +204,22 @@ impl App {
     pub fn repository(&self) -> Option<PathBuf> {
         let opened = self.screen.opened()?;
         Some(opened.repository.location().root().to_owned())
+    }
+
+    /// Whether a repository is on its way to the screen.
+    #[must_use]
+    pub fn is_opening(&self) -> bool {
+        self.openings.is_busy()
+    }
+
+    /// Say which families of a fixed width the user can choose from.
+    pub fn offer_text_fonts(&self, context: &Context, families: Vec<String>) {
+        text_font::offer(context, families);
+    }
+
+    /// Say why the font that the user has chosen is not in use, or that it is.
+    pub fn judge_text_font(&self, context: &Context, problem: Option<String>) {
+        text_font::judge(context, problem);
     }
 
     /// Draw the window, and say what it asks of the window system.
@@ -217,7 +234,7 @@ impl App {
             if let Some(workspace) = app.openings.poll(env) {
                 *app.screen = Screen::Workspace(Box::new(workspace));
             }
-            keys::react(ui, app.screen, &mut app.overlay.notice, env);
+            keys::react(ui, app.screen, &mut app.overlay.notices, env);
             let Parts {
                 screen,
                 projects,
@@ -229,7 +246,7 @@ impl App {
                 workspace.poll(env);
             }
             let (bar, body) = rect.split_top_bottom_at_y(rect.top() + header::HEIGHT);
-            let body = show_notice(&mut overlay.notice, ui, body, env);
+            let body = show_notice(&mut overlay.notices, ui, body, env);
             match (openings.progress(), screen) {
                 (Some(opening), _) => opening.show(ui, bar, body, env),
                 (None, Screen::Projects) => show_projects(projects, ui, bar, body, env),
@@ -313,19 +330,19 @@ impl App {
             context.request_repaint();
             match effect {
                 Effect::Window(command) => commands.push(command),
-                Effect::Report(notice) => self.overlay.notice = Some(notice),
+                Effect::Report(notice) => self.overlay.notices.push(notice),
                 Effect::Show(dialog) => self.overlay.dialogs.push(dialog),
                 Effect::Start(operation) => self.overlay.operations.push(operation),
                 Effect::Await(job) => self.overlay.awaited.push(job),
                 Effect::ShowProjects => {
                     self.screen = Screen::Projects;
                     self.projects.refresh();
-                    self.overlay.notice = None;
+                    self.overlay.notices.clear();
                     commands.push(WindowCommand::SetTitle("gitgrs".to_owned()));
                 }
                 Effect::Reload => self.reload(),
                 Effect::Open(path) => {
-                    self.overlay.notice = None;
+                    self.overlay.notices.clear();
                     self.with_env(WindowInfo::default(), |app, env| {
                         app.openings.start(path, app.screen.opened(), env);
                     });
@@ -358,7 +375,7 @@ impl App {
         match self.saving.as_mut().and_then(Task::poll) {
             Some(Err(JobFailure::Failed(error))) => {
                 let notice = Notice::error("The settings could not be saved", &error);
-                self.overlay.notice = Some(notice);
+                self.overlay.notices.push(notice);
                 self.saving = None;
             }
             Some(_) => self.saving = None,
@@ -382,14 +399,14 @@ impl Screen {
 }
 
 /// Draw the message under the header bar if there is one. Returns what it leaves.
-fn show_notice(notice: &mut Option<Notice>, ui: &mut Ui, body: Rect, env: &mut Env<'_>) -> Rect {
-    let Some(shown) = notice else {
+fn show_notice(notices: &mut Notices, ui: &mut Ui, body: Rect, env: &mut Env<'_>) -> Rect {
+    let Some(shown) = notices.top() else {
         return body;
     };
     let builder = UiBuilder::new().max_rect(body);
     let strip = ui.scope_builder(builder, |ui| shown.show(ui, env));
     if strip.inner {
-        *notice = None;
+        notices.close();
     }
     body.with_min_y(strip.response.rect.bottom())
 }

@@ -277,3 +277,18 @@ fn a_bare_repository_has_only_a_history() {
     stage.frame();
     assert!(stage.shows("Begin"));
 }
+
+#[test]
+fn an_earlier_notice_comes_back_when_the_last_one_is_closed() {
+    let mut stage = Stage::start(Start::default());
+    for title in ["First", "Second", "First"] {
+        stage.app.report(title, &"no reason");
+    }
+    for title in ["First", "Second"] {
+        stage.frame();
+        assert!(stage.shows(title));
+        stage.key(Modifiers::NONE, Key::Escape);
+    }
+    stage.frame();
+    assert!(!stage.shows("First") && !stage.shows("Second"));
+}

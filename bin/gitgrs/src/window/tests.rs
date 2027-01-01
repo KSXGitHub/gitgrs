@@ -1,8 +1,11 @@
 use super::{AppWindow, icons};
-use crate::windows::testing::{Others, seat};
+use crate::windows::{
+    Problem,
+    testing::{Others, seat},
+};
 use egui::{
-    ColorImage, Context, Event, Key, Modifiers, OutputCommand, PlatformOutput, RawInput, Rect,
-    Shape, Vec2, vec2,
+    ColorImage, Context, Event, Key, Modifiers, OutputCommand, PlatformOutput, PointerButton,
+    RawInput, Rect, Shape, Vec2, vec2,
 };
 use gitgrs_fixture::Fixture;
 use gitgrs_platform::{App as _, Environment, ThemePreference, Window, WindowRequest, WindowState};
@@ -30,19 +33,27 @@ struct Desk {
     /// What the frames have asked for.
     requests: Vec<WindowRequest>,
     links: Vec<String>,
-    texts: Vec<String>,
+    /// What is on the screen, and where.
+    texts: Vec<(String, Rect)>,
 }
 
-fn texts(shape: &Shape) -> Vec<String> {
+/// The zoom, which changes with the next frame.
+fn zoom_of(context: &Context) -> f32 {
+    let mut output = context.run_ui(RawInput::default(), |_| {});
+    output.textures_delta.clear();
+    context.zoom_factor()
+}
+
+fn texts(shape: &Shape) -> Vec<(String, Rect)> {
     match shape {
-        Shape::Text(text) => vec![text.galley.text().to_owned()],
+        Shape::Text(text) => vec![(text.galley.text().to_owned(), text.visual_bounding_rect())],
         Shape::Vec(shapes) => shapes.iter().flat_map(texts).collect(),
         _ => Vec::new(),
     }
 }
 
 impl Desk {
-    fn open(repository: Option<PathBuf>, problems: &[&str]) -> Self {
+    fn open(repository: Option<PathBuf>, problems: &[Problem]) -> Self {
         let directory = tempdir().unwrap();
         let files = Arc::new(Files::in_directory(directory.path()).0);
         let context = Context::default();
@@ -95,6 +106,34 @@ impl Desk {
         self.links.extend(links);
     }
 
+    fn press(&mut self, modifiers: Modifiers, key: Key) {
+        let key = Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        };
+        self.frame(vec![Event::ModifiersChanged(modifiers), key]);
+        self.frame(vec![Event::ModifiersChanged(Modifiers::NONE)]);
+    }
+
+    /// Click the last text that reads like this.
+    fn click(&mut self, text: &str) {
+        let mut shown = self.texts.iter().rev();
+        let (_, rect) = shown.find(|(shown, _)| shown == text).unwrap();
+        let pos = rect.center();
+        let button = |pressed| Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        self.frame(vec![Event::PointerMoved(pos)]);
+        self.frame(vec![button(true)]);
+        self.frame(vec![button(false)]);
+    }
+
     /// Have the app ask for something in a frame.
     fn command(&mut self, command: WindowCommand) {
         let Self { app, window, .. } = self;
@@ -120,7 +159,7 @@ impl Desk {
 
     fn wait_for(&mut self, text: &str) {
         self.wait_until(text, |desk| {
-            desk.texts.iter().any(|shown| shown.contains(text))
+            desk.texts.iter().any(|(shown, _)| shown.contains(text))
         });
     }
 }
@@ -137,7 +176,7 @@ fn a_repository_gives_the_window_its_title_and_its_place_among_the_others() {
         _ => None,
     });
     assert!(title.is_some_and(|title| title.contains(name)), "{title:?}");
-    assert_eq!(desk.others.told().shown, [Some(fixture.path().to_owned())]);
+    assert_eq!(desk.others.told().shown, [], "they expect this one");
 }
 
 #[test]
@@ -175,15 +214,7 @@ fn the_other_windows_are_opened_and_closed_by_the_program() {
     let told = desk.others.told();
     assert_eq!(told.wanted, [Some("/a".into()), None]);
     assert!(!told.quits);
-    let control = Modifiers::COMMAND;
-    let key = Event::Key {
-        key: Key::Q,
-        physical_key: None,
-        pressed: true,
-        repeat: false,
-        modifiers: control,
-    };
-    desk.frame(vec![Event::ModifiersChanged(control), key]);
+    desk.press(Modifiers::COMMAND, Key::Q);
     assert!(desk.others.told().quits);
     assert!(!desk.requests.contains(&WindowRequest::Close));
     desk.others.quit();
@@ -212,22 +243,40 @@ fn a_link_is_opened_by_egui() {
 }
 
 #[test]
-fn a_font_that_is_not_installed_is_reported() {
+fn a_window_that_fails_to_show_a_repository_gives_it_up() {
+    let mut desk = Desk::open(Some("/gitgrs/is/not/there".into()), &[]);
+    desk.frame(Vec::new());
+    desk.wait_for("could not be opened");
+    assert_eq!(desk.others.told().shown, [None]);
+}
+
+#[test]
+fn the_user_chooses_among_the_installed_fonts() {
     let mut desk = Desk::open(None, &[]);
     desk.files.preferences.update(|preferences| {
         preferences.interface.monospace_font = Some("gitgrs has no such font".to_owned());
     });
-    desk.wait_for("The font cannot be used");
+    desk.press(Modifiers::COMMAND, Key::Comma);
+    desk.wait_for("Interface");
+    desk.click("Interface");
+    desk.wait_for("The font gitgrs has no such font is not installed.");
 }
 
 #[test]
-fn settings_that_could_not_be_read_are_reported_at_first() {
+fn what_went_wrong_at_the_start_is_reported() {
     let fixture = Fixture::new();
     fixture.commit_file("file", "", "Begin");
-    let mut desk = Desk::open(Some(fixture.path().to_owned()), &["one.toml", "two.toml"]);
+    let problem = |title: &str| Problem {
+        title: title.to_owned(),
+        text: "one\ntwo".to_owned(),
+    };
+    let problems = ["First", "Second"].map(problem);
+    let mut desk = Desk::open(Some(fixture.path().to_owned()), &problems);
     desk.wait_for("Begin");
-    desk.wait_for("Some settings could not be read");
-    desk.wait_for("One.toml\ntwo.toml");
+    desk.wait_for("Second");
+    desk.wait_for("One\ntwo");
+    desk.press(Modifiers::NONE, Key::Escape);
+    desk.wait_for("First");
 }
 
 /// A window that is maximised has the size of the screen, which is not the one to go back to.
@@ -248,6 +297,30 @@ fn the_size_of_the_window_is_kept_for_the_next_one() {
     let kept = files.window.get();
     assert_eq!((kept.width, kept.height), (700.0, 500.0));
     assert!(kept.is_maximized);
+}
+
+#[test]
+fn the_zoom_is_kept_and_does_not_change_the_size() {
+    let mut desk = Desk::open(None, &[]);
+    let files = Arc::clone(&desk.files);
+    desk.context.set_zoom_factor(2.0);
+    desk.resize(WindowState {
+        size: vec2(700.0, 500.0),
+        ..WindowState::default()
+    });
+    desk.frame(Vec::new());
+    drop(desk);
+    let kept = *files.window.get();
+    assert_eq!((kept.width, kept.height), (1400.0, 1000.0));
+    assert_eq!(kept.zoom, 2.0);
+    for (zoom, applied) in [(2.0, 2.0), (1000.0, 4.0), (0.0, 0.5)] {
+        files.window.update(move |window| window.zoom = zoom);
+        let context = Context::default();
+        let (seat, _others) = seat(Arc::clone(&files), &[]);
+        let environment = Environment::default();
+        let _app = AppWindow::new(&context, Start::default(), seat, &environment).unwrap();
+        assert_eq!(zoom_of(&context), applied);
+    }
 }
 
 #[test]

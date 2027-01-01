@@ -2,7 +2,7 @@
 
 use crate::{
     dialog::{Dialog, Step, show_close_button},
-    env::{Effect, Env},
+    env::{Effect, Env, WindowCommand},
 };
 use date_format::DateFormatPicker;
 use egui::{Button, CornerRadius, DragValue, RichText, ScrollArea, Ui, vec2};
@@ -56,6 +56,7 @@ pub(crate) fn show(env: &mut Env<'_>) {
         spelling: SpellingPicker::new(env),
         sample: SchemeSample::default(),
     };
+    env.command(WindowCommand::ListTextFonts);
     env.emit(Effect::Show(Box::new(dialog)));
 }
 

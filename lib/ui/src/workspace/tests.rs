@@ -1,8 +1,8 @@
 use super::{Reason, StartSelection, Workspace};
-use crate::{Start, env::Effect, repository::Opened, testing::Stage};
+use crate::{Start, env::Effect, history::RowKey, repository::Opened, testing::Stage};
 use gitgrs_fixture::Fixture;
-use gitgrs_git::Repository;
-use gitgrs_settings::Activity;
+use gitgrs_git::{RefName, Repository};
+use gitgrs_settings::{Activity, DefaultSelection};
 use pretty_assertions::assert_eq;
 use std::{thread, time::Duration};
 
@@ -83,4 +83,28 @@ fn the_repository_is_read_when_the_window_gets_the_focus() {
     assert!(!stage.shows("made-elsewhere"));
     stage.screen.window.is_focused = true;
     stage.wait_for("made-elsewhere");
+}
+
+#[test]
+fn a_ref_is_found_by_the_names_that_git_takes() {
+    let fixture = Fixture::new();
+    fixture.commit_file("file", "1", "Begin");
+    fixture.git(["update-ref", "refs/remotes/origin/trunk", "HEAD"]);
+    let trunk = "refs/remotes/origin/trunk";
+    fixture.git(["symbolic-ref", "refs/remotes/origin/HEAD", trunk]);
+    let row = |name: &str| {
+        let opened = Opened::read(Repository::open(fixture.path()).unwrap()).unwrap();
+        let selection = StartSelection::Ref(name.into()).resolve(&opened);
+        selection.row(&opened.snapshot, DefaultSelection::AllCommits)
+    };
+    let named = |name: &str| RowKey::Ref(RefName::new(name).unwrap());
+    for name in ["HEAD", "main", "heads/main", "refs/heads/main"] {
+        assert_eq!(row(name), named("refs/heads/main"), "{name}");
+    }
+    for name in ["origin", "origin/trunk"] {
+        assert_eq!(row(name), named(trunk), "{name}");
+    }
+    assert_eq!(row("gone"), RowKey::AllCommits);
+    fixture.git(["switch", "--quiet", "--detach"]);
+    assert_eq!(row("HEAD"), RowKey::DetachedHead);
 }

@@ -1,6 +1,6 @@
 use super::{Page, change, scheme::SchemeSample};
-use crate::dialog::FIRST_FIELD;
-use egui::{ComboBox, TextEdit};
+use crate::text_font::{TextFont, known};
+use egui::ComboBox;
 use gitgrs_highlight::Scheme;
 use gitgrs_settings::{Activity, Orientation, Preferences, TextDiffMode, ThemeChoice};
 
@@ -73,16 +73,7 @@ fn show_font(page: &mut Page<'_, '_>) {
         });
     }
     if let Some(font) = &interface.monospace_font {
-        let mut font = font.clone();
-        let field = TextEdit::singleline(&mut font)
-            .id(*FIRST_FIELD)
-            .hint_text("Name of the font, such as DejaVu Sans Mono")
-            .desired_width(360.0);
-        if page.ui.add(field).changed() {
-            change(env, font, |preferences, font| {
-                preferences.interface.monospace_font = Some(font);
-            });
-        }
+        show_families(page, font);
     }
     page.number(
         "Size in points",
@@ -91,6 +82,41 @@ fn show_font(page: &mut Page<'_, '_>) {
             preferences.interface.monospace_size = size;
         },
     );
+}
+
+/// Draw the installed fonts to choose from, and why the chosen one is not in use.
+fn show_families(page: &mut Page<'_, '_>, current: &str) {
+    let TextFont { families, problem } = known(page.ui.ctx());
+    let Some(families) = families else {
+        page.ui.spinner();
+        return;
+    };
+    if families.is_empty() {
+        page.note("No font is installed whose letters are all of the same width.");
+    }
+    let mut chosen = current;
+    let shown = if current.is_empty() {
+        "Choose a font"
+    } else {
+        current
+    };
+    ComboBox::from_id_salt("font of file contents")
+        .width(360.0)
+        .selected_text(shown)
+        .show_ui(page.ui, |ui| {
+            for family in &*families {
+                ui.selectable_value(&mut chosen, family, family);
+            }
+        });
+    if chosen != current {
+        change(page.env, chosen.to_owned(), |preferences, font| {
+            preferences.interface.monospace_font = Some(font);
+        });
+    }
+    if let Some(problem) = problem.filter(|_| !current.is_empty()) {
+        let ink = page.env.theme.ink.warning;
+        page.ui.colored_label(ink, &*problem);
+    }
 }
 
 fn show_schemes(page: &mut Page<'_, '_>) {

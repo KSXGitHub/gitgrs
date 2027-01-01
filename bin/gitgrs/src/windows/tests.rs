@@ -3,7 +3,7 @@
     reason = "a window of a test fails by panicking"
 )]
 
-use super::{Screen, Seat, WindowError, Windows};
+use super::{Problem, Screen, Seat, WindowError, Windows};
 use gitgrs_settings::Files;
 use gitgrs_ui::Start;
 use pretty_assertions::assert_eq;
@@ -33,9 +33,16 @@ fn run<Sys: Screen>(names: &[&str]) -> (TempDir, Arc<Files>, Vec<WindowError>) {
     let directory = tempdir().unwrap();
     let files = Arc::new(Files::in_directory(directory.path()).0);
     let starts = names.iter().map(|name| start(name)).collect();
-    let problems = vec!["a problem".to_owned()];
+    let problems = vec![problem()];
     let failures = Windows::<Sys>::new(Arc::clone(&files), problems).run(starts);
     (directory, files, failures)
+}
+
+fn problem() -> Problem {
+    Problem {
+        title: "Bad".to_owned(),
+        text: "news".to_owned(),
+    }
 }
 
 fn start(name: &str) -> Start {
@@ -79,10 +86,10 @@ fn the_program_ends_with_the_last_window() {
 
         fn show(start: Start, seat: Seat<Handle>) -> Result<(), WindowError> {
             if name(&start) == "first" {
-                assert_eq!(seat.problems, ["a problem"]);
+                assert_eq!(seat.problems, [problem()]);
                 seat.open(Some("third".into()));
             } else {
-                assert_eq!(seat.problems, [""; 0]);
+                assert_eq!(seat.problems, []);
             }
             let path = PathBuf::from(format!("/{}", name(&start)));
             seat.files

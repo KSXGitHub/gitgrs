@@ -2,7 +2,7 @@ use super::Screen;
 use crate::{
     custom,
     env::{Effect, Env, WindowCommand},
-    notice::Notice,
+    notice::Notices,
     preferences, projects, shortcuts,
     workspace::Workspace,
 };
@@ -10,7 +10,7 @@ use egui::{Key, KeyboardShortcut, Modifiers, Popup, Ui};
 use gitgrs_settings::Activity;
 
 /// Handle the shortcuts that work everywhere in a window.
-pub(super) fn react(ui: &Ui, screen: &mut Screen, notice: &mut Option<Notice>, env: &mut Env<'_>) {
+pub(super) fn react(ui: &Ui, screen: &mut Screen, notices: &mut Notices, env: &mut Env<'_>) {
     command_windows(ui, env);
     if env.is_blocked {
         return;
@@ -21,8 +21,8 @@ pub(super) fn react(ui: &Ui, screen: &mut Screen, notice: &mut Option<Notice>, e
     }
     // Escape closes a menu before it closes a message.
     let has_menu = Popup::is_any_open(ui.ctx());
-    if notice.is_some() && !has_menu && pressed(ui, Modifiers::NONE, Key::Escape) {
-        *notice = None;
+    if notices.top().is_some() && !has_menu && pressed(ui, Modifiers::NONE, Key::Escape) {
+        notices.close();
     }
     if let Screen::Workspace(workspace) = screen {
         switch_screen(ui, workspace, env);
