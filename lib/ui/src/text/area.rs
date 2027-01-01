@@ -301,6 +301,13 @@ impl TextArea {
         (in_row(start), in_row(end))
     }
 
+    /// The row at a height on screen, or the nearest one.
+    pub(crate) fn row_at(&self, area: &Area<'_>, height: f32) -> usize {
+        let last = self.line_count().saturating_sub(1);
+        let part = self.measures.part(area.line_at(height).min(last));
+        part.map(|part| part.row).unwrap_or_default()
+    }
+
     /// React to what moves the text to the left or to the right. Returns the thumb of the
     /// scroll bar and its colour, if the text is wider than its room.
     fn scroll_sideways(&mut self, ui: &Ui, area: &Area<'_>, text: Rect) -> Option<(Rect, Color32)> {

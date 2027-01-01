@@ -26,6 +26,11 @@ pub(crate) enum Icon {
     Down,
     Error,
     Info,
+    Add,
+    Edit,
+    Delete,
+    /// Two sides that disagree.
+    Conflict,
     /// Things that can be adjusted.
     Sliders,
 }
@@ -145,6 +150,16 @@ impl Icon {
                 pen.fill(pen.rect(5.0, 6.0, 11.0, 10.0), 0.5);
             }
             Self::Changes => draw_changes(pen),
+            Self::Add => {
+                pen.line(&[(3.0, 8.0), (13.0, 8.0)]);
+                pen.line(&[(8.0, 3.0), (8.0, 13.0)]);
+            }
+            Self::Edit => draw_pencil(pen),
+            Self::Delete => draw_bin(pen),
+            Self::Conflict => {
+                pen.line(&[(6.5, 3.0), (2.5, 8.0), (6.5, 13.0)]);
+                pen.line(&[(9.5, 3.0), (13.5, 8.0), (9.5, 13.0)]);
+            }
             Self::Error | Self::Info => draw_sign(pen, self == Self::Info),
             _ => {}
         }
@@ -182,6 +197,19 @@ fn draw_file(pen: &Pen<'_>, is_image: bool) {
             pen.line(&[(5.5, y), (10.5, y)]);
         }
     }
+}
+
+fn draw_pencil(pen: &Pen<'_>) {
+    pen.polygon(&[(2.5, 13.5), (3.5, 9.8), (6.2, 12.5)]);
+    pen.polygon(&[(4.3, 9.0), (9.8, 3.5), (12.5, 6.2), (7.0, 11.7)]);
+    pen.line(&[(11.4, 2.9), (13.1, 4.6)]);
+}
+
+fn draw_bin(pen: &Pen<'_>) {
+    pen.line(&[(2.5, 4.5), (13.5, 4.5)]);
+    pen.line(&[(6.0, 2.6), (10.0, 2.6)]);
+    pen.line(&[(4.0, 4.5), (4.8, 13.5), (11.2, 13.5), (12.0, 4.5)]);
+    pen.line(&[(8.0, 7.0), (8.0, 11.0)]);
 }
 
 /// Two lines that were added to, and a dash under each.

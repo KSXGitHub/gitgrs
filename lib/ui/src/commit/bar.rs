@@ -1,0 +1,74 @@
+use super::{files::Section, lines::LineAction, work::Work};
+use crate::{diff::show_staging_options, env::Env, widget::inside};
+use egui::{Align, Button, Layout, Rect, RichText, Ui, vec2};
+
+pub(super) const HEIGHT: f32 = 50.0;
+
+/// What the bar under the diff depends on.
+pub(super) struct BarState<'view> {
+    pub(super) section: Section,
+    pub(super) has_picks: bool,
+    pub(super) can_stash: bool,
+    pub(super) work: &'view mut Work,
+    pub(super) skips_hooks: &'view mut bool,
+}
+
+/// What was clicked in the bar.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum BarAction {
+    Stash,
+    Lines(LineAction),
+    Commit,
+}
+
+/// What can be done to the selected lines of a section, from right to left.
+fn line_actions(section: Section) -> &'static [(LineAction, &'static str)] {
+    match section {
+        Section::Staged => &[(LineAction::Unstage, "Unstage selection")],
+        Section::Unstaged => &[
+            (LineAction::Stage, "Stage selection"),
+            (LineAction::Discard, "Discard selection"),
+        ],
+        Section::Untracked => &[(LineAction::Stage, "Stage selection")],
+        Section::Submodule => &[],
+    }
+}
+
+impl BarState<'_> {
+    pub(super) fn show(self, ui: &mut Ui, rect: Rect, env: &Env<'_>) -> Option<BarAction> {
+        let theme = env.theme;
+        let painter = ui.painter();
+        painter.rect_filled(rect, 0.0, theme.surface.pane);
+        let stroke = egui::Stroke::new(1.0, theme.surface.border);
+        painter.hline(rect.x_range(), rect.top() + 0.5, stroke);
+        let mut action = None;
+        let is_idle = !self.work.is_busy();
+        let mut bar = inside(ui, rect.shrink2(vec2(12.0, 8.0)));
+        bar.horizontal_centered(|ui| {
+            ui.checkbox(self.skips_hooks, "Skip commit hooks");
+            if ui
+                .add_enabled(self.can_stash && is_idle, Button::new("Stash"))
+                .clicked()
+            {
+                action = Some(BarAction::Stash);
+            }
+            show_staging_options(ui, env);
+            self.work.show(ui);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let text = RichText::new("Commit").color(theme.ink.on_accent);
+                let commit = Button::new(text).fill(theme.surface.accent);
+                if ui.add_enabled(is_idle, commit).clicked() {
+                    action = Some(BarAction::Commit);
+                }
+                let can_act = self.has_picks && is_idle;
+                let lines = line_actions(self.section).iter();
+                let clicked = lines.fold(None, |clicked, (lines, label)| {
+                    let button = ui.add_enabled(can_act, Button::new(*label));
+                    clicked.or(button.clicked().then_some(*lines))
+                });
+                action = action.or(clicked.map(BarAction::Lines));
+            });
+        });
+        action
+    }
+}

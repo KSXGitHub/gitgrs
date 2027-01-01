@@ -1670,6 +1670,8 @@ dependencies = [
  "gitgrs-highlight",
  "gitgrs-history",
  "gitgrs-lanes",
+ "gitgrs-patch",
+ "gitgrs-patch-file",
  "gitgrs-raster",
  "gitgrs-remote",
  "gitgrs-settings",

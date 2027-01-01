@@ -33,6 +33,8 @@ pub struct Surfaces {
     pub accent: Color32,
     /// Behind a selected row of the sidebar.
     pub selected: Color32,
+    /// Behind the part of a line that is past the margin.
+    pub excess: Color32,
 }
 
 /// The text and the icons.
@@ -47,6 +49,8 @@ pub struct Inks {
     pub error: Color32,
     pub warning: Color32,
     pub success: Color32,
+    /// On [`Surfaces::excess`].
+    pub on_excess: Color32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -79,6 +83,7 @@ impl Theme {
                 hovered: grey(44),
                 accent: Color32::from_rgb(63, 81, 181),
                 selected: Color32::from_rgb(42, 46, 64),
+                excess: Color32::from_rgb(245, 121, 0),
             },
             ink: Inks {
                 text: grey(238),
@@ -89,6 +94,7 @@ impl Theme {
                 error: Color32::from_rgb(255, 123, 99),
                 warning: Color32::from_rgb(248, 228, 92),
                 success: Color32::from_rgb(143, 240, 164),
+                on_excess: Color32::BLACK,
             },
             diff: DiffColours {
                 header: grey(64),
@@ -118,6 +124,7 @@ impl Theme {
                 hovered: grey(228),
                 accent: Color32::from_rgb(63, 81, 181),
                 selected: Color32::from_rgb(220, 225, 246),
+                excess: Color32::from_rgb(245, 121, 0),
             },
             ink: Inks {
                 text: grey(32),
@@ -128,6 +135,7 @@ impl Theme {
                 error: Color32::from_rgb(192, 28, 40),
                 warning: Color32::from_rgb(144, 84, 0),
                 success: Color32::from_rgb(27, 133, 83),
+                on_excess: Color32::BLACK,
             },
             diff: DiffColours {
                 header: Color32::from_rgb(228, 233, 242),

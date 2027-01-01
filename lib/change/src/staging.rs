@@ -9,7 +9,7 @@ use crate::{
     tree::entry_at,
     worktree::{Occupant, Worktree, parents},
 };
-use gitgrs_git::{RepoPath, Repository};
+use gitgrs_git::{CommitId, RepoPath, Repository};
 use gitgrs_worker::Cancel;
 use gix::index::{
     State,
@@ -62,6 +62,24 @@ pub fn unstage(repository: &Repository, paths: &[RepoPath], cancel: &Cancel) -> 
     }
     replace_staged(&local, &mut index, staged)?;
     check(cancel)?;
+    index.commit(&local)
+}
+
+/// Make the index say that a submodule is at a commit, whatever it has checked out.
+pub fn record_submodule(
+    repository: &Repository,
+    path: &RepoPath,
+    commit: CommitId,
+) -> ChangeResult<()> {
+    let local = repository.local();
+    Worktree::of(&local)?.check_name(path, Mode::COMMIT)?;
+    let mut index = LockedIndex::acquire(&local)?;
+    let content = Content {
+        mode: Mode::COMMIT,
+        id: commit.object_id(),
+    };
+    let staged = BTreeMap::from([(path.clone(), Staged::Content(content))]);
+    replace_staged(&local, &mut index, staged)?;
     index.commit(&local)
 }
 

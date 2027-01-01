@@ -47,6 +47,12 @@ impl TextDiff {
         }
     }
 
+    /// Whether both compare the same texts.
+    pub(crate) fn is_like(&self, other: &Self) -> bool {
+        let is_same_text = self.old == other.old && self.new == other.new;
+        is_same_text && self.is_converted == other.is_converted
+    }
+
     /// The rows that show it. With `folding`, they are those of the whole file.
     pub(crate) fn layout(&self, arrangement: Arrangement, folding: Option<Folding<'_>>) -> Layout {
         let (hunks, blocks) = (&self.hunks, &self.blocks);

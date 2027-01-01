@@ -1,4 +1,7 @@
-use crate::{FileChange, FileMode, FileVersion, GitError, GitResult, RepoPath, Repository, Source};
+use crate::{
+    FileChange, FileMode, FileVersion, GitError, GitResult, RepoPath, Repository, Source,
+    submodule::hidden_submodules,
+};
 use gitgrs_worker::Cancel;
 use gix::{
     bstr::BString,
@@ -265,23 +268,6 @@ fn read_staged(change: gix::diff::index::Change) -> Option<FileChange> {
         new,
         is_copy: false,
     })
-}
-
-/// Submodules that the configuration keeps out of sight.
-fn hidden_submodules(local: &gix::Repository) -> GitResult<HashSet<RepoPath>> {
-    let Some(submodules) = local.submodules()? else {
-        return Ok(HashSet::new());
-    };
-    let config = local.config_snapshot();
-    let is_hidden = |submodule: &gix::Submodule<'_>| {
-        let key = format!("submodule.{}.gitgignore", submodule.name());
-        config.boolean(key.as_str()).unwrap_or_default()
-    };
-    let paths = submodules
-        .filter(is_hidden)
-        .map(|hidden| hidden.path())
-        .filter_map(Result::ok);
-    Ok(paths.map(Into::into).collect())
 }
 
 #[cfg(test)]

@@ -80,6 +80,16 @@ impl DiffRows {
         self.layout.row(row)
     }
 
+    pub(crate) fn diff(&self) -> &TextDiff {
+        &self.diff
+    }
+
+    /// The line that a row shows, if it was added or removed.
+    pub(crate) fn changed_line(&self, row: usize) -> Option<(Version, Line)> {
+        let is_changed = matches!(self.row(row), Some(Row::Changed { .. }));
+        self.line_in(row, self.side).filter(|_| is_changed)
+    }
+
     /// The first row of a block.
     pub(crate) fn row_of(&self, block: usize) -> Option<usize> {
         self.layout.row_of(block)
@@ -219,16 +229,18 @@ impl DiffStyle<'_> {
         }
     }
 
+    fn is_row_selected(&self, row: usize) -> bool {
+        let line = self.rows.changed_line(row);
+        line.is_some_and(|(version, line)| (self.is_selected)(version, line))
+    }
+
     fn fill(&self, row: usize) -> Option<Color32> {
         let colours = &self.theme.diff;
-        let line = self.rows.line_in(row, self.rows.side);
         match self.fate(row) {
             Fate::Header => Some(colours.header),
             Fate::Kept => None,
             Fate::Absent => Some(colours.gutter),
-            Fate::Added | Fate::Removed
-                if line.is_some_and(|(version, line)| (self.is_selected)(version, line)) =>
-            {
+            Fate::Added | Fate::Removed if self.is_row_selected(row) => {
                 Some(self.theme.surface.accent)
             }
             Fate::Added => Some(colours.added),
@@ -257,6 +269,13 @@ impl DiffStyle<'_> {
 
 impl AreaStyle for DiffStyle<'_> {
     fn row(&self, row: usize) -> RowStyle<'_> {
+        if self.is_row_selected(row) {
+            return RowStyle {
+                fill: self.fill(row),
+                remark: self.remark(row),
+                ..RowStyle::plain(self.theme.ink.on_accent)
+            };
+        }
         let line = self.rows.line_in(row, self.rows.side);
         let colours = &self.theme.diff;
         let part_colour = match self.fate(row) {

@@ -1,5 +1,7 @@
+pub(crate) use label::Labels;
+pub(crate) use loader::Loader;
 pub(crate) use sidebar::{Row, RowKey, Section};
-pub(crate) use table::{Target, column_title};
+pub(crate) use table::{CommitTable, Contents, Target, column_title};
 
 use crate::{
     action::{commit_menu, sidebar_menu},
@@ -16,13 +18,11 @@ use gitgrs_history::HistoryRequest;
 use gitgrs_settings::{HistoryPreferences, Orientation};
 use gitgrs_worker::JobFailure;
 use inspector::Inspector;
-use label::{Labels, labels};
-use loader::Loader;
+use label::labels;
 use refs::RefList;
 use search::{Search, Step};
 use sidebar::tips;
 use std::sync::Arc;
-use table::{CommitTable, Contents};
 
 mod details;
 mod filter;

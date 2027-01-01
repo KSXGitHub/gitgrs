@@ -147,6 +147,31 @@ impl FilePatch {
     }
 }
 
+/// Write the change of a file from `old` to `new`, whatever its two versions hold, in a form
+/// that `git apply` reads.
+///
+/// # Errors
+///
+/// Whatever `output` fails with.
+pub fn write_change(
+    output: &mut impl Write,
+    change: &FileChange,
+    (old, new): (&Text, &Text),
+    context: u32,
+) -> io::Result<()> {
+    let patch = FilePatch {
+        change: change.clone(),
+        content: Content::Same,
+    };
+    patch.write_header(output)?;
+    let blocks = compare(old, new, Whitespace::Compare);
+    if blocks.is_empty() {
+        return Ok(());
+    }
+    patch.write_names(output)?;
+    write_hunks(output, (old, new), &hunks(old, &blocks, context), &blocks)
+}
+
 impl Content {
     fn of(old: Vec<u8>, new: Vec<u8>) -> Self {
         if looks_binary(&old) || looks_binary(&new) {

@@ -43,10 +43,10 @@ pub enum ChangeError {
     #[display("another program changed {_0} in the meantime")]
     #[error(ignore)]
     RefMoved(RefName),
-    #[display("{_0} changed in the meantime")]
+    #[display("the file {_0} changed in the meantime")]
     #[error(ignore)]
     ContentMoved(RepoPath),
-    #[display("{_0} is no file that git can hold")]
+    #[display("the path {_0} is no file that git can hold")]
     #[error(ignore)]
     Untrackable(RepoPath),
     #[display("the index holds no content for {_0}")]
@@ -55,10 +55,10 @@ pub enum ChangeError {
     #[display("git tracks {_0}")]
     #[error(ignore)]
     Tracked(RepoPath),
-    #[display("{_0} is a submodule, whose files belong to another repository")]
+    #[display("the path {_0} is a submodule, whose files belong to another repository")]
     #[error(ignore)]
     Submodule(RepoPath),
-    #[display("{_0} is a repository of its own")]
+    #[display("the path {_0} is a repository of its own")]
     #[error(ignore)]
     NestedRepository(RepoPath),
     #[display("git does not allow the path {_0}")]

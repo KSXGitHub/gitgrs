@@ -1,4 +1,5 @@
 use crate::{
+    commit::CommitView,
     env::{Env, WindowCommand},
     history::{HistoryView, RowKey, Section},
     notice::Notice,
@@ -18,6 +19,7 @@ pub(crate) struct Workspace {
     pub(crate) heading: Heading,
     pub(crate) activity: Activity,
     pub(crate) history: HistoryView,
+    commit: CommitView,
     refresh: Option<Refresh>,
     watching: Watching,
 }
@@ -120,6 +122,7 @@ impl Workspace {
             activity,
             heading,
             history: HistoryView::new(Arc::clone(&opened), row, env),
+            commit: CommitView::new(Arc::clone(&opened)),
             refresh: None,
             watching: Watching::Off,
             opened,
@@ -168,6 +171,9 @@ impl Workspace {
                     self.opened = Arc::new(opened);
                     self.heading = self.opened.heading();
                     self.history.update(Arc::clone(&self.opened), env);
+                    self.commit.update(Arc::clone(&self.opened));
+                } else {
+                    self.commit.refresh();
                 }
             }
             Err(error) => env.report(Notice::error("The repository could not be read", &error)),
@@ -218,8 +224,11 @@ impl Workspace {
 
     pub(crate) fn show(&mut self, ui: &mut Ui, rect: Rect, env: &mut Env<'_>) {
         match self.activity {
-            Activity::History => self.history.show(ui, rect, env),
-            Activity::Commit => {}
+            Activity::History => {
+                self.commit.refresh();
+                self.history.show(ui, rect, env);
+            }
+            Activity::Commit => self.commit.show(ui, rect, env),
         }
     }
 }

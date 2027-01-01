@@ -15,11 +15,25 @@ pub(crate) fn show_options(ui: &mut Ui, env: &Env<'_>) {
     }
 }
 
+/// Draw the button behind which the user chooses how the changes to commit are shown.
+pub(crate) fn show_staging_options(ui: &mut Ui, env: &Env<'_>) {
+    let button = icon_button(ui, Icon::Sliders, "View options", env.theme);
+    let mut options = env.preferences.staging;
+    Popup::menu(&button)
+        .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
+        .show(|ui| {
+            choose_mode(ui, &mut options.mode);
+            ui.separator();
+            choose_text(ui, &mut options.text);
+        });
+    if options != env.preferences.staging {
+        let preferences = &env.files.preferences;
+        preferences.update(move |preferences| preferences.staging = options);
+    }
+}
+
 fn choose(ui: &mut Ui, options: &mut DiffPreferences) {
-    ui.horizontal(|ui| {
-        ui.radio_value(&mut options.mode, TextDiffMode::Unified, "One column");
-        ui.radio_value(&mut options.mode, TextDiffMode::Split, "Two columns");
-    });
+    choose_mode(ui, &mut options.mode);
     ui.separator();
     choose_text(ui, &mut options.text);
     ui.separator();
@@ -27,6 +41,13 @@ fn choose(ui: &mut Ui, options: &mut DiffPreferences) {
     ui.checkbox(&mut options.ignore_whitespace, "Ignore whitespace");
     let label = "Mark what changed within a line";
     ui.checkbox(&mut options.mark_within_lines, label);
+}
+
+fn choose_mode(ui: &mut Ui, mode: &mut TextDiffMode) {
+    ui.horizontal(|ui| {
+        ui.radio_value(mode, TextDiffMode::Unified, "One column");
+        ui.radio_value(mode, TextDiffMode::Split, "Two columns");
+    });
 }
 
 fn choose_text(ui: &mut Ui, text: &mut DiffText) {

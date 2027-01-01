@@ -79,7 +79,7 @@ fn path_text(file: &FileBlock) -> String {
 }
 
 /// Write how many lines changed, and draw how many of them were added.
-fn paint_extent(painter: &Painter, rect: Rect, extent: Option<Extent>, theme: &Theme) {
+pub(super) fn paint_extent(painter: &Painter, rect: Rect, extent: Option<Extent>, theme: &Theme) {
     let ink = theme.ink.text;
     let font = FontId::proportional(TEXT_SIZE);
     let stat = match extent {
