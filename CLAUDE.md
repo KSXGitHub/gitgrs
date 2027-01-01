@@ -11,6 +11,9 @@ as `AGENTS.md`, a symlink. Edit `CLAUDE.md` only.
   behind `dlopen`. `just check-standalone` reads the built binary and fails on a
   dynamic section that names a library. The programs it may start are the ones
   the user configured: a git hook, a custom action, an editor, a signing helper.
+- **No crate here uses `unsafe`.** The workspace forbids it, and a lint that is
+  forbidden cannot be allowed by an attribute. Use the safe interface of a
+  dependency instead, or do it another way.
 - **Nothing panics.** See [Panics](#panics).
 - **The frame loop never waits.** See [Threads](#threads).
 - **Bytes stay bytes.** A path, a ref name, an author and a message need not be
