@@ -14,7 +14,9 @@ pub use running::{are_programs_printing, wait_for_programs};
 
 use gitgrs_worker::Cancel;
 use running::Printing;
-use rustix::process::{Pid, Signal, WaitId, WaitIdOptions, kill_process_group, waitid};
+use rustix::process::{
+    Pid, Signal, WaitId, WaitIdOptions, kill_process_group, test_kill_process_group, waitid,
+};
 use std::{
     io::{self, PipeReader, Read, Write},
     os::unix::process::CommandExt,
@@ -189,6 +191,13 @@ impl Group {
         signal.is_some_and(|signal| signals.contains(&signal))
     }
 
+    /// Whether a program of the group is there. One of them can outlive the leader.
+    fn has_members(&mut self) -> bool {
+        // A leader that has ended is a member of it until it is waited for.
+        matches!(self.leader.try_wait(), Ok(None))
+            || test_kill_process_group(Pid::from_child(&self.leader)).is_ok()
+    }
+
     fn signal(&self, signal: Signal) {
         // It fails when the group has just ended.
         let _ = kill_process_group(Pid::from_child(&self.leader), signal);
@@ -205,7 +214,7 @@ impl Drop for Group {
         self.signal(Signal::CONT);
         let asked = Instant::now();
         while asked.elapsed() < PATIENCE {
-            if !matches!(self.leader.try_wait(), Ok(None)) {
+            if !self.has_members() {
                 return;
             }
             thread::sleep(POLL);

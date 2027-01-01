@@ -3,9 +3,10 @@ use super::{
     wait_for_programs,
 };
 use command_extra::CommandExtra;
+use gitgrs_fixture::Fixture;
 use gitgrs_worker::Cancel;
 use std::{
-    io,
+    fs, io,
     process::Command,
     sync::mpsc,
     thread,
@@ -81,7 +82,7 @@ fn output_that_arrives_after_the_end_is_not_lost() {
 /// It goes on until its directory is gone.
 #[test]
 fn a_process_that_is_left_running_does_not_delay_the_end() {
-    let directory = gitgrs_fixture::Fixture::empty_directory();
+    let directory = Fixture::empty_directory();
     let script = format!(
         "echo done; while test -e {}; do sleep 0.05; done &",
         directory.path().display(),
@@ -91,18 +92,9 @@ fn a_process_that_is_left_running_does_not_delay_the_end() {
     assert!(started.elapsed() < Duration::from_secs(10));
 }
 
-/// The outer shell waits for the inner one, so the message appears only if both are
-/// asked to end. The inner one says that it has started, because a process that the
-/// outer one has just forked would still run the trap.
-#[test]
-fn cancelling_ends_the_program_and_what_it_started() {
-    let directory = gitgrs_fixture::Fixture::empty_directory();
-    let script = format!(
-        "trap 'echo ended > {0}/ended' TERM; sh -c 'echo > {0}/started; exec sleep 20'",
-        directory.path().display(),
-    );
+/// Run a script, and cancel it as soon as it has written the file `started`.
+fn cancel_once_started(script: &str, directory: &Fixture) {
     let cancel = Cancel::default();
-    let started = Instant::now();
     let mark = directory.join("started");
     let ending = thread::scope(|scope| {
         scope.spawn(|| {
@@ -111,18 +103,46 @@ fn cancelling_ends_the_program_and_what_it_started() {
             }
             cancel.cancel();
         });
-        run(&mut shell(&script), Vec::new(), &cancel)
+        run(&mut shell(script), Vec::new(), &cancel)
     });
     assert!(matches!(ending, Ok(Ending::Cancelled)));
+}
+
+/// The whole group is asked to end. The inner program says that it has started, because a
+/// process that the outer one has just forked would still run the trap.
+#[test]
+fn cancelling_ends_the_program_and_what_it_started() {
+    let directory = Fixture::empty_directory();
+    let script = format!(
+        "trap 'echo ended > {0}/ended' TERM; sh -c 'echo > {0}/started; exec sleep 20'",
+        directory.path().display(),
+    );
+    let started = Instant::now();
+    cancel_once_started(&script, &directory);
     assert!(started.elapsed() < Duration::from_secs(10));
     assert_eq!(directory.read("ended"), b"ended\n");
+}
+
+#[test]
+fn cancelling_ends_a_program_that_ignores_it_and_outlives_the_one_that_started_it() {
+    let directory = Fixture::empty_directory();
+    let script = format!(
+        "cd {} && trap exit TERM; \
+        (trap '' TERM; touch started; while touch beat; test -e started; do sleep 0.02; done) & \
+        wait",
+        directory.path().display(),
+    );
+    cancel_once_started(&script, &directory);
+    fs::remove_file(directory.join("beat")).unwrap();
+    thread::sleep(Duration::from_millis(200));
+    assert!(!directory.join("beat").exists());
 }
 
 /// The kernel sends such a signal to every process of the group, and so does this.
 #[test]
 fn a_program_that_asks_on_the_terminal_is_ended() {
     for signal in ["TTIN", "TTOU"] {
-        let directory = gitgrs_fixture::Fixture::empty_directory();
+        let directory = Fixture::empty_directory();
         let script = format!(
             "trap 'echo ended > {}/ended; exit' TERM; kill -{signal} 0; echo resumed",
             directory.path().display(),
@@ -156,7 +176,7 @@ fn a_program_does_not_inherit_another_repository() {
 /// A reader that leaves after the first line would let the second one end the program.
 #[test]
 fn what_is_left_running_can_print_and_be_waited_for() {
-    let directory = gitgrs_fixture::Fixture::empty_directory();
+    let directory = Fixture::empty_directory();
     let script = format!(
         "cd {} && (until test -e go; do sleep 0.01; done; echo one; sleep 0.1; echo two; touch saved) &",
         directory.path().display(),
