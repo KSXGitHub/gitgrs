@@ -19,10 +19,12 @@ as `AGENTS.md`, a symlink. Edit `CLAUDE.md` only.
 - **The frame loop never waits.** See [Threads](#threads).
 - **Bytes stay bytes.** A path, a ref name, an author and a message need not be
   UTF-8. Keep the bytes for git and convert lossily for display alone.
-- **The behaviour is Gitg's; the code is not.** Gitg is under the GPL and this
-  repository is under the MIT licence. Do not copy Gitg's source, icons, UI
-  files, style sheets or translations, and do not translate its source into
-  Rust. Watching how it behaves and reading its manual are fine.
+- **Gitg is the inspiration, not the specification.** A feature need not exist in
+  Gitg, nor look or work as it does there.
+- **No code comes from Gitg.** Gitg is under the GPL and this repository is under
+  the MIT licence. Do not copy Gitg's source, icons, UI files, style sheets or
+  translations, and do not translate its source into Rust. Watching how it
+  behaves and reading its manual are fine.
 
 ## Layout
 
