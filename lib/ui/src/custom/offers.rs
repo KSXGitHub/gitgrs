@@ -45,7 +45,11 @@ impl Verdict {
         if let (Check::Known(is_available), Check::Known(is_enabled)) =
             (&action.available, &action.enabled)
         {
-            return Self::Known(Offer::new(*is_available, *is_enabled));
+            return Self::Known(if *is_available {
+                Offer::available(*is_enabled)
+            } else {
+                Offer::Absent
+            });
         }
         let (action, repository) = (action.clone(), opened.repository.clone());
         let values = subject.values(opened);
@@ -54,11 +58,10 @@ impl Verdict {
                 let result = check.run(&repository, &values, cancel);
                 result.map_err(|error| failure(&action, &error))
             };
-            let is_available = check(&action.available)?;
-            Ok(Offer::new(
-                is_available,
-                is_available && check(&action.enabled)?,
-            ))
+            if !check(&action.available)? {
+                return Ok(Offer::Absent);
+            }
+            Ok(Offer::available(check(&action.enabled)?))
         }))
     }
 
@@ -86,11 +89,11 @@ impl Verdict {
 }
 
 impl Offer {
-    fn new(is_available: bool, is_enabled: bool) -> Self {
-        match (is_available, is_enabled) {
-            (false, _) => Self::Absent,
-            (true, false) => Self::Disabled,
-            (true, true) => Self::Enabled,
+    fn available(is_enabled: bool) -> Self {
+        if is_enabled {
+            Self::Enabled
+        } else {
+            Self::Disabled
         }
     }
 }

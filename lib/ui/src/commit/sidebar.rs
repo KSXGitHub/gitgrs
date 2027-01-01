@@ -228,10 +228,10 @@ impl Sidebar {
         activated.or(show_menu(response, &self.listing))
     }
 
-    fn paint_background(ui: &Ui, entry: &Entry, is_selected: bool, is_live: bool, theme: &Theme) {
-        let fill = if is_selected {
+    fn paint_background(&self, ui: &Ui, entry: &Entry, row: Row, theme: &Theme) {
+        let fill = if self.listing.choice.is_selected(row) {
             theme.surface.accent
-        } else if is_live && entry.response.hovered() {
+        } else if row.is_selectable() && entry.response.hovered() {
             theme.surface.hovered
         } else {
             return;
@@ -242,7 +242,7 @@ impl Sidebar {
     fn paint_row(&self, ui: &Ui, entry: &Entry, row: Row, theme: &Theme) {
         let is_selected = self.listing.choice.is_selected(row);
         let painter = ui.painter();
-        Self::paint_background(ui, entry, is_selected, row.is_selectable(), theme);
+        self.paint_background(ui, entry, row, theme);
         let ink = if is_selected {
             theme.ink.on_accent
         } else {
