@@ -38,10 +38,15 @@ again when you come back to the window, or press `F5`.
 
 ## Install
 
-Download the binary from the
-[releases](https://github.com/KSXGitHub/gitgrs/releases), make it executable, and put it
-in a directory on your `PATH`. It runs on x86-64 Linux, under X11, or under Wayland through
-XWayland.
+Each of the [releases](https://github.com/KSXGitHub/gitgrs/releases) has the same program in
+two forms. It runs on x86-64 Linux, under X11, or under Wayland through XWayland.
+
+- **`gitgrs-x86_64-unknown-linux-musl`** is the program itself. Make it executable, and put it
+  in a directory on your `PATH`, under the name `gitgrs`.
+- **`gitgrs-x86_64.AppImage`** has an icon and an entry for the menu as well, which a program
+  such as AppImageLauncher adds to your desktop. Make it executable and start it. It needs
+  `fusermount` or `fusermount3`, which most distributions have. Where there is none, start it
+  with `--appimage-extract-and-run`.
 
 ## Use
 

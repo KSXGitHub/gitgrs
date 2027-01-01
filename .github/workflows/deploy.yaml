@@ -61,10 +61,10 @@ jobs:
         with:
           tool: just
 
-      - name: Install the C compiler for musl
-        run: sudo apt-get install --yes --no-install-recommends musl-tools
+      - name: Install the C compiler for musl, and what checks the launcher in the AppImage
+        run: sudo apt-get install --yes --no-install-recommends musl-tools desktop-file-utils
 
-      - name: Build the binary and collect what is uploaded
+      - name: Build the binary and its AppImage, and collect what is uploaded
         run: just package
 
       - name: Attest the provenance

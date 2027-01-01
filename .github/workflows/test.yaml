@@ -111,7 +111,7 @@ jobs:
         run: cargo clean --workspace
 
   standalone:
-    name: Check that the release binary is standalone
+    name: Build what a release uploads
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -121,17 +121,17 @@ jobs:
         with:
           cache: standalone
 
-      - name: Install the C compiler for musl
-        run: sudo apt-get install --yes --no-install-recommends musl-tools
+      - name: Install the C compiler for musl, and what checks the launcher in the AppImage
+        run: sudo apt-get install --yes --no-install-recommends musl-tools desktop-file-utils
 
-      - name: Build the release binary and check it
-        run: just check-standalone
+      - name: Build the binary and its AppImage, and check both
+        run: just package
 
-      - name: Keep the binary for whoever wants to try it
+      - name: Keep them for whoever wants to try them
         uses: actions/upload-artifact@v7
         with:
           name: gitgrs-${{ github.sha }}
-          path: target/x86_64-unknown-linux-musl/release/gitgrs
+          path: dist/
           retention-days: 7
           if-no-files-found: error
 
