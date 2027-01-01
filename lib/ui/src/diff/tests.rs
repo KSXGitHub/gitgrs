@@ -196,3 +196,16 @@ fn a_bare_repository_has_no_file_to_open() {
     stage.wait_until("the path to be copied", |stage| stage.copied.is_some());
     assert_eq!(stage.copied.as_deref(), Some("directory/name"));
 }
+
+#[test]
+fn a_new_mode_is_told_beside_the_lines_that_changed() {
+    let fixture = Fixture::new();
+    fixture.commit_file("script", "run\n", "Begin");
+    fixture.write("script", "walk\n");
+    fixture.git(["add", "script"]);
+    fixture.git(["update-index", "--chmod=+x", "script"]);
+    fixture.git(["commit", "--quiet", "--message", "Change"]);
+    let mut stage = Stage::open(&fixture);
+    stage.wait_for("walk");
+    assert!(stage.shows("script (100644 → 100755)"));
+}
