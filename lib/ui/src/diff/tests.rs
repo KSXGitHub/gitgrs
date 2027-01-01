@@ -53,9 +53,9 @@ fn the_rest_of_a_file_is_folded_until_it_is_asked_for() {
     stage.click_at(first - vec2(12.0, 0.0));
     stage.wait_for("file line 02");
     assert!(stage.shows("… and 16 more lines"));
-    stage.key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Minus);
+    stage.key(Modifiers::COMMAND | Modifiers::SHIFT, Key::ArrowUp);
     stage.wait_until("the fold to close", |stage| !stage.shows("file line 02"));
-    stage.key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Plus);
+    stage.key(Modifiers::COMMAND | Modifiers::SHIFT, Key::ArrowDown);
     stage.wait_for("file line 02");
     assert!(!stage.shows("… and 16 more lines"));
 }
@@ -80,12 +80,32 @@ fn every_file_is_folded_at_once() {
     change_lines(&fixture, &["one", "two"], &[20]);
     let mut stage = Stage::open(&fixture);
     stage.wait_for("Expand all");
-    stage.key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Plus);
+    stage.key(Modifiers::COMMAND | Modifiers::SHIFT, Key::ArrowDown);
     stage.wait_for("one after 20");
     stage.wait_for("two after 20");
-    stage.key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Minus);
+    stage.key(Modifiers::COMMAND | Modifiers::SHIFT, Key::ArrowUp);
     stage.wait_for("Expand all");
     assert!(!stage.shows("one after 20") && !stage.shows("two after 20"));
+}
+
+/// On many keyboards the plus is on the key of the equals sign, and needs Shift.
+#[test]
+fn the_keys_for_the_zoom_leave_the_files_alone() {
+    let fixture = Fixture::new();
+    change_lines(&fixture, &["one", "two"], &[20]);
+    let mut stage = Stage::open(&fixture);
+    stage.wait_for("Expand all");
+    for (modifiers, key, zoom) in [
+        (Modifiers::COMMAND | Modifiers::SHIFT, Key::Plus, 1.1),
+        (Modifiers::COMMAND | Modifiers::SHIFT, Key::Equals, 1.2),
+        (Modifiers::COMMAND, Key::Minus, 1.1),
+        (Modifiers::COMMAND, Key::Num0, 1.0),
+    ] {
+        stage.key(modifiers, key);
+        stage.frame();
+        assert_eq!(stage.context.zoom_factor(), zoom);
+        assert!(!stage.shows("one after 20"));
+    }
 }
 
 #[test]

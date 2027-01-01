@@ -46,7 +46,7 @@ impl DiffView {
     pub(crate) fn react_to_keys(&mut self, ui: &Ui) {
         let pressed = |modifiers, key| ui.input_mut(|input| input.consume_key(modifiers, key));
         let command_shift = Modifiers::COMMAND | Modifiers::SHIFT;
-        for (key, is_open) in [(Key::Minus, false), (Key::Plus, true), (Key::Equals, true)] {
+        for (key, is_open) in [(Key::ArrowUp, false), (Key::ArrowDown, true)] {
             if pressed(command_shift, key) {
                 self.fold_all(is_open);
             }
