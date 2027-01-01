@@ -1,6 +1,6 @@
 use super::{
-    CHUNK_BYTES, Ending, Group, OUTPUT_LIMIT, are_programs_running, forget_repository, run,
-    running::Running, wait_for_programs,
+    CHUNK_BYTES, Ending, Group, OUTPUT_LIMIT, are_programs_printing, forget_repository, run,
+    wait_for_programs,
 };
 use command_extra::CommandExtra;
 use gitgrs_worker::Cancel;
@@ -65,7 +65,6 @@ fn output_that_arrives_after_the_end_is_not_lost() {
     let mut group = Group {
         leader,
         is_running: true,
-        _running: Running::begin(),
     };
     let (sender, chunks) = mpsc::channel();
     for chunk in ["early\n", "late\n"] {
@@ -79,13 +78,16 @@ fn output_that_arrives_after_the_end_is_not_lost() {
     );
 }
 
+/// It goes on until its directory is gone.
 #[test]
 fn a_process_that_is_left_running_does_not_delay_the_end() {
-    let started = Instant::now();
-    assert_eq!(
-        output("echo done; sleep 20 &", b""),
-        (true, "done\n".to_owned()),
+    let directory = gitgrs_fixture::Fixture::empty_directory();
+    let script = format!(
+        "echo done; while test -e {}; do sleep 0.05; done &",
+        directory.path().display(),
     );
+    let started = Instant::now();
+    assert_eq!(output(&script, b""), (true, "done\n".to_owned()));
     assert!(started.elapsed() < Duration::from_secs(10));
 }
 
@@ -136,22 +138,17 @@ fn a_program_does_not_inherit_another_repository() {
     assert!(matches!(ending, Ending::Exited { output, .. } if output == "[]\n"));
 }
 
+/// A reader that leaves after the first line would let the second one end the program.
 #[test]
-fn everybody_can_wait_for_the_programs_to_end() {
+fn what_is_left_running_can_print_and_be_waited_for() {
     let directory = gitgrs_fixture::Fixture::empty_directory();
-    let [began, ended] = ["began", "ended"].map(|name| directory.join(name));
     let script = format!(
-        "touch {}; sleep 0.3; echo warning >&2; touch {}",
-        began.display(),
-        ended.display(),
+        "cd {} && (until test -e go; do sleep 0.01; done; echo one; sleep 0.1; echo two; touch saved) &",
+        directory.path().display(),
     );
-    thread::scope(|scope| {
-        scope.spawn(|| output(&script, b""));
-        while !began.exists() {
-            thread::sleep(Duration::from_millis(5));
-        }
-        assert!(are_programs_running());
-        wait_for_programs();
-        assert!(ended.exists());
-    });
+    assert_eq!(output(&script, b""), (true, String::new()));
+    assert!(are_programs_printing());
+    directory.write("go", "");
+    wait_for_programs();
+    assert!(directory.join("saved").exists());
 }
