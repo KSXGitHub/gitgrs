@@ -111,3 +111,18 @@ fn a_message_in_one_long_line_does_not_hold_up_the_window() {
     let elapsed = start.elapsed();
     assert!(elapsed < Duration::from_secs(5), "{elapsed:?}");
 }
+
+/// There is no bold font, so that a bold text is drawn twice.
+#[test]
+fn the_subject_is_bold_and_the_rest_is_not() {
+    let fixture = gitgrs_fixture::Fixture::new();
+    fixture.commit_file("file", "1", "The subject\n\nThe body");
+    let mut stage = crate::testing::Stage::open(&fixture);
+    stage.wait_for("The body");
+    let details = |text| {
+        let places = stage.find_all(text).into_iter();
+        // The list of commits is at the right.
+        places.filter(|place| place.right() < 950.0).count()
+    };
+    assert_eq!((details("The subject"), details("The body")), (2, 1));
+}

@@ -6,7 +6,7 @@ use crate::{
     notice::Notice,
     repository::{Opened, links::MessageLinks},
     theme::{SMALL_TEXT_SIZE, TEXT_SIZE},
-    widget::describe_choice,
+    widget::{bold, describe_choice},
 };
 use egui::{Align, FontId, Label, Layout, Margin, Rect, RichText, Sense, Ui, UiBuilder, vec2};
 use gitgrs_git::{Commit, CommitId, FileChange, GitError, Repository, Signature};
@@ -207,7 +207,7 @@ impl Shown {
             });
         });
         ui.add_space(6.0);
-        self.show_subject(ui, env, links);
+        bold(ui, |ui| self.show_subject(ui, env, links));
         let chosen = self.show_parents(ui);
         ui.add_space(4.0);
         ui.horizontal(|ui| {
