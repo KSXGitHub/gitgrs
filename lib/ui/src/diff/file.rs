@@ -2,7 +2,7 @@ use super::{
     content::{Comparison, DiffOptions, Extent, MOST_LINES, TextDiff, read},
     image::{ImageDiff, Pane},
     rows::{Colours, DiffRows, DiffStyle, Side},
-    selection::Picks,
+    selection::{Picks, Role},
 };
 use crate::{
     env::Env,
@@ -25,8 +25,7 @@ pub(crate) struct FileBlock {
     /// The block that the keyboard is at.
     pub(crate) current: Option<usize>,
     body: Body,
-    /// Whether the user can select lines to do something with them.
-    pub(crate) has_lines: bool,
+    pub(crate) role: Role,
     pub(crate) picks: Picks,
     pub(super) renewal: Renewal,
     pub(super) image: ImageDiff,
@@ -205,7 +204,7 @@ impl FileBlock {
             wishes: Wishes::default(),
             current: None,
             body: Body::Unread,
-            has_lines: false,
+            role: Role::default(),
             picks: Picks::default(),
             renewal: Renewal::Done,
             image: ImageDiff::default(),
@@ -232,7 +231,7 @@ impl FileBlock {
 
     /// Whether the mouse selects lines rather than text.
     pub(super) fn picks_lines(&self) -> bool {
-        self.has_lines && self.diff().is_some() && !self.shows_image()
+        self.role == Role::Lines && self.diff().is_some() && !self.shows_image()
     }
 
     /// Show the lines in a mode, or the picture for none.
@@ -412,6 +411,9 @@ impl FileBlock {
     pub(crate) fn notice(&self) -> Option<&str> {
         match &self.body {
             _ if self.shows_image() => (!self.image.is_known()).then_some("Loading…"),
+            Body::Notice(_) if self.role == Role::DeletedElsewhere => {
+                Some("The other side has deleted this file. Stage it to keep it.")
+            }
             Body::Large(text) | Body::Notice(text) => Some(text),
             Body::Unread | Body::Reading(_) => Some("Loading…"),
             Body::Text(_) | Body::Picture => None,

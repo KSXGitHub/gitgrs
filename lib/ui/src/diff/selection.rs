@@ -30,11 +30,22 @@ use std::{
 /// How many unchanged lines a patch has around each change, as in git.
 const PATCH_CONTEXT: u32 = 3;
 
-/// A file to show, and whether its lines can be selected one by one.
+/// What a file is shown for.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) enum Role {
+    #[default]
+    Shown,
+    /// The user can select lines to do something with them.
+    Lines,
+    /// The other side of a merge has deleted it, and this side has changed it.
+    DeletedElsewhere,
+}
+
+/// A file to show, and what for.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct Offer {
     pub(crate) change: Arc<FileChange>,
-    pub(crate) has_lines: bool,
+    pub(crate) role: Role,
 }
 
 /// The selected lines of a file.
@@ -337,14 +348,14 @@ impl DiffView {
 impl FileBlock {
     fn offered(offer: Offer) -> Self {
         let mut file = Self::new(offer.change, true);
-        file.has_lines = offer.has_lines;
+        file.role = offer.role;
         file
     }
 
     /// Look whether the file is another one by now, the next time that it is seen.
     fn renew(&mut self, offer: Offer) {
         self.change = offer.change;
-        self.has_lines = offer.has_lines;
+        self.role = offer.role;
         self.renewal = Renewal::Due;
         self.image.doubt();
     }
