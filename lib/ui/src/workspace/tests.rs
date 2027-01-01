@@ -1,5 +1,9 @@
-use crate::testing::Stage;
+use super::{Reason, StartSelection, Workspace};
+use crate::{repository::Opened, testing::Stage};
 use gitgrs_fixture::Fixture;
+use gitgrs_git::Repository;
+use gitgrs_settings::Activity;
+use pretty_assertions::assert_eq;
 
 #[test]
 fn what_another_program_does_is_shown() {
@@ -12,4 +16,31 @@ fn what_another_program_does_is_shown() {
     stage.wait_for("made-elsewhere");
     fixture.commit_file("file", "2", "Go on");
     stage.wait_for("Go on");
+}
+
+#[test]
+fn reading_the_repository_ends_even_if_changes_do_not() {
+    let fixture = Fixture::new();
+    let opened = || Opened::read(Repository::open(fixture.path()).unwrap()).unwrap();
+    let mut stage = Stage::open(&fixture);
+    stage.act(|env| {
+        let mut workspace = Workspace::new(
+            opened(),
+            Activity::History,
+            &StartSelection::AllCommits,
+            env,
+        );
+        workspace.refresh(env);
+        let first = workspace
+            .refresh
+            .as_ref()
+            .unwrap()
+            .job
+            .cancel_token()
+            .clone();
+        workspace.read_again(env, Reason::Noticed);
+        assert!(!first.is_cancelled());
+        let waiting = workspace.refresh.as_ref().and_then(|refresh| refresh.next);
+        assert_eq!(waiting, Some(Reason::Noticed));
+    });
 }

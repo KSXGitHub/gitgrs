@@ -25,8 +25,17 @@ pub(crate) struct Workspace {
 /// Reading the repository again.
 struct Refresh {
     job: Task<Opened, GitError>,
-    /// Whether to show it even if nothing is different.
-    is_asked_for: bool,
+    reason: Reason,
+    /// Why to read it once more, if something has changed since the job began.
+    next: Option<Reason>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+enum Reason {
+    /// Another program changed a file. Most of what changes is not shown.
+    Noticed,
+    /// The user wants to see it, or changed something.
+    AskedFor,
 }
 
 /// Whether the repository is watched for what other programs do to it.
@@ -119,18 +128,24 @@ impl Workspace {
 
     /// Read the repository again, in the background.
     pub(crate) fn refresh(&mut self, env: &Env<'_>) {
-        self.read_again(env, true);
+        self.read_again(env, Reason::AskedFor);
     }
 
-    fn read_again(&mut self, env: &Env<'_>, is_asked_for: bool) {
+    /// A job that is already reading goes on, since a steady stream of changes would otherwise
+    /// keep every one from finishing.
+    fn read_again(&mut self, env: &Env<'_>, reason: Reason) {
+        if let Some(running) = &mut self.refresh {
+            running.next = running.next.max(Some(reason));
+            return;
+        }
         let repository = self.opened.repository.clone();
         let job = env
             .spawner
             .spawn(move |_, _| Opened::read(repository.reopen()?));
-        let was_asked_for = self.refresh.as_ref().is_some_and(|last| last.is_asked_for);
         self.refresh = Some(Refresh {
             job,
-            is_asked_for: is_asked_for || was_asked_for,
+            reason,
+            next: None,
         });
     }
 
@@ -142,11 +157,14 @@ impl Workspace {
         let Some(result) = refresh.job.poll() else {
             return;
         };
-        let is_asked_for = refresh.is_asked_for;
+        let (reason, next) = (refresh.reason, refresh.next);
         self.refresh = None;
+        if let Some(next) = next {
+            self.read_again(env, next);
+        }
         match result {
             Ok(opened) => {
-                if is_asked_for || opened.differs_from(&self.opened) {
+                if reason == Reason::AskedFor || opened.differs_from(&self.opened) {
                     self.opened = Arc::new(opened);
                     self.heading = self.opened.heading();
                     self.history.update(Arc::clone(&self.opened), env);
@@ -179,7 +197,7 @@ impl Workspace {
                 None => {}
             },
             Watching::On(watch) if watch.poll().is_empty() => {}
-            Watching::On(_) => self.read_again(env, false),
+            Watching::On(_) => self.read_again(env, Reason::Noticed),
             Watching::Failed => {}
         }
     }
