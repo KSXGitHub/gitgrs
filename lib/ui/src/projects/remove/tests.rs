@@ -1,6 +1,8 @@
-use super::delete_sources;
-use crate::testing::Stage;
+use super::{Fate, remove_sources};
+use crate::{testing::Stage, user::User};
+use egui::{Key, Modifiers};
 use gitgrs_fixture::Fixture;
+use gitgrs_trash::Trash;
 use gitgrs_worker::Cancel;
 use std::{fs, os::unix::fs::symlink};
 
@@ -22,9 +24,19 @@ fn listed(fixture: &Fixture) -> Stage {
     stage
 }
 
+fn user(fixture: &Fixture, home: &str) -> User {
+    User {
+        home: fixture.join(home),
+        config_file: None,
+        dictionaries: gitgrs_spelling::Places::default(),
+        trash: Some(Trash::new(fixture.join("trash"))),
+    }
+}
+
 fn delete(fixture: &Fixture, path: &str, home: &str) -> Result<(), String> {
-    let (path, home) = (fixture.join(path), fixture.join(home));
-    let result = delete_sources(&path, &home, &Cancel::default());
+    let user = user(fixture, home);
+    let path = fixture.join(path);
+    let result = remove_sources(&path, Fate::Deletion, &user, &Cancel::default());
     result.map_err(|error| error.to_string())
 }
 
@@ -66,7 +78,15 @@ fn a_cancelled_deletion_leaves_the_git_directory() {
     let fixture = sources();
     let cancel = Cancel::default();
     cancel.cancel();
-    assert!(delete_sources(&fixture.join("one"), &fixture.join("home"), &cancel).is_err());
+    assert!(
+        remove_sources(
+            &fixture.join("one"),
+            Fate::Deletion,
+            &user(&fixture, "home"),
+            &cancel
+        )
+        .is_err(),
+    );
     assert!(fixture.join("one/.git/HEAD").exists());
 }
 
@@ -76,8 +96,9 @@ fn the_rest_of_a_bare_repository_is_deleted_later() {
     fixture.git(["init", "--quiet", "--bare", "bare"]);
     let cancel = Cancel::default();
     cancel.cancel();
-    let (path, home) = (fixture.join("bare"), fixture.join("home"));
-    assert!(delete_sources(&path, &home, &cancel).is_err());
+    let path = fixture.join("bare");
+    let user = user(&fixture, "home");
+    assert!(remove_sources(&path, Fate::Deletion, &user, &cancel).is_err());
     delete(&fixture, "bare", "home").expect("delete the rest");
     assert!(!path.exists());
 }
@@ -134,4 +155,32 @@ fn several_projects_are_removed_from_the_list_alone() {
     stage.click("Remove from the list");
     stage.wait_for("There are no projects yet");
     assert!(fixture.join("one/.git").exists() && fixture.join("two/.git").exists());
+}
+
+#[test]
+fn sources_go_to_the_trash_unless_the_user_says_otherwise() {
+    let fixture = sources();
+    let mut stage = listed(&fixture);
+    stage.secondary_click("one");
+    stage.wait_for("Delete Sources…");
+    stage.click("Delete Sources…");
+    stage.wait_for("Move to trash");
+    stage.key(Modifiers::NONE, Key::Enter);
+    stage.wait_until("the row to go", |stage| {
+        stage.files.projects.get().count() == 1
+    });
+    assert!(!fixture.join("one").exists());
+    assert!(stage.home.join("trash/files/one/.git/HEAD").exists());
+}
+
+#[test]
+fn what_is_no_repository_does_not_go_to_the_trash() {
+    let fixture = sources();
+    let user = user(&fixture, "one/home");
+    fs::create_dir(&user.home).expect("make a directory");
+    for name in ["other", "one"] {
+        let path = fixture.join(name);
+        let refused = remove_sources(&path, Fate::Trash, &user, &Cancel::default());
+        assert!(refused.is_err() && path.exists(), "{name}");
+    }
 }

@@ -42,6 +42,15 @@ pub fn cache_directory() -> Result<PathBuf, UnknownHome> {
     Ok(directory::<Host>("XDG_CACHE_HOME", ".cache")?.join("gitgrs"))
 }
 
+/// Where the programs of the user keep their files, each in a directory of its own.
+///
+/// # Errors
+///
+/// If the home directory of the user is not known.
+pub fn data_home() -> Result<PathBuf, UnknownHome> {
+    directory::<Host>("XDG_DATA_HOME", ".local/share")
+}
+
 /// The directory that a variable names, or else one below the home directory.
 fn directory<Sys: EnvVar + HomeDir>(variable: &str, below: &str) -> Result<PathBuf, UnknownHome> {
     let named = Sys::var_os(variable).map(PathBuf::from);

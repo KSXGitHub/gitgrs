@@ -3,12 +3,14 @@ use crate::{
     env::Env,
     notice::Notice,
     operation::{self, Outcome},
+    user::User,
 };
 use gitgrs_git::looks_like_repository;
 use gitgrs_worker::Cancel;
 use std::{
     fs, io,
     path::{Path, PathBuf},
+    sync::Arc,
 };
 use tree::delete_repository;
 
@@ -38,23 +40,37 @@ pub(super) fn ask_to_delete(paths: Vec<PathBuf>, env: &mut Env<'_>) {
         lines.push(format!("and {rest} more"));
     }
     let text = format!(
-        "{}\n\nEverything in there is deleted from the disk, commits that were never pushed \
-         included. gitgrs has no trash, so nothing can bring it back.",
+        "{}\n\nEverything in there goes, commits that were never pushed included. Nothing can \
+         bring back what is deleted permanently.",
         lines.join("\n"),
     );
     let title = match paths.len() {
         1 => "Delete the sources of this project?".to_owned(),
         count => format!("Delete the sources of {count} projects?"),
     };
+    let same_paths = paths.clone();
     Question::new(title, text)
-        .destructive()
-        .then("Delete permanently", move |env| delete(paths, env))
+        .then("Move to trash", move |env| delete(paths, Fate::Trash, env))
+        .or_even("Delete permanently", move |env| {
+            delete(same_paths, Fate::Deletion, env);
+        })
         .ask(env);
 }
 
-fn delete(paths: Vec<PathBuf>, env: &mut Env<'_>) {
-    let home = env.user.home.clone();
-    operation::start("Deleting sources", env, move |cancel, progress| {
+/// What becomes of the directory of a repository.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Fate {
+    Trash,
+    Deletion,
+}
+
+fn delete(paths: Vec<PathBuf>, fate: Fate, env: &mut Env<'_>) {
+    let user = Arc::clone(env.user);
+    let title = match fate {
+        Fate::Trash => "Moving sources to the trash",
+        Fate::Deletion => "Deleting sources",
+    };
+    operation::start(title, env, move |cancel, progress| {
         progress.set_total(u64::try_from(paths.len()).unwrap_or(u64::MAX));
         let mut deleted = Vec::new();
         let mut failures = Vec::new();
@@ -62,7 +78,7 @@ fn delete(paths: Vec<PathBuf>, env: &mut Env<'_>) {
             if cancel.is_cancelled() {
                 break;
             }
-            match delete_sources(&path, &home, cancel) {
+            match remove_sources(&path, fate, &user, cancel) {
                 Ok(()) => deleted.push(path),
                 Err(error) => failures.push(format!("{}: {error}", path.display())),
             }
@@ -79,19 +95,24 @@ fn delete(paths: Vec<PathBuf>, env: &mut Env<'_>) {
     });
 }
 
-/// Delete a repository with everything in it. One that is gone already is no failure.
-fn delete_sources(path: &Path, home: &Path, cancel: &Cancel) -> io::Result<()> {
+/// Remove a repository with everything in it. One that is gone already is no failure.
+fn remove_sources(path: &Path, fate: Fate, user: &User, cancel: &Cancel) -> io::Result<()> {
     if fs::symlink_metadata(path).is_err_and(|error| error.kind() == io::ErrorKind::NotFound) {
         return Ok(());
     }
     // Some keep the home directory itself in a repository.
     let real = fs::canonicalize(path)?;
-    let home = fs::canonicalize(home).unwrap_or_else(|_| home.to_owned());
+    let home = fs::canonicalize(&user.home).unwrap_or_else(|_| user.home.clone());
     if home.starts_with(&real) {
         return Err(io::Error::other("it holds the home directory"));
     }
     if !looks_like_repository(path) {
         return Err(io::Error::other("there is no repository any more"));
+    }
+    if fate == Fate::Trash {
+        let trash = user.trash.as_ref();
+        let trash = trash.ok_or_else(|| io::Error::other("the home directory is not known"))?;
+        return trash.put(path).map_err(io::Error::other);
     }
     if fs::symlink_metadata(path)?.is_symlink() {
         return fs::remove_file(path);

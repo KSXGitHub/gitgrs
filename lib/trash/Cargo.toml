@@ -1,0 +1,21 @@
+[package]
+name = "gitgrs-trash"
+description = "Moving files to the trash of the desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+derive_more.workspace = true
+gitgrs-settings.workspace = true
+jiff.workspace = true
+rustix.workspace = true
+
+[dev-dependencies]
+gitgrs-fixture.workspace = true
+pretty_assertions.workspace = true
+
+[lints]
+workspace = true
