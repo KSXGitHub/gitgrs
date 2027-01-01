@@ -173,8 +173,8 @@ impl ReceivePack {
             .map(|received| received.command.name.as_bstr().to_owned())
             .collect::<Vec<_>>();
         if !updated.is_empty() {
-            hooks.tell("post-receive", Vec::new(), request.lines(hash))?;
-            hooks.tell("post-update", updated, BString::default())?;
+            hooks.run_afterwards("post-receive", Vec::new(), request.lines(hash))?;
+            hooks.run_afterwards("post-update", updated, BString::default())?;
         }
         Ok(())
     }
@@ -209,7 +209,7 @@ impl<Output: Write> ReceiveHooks<'_, Output> {
 
     /// Run a hook after the refs were updated, which it cannot refuse any more. That
     /// it cannot be run is a message for the same reason.
-    fn tell(
+    fn run_afterwards(
         &mut self,
         name: &'static str,
         arguments: Vec<BString>,
