@@ -1,4 +1,5 @@
 use crate::display::Atoms;
+use std::sync::Arc;
 use x11rb::protocol::xproto::{Atom, AtomEnum};
 
 #[cfg(test)]
@@ -35,14 +36,15 @@ impl TextTarget {
         }
     }
 
-    pub(super) fn encode(self, text: &str) -> Vec<u8> {
+    /// UTF-8 takes no memory of its own.
+    pub(super) fn encode(self, text: &Arc<str>) -> Arc<[u8]> {
         match self {
             Self::Latin1 => text
                 .chars()
                 .map(u8::try_from)
                 .map(|byte| byte.unwrap_or(b'?'))
                 .collect(),
-            _ => text.as_bytes().to_vec(),
+            _ => Arc::clone(text).into(),
         }
     }
 

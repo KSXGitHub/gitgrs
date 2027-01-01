@@ -1,6 +1,6 @@
 use crate::scale::Scale;
 use egui::{ColorImage, Vec2, vec2};
-use std::env;
+use std::{env, time::Duration};
 
 #[cfg(test)]
 mod tests;
@@ -31,6 +31,9 @@ pub struct WindowOptions {
     pub icons: Vec<ColorImage>,
     /// The scale that the user chose. It wins over the environment and the desktop.
     pub scale_override: Option<Scale>,
+    /// How long another program may take for each step of a copy or a paste before the text
+    /// is given up.
+    pub clipboard_patience: Duration,
     pub environment: Environment,
 }
 
@@ -47,6 +50,7 @@ impl WindowOptions {
             decorations: Decorations::default(),
             icons: Vec::new(),
             scale_override: None,
+            clipboard_patience: Duration::from_secs(10),
             environment: Environment::of_process(),
         }
     }

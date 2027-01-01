@@ -1,6 +1,6 @@
 use super::part_bytes;
 use crate::display::Display;
-use std::time::Instant;
+use std::{sync::Arc, time::Instant};
 use x11rb::{
     errors::ConnectionError,
     protocol::xproto::{
@@ -11,47 +11,45 @@ use x11rb::{
     wrapper::ConnectionExt as _,
 };
 
-/// A text on its way to another program.
+/// A text on its way to another program in parts.
 pub(super) struct Outgoing {
     requestor: Window,
     property: Atom,
     target: Atom,
-    bytes: Vec<u8>,
+    bytes: Arc<[u8]>,
     /// How many bytes have been sent. `None` once the end has been.
     sent: Option<usize>,
     moved: Instant,
 }
 
 impl Outgoing {
-    /// Write a short text at once, and begin to send a long one in parts.
+    /// Say that a text comes in parts.
     pub(super) fn new(
         display: &Display,
         requestor: Window,
         property: Atom,
         target: Atom,
-        bytes: Vec<u8>,
+        bytes: Arc<[u8]>,
     ) -> Result<Self, ConnectionError> {
         let connection = &display.connection;
-        let fits = bytes.len() <= part_bytes(display);
-        if fits {
-            let mode = PropMode::REPLACE;
-            connection.change_property8(mode, requestor, property, target, &bytes)?;
-        } else {
-            let events = EventMask::PROPERTY_CHANGE | EventMask::STRUCTURE_NOTIFY;
-            let attributes = ChangeWindowAttributesAux::new().event_mask(events);
-            connection.change_window_attributes(requestor, &attributes)?;
-            let size = u32::try_from(bytes.len()).unwrap_or(u32::MAX);
-            let kind = display.atoms.INCR;
-            connection.change_property32(PropMode::REPLACE, requestor, property, kind, &[size])?;
-        }
+        let events = EventMask::PROPERTY_CHANGE | EventMask::STRUCTURE_NOTIFY;
+        let attributes = ChangeWindowAttributesAux::new().event_mask(events);
+        connection.change_window_attributes(requestor, &attributes)?;
+        let size = u32::try_from(bytes.len()).unwrap_or(u32::MAX);
+        let kind = display.atoms.INCR;
+        connection.change_property32(PropMode::REPLACE, requestor, property, kind, &[size])?;
         Ok(Self {
             requestor,
             property,
             target,
             bytes,
-            sent: (!fits).then_some(0),
+            sent: Some(0),
             moved: Instant::now(),
         })
+    }
+
+    pub(super) fn goes_to(&self, requestor: Window, property: Atom) -> bool {
+        (self.requestor, self.property) == (requestor, property)
     }
 
     pub(super) fn requestor(&self) -> Window {
