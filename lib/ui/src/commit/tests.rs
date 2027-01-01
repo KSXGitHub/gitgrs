@@ -4,6 +4,7 @@ use gitgrs_fixture::Fixture;
 use pretty_assertions::assert_eq;
 use std::{fs, path::Path};
 
+mod deletion;
 mod lines;
 
 const TEXT: &str = "one\ntwo\nthree\nfour\nfive\n";

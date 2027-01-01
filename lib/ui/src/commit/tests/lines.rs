@@ -371,3 +371,104 @@ fn a_drag_gives_back_the_lines_that_it_leaves() {
     wait(&mut stage, "the line", || staged(&fixture) != OLD);
     assert_eq!(staged(&fixture), format!("{OLD}echo\n"));
 }
+
+fn mode(fixture: &Fixture) -> String {
+    let entry = fixture.git(["ls-files", "--stage", "file"]);
+    entry.split(' ').next().unwrap_or_default().to_owned()
+}
+
+fn make_executable(fixture: &Fixture) {
+    let executable = fs::Permissions::from_mode(0o755);
+    fs::set_permissions(fixture.join("file"), executable).expect("make it executable");
+}
+
+#[test]
+fn a_program_can_still_be_run_after_one_of_its_lines_is_staged_or_not() {
+    let fixture = Fixture::new();
+    fixture.write("file", OLD);
+    make_executable(&fixture);
+    fixture.commit("Add a program");
+    fixture.write("file", NEW);
+    let mut stage = opened(&fixture);
+    stage.wait_for("echo");
+    stage.click("echo");
+    stage.click("Stage selection");
+    wait(&mut stage, "the line", || staged(&fixture) != OLD);
+    assert_eq!(mode(&fixture), "100755");
+    fixture.git(["add", "file"]);
+    let mut stage = opened(&fixture);
+    stage.wait_for("echo");
+    stage.click("echo");
+    stage.click("Unstage selection");
+    wait(&mut stage, "the line", || staged(&fixture) != NEW);
+    assert_eq!(mode(&fixture), "100755");
+}
+
+/// Git does not look at the mode then, for example on a disk that has none.
+#[test]
+fn a_mode_that_git_is_to_ignore_is_not_staged_with_a_line() {
+    let fixture = Fixture::new();
+    fixture.commit_file("other", "1\n", "Add a file");
+    fixture.git(["config", "core.fileMode", "false"]);
+    fixture.write("file", "alpha\nbravo\n");
+    make_executable(&fixture);
+    let mut stage = opened(&fixture);
+    stage.click("file");
+    stage.wait_for("bravo");
+    stage.click("bravo");
+    stage.click("Stage selection");
+    wait(&mut stage, "the line", || status(&fixture) == ["AM file"]);
+    assert_eq!(mode(&fixture), "100644");
+}
+
+#[test]
+fn a_new_file_stays_staged_without_one_of_its_lines() {
+    let fixture = Fixture::new();
+    fixture.commit_file("other", "1\n", "Add a file");
+    fixture.write("file", "alpha\nbravo\n");
+    fixture.git(["add", "file"]);
+    let mut stage = opened(&fixture);
+    stage.wait_for("bravo");
+    stage.click("bravo");
+    stage.click("Unstage selection");
+    wait(&mut stage, "the line", || status(&fixture) != ["A  file"]);
+    assert_eq!(status(&fixture), ["AM file"]);
+    assert_eq!(staged(&fixture), "alpha\n");
+}
+
+#[test]
+fn the_deletion_of_a_file_that_is_back_is_not_staged() {
+    let fixture = Fixture::new();
+    fixture.commit_file("file", "alpha\n", "Add a file");
+    fs::remove_file(fixture.join("file")).expect("remove the file");
+    let mut stage = opened(&fixture);
+    stage.wait_for("alpha");
+    stage.click("alpha");
+    fixture.write("file", "other\n");
+    stage.click("Stage selection");
+    stage.wait_for("The file file changed in the meantime");
+    assert_eq!(staged(&fixture), "alpha\n");
+}
+
+/// What is left is an empty file, and not the other version.
+#[test]
+fn a_file_can_be_empty_between_two_lines() {
+    for (is_staged, line, button) in [
+        (false, "alpha", "Stage selection"),
+        (true, "bravo", "Unstage selection"),
+    ] {
+        let fixture = Fixture::new();
+        fixture.commit_file("file", "alpha\n", "Add a file");
+        fixture.write("file", "bravo\n");
+        if is_staged {
+            fixture.git(["add", "file"]);
+        }
+        let before = staged(&fixture);
+        let mut stage = opened(&fixture);
+        stage.wait_for(line);
+        stage.click(line);
+        stage.click(button);
+        wait(&mut stage, "the line", || staged(&fixture) != before);
+        assert_eq!(staged(&fixture), "\n");
+    }
+}
