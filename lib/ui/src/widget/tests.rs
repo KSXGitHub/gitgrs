@@ -83,7 +83,7 @@ fn a_bold_text_is_a_whole_number_of_pixels_wider() {
         let pixels = boldness(pixels_per_point) * pixels_per_point;
         assert!(
             (pixels - expected).abs() < 1e-3,
-            "{pixels} at {pixels_per_point}"
+            "{pixels} at {pixels_per_point}",
         );
     }
 }
