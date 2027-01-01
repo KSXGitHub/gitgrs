@@ -4,7 +4,7 @@ use crate::{
     pixel::{Pixel, PixelBytes},
 };
 use egui::Color32;
-use std::ops::Range;
+use std::{iter, ops::Range};
 
 /// The most pixels of a canvas, which take 1 GiB. Four screens of 7680 x 4320 pixels need
 /// half of them.
@@ -84,9 +84,13 @@ impl Canvas {
     /// own can paint.
     pub(crate) fn bands(&mut self, height: u16) -> impl Iterator<Item = Band<'_>> {
         let width = self.size.width;
-        let length = PixelSize::new(width, height).area().max(1);
-        self.pixels
-            .chunks_mut(length)
+        let length = PixelSize::new(width, height).area();
+        let mut rest = &mut *self.pixels;
+        let next = move || {
+            let band = rest.split_off_mut(..length.min(rest.len()))?;
+            (!band.is_empty()).then_some(band)
+        };
+        iter::from_fn(next)
             .zip((0..).step_by(usize::from(height.max(1))))
             .map(move |(pixels, top)| Band { pixels, width, top })
     }

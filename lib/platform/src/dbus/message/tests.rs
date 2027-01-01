@@ -50,11 +50,15 @@ fn a_call_is_read_back() {
 #[test]
 fn a_call_says_how_many_files_come_with_it() {
     let count_of_files = b"\x09\x01u\x00\x02\x00\x00\x00";
-    let has_count = |bytes: &[u8]| bytes.windows(8).any(|window| window == count_of_files);
+    let has_count = |bytes: &[u8]| bytes.array_windows().any(|window| window == count_of_files);
     assert!(has_count(&CALL.encode(1, &Body::new(), 2)));
     let key_of_the_field = b"\x09\x01u\x00";
     let bytes = encoded();
-    assert!(!bytes.windows(4).any(|window| window == key_of_the_field));
+    assert!(
+        !bytes
+            .array_windows()
+            .any(|window| window == key_of_the_field)
+    );
 }
 
 #[test]

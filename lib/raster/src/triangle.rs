@@ -160,8 +160,8 @@ impl Outline {
         } else {
             (short, long)
         };
-        let left = first_centre_from(left).clamp(area.left, area.right);
-        let right = first_centre_from(right).clamp(left, area.right);
+        let left = first_centre_from(left).max(area.left).min(area.right);
+        let right = first_centre_from(right).max(left).min(area.right);
         left..right
     }
 

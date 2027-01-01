@@ -115,7 +115,7 @@ impl Connection {
 
     fn read_line(&mut self, wait: Wait<'_>) -> io::Result<String> {
         loop {
-            let end = self.unread.windows(2).position(|pair| pair == b"\r\n");
+            let end = self.unread.array_windows().position(|pair| pair == b"\r\n");
             if let Some(end) = end {
                 let line: Vec<_> = self.unread.drain(..end.saturating_add(2)).collect();
                 return Ok(String::from_utf8_lossy(&line).trim_end().to_owned());
