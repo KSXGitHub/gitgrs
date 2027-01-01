@@ -183,6 +183,35 @@ impl Worktree {
         Ok(())
     }
 
+    /// Give a file a new name in its directory, and return the new path.
+    pub(crate) fn set_aside(&self, path: &RepoPath) -> ChangeResult<PathBuf> {
+        let absolute = self.absolute(path);
+        let directory = absolute.parent().unwrap_or(&self.root);
+        set_aside(&absolute, directory).map_err(ChangeError::file(&absolute))
+    }
+
+    /// Take a file away as [`Self::remove`] does, but keep it under a new name in the
+    /// root, and return the new path. Its own directory may have to make way.
+    pub(crate) fn take_out(&self, path: &RepoPath) -> ChangeResult<Option<PathBuf>> {
+        let mut aside = None;
+        if let Occupant::Entry(_) = self.occupant(path)? {
+            let absolute = self.absolute(path);
+            let moved = set_aside(&absolute, &self.root).map_err(ChangeError::file(&absolute))?;
+            aside = Some(moved);
+        }
+        self.remove(path)?;
+        Ok(aside)
+    }
+
+    /// Give a file that was set aside or taken out its old path. If that fails, the error
+    /// says where the file is.
+    pub(crate) fn put_back(&self, path: &RepoPath, aside: &Path) -> ChangeResult<()> {
+        self.create_parents(path)
+            .map_err(io::Error::other)
+            .and_then(|()| fs::rename(aside, self.absolute(path)))
+            .map_err(ChangeError::file(aside))
+    }
+
     /// Delete a directory if it is empty, and then its parents if they are.
     pub(crate) fn prune(&self, directory: &RepoPath) {
         let directories: Vec<RepoPath> = parents(directory).collect();
@@ -304,6 +333,14 @@ fn draft<Created>(
             Err(error) => return Err(error),
         }
     }
+}
+
+/// Move a file into `directory`, under a name that is free there.
+fn set_aside(file: &Path, directory: &Path) -> io::Result<PathBuf> {
+    let (mut name, _) = draft(directory, |path| File::create_new(path))?;
+    fs::rename(file, &name.path)?;
+    name.is_kept = true;
+    Ok(name.path.clone())
 }
 
 fn draft_link(directory: &Path, content: &mut dyn io::Read) -> io::Result<Draft> {

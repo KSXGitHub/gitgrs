@@ -87,7 +87,12 @@ impl<'repo> Inspector<'repo> {
 
     /// Whether the stat data alone proves that the file holds what the entry
     /// names.
-    fn is_known_unchanged(&self, metadata: &Metadata, entry: &Entry, index: &State) -> bool {
+    pub(crate) fn is_known_unchanged(
+        &self,
+        metadata: &Metadata,
+        entry: &Entry,
+        index: &State,
+    ) -> bool {
         let Ok(stat) = Stat::from_fs(metadata) else {
             return false;
         };

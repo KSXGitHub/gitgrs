@@ -7,6 +7,7 @@
 pub(crate) use apply::Applied;
 
 mod apply;
+mod journal;
 mod plan;
 
 use crate::{
@@ -204,8 +205,9 @@ impl Transition {
         self.steps.insert(path, step);
     }
 
-    /// Change the files and `index`, or nothing at all. The index file itself is
-    /// only replaced when the caller commits [`Applied`].
+    /// Change the files and `index`, or nothing at all but for directories that held
+    /// no file, which can be gone. The index file itself is only replaced when the
+    /// caller commits [`Applied`].
     pub(crate) fn apply<'repo>(
         self,
         repository: &'repo gix::Repository,

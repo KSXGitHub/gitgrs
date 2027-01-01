@@ -2,6 +2,7 @@
 
 use super::{
     check,
+    journal::{Journal, Undo},
     plan::{Action, Before, Plan},
 };
 use crate::{
@@ -13,30 +14,14 @@ use crate::{
 };
 use gitgrs_git::RepoPath;
 use gitgrs_worker::Cancel;
-use gix::index::{State, entry::Stat, fs::Metadata};
+use gix::index::{entry::Stat, fs::Metadata};
 
 /// A transition that is done but for the index file.
 pub(crate) struct Applied<'repo> {
     repository: &'repo gix::Repository,
     worktree: Worktree,
-    /// In the order in which they were carried out.
-    done: Vec<Done>,
-    /// What the index held before.
-    previous: State,
+    journal: Journal<'repo>,
     index: LockedIndex,
-}
-
-/// Something that was done to a file, and what undoes it.
-struct Done {
-    path: RepoPath,
-    undo: Undo,
-}
-
-enum Undo {
-    Remove,
-    Restore(Content),
-    /// The user gave up what was there.
-    Nothing,
 }
 
 pub(super) fn execute<'repo>(
@@ -45,16 +30,16 @@ pub(super) fn execute<'repo>(
     mut index: LockedIndex,
     cancel: &Cancel,
 ) -> ChangeResult<Applied<'repo>> {
-    let previous = index.state().clone();
+    let worktree = Worktree::of(repository)?;
+    let journal = Journal::new(repository, worktree.clone(), index.state().clone());
     index.stage(&plan.staged);
     for path in &plan.skipped {
         index.skip_worktree(path);
     }
     let mut applied = Applied {
         repository,
-        worktree: Worktree::of(repository)?,
-        done: Vec::new(),
-        previous,
+        worktree,
+        journal,
         index,
     };
     match applied.run(&plan, cancel) {
@@ -75,7 +60,7 @@ impl Applied<'_> {
             }
         }
         for path in &plan.evicted {
-            self.worktree.remove(path)?;
+            self.evict(path)?;
         }
         let repository = self.repository;
         let mut filters = Filters::of_index(repository, self.index.state())?;
@@ -111,28 +96,28 @@ impl Applied<'_> {
     }
 
     fn remove(&mut self, action: &Action) -> ChangeResult<()> {
-        if let Before::Unchanged { content, .. } = action.before
-            && content.is_submodule()
-        {
-            self.worktree.remove_submodule(&action.path)?;
-        } else {
-            self.worktree.remove(&action.path)?;
+        let path = &action.path;
+        match action.before {
+            Before::Nothing => self.worktree.remove(path)?,
+            Before::Whatever => self.evict(path)?,
+            Before::Unchanged { content, .. } if content.is_submodule() => {
+                self.worktree.remove_submodule(path)?;
+                self.journal.push(path, Undo::CreateDirectory);
+            }
+            Before::Unchanged { content, .. } => {
+                self.worktree.remove(path)?;
+                self.journal.push(path, Undo::Restore(content));
+            }
         }
-        self.push_done(action);
         Ok(())
     }
 
-    fn push_done(&mut self, action: &Action) {
-        let undo = match (action.before, action.after) {
-            (Before::Whatever, _) => Undo::Nothing,
-            (Before::Unchanged { content, .. }, _) => Undo::Restore(content),
-            (_, Some(_)) => Undo::Remove,
-            (_, None) => Undo::Nothing,
-        };
-        self.done.push(Done {
-            path: action.path.clone(),
-            undo,
-        });
+    /// Take a file away whose content may exist nowhere else.
+    fn evict(&mut self, path: &RepoPath) -> ChangeResult<()> {
+        if let Some(aside) = self.worktree.take_out(path)? {
+            self.journal.push(path, Undo::PutBack(aside));
+        }
+        Ok(())
     }
 
     fn write(
@@ -143,23 +128,47 @@ impl Applied<'_> {
     ) -> ChangeResult<Option<Metadata>> {
         let path = &action.path;
         if content.is_submodule() {
-            if let Before::Unchanged { content, .. } = action.before
-                && !content.is_submodule()
-            {
-                self.worktree.remove(path)?;
-                self.push_done(action);
-            }
-            self.worktree.create_directory(path)?;
+            self.create_submodule(action)?;
             return Ok(None);
         }
-        if matches!(self.worktree.occupant(path)?, Occupant::Directory) {
-            self.worktree.remove_hollow_directory(path)?;
-        }
+        let undo = self.make_way(action)?;
         let blob = blob_bytes(self.repository, content)?;
         let mut smudged = filters.smudge(path, content, &blob)?;
         let metadata = self.worktree.write(path, content.mode, &mut smudged)?;
-        self.push_done(action);
+        self.journal.push(path, undo);
         Ok(Some(metadata))
+    }
+
+    /// Prepare a path for a new file, and return what undoes writing it. An old file whose
+    /// content the index names stays, and is replaced in one step.
+    fn make_way(&mut self, action: &Action) -> ChangeResult<Undo> {
+        let path = &action.path;
+        match (action.before, self.worktree.occupant(path)?) {
+            (_, Occupant::Directory) => {
+                self.worktree.remove_hollow_directory(path)?;
+                self.journal.push(path, Undo::CreateDirectory);
+            }
+            (Before::Whatever, Occupant::Entry(_)) => {
+                let aside = self.worktree.set_aside(path)?;
+                self.journal.push(path, Undo::PutBack(aside));
+            }
+            (Before::Unchanged { content, .. }, Occupant::Entry(_)) => {
+                return Ok(Undo::Restore(content));
+            }
+            _ => {}
+        }
+        Ok(Undo::Remove)
+    }
+
+    fn create_submodule(&mut self, action: &Action) -> ChangeResult<()> {
+        let path = &action.path;
+        if let Occupant::Directory = self.worktree.occupant(path)? {
+            return Ok(());
+        }
+        self.remove(action)?;
+        self.worktree.create_directory(path)?;
+        self.journal.push(path, Undo::Remove);
+        Ok(())
     }
 
     fn record(
@@ -184,76 +193,20 @@ impl Applied<'_> {
 
     /// Replace the index file.
     pub(crate) fn commit(self) -> ChangeResult<()> {
-        let Self {
-            repository,
-            worktree,
-            done,
-            previous,
-            index,
-        } = self;
-        index
-            .commit(repository)
-            .map_err(|cause| undo(repository, &worktree, &previous, &done, cause))
+        match self.index.commit(self.repository) {
+            Ok(()) => {
+                self.journal.close();
+                Ok(())
+            }
+            Err(cause) => Err(self.journal.take_back(cause)),
+        }
     }
 
     /// Put the files back after `cause`, and leave the index file alone.
     pub(crate) fn roll_back(self, cause: ChangeError) -> ChangeError {
-        undo(
-            self.repository,
-            &self.worktree,
-            &self.previous,
-            &self.done,
-            cause,
-        )
+        self.journal.take_back(cause)
     }
 }
 
-fn undo(
-    repository: &gix::Repository,
-    worktree: &Worktree,
-    previous: &State,
-    done: &[Done],
-    cause: ChangeError,
-) -> ChangeError {
-    let unrestored = |cause: ChangeError, path: &RepoPath, source| ChangeError::Unrestored {
-        cause: Box::new(cause),
-        path: worktree.absolute(path),
-        source: Box::new(source),
-    };
-    let mut filters = match Filters::of_index(repository, previous) {
-        Ok(filters) => filters,
-        Err(source) => return unrestored(cause, &RepoPath::default(), source),
-    };
-    // Every file that can be restored is, and the first that cannot is reported.
-    let mut first_failure = None;
-    for Done { path, undo } in done.iter().rev() {
-        let outcome = match *undo {
-            Undo::Nothing => Ok(()),
-            Undo::Remove => worktree.remove(path),
-            Undo::Restore(content) => restore(repository, worktree, &mut filters, path, content),
-        };
-        if let Err(source) = outcome {
-            first_failure.get_or_insert((path, source));
-        }
-    }
-    match first_failure {
-        None => cause,
-        Some((path, source)) => unrestored(cause, path, source),
-    }
-}
-
-fn restore(
-    repository: &gix::Repository,
-    worktree: &Worktree,
-    filters: &mut Filters<'_>,
-    path: &RepoPath,
-    content: Content,
-) -> ChangeResult<()> {
-    if content.is_submodule() {
-        return worktree.create_directory(path);
-    }
-    let blob = blob_bytes(repository, content)?;
-    let mut smudged = filters.smudge(path, content, &blob)?;
-    worktree.write(path, content.mode, &mut smudged)?;
-    Ok(())
-}
+#[cfg(test)]
+mod tests;
