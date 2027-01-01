@@ -1589,6 +1589,7 @@ dependencies = [
  "gitgrs-fixture",
  "gitgrs-git",
  "gitgrs-host",
+ "gitgrs-process",
  "gitgrs-worker",
  "gix",
  "pretty_assertions",
