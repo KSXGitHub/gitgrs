@@ -1,7 +1,7 @@
 use crate::{
     author, avatar,
     credentials::{Questions, credentials},
-    dialog::{self, Dialog},
+    dialog::{self, Dialog, Exit},
     env::{Effect, Env, WindowCommand, WindowInfo},
     external::External,
     header::{self, Header, Place, Side},
@@ -77,11 +77,42 @@ struct Overlay {
 }
 
 impl Overlay {
+    fn new(questions: Questions) -> Self {
+        Self {
+            questions,
+            notice: None,
+            dialogs: Vec::new(),
+            operations: Vec::new(),
+            awaited: Vec::new(),
+        }
+    }
+
     fn show(&mut self, ui: &Ui, env: &mut Env<'_>) {
         self.questions.show_new(env);
         operation::poll_awaited(&mut self.awaited, env);
         operation::show_all(&mut self.operations, ui, env);
         dialog::show_top(&mut self.dialogs, ui, env);
+    }
+}
+
+/// Take back what has not been finished. A program that ends before would leave files half
+/// changed.
+impl Drop for App {
+    fn drop(&mut self) {
+        let mut dialogs = mem::take(&mut self.overlay.dialogs);
+        self.with_env(WindowInfo::default(), |_, env| {
+            for dialog in &mut dialogs {
+                dialog.leave(Exit::Window, env);
+            }
+        });
+        drop(dialogs);
+        // Without the questions, nobody waits for an answer of the user any more.
+        self.overlay = Overlay::new(Questions::none());
+        // Some may hold a job that has just begun.
+        self.effects.clear();
+        self.screen = Screen::Projects;
+        self.projects = ProjectsView::default();
+        self.tools.spawner.wait_for_writers();
     }
 }
 
@@ -131,13 +162,7 @@ impl App {
             screen: Screen::Projects,
             projects: ProjectsView::default(),
             openings: Openings::new(start),
-            overlay: Overlay {
-                questions,
-                notice: None,
-                dialogs: Vec::new(),
-                operations: Vec::new(),
-                awaited: Vec::new(),
-            },
+            overlay: Overlay::new(questions),
             saving: None,
             external: External::default(),
             effects: Vec::new(),

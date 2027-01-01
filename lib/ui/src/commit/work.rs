@@ -85,7 +85,7 @@ impl Work {
             title: change.title,
             is_harmless: change.is_harmless,
             since: None,
-            task: env.spawner.spawn_waiting(job),
+            task: env.spawner.spawn_writing(job),
         });
     }
 

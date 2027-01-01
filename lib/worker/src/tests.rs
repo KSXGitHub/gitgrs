@@ -134,3 +134,27 @@ fn progress_is_a_fraction_once_the_total_is_known() {
     assert_eq!(progress.fraction().map(crate::Fraction::get), Some(1.0));
     assert_eq!(progress.done(), 9);
 }
+
+#[test]
+fn whoever_waits_for_the_writers_finds_every_file_changed() {
+    let spawner = spawner(1);
+    let changed = Arc::new(AtomicUsize::new(0));
+    let (begin, begun) = mpsc::channel();
+    for _ in 0..3 {
+        let begin = begin.clone();
+        let changed = Arc::clone(&changed);
+        let task = spawner.spawn_writing(move |cancel, _| {
+            begin.send(()).expect("the test listens");
+            while !cancel.is_cancelled() {
+                thread::yield_now();
+            }
+            thread::sleep(Duration::from_millis(20));
+            changed.fetch_add(1, Ordering::Relaxed);
+            Ok::<_, ()>(())
+        });
+        begun.recv_timeout(PATIENCE).expect("the job begins");
+        drop(task);
+    }
+    spawner.clone().wait_for_writers();
+    assert_eq!(changed.load(Ordering::Relaxed), 3);
+}

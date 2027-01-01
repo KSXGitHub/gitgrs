@@ -247,6 +247,11 @@ impl Stage {
         self.app.act(act);
     }
 
+    /// Close the window, and return what it has kept.
+    pub(crate) fn close(self) -> Arc<Files> {
+        self.files
+    }
+
     /// Let no job begin that is asked for from now on, until the result is dropped.
     pub(crate) fn hold_jobs(&mut self) -> HeldJobs {
         let mut held = HeldJobs(Vec::new());

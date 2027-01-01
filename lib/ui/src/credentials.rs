@@ -69,6 +69,11 @@ impl Prompt for Asker {
 }
 
 impl Questions {
+    /// Nobody asks them, and nobody waits for an answer.
+    pub(crate) fn none() -> Self {
+        Self(channel().1)
+    }
+
     /// Show what the workers have asked.
     pub(crate) fn show_new(&self, env: &mut Env<'_>) {
         for asked in self.0.try_iter() {

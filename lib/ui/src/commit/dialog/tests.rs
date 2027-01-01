@@ -66,6 +66,15 @@ fn a_commit_is_made_from_what_is_staged() {
 }
 
 #[test]
+fn a_message_is_kept_if_the_window_closes() {
+    let fixture = fixture();
+    let mut stage = dialog(&fixture);
+    stage.write("Add the new file");
+    let files = stage.close();
+    assert_eq!(files.messages.get().texts(), ["Add the new file\n"]);
+}
+
+#[test]
 fn the_shortcut_opens_the_dialog() {
     let fixture = fixture();
     let mut stage = opened(&fixture);

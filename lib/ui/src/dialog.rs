@@ -28,6 +28,8 @@ pub(crate) enum Exit {
     Escape,
     /// A click on what is behind the dialog.
     ClickBeside,
+    /// The window closes, whatever the dialog says.
+    Window,
 }
 
 /// Whether a dialog stays.

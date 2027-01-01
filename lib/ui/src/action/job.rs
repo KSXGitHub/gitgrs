@@ -98,7 +98,7 @@ pub(super) fn in_form(
 ) -> Task<Outcome, Notice> {
     let repository = repository.clone();
     env.spawner
-        .spawn(move |cancel, _| run(&repository, cancel).map_err(because(failure)))
+        .spawn_writing(move |cancel, _| run(&repository, cancel).map_err(because(failure)))
 }
 
 /// Add what went wrong in a hook to a message.
