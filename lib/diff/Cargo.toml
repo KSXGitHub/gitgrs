@@ -10,6 +10,7 @@ repository.workspace = true
 [dependencies]
 bstr.workspace = true
 derive_more.workspace = true
+gitgrs-hunk.workspace = true
 gitgrs-patch.workspace = true
 gitgrs-viewport.workspace = true
 gix-imara-diff.workspace = true

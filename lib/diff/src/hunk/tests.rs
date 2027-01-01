@@ -1,5 +1,4 @@
-use super::{Hunk, hunks};
-use crate::{Text, Whitespace, compare};
+use crate::{Hunk, Text, Whitespace, compare, hunks};
 use pretty_assertions::assert_eq;
 
 fn text(content: &str) -> Text {

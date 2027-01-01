@@ -1617,6 +1617,7 @@ dependencies = [
  "bstr",
  "derive_more",
  "gitgrs-fixture",
+ "gitgrs-hunk",
  "gitgrs-patch",
  "gitgrs-viewport",
  "gix-imara-diff",
@@ -1688,6 +1689,16 @@ dependencies = [
 [[package]]
 name = "gitgrs-host"
 version = "0.0.0"
+
+[[package]]
+name = "gitgrs-hunk"
+version = "0.0.0"
+dependencies = [
+ "creusot-std",
+ "derive_more",
+ "pretty_assertions",
+ "proptest",
+]
 
 [[package]]
 name = "gitgrs-lanes"

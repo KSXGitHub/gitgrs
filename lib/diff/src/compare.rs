@@ -1,14 +1,6 @@
-use crate::{LineRange, Text};
+use crate::{Block, Text};
 use gix_imara_diff::{Algorithm, Diff, InternedInput, Interner};
 use std::hash::{Hash, Hasher};
-
-/// Lines of the old text that lines of the new one took the place of. Either part can be
-/// empty.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct Block {
-    pub old: LineRange,
-    pub new: LineRange,
-}
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum Whitespace {
