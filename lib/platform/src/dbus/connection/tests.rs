@@ -1,10 +1,12 @@
 use super::{Connection, NAME_OWNER_CHANGED, Wait};
-use crate::dbus::{Body, Call, Kind, Value};
+use crate::dbus::{Body, Call, Kind, Value, fake::FakeBus};
 use command_extra::CommandExtra;
 use pretty_assertions::assert_eq;
 use std::{
-    io::{BufRead, BufReader, ErrorKind, Write, pipe, stderr},
+    io::{self, BufRead, BufReader, ErrorKind, Write, pipe, stderr},
     process::{Child, Command, Stdio},
+    sync::mpsc::{Receiver, channel},
+    thread,
     time::{Duration, Instant},
 };
 
@@ -155,4 +157,45 @@ fn nothing_waits_forever() {
     drop(bus);
     let error = connection.next_signal(patience()).unwrap_err();
     assert_eq!(error.kind(), ErrorKind::UnexpectedEof);
+}
+
+/// Call a method in the background. The text of the call is more than a socket holds.
+fn call_with_long_text(bus: &FakeBus, patience_of_call: Duration) -> Receiver<io::Result<()>> {
+    let address = bus.address();
+    let (send_result, result) = channel();
+    let call = move || {
+        let mut connection = Connection::open(&address, patience()).unwrap();
+        let body = Body::new().text(&long_text());
+        let result = connection.call(GET_ID, &body, &[], within(patience_of_call));
+        send_result.send(result.map(drop)).unwrap();
+    };
+    thread::Builder::new().spawn(call).unwrap();
+    result
+}
+
+fn long_text() -> String {
+    "x".repeat(900_000)
+}
+
+#[test]
+fn a_long_call_arrives_whole() {
+    let bus = FakeBus::start();
+    let result = call_with_long_text(&bus, Duration::from_secs(10));
+    let mut peer = bus.accept();
+    let call = peer.take_call();
+    assert!(call.values == [Value::Text(long_text())]);
+    peer.answer(&Body::new());
+    result
+        .recv_timeout(Duration::from_secs(10))
+        .unwrap()
+        .unwrap();
+}
+
+#[test]
+fn a_bus_that_does_not_read_is_given_up() {
+    let bus = FakeBus::start();
+    let result = call_with_long_text(&bus, Duration::from_millis(100));
+    let _peer = bus.accept();
+    let result = result.recv_timeout(Duration::from_secs(10)).unwrap();
+    assert_eq!(result.unwrap_err().kind(), ErrorKind::TimedOut);
 }
