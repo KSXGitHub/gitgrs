@@ -51,7 +51,7 @@ def _block(block: Block) -> str:
         case Preformatted(text):
             # A text with its line breaks is one whose changes can be read in a diff.
             escaped = text.replace("\\", "\\\\").replace('"""', '\\"\\"\\"')
-            return f'  {{ preformatted = """\n{escaped}\n""" }},'
+            return f'  {{ preformatted = """\n{escaped}""" }},'
 
 
 def _written(spans: Iterable[Span]) -> Iterator[str]:
