@@ -1,6 +1,7 @@
 use super::{
     Grid, RowStyle,
     cells::{byte_at, column_of, end_column},
+    grid::Colouring,
     measures::Part,
 };
 use crate::theme::Theme;
@@ -70,10 +71,19 @@ impl Sheet<'_> {
             self.mark(top, line, &selected, colour);
         }
         let origin = pos2(self.left, top);
-        let spans = spans_from(&style.spans, line.start);
-        let shown = self.shown_columns();
-        self.grid
-            .paint(&self.painter, origin, line.text, shown, &spans, style.ink);
+        let part = style.part.as_ref().map(|(_, colour)| *colour);
+        let colouring = Colouring {
+            spans: &spans_from(&style.spans, line.start),
+            ink: style.ink,
+            behind: part.or(style.fill).unwrap_or(self.theme.surface.content),
+        };
+        self.grid.paint(
+            &self.painter,
+            origin,
+            line.text,
+            self.shown_columns(),
+            colouring,
+        );
         if !style.underlined.is_empty() {
             let shown = self.shown_bytes(line);
             let underlined = style.underlined.iter();

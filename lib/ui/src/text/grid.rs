@@ -1,4 +1,7 @@
-use super::cells::{Cell, cells_in};
+use super::{
+    cells::{Cell, cells_in},
+    legible::legible,
+};
 use egui::{
     Color32, FontId, Painter, Pos2, Vec2,
     text::{LayoutJob, TextFormat, TextWrapping},
@@ -19,6 +22,16 @@ pub(crate) struct Grid {
     pub(crate) cell: Vec2,
     /// How many columns there are between two tab stops.
     pub(crate) tab: usize,
+}
+
+/// The colours of a line.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Colouring<'line> {
+    pub(crate) spans: &'line [Span],
+    /// Of what the spans do not cover.
+    pub(crate) ink: Color32,
+    /// What the text is drawn on.
+    pub(crate) behind: Color32,
 }
 
 /// Cells that are drawn together.
@@ -128,8 +141,7 @@ impl Grid {
         origin: Pos2,
         text: &str,
         columns: Range<usize>,
-        spans: &[Span],
-        ink: Color32,
+        colouring: Colouring<'_>,
     ) {
         for run in runs(text, self.tab, columns) {
             let position = origin + vec2(self.width(run.column), 0.0);
@@ -140,26 +152,26 @@ impl Grid {
                     let font = FontId::monospace(self.font.size * 0.5);
                     LayoutJob::simple_singleline(sign, font, Color32::from_rgb(230, 97, 0))
                 }
-                _ => self.coloured(part, run.bytes, spans, ink),
+                _ => self.coloured(part, run.bytes, colouring),
             };
             let galley = painter.layout_job(job);
             // Another font may have another height.
             let down = (self.cell.y - galley.size().y) / 2.0;
-            painter.galley(position + vec2(0.0, down), galley, ink);
+            painter.galley(position + vec2(0.0, down), galley, colouring.ink);
         }
     }
 
     /// A part of a line in the colours of its syntax.
-    fn coloured(&self, part: &str, bytes: Range<usize>, spans: &[Span], ink: Color32) -> LayoutJob {
+    fn coloured(&self, part: &str, bytes: Range<usize>, colouring: Colouring<'_>) -> LayoutJob {
         let mut job = LayoutJob {
             wrap: TextWrapping::no_max_width(),
             break_on_newline: false,
             ..LayoutJob::default()
         };
-        let plain = TextFormat::simple(self.font.clone(), ink);
+        let plain = TextFormat::simple(self.font.clone(), colouring.ink);
         let mut end = 0_usize;
         let mut done = 0_usize;
-        for span in spans {
+        for span in colouring.spans {
             let start = end;
             end = end.saturating_add(span.length as usize);
             if end <= bytes.start {
@@ -170,7 +182,7 @@ impl Grid {
             }
             let to = end.min(bytes.end).saturating_sub(bytes.start);
             let format = TextFormat {
-                color: colour(span.colour),
+                color: legible(colour(span.colour), colouring.behind),
                 italics: span.is_italic,
                 ..plain.clone()
             };
