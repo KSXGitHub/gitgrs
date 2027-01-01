@@ -125,8 +125,11 @@ fn an_unmapped_window_hardly_draws() {
         }
         count
     };
-    window.order(|ui, _| ui.ctx().request_repaint());
-    assert!(count_frames() > 4);
+    // However busy the computer is, one frame follows the other while there is a window.
+    for _ in 0..5 {
+        window.order(|ui, _| ui.ctx().request_repaint());
+        assert!(window.has_frame_within(PATIENCE));
+    }
     let cookie = observer.connection.unmap_window(window.id);
     cookie.unwrap().check().unwrap();
     // A frame may be on its way.

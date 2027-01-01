@@ -35,6 +35,9 @@ fn a_tag_is_deleted_once_the_user_agrees() {
 fn a_tag_is_renamed() {
     let (fixture, mut stage) = with_tag();
     fixture.git(["tag", "taken"]);
+    stage.key(Modifiers::NONE, Key::F5);
+    // It comes before the other, which moves while it has its menu otherwise.
+    stage.wait_for("taken");
     choose(&mut stage, "v1", "Rename…");
     stage.wait_for("Rename “v1”");
     // It is the name that it has already.
