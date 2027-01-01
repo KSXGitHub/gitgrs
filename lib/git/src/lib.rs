@@ -12,12 +12,13 @@
     )
 )]
 
-pub use commit::{Commit, Message};
+pub use commit::{Commit, CommitReader, Message};
 pub use content::{Content, ContentReader, looks_binary};
 pub use error::{GitError, GitResult};
 pub use file::{ChangeKind, FileChange, FileMode, FileVersion, Source};
 pub use id::{AbbreviatedId, BlobId, CommitId, TagObjectId, TreeId};
 pub use name::{BranchName, InvalidName, RefKind, RefName, RemoteName, RepoPath, TagName};
+pub use path_filter::{PathFilter, PathMatcher};
 pub use person::{Identity, MissingIdentity, Role, Signature, Timestamp};
 pub use reference::{Divergence, Head, Ref, RefSnapshot, Stash, Tag};
 pub use repository::{Location, Repository};
@@ -32,6 +33,7 @@ mod error;
 mod file;
 mod id;
 mod name;
+mod path_filter;
 mod person;
 mod reference;
 mod repository;

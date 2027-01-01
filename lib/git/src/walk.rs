@@ -60,11 +60,15 @@ pub enum WalkEvent {
 impl Repository {
     /// List the commits of `request` in batches, the first of them as soon as it fills a
     /// window.
+    ///
+    /// # Errors
+    ///
+    /// If a commit cannot be read, the job is cancelled or `emit` fails.
     pub fn walk(
         &self,
         request: &WalkRequest,
         cancel: &Cancel,
-        mut emit: impl FnMut(WalkEvent),
+        mut emit: impl FnMut(WalkEvent) -> GitResult<()>,
     ) -> GitResult<()> {
         let mut walker = Walker {
             repository: self.local(),
@@ -82,7 +86,7 @@ impl Repository {
                     Listing::Complete => return Ok(()),
                     Listing::OutOfOrder => {}
                 }
-                emit(WalkEvent::Restarted);
+                emit(WalkEvent::Restarted)?;
                 Sorting::DateOrder
             }
         };
@@ -107,7 +111,11 @@ struct Walker<'request> {
 }
 
 impl Walker<'_> {
-    fn list(&mut self, sorting: Sorting, emit: &mut impl FnMut(WalkEvent)) -> GitResult<Listing> {
+    fn list(
+        &mut self,
+        sorting: Sorting,
+        emit: &mut impl FnMut(WalkEvent) -> GitResult<()>,
+    ) -> GitResult<Listing> {
         let repository = self.repository.clone();
         let ids = |commits: &[CommitId]| {
             let ids = commits.iter().map(|commit| commit.object_id());
@@ -128,7 +136,13 @@ impl Walker<'_> {
                 Ok(commit) => self.summary(&commit),
                 Err(error) => Err(error.into()),
             };
-            let commit = commit.inspect_err(|_| batch.flush(emit))?;
+            let commit = match commit {
+                Ok(commit) => commit,
+                Err(error) => {
+                    batch.flush(emit)?;
+                    return Err(error);
+                }
+            };
             if commit
                 .parents
                 .iter()
@@ -137,9 +151,9 @@ impl Walker<'_> {
                 return Ok(Listing::OutOfOrder);
             }
             listed.insert(commit.id.object_id());
-            batch.push(commit, emit);
+            batch.push(commit, emit)?;
         }
-        batch.flush(emit);
+        batch.flush(emit)?;
         Ok(Listing::Complete)
     }
 
@@ -195,20 +209,25 @@ impl Default for Batch {
 }
 
 impl Batch {
-    fn push(&mut self, commit: CommitSummary, emit: &mut impl FnMut(WalkEvent)) {
+    fn push(
+        &mut self,
+        commit: CommitSummary,
+        emit: &mut impl FnMut(WalkEvent) -> GitResult<()>,
+    ) -> GitResult<()> {
         self.commits.push(commit);
-        let is_full = self.commits.len() >= self.capacity;
-        if is_full || self.started.elapsed() >= BATCH_TIME {
-            self.flush(emit);
+        if self.commits.len() >= self.capacity || self.started.elapsed() >= BATCH_TIME {
+            self.flush(emit)?;
         }
+        Ok(())
     }
 
-    fn flush(&mut self, emit: &mut impl FnMut(WalkEvent)) {
+    fn flush(&mut self, emit: &mut impl FnMut(WalkEvent) -> GitResult<()>) -> GitResult<()> {
         if !self.commits.is_empty() {
-            emit(WalkEvent::Commits(mem::take(&mut self.commits)));
+            emit(WalkEvent::Commits(mem::take(&mut self.commits)))?;
         }
         self.capacity = LARGEST_BATCH;
         self.started = Instant::now();
+        Ok(())
     }
 }
 

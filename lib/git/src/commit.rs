@@ -77,11 +77,30 @@ impl Commit {
     }
 }
 
-impl Repository {
-    pub fn commit(&self, id: CommitId) -> GitResult<Commit> {
-        let local = self.local();
-        let commit = local.find_commit(id.object_id())?;
+/// Reads one commit after another.
+pub struct CommitReader(gix::Repository);
+
+impl CommitReader {
+    /// # Errors
+    ///
+    /// If the commit cannot be read.
+    pub fn read(&self, id: CommitId) -> GitResult<Commit> {
+        let commit = self.0.find_commit(id.object_id())?;
         Ok(Commit::read(id, &commit.decode()?))
+    }
+}
+
+impl Repository {
+    /// # Errors
+    ///
+    /// If the commit cannot be read.
+    pub fn commit(&self, id: CommitId) -> GitResult<Commit> {
+        self.commit_reader().read(id)
+    }
+
+    #[must_use]
+    pub fn commit_reader(&self) -> CommitReader {
+        CommitReader(self.local())
     }
 
     /// The commit that `revision` names, in any notation that `git rev-parse` reads.

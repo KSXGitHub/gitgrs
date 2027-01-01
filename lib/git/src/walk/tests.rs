@@ -30,15 +30,18 @@ fn walk(fixture: &Fixture, request: &WalkRequest) -> Walked {
         restarts: 0,
         result: Ok(()),
     };
-    let result = repository.walk(request, &Cancel::default(), |event| match event {
-        WalkEvent::Commits(commits) => {
-            walked.batches.push(commits.len());
-            walked.commits.extend(commits);
+    let result = repository.walk(request, &Cancel::default(), |event| {
+        match event {
+            WalkEvent::Commits(commits) => {
+                walked.batches.push(commits.len());
+                walked.commits.extend(commits);
+            }
+            WalkEvent::Restarted => {
+                walked.commits.clear();
+                walked.restarts += 1;
+            }
         }
-        WalkEvent::Restarted => {
-            walked.commits.clear();
-            walked.restarts += 1;
-        }
+        Ok(())
     });
     Walked { result, ..walked }
 }
@@ -198,6 +201,7 @@ fn a_cancelled_walk_stops_at_once() {
             count += commits.len();
         }
         cancel.cancel();
+        Ok(())
     });
     assert!(matches!(result, Err(GitError::Cancelled)));
     assert_eq!(count, super::FIRST_BATCH);
