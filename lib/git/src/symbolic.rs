@@ -35,3 +35,6 @@ pub fn mend_symbolic_ref(
     lock.commit().map_err(|error| failed(error.error))?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;
