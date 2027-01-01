@@ -1,6 +1,6 @@
 use crate::{
     RemoteResult, RemoteUrl, Session,
-    socket::{Address, Socket, connection_error},
+    socket::{Socket, connection_error},
 };
 use gix_transport::{
     Protocol,
@@ -10,8 +10,6 @@ use gix_transport::{
     },
 };
 
-const DEFAULT_PORT: u16 = 9418;
-
 /// Connect to a `git daemon`.
 pub(crate) fn connect(
     url: &RemoteUrl,
@@ -19,10 +17,7 @@ pub(crate) fn connect(
     session: &Session,
 ) -> RemoteResult<Box<dyn Transport>> {
     let inner = url.inner();
-    let address = Address {
-        host: url.host().to_owned(),
-        port: inner.port.unwrap_or(DEFAULT_PORT),
-    };
+    let address = url.address();
     let writer = Socket::connect(&address, &session.cancel)?;
     let reader = writer
         .try_clone()
@@ -40,7 +35,8 @@ pub(crate) fn connect(
     Ok(Box::new(connection))
 }
 
-/// The path as the daemon takes it, which always starts with a slash.
+/// The path as the daemon takes it. The URL has no slash in front of the home
+/// directory of a user.
 fn daemon_path(url: &RemoteUrl) -> bstr::BString {
     let path = &url.inner().path;
     if path.starts_with(b"/") {
@@ -50,3 +46,6 @@ fn daemon_path(url: &RemoteUrl) -> bstr::BString {
     absolute.extend_from_slice(path);
     absolute
 }
+
+#[cfg(test)]
+mod tests;

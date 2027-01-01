@@ -120,6 +120,8 @@ pub enum RemoteError {
         hook: &'static str,
         source: io::Error,
     },
+    #[display("the server closed the connection unexpectedly")]
+    ConnectionClosed,
     #[display("the server broke the protocol: {reason}")]
     Protocol {
         reason: String,

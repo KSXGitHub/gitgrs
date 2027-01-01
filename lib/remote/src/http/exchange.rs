@@ -353,45 +353,32 @@ fn explain(failures: &FailureSlot, url: &str, error: ureq::Error) -> RemoteError
     if let Some(recorded) = failures.take() {
         return recorded;
     }
-    let host = RemoteUrl::parse(url)
-        .map(|url| url.host().to_owned())
-        .unwrap_or_default();
+    let address = match RemoteUrl::parse(url) {
+        Ok(url) => url.address(),
+        Err(error) => return error,
+    };
     match error {
-        ureq::Error::HostNotFound => RemoteError::HostNotFound { host },
-        ureq::Error::Timeout(_) => RemoteError::TimedOut { address: host },
-        ureq::Error::Rustls(error) => tls_failure(host, error),
-        ureq::Error::Io(error) if error.kind() == ErrorKind::TimedOut => {
-            RemoteError::TimedOut { address: host }
-        }
+        ureq::Error::Io(error) if error.kind() == ErrorKind::TimedOut => RemoteError::TimedOut {
+            address: address.to_string(),
+        },
         ureq::Error::Io(source) => {
             let tls = source
                 .get_ref()
-                .and_then(|inner| inner.downcast_ref::<rustls::Error>())
-                .cloned();
+                .and_then(|inner| inner.downcast_ref::<rustls::Error>());
             match tls {
-                Some(error) => tls_failure(host, error),
-                None => RemoteError::Connection {
-                    address: host,
+                Some(rustls::Error::InvalidCertificate(_)) => RemoteError::Certificate {
+                    host: address.host,
+                    reason: source.to_string(),
+                },
+                _ => RemoteError::Connection {
+                    address: address.to_string(),
                     source,
                 },
             }
         }
         other => RemoteError::Connection {
-            address: host,
+            address: address.to_string(),
             source: io::Error::other(other),
-        },
-    }
-}
-
-fn tls_failure(host: String, error: rustls::Error) -> RemoteError {
-    match error {
-        rustls::Error::InvalidCertificate(reason) => RemoteError::Certificate {
-            host,
-            reason: rustls::Error::InvalidCertificate(reason).to_string(),
-        },
-        error => RemoteError::Connection {
-            address: host,
-            source: io::Error::other(error),
         },
     }
 }

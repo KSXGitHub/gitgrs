@@ -24,12 +24,19 @@ fn a_url_is_shown_without_what_could_be_a_secret() {
 
 #[test]
 fn an_error_about_a_url_does_not_show_a_secret_either() {
-    let error = RemoteUrl::parse("https://user:secret@host:port/").expect_err("a bad port");
-    let RemoteError::InvalidUrl { url, .. } = &error else {
-        panic!("{error:?}");
-    };
-    assert_eq!(url, "https://host:port/");
-    assert!(!error.to_string().contains("secret"), "{error}");
+    let cases = [
+        ("https://user:secret@host:port/", "https://host:port/"),
+        ("https://host:port/@", "https://host:port/@"),
+        ("", ""),
+    ];
+    for (text, shown) in cases {
+        let error = RemoteUrl::parse(text).expect_err("not a URL");
+        let RemoteError::InvalidUrl { url, .. } = &error else {
+            panic!("{error:?}");
+        };
+        assert_eq!(url, shown);
+        assert!(!error.to_string().contains("secret"), "{error}");
+    }
 }
 
 #[test]
