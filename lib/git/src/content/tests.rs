@@ -52,6 +52,24 @@ fn both_sides_are_read() {
     );
 }
 
+/// What a commit holds is not what the working directory holds now.
+#[test]
+fn a_commit_is_read_without_the_working_directory() {
+    let fixture = Fixture::new();
+    fixture.commit_file("file", "old\n", "first");
+    let first = open(&fixture).resolve("HEAD".into()).expect("a commit");
+    fixture.commit_file("file", "new\n", "second");
+    fixture.write("file", "later\n");
+    let repository = open(&fixture);
+    let second = repository.resolve("HEAD".into()).expect("a commit");
+    let tree = |commit| repository.commit(commit).expect("read the commit").tree;
+    let changes = repository.tree_changes(tree(first), tree(second), &Cancel::default());
+    let [change] = changes.expect("compare").try_into().expect("one change");
+    assert_eq!(read(&fixture, &change), (text("old\n"), text("new\n")));
+    fs::remove_file(fixture.join("file")).expect("remove the file");
+    assert_eq!(read(&fixture, &change), (text("old\n"), text("new\n")));
+}
+
 /// The line endings in the working directory are not a change.
 #[test]
 fn a_file_is_read_as_it_would_be_staged() {

@@ -35,6 +35,7 @@ impl Repository {
     /// If the configuration or the attributes cannot be read.
     pub fn content_reader(&self) -> GitResult<ContentReader> {
         let local = self.local();
+        // A root makes the library look for `.gitattributes` in the working directory.
         let roots = WorktreeRoots {
             old_root: None,
             new_root: local.workdir().map(Path::to_owned),
@@ -98,6 +99,14 @@ impl ContentReader {
             Source::Blob(blob) => Some(blob.object_id()),
             Source::WorkDir => None,
         };
+        // With a root, the library reads the working directory even if it knows the id.
+        let root = self.local.workdir().filter(|_| id.is_none());
+        let root = root.map(Path::to_owned);
+        let roots = &mut self.platform.filter.roots;
+        match kind {
+            ResourceKind::OldOrSource => roots.old_root = root,
+            ResourceKind::NewOrDestination => roots.new_root = root,
+        }
         let (path, mode) = (version.path.as_bstr(), version.mode.entry_kind());
         let set = self
             .platform
