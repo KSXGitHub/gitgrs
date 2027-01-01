@@ -61,6 +61,24 @@ impl Repository {
         }
     }
 
+    /// How many bytes [`Self::raw_content`] would return, without reading them.
+    ///
+    /// # Errors
+    ///
+    /// If the file cannot be found.
+    pub fn raw_size(&self, version: &FileVersion) -> GitResult<u64> {
+        match version.source {
+            Source::Blob(blob) => Ok(self.local().find_header(blob.object_id())?.size()),
+            Source::Commit(_) => Ok(self.raw_content(version)?.len() as u64),
+            Source::WorkDir => {
+                let path = self.work_dir()?.join(version.path.as_path());
+                let metadata = path.symlink_metadata();
+                let metadata = metadata.map_err(|source| GitError::File { path, source })?;
+                Ok(metadata.len())
+            }
+        }
+    }
+
     fn read_work_dir(&self, version: &FileVersion) -> GitResult<Vec<u8>> {
         let path = self.work_dir()?.join(version.path.as_path());
         let bytes = match version.mode {

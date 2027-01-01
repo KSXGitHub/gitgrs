@@ -1,12 +1,14 @@
+use super::exhibit::Exhibit;
 use crate::{
     env::{Effect, Env, WindowCommand},
+    picture::format_of_file,
     scroll::Scroll,
     syntax::{Syntax, preferred_scheme},
     text::{Area, CodeStyle, Grid, TextArea, plain_area},
     theme::TEXT_SIZE,
-    widget::inside,
+    widget::{describe_choice, inside},
 };
-use egui::{Align2, Event, FontId, Id, Rect, Ui};
+use egui::{Align2, Button, Event, FontId, Id, Rect, Ui, vec2};
 use gitgrs_diff::{Line, Text};
 use gitgrs_git::{FileVersion, GitError, Repository, looks_binary};
 use gitgrs_worker::{JobFailure, Task};
@@ -18,6 +20,8 @@ pub(super) struct Viewer {
     job: Option<Task<Content, GitError>>,
     content: Content,
     scroll: Scroll,
+    /// Whether the user prefers the picture to the text that describes it.
+    shows_drawing: bool,
 }
 
 #[derive(Default)]
@@ -25,6 +29,7 @@ enum Content {
     #[default]
     Nothing,
     Text(Box<Code>),
+    Picture(Exhibit),
     /// Why there is nothing to see.
     Notice(String),
 }
@@ -33,6 +38,28 @@ struct Code {
     text: Text,
     area: TextArea,
     syntax: Syntax,
+    /// The picture that the text describes, if it describes one.
+    drawing: Option<Exhibit>,
+}
+
+/// The height of the bar above a drawing.
+const SWITCH_HEIGHT: f32 = 44.0;
+
+/// Draw the two ways to look at a drawing. Returns whether the other one was chosen.
+fn show_switch(ui: &mut Ui, bar: Rect, shows_drawing: &mut bool) -> bool {
+    let before = *shows_drawing;
+    let size = vec2(90.0, 28.0);
+    for (is_drawing, name, side) in [(false, "Text", -0.5), (true, "Image", 0.5)] {
+        let middle = bar.center() + vec2(side * (size.x + 8.0), 0.0);
+        let is_on = before == is_drawing;
+        let button = Button::selectable(is_on, name);
+        let response = ui.put(Rect::from_center_size(middle, size), button);
+        describe_choice(&response, name, is_on);
+        if response.clicked() {
+            *shows_drawing = is_drawing;
+        }
+    }
+    *shows_drawing != before
 }
 
 fn read(repository: &Repository, version: &FileVersion) -> Result<Content, GitError> {
@@ -40,7 +67,11 @@ fn read(repository: &Repository, version: &FileVersion) -> Result<Content, GitEr
     if bytes.is_empty() {
         return Ok(Content::Notice("Empty file".to_owned()));
     }
+    let format = format_of_file(version);
     if looks_binary(&bytes) {
+        if let Some(format) = format {
+            return Ok(Content::Picture(Exhibit::of_bytes(&bytes, format)));
+        }
         return Ok(Content::Notice(format!(
             "Binary file, {} bytes",
             bytes.len(),
@@ -49,6 +80,7 @@ fn read(repository: &Repository, version: &FileVersion) -> Result<Content, GitEr
     Ok(match Text::try_from(bytes) {
         Ok(text) => Content::Text(Box::new(Code {
             area: plain_area(text.clone()).1,
+            drawing: format.map(|format| Exhibit::Unread(text.clone(), format)),
             text,
             syntax: Syntax::default(),
         })),
@@ -79,9 +111,7 @@ impl Viewer {
         });
     }
 
-    pub(super) fn show(&mut self, ui: &mut Ui, rect: Rect, env: &mut Env<'_>) {
-        ui.painter()
-            .rect_filled(rect, 0.0, env.theme.surface.content);
+    fn poll(&mut self) {
         if let Some(result) = self.job.as_mut().and_then(Task::poll) {
             self.job = None;
             self.content = match result {
@@ -90,6 +120,12 @@ impl Viewer {
                 Err(failure) => Content::Notice(failure.to_string()),
             };
         }
+    }
+
+    pub(super) fn show(&mut self, ui: &mut Ui, rect: Rect, env: &mut Env<'_>) {
+        ui.painter()
+            .rect_filled(rect, 0.0, env.theme.surface.content);
+        self.poll();
         let Some(version) = &self.version else {
             return;
         };
@@ -101,7 +137,19 @@ impl Viewer {
                 let painter = ui.painter_at(rect);
                 painter.text(rect.center(), Align2::CENTER_CENTER, text, font, colour);
             }
+            Content::Picture(exhibit) => exhibit.show(ui, rect, &mut self.scroll, env),
             Content::Text(code) => {
+                let mut rect = rect;
+                if code.drawing.is_some() {
+                    let (bar, rest) = rect.split_top_bottom_at_y(rect.top() + SWITCH_HEIGHT);
+                    if show_switch(ui, bar, &mut self.shows_drawing) {
+                        self.scroll = Scroll::default();
+                    }
+                    rect = rest;
+                }
+                if let Some(drawing) = code.drawing.as_mut().filter(|_| self.shows_drawing) {
+                    return drawing.show(ui, rect, &mut self.scroll, env);
+                }
                 let scheme = preferred_scheme(env);
                 code.syntax.update(env, scheme, &version.path, &code.text);
                 code.show(ui, rect, &mut self.scroll, env);

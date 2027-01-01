@@ -14,6 +14,7 @@ use gitgrs_viewport::Rows;
 use tree::{Node, Tree};
 use viewer::Viewer;
 
+mod exhibit;
 mod tree;
 mod viewer;
 

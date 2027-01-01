@@ -14,9 +14,11 @@ use gitgrs_settings::TextDiffMode;
 pub(super) const HEIGHT: u32 = 41;
 const STAT_WIDTH: f32 = 74.0;
 const TAB_WIDTH: f32 = 96.0;
-const TABS: [(TextDiffMode, &str); 2] = [
-    (TextDiffMode::Unified, "Unif"),
-    (TextDiffMode::Split, "Split"),
+/// The ways to show the lines, and nothing for a picture of what they describe.
+const TABS: [(Option<TextDiffMode>, &str); 3] = [
+    (Some(TextDiffMode::Unified), "Unif"),
+    (Some(TextDiffMode::Split), "Split"),
+    (None, "Image"),
 ];
 
 /// Draw the header of a file, and return its response.
@@ -135,7 +137,7 @@ fn paint_bar(painter: &Painter, bar: Rect, stat: LineStat, theme: &Theme) {
     }
 }
 
-/// Draw the two ways to show the lines. Returns where they start.
+/// Draw the ways to show the file. Returns where they start.
 fn show_tabs(
     ui: &Ui,
     header: Rect,
@@ -144,9 +146,15 @@ fn show_tabs(
     mode: TextDiffMode,
     theme: &Theme,
 ) -> f32 {
-    let current = file.mode.unwrap_or(mode);
-    let mut left = header.right() - 2.0 * TAB_WIDTH;
-    for (mode, name) in TABS {
+    let image = file.shows_image();
+    let current = (!image).then(|| file.mode.unwrap_or(mode));
+    let has_image = file.has_drawing();
+    let tabs = TABS.into_iter();
+    let tabs = tabs.filter(|(mode, _)| mode.is_some() || has_image);
+    #[expect(clippy::cast_precision_loss, reason = "there are three at most")]
+    let start = header.right() - tabs.clone().count() as f32 * TAB_WIDTH;
+    let mut left = start;
+    for (mode, name) in tabs {
         let rect = Rect::from_min_size(pos2(left, header.top()), vec2(TAB_WIDTH, header.height()));
         left += TAB_WIDTH;
         let response = ui.interact(rect, id.with(name), Sense::click());
@@ -166,8 +174,8 @@ fn show_tabs(
             painter.hline(rect.x_range(), rect.bottom() - 1.0, Stroke::new(2.0, line));
         }
         if response.clicked() {
-            file.mode = Some(mode);
+            file.choose(mode);
         }
     }
-    header.right() - 2.0 * TAB_WIDTH - 12.0
+    start - 12.0
 }

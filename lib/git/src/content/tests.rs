@@ -169,3 +169,23 @@ fn only_the_start_of_a_file_tells_whether_it_is_binary() {
     assert!(looks_binary(&bytes));
     assert!(!looks_binary(b""));
 }
+
+#[test]
+fn the_size_is_that_of_the_raw_content() {
+    let fixture = Fixture::new();
+    fixture.commit_file("file", "old\n", "first");
+    fixture.write("file", "newer\n");
+    let repository = open(&fixture);
+    let FileChange { old, new, .. } = unstaged(&fixture);
+    for (version, expected) in [(old, 4), (new, 6)] {
+        let version = version.expect("both are there");
+        let size = repository.raw_size(&version).expect("find the size");
+        let content = repository.raw_content(&version).expect("read the file");
+        assert_eq!((size, content.len()), (expected, expected as usize));
+    }
+    fs::remove_file(fixture.join("file")).expect("remove the file");
+    let gone = in_work_dir("file", FileMode::Regular)
+        .new
+        .expect("it was set");
+    assert!(repository.raw_size(&gone).is_err());
+}

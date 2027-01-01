@@ -33,6 +33,7 @@ mod icon;
 mod list;
 mod notice;
 mod operation;
+mod picture;
 mod preferences;
 mod projects;
 mod repository;
