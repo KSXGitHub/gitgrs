@@ -1,0 +1,17 @@
+⟦C//- A page⟧
+⟦Kdoctype⟧ html
+⟦Kmixin⟧ card(title)
+  ⟦A.card.big⟧= title
+⟦Thtml⟧(⟦Alang⟧=⟦S"en"⟧ ⟦Adata-x⟧=⟦S`a${1}`⟧)
+  ⟦Tbody⟧⟦A#top⟧
+    ⟦Kif⟧ user
+      ⟦Th1⟧⟦A.title⟧(⟦Aclass⟧={big: {very: ⟦Ntrue⟧}} ⟦Aon⟧=go((⟦N1⟧), ⟦N2⟧)) Hello, it's #{user.name}
+    ⟦Keach⟧ item, i ⟦Kin⟧ [⟦N1⟧, ⟦N2⟧]
+      ⟦Tli⟧= item + 'x'
+    ⟦K-⟧ ⟦Kconst⟧ size = ⟦N3⟧ ⟦C// in JavaScript⟧
+    ⟦F+card⟧((⟦N1⟧), ⟦N2⟧, ⟦S'it⟧⟦E\'⟧⟦Ss'⟧)(class="a")
+    ⟦Ta⟧(⟦Ahref⟧=⟦S'https://example.org'⟧ ⟦Aonclick⟧=go(⟦N1⟧)) See https://example.org
+    ⟦K:markdown-it⟧
+    | if it's plain text
+    ⟦F+line⟧
+    ⟦Tp⟧ It's #{user[{a: {b: ⟦S'x'⟧}, ⟦Kif⟧: ⟦N1⟧}]} here

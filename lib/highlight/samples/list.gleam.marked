@@ -1,0 +1,17 @@
+⟦C//// A module⟧
+⟦Kimport⟧ gleam/io.{⟦Ktype⟧ ⟦NOut⟧}
+
+⟦C/// Counts.⟧
+⟦A@external⟧(erlang, ⟦S"lists"⟧, ⟦S"length"⟧)
+⟦Kpub⟧ ⟦Kfn⟧ ⟦Fcount⟧(of ⟦Alist⟧: ⟦NList⟧(a), from ⟦Astart⟧: ⟦NInt⟧) -> ⟦NInt⟧ {
+  ⟦Kcase⟧ list {
+    [] -> ⟦N0xFF⟧
+    [_, ..rest] -> ⟦N1⟧ + ⟦Fcount⟧(⟦Aof⟧: rest, ⟦Afrom⟧: start) ⟦C// again⟧
+  }
+}
+
+⟦Kpub⟧ ⟦Kconst⟧ name = ⟦S"a⟧ ⟦E\"⟧⟦Sb⟧⟦E\"⟧
+⟦Sover lines"⟧
+⟦Kpub⟧ ⟦Ktype⟧ ⟦NBox⟧ { ⟦NBox⟧(⟦Avalue⟧: ⟦NFloat⟧) ⟦NEmpty⟧ }
+⟦Kconst⟧ none = ⟦NNil⟧
+⟦Kfn⟧ ⟦Fok⟧() { ⟦NTrue⟧ && ⟦N1.5⟧ >. ⟦N2.0⟧ }

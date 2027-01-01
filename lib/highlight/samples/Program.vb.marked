@@ -1,0 +1,19 @@
+⟦C' The program⟧
+⟦KOption⟧ ⟦KStrict⟧ ⟦KOn⟧
+⟦KImports⟧ System.IO
+
+⟦K#Region⟧ ⟦S"Main"⟧
+⟦KModule⟧ ⟦NProgram⟧
+    ⟦KPublic⟧ ⟦KProperty⟧ ⟦FSize⟧ ⟦KAs⟧ ⟦NInteger⟧
+    ⟦KDeclare⟧ ⟦KSub⟧ [⟦Kend⟧]
+    <STAThread> ⟦KSub⟧ ⟦FMain⟧(args ⟦KAs⟧ ⟦NString⟧())
+        ⟦KDim⟧ name ⟦KAs⟧ ⟦NString⟧ = ⟦S"a⟧ ⟦E""⟧⟦Sb⟧⟦E""⟧⟦S"⟧
+        ⟦KDim⟧ size ⟦KAs⟧ ⟦NInteger⟧ = ⟦N&HFF⟧ + ⟦N3.5⟧
+        ⟦KDim⟧ day = ⟦N#1/31/2024#⟧
+        ⟦CREM An old comment⟧
+        ⟦KIf⟧ name ⟦KIsNot⟧ ⟦NNothing⟧ ⟦KAndAlso⟧ ⟦NTrue⟧ ⟦KThen⟧
+            Console.⟦FWriteLine⟧(⟦S$"Hello⟧ {name.⟦FTrim⟧()}⟦S,⟧ ⟦E""⟧⟦Syou⟧⟦E""⟧ ⟦S'now'"⟧) ⟦C' greet⟧
+        ⟦KEnd⟧ ⟦KIf⟧
+    ⟦KEnd⟧ ⟦KSub⟧
+⟦KEnd⟧ ⟦KModule⟧
+⟦K#End Region⟧

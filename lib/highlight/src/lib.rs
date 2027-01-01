@@ -16,7 +16,10 @@ pub use highlight::{Line, Source, Span, highlight};
 pub use scheme::{Colour, Scheme};
 
 mod highlight;
+mod language;
+mod languages;
 mod scheme;
+mod syntax;
 
 /// Who wrote the syntaxes and the colour schemes, and under which licences, in markdown.
 #[must_use]

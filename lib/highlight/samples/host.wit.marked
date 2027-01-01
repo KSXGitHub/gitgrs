@@ -1,0 +1,12 @@
+⟦C// The host⟧
+⟦Kpackage⟧ example:host⟦N@1.0.0⟧;
+⟦C/* one /* inside */ another */⟧
+⟦Kinterface⟧ ⟦Nlog⟧ {
+  ⟦C/// How much⟧
+  ⟦Kenum⟧ ⟦Nlevel⟧ { low, high }
+  ⟦Kuse⟧ wasi:io/streams⟦N@0.2.0⟧.{input-stream};
+  ⟦A@since⟧(version = ⟦N0.2.0⟧)
+  ⟦Fwrite⟧: ⟦Kfunc⟧(level: level, text: ⟦Nlist⟧<⟦Nu8⟧>) -> ⟦Nresult⟧<_, ⟦Nstring⟧>;
+  ⟦Kresource⟧ ⟦Nfile⟧ { ⟦Kconstructor⟧(size: ⟦Nu32⟧); ⟦Ffail⟧: ⟦Kfunc⟧(e: ⟦Nerror-context⟧); ⟦Fread-all⟧: ⟦Kasync func⟧() -> ⟦Nstring⟧; }
+}
+⟦Kworld⟧ ⟦Napp⟧ { ⟦Kimport⟧ log; ⟦Kexport⟧ ⟦Frun⟧: ⟦Kfunc⟧(); }

@@ -1,0 +1,9 @@
+⟦C# The application⟧
+⟦ATEMPLATE⟧ = app
+⟦AQT⟧ += core-private not-in-use gui
+⟦ASOURCES⟧ += ⟦V$$PWD⟧/main.cpp \
+    ⟦V$$files⟧(src/*.cpp)
+win32:!⟦Fcontains⟧(CONFIG, static): ⟦ALIBS⟧ += -L⟦S"⟧⟦V$$OUT_PWD⟧⟦S/lib dir"⟧ ⟦C# no comment in a text⟧
+⟦Kfor⟧(file, FILES): ⟦Fmessage⟧(⟦S"Found⟧ ⟦E\"⟧⟦V$$file⟧⟦E\"⟧⟦S"⟧)
+⟦Fequals⟧(QT_MAJOR_VERSION, ⟦N5⟧): ⟦ADEFINES⟧ += ⟦AVERSION⟧=⟦N5⟧
+⟦FCONFIG⟧(debug) { ⟦ADEBUG⟧ = ⟦Ntrue⟧ }

@@ -1,0 +1,17 @@
+⟦C# Options of the driver⟧
+⟦Kmenu⟧ ⟦S"Drivers"⟧
+
+⟦Kconfig⟧ ⟦FFOO_DRIVER⟧
+	⟦Nbool⟧ ⟦S"Support for⟧ ⟦E\"⟧⟦Sfoo⟧⟦E\"⟧⟦S"⟧
+	⟦Kdepends⟧ ⟦Kon⟧ PCI && !BAR
+	⟦Kdefault⟧ ⟦Ny⟧ ⟦Kif⟧ 64BIT
+	⟦Khelp⟧
+	  ⟦CSay y here if you have a foo, or "foo.⟧
+
+	  ⟦Cconfig is no keyword here.⟧
+
+⟦Kconfig⟧ ⟦FFOO_COUNT⟧
+	⟦Nint⟧ ⟦S'Number of⟧ ⟦E\'⟧⟦Sfoos⟧⟦E\'⟧⟦S'⟧
+	⟦Krange⟧ ⟦N1⟧ ⟦N0x40⟧
+	⟦Kdefault⟧ ⟦V$(shell,$(CC) -v)⟧
+⟦Kendmenu⟧

@@ -1649,8 +1649,10 @@ dependencies = [
 name = "gitgrs-highlight"
 version = "0.0.0"
 dependencies = [
+ "fancy-regex",
  "gitgrs-worker",
  "pretty_assertions",
+ "serde",
  "syntect",
  "two-face",
 ]

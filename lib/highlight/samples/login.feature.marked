@@ -1,0 +1,21 @@
+⟦C# language: en⟧
+⟦A@web⟧ ⟦A@slow⟧
+⟦KFeature:⟧ ⟦FLog in⟧
+  People say who they are. Given is no keyword here? It is at the start of a line.
+
+  ⟦KBackground:⟧
+    ⟦KGiven⟧ a user ⟦S"alice"⟧ with ⟦N3⟧ tries
+
+  ⟦KScenario Outline:⟧ ⟦FWrong <what>⟧
+    ⟦KWhen⟧ I enter ⟦V<what>⟧
+    ⟦KAnd⟧ I send
+      ⟦S"""⟧
+      ⟦SThen # no comment⟧ ⟦V<what>⟧
+      ⟦S"""⟧
+      ⟦S```⟧
+      ⟦SThen "no" comment⟧ ⟦V<what>⟧
+      ⟦S```⟧
+    ⟦K*⟧ nothing happens
+    ⟦KExamples:⟧
+      | what     |
+      | password |

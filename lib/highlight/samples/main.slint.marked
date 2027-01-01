@@ -1,0 +1,16 @@
+⟦C// The window⟧
+⟦C/* one /* inside */ another */⟧
+⟦Kimport⟧ { ⟦NButton⟧ } ⟦Kfrom⟧ ⟦S"widgets.slint"⟧;
+⟦Kexport⟧ ⟦Kcomponent⟧ ⟦NMain⟧ ⟦Kinherits⟧ ⟦NWindow⟧ {
+    ⟦Kin-out⟧ ⟦Kproperty⟧ <⟦Nint⟧> ⟦Acount⟧: ⟦N3⟧;
+    ⟦Kproperty⟧ <⟦Nbrush⟧> ⟦Aback⟧: ⟦N#f0f0f0⟧;
+    ⟦Kcallback⟧ ⟦Fpressed⟧(⟦Nstring⟧);
+    ⟦Awidth⟧: ⟦N20.5px⟧;
+    ⟦Atext⟧ := ⟦NText⟧ { ⟦Atext⟧: ⟦S"It is⟧ \{{⟦Aa⟧: {⟦Ab⟧: ⟦Kroot⟧.count}}} ⟦E\"⟧⟦Snow⟧⟦E\"⟧⟦S"⟧; ⟦Acolor⟧: blue; }
+    ⟦Kif⟧ count > ⟦N1⟧ : ⟦NButton⟧ {
+        ⟦Amin-width⟧: ⟦N50%⟧ - not-in-use;
+        ⟦Fclicked⟧ => { ⟦Kroot⟧.⟦Fpressed⟧(⟦F@tr⟧(⟦S"a"⟧)); }
+    }
+    ⟦Avisible⟧ <=> text.visible;
+    ⟦Aenabled⟧: ⟦Ntrue⟧;
+}

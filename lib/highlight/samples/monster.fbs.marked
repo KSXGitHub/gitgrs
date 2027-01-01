@@ -1,0 +1,14 @@
+⟦C// Monsters⟧
+⟦Kinclude⟧ ⟦S"base.fbs"⟧;
+⟦Knamespace⟧ ⟦NGame⟧;
+⟦C/* over⟧
+   ⟦Clines */⟧
+⟦Kenum⟧ ⟦NColor⟧ : ⟦Nbyte⟧ { ⟦NRed⟧ = ⟦N0⟧, ⟦NBlue⟧ }
+⟦Ktable⟧ ⟦NMonster⟧ {
+  ⟦Ahp⟧:⟦Nshort⟧ = ⟦N100⟧ (⟦Aid⟧: ⟦N0⟧);
+  ⟦Aname⟧:⟦Nstring⟧ (required); ⟦C// the name⟧
+  ⟦AisOn⟧:⟦Nbool⟧ = ⟦Ntrue⟧;
+  ⟦Afriends⟧:[⟦NMonster⟧];
+}
+⟦Kroot_type⟧ ⟦NMonster⟧;
+⟦Kfile_identifier⟧ ⟦S"MON⟧⟦E\"⟧⟦S"⟧;

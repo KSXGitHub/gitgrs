@@ -1,0 +1,11 @@
+⟦C# The program⟧
+⟦Fproject⟧(⟦S'foo'⟧, ⟦S'c'⟧, ⟦Aversion⟧ : ⟦S'1.0'⟧, ⟦Alicense⟧ : ⟦S'MIT'⟧)
+⟦Kif⟧ ⟦Vhost_machine⟧.⟦Fsystem⟧() == ⟦S'linux'⟧ ⟦Kand⟧ ⟦Ntrue⟧
+  deps = [⟦Fdependency⟧(⟦S'zlib'⟧)]
+⟦Kendif⟧
+count = ⟦N3⟧
+⟦Fmessage⟧(⟦S'⟧⟦V@0@⟧ ⟦Sisn⟧⟦E\'⟧⟦St here'⟧.⟦Fformat⟧(count))
+text = ⟦Sf'''several⟧ ⟦V@count@⟧
+⟦Slines # no comment⟧
+⟦S'''⟧
+⟦Fexecutable⟧(⟦S'foo'⟧, ⟦S'main.c'⟧, ⟦Adependencies⟧ : deps, ⟦Ainstall⟧ : ⟦Ntrue⟧)

@@ -1,0 +1,11 @@
+---- ⟦KMODULE⟧ ⟦NClock⟧ ----
+⟦KEXTENDS⟧ ⟦NNaturals⟧
+⟦C(* A clock (* inside *)⟧
+   ⟦Cof hours *)⟧
+⟦KCONSTANT⟧ Name
+⟦KVARIABLE⟧ hour ⟦C\* the time⟧
+⟦FInit⟧ == hour ⟦K\in⟧ ⟦N1⟧..⟦N12⟧ ⟦K/\⟧ Name = ⟦S"a⟧ ⟦E\"⟧⟦Sb⟧⟦E\"⟧⟦S"⟧
+⟦FNext⟧ == ⟦KIF⟧ hour = ⟦N12⟧ ⟦KTHEN⟧ hour' = ⟦N1⟧ ⟦KELSE⟧ hour' = hour + ⟦N1⟧
+⟦FMax⟧(a, b) == ⟦KCHOOSE⟧ x ⟦K\in⟧ {a, b} : ⟦NTRUE⟧
+⟦FSpec⟧ == Init ⟦K/\⟧ ⟦K[]⟧[Next]_hour
+====

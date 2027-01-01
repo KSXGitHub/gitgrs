@@ -1,0 +1,17 @@
+⟦C// The program⟧
+⟦Kpackage⟧ app;
+⟦Kimport⟧ haxe.ds.⟦NStringMap⟧;
+
+⟦C/** Starts⟧
+    ⟦Cit. */⟧
+⟦A@:keep⟧ ⟦Kclass⟧ ⟦NMain⟧ ⟦Kextends⟧ ⟦NBase⟧ {
+	⟦Kstatic⟧ ⟦Kinline⟧ ⟦Kvar⟧ ⟦NSIZE⟧:⟦NInt⟧ = ⟦N0xFF⟧;
+	⟦Kstatic⟧ ⟦Kfunction⟧ ⟦Fmain⟧():⟦NVoid⟧ {
+		⟦Kvar⟧ name = ⟦S"a⟧ ⟦E\"⟧⟦Sb⟧⟦E\"⟧⟦S"⟧;
+		⟦Ftrace⟧(⟦S'Hello⟧ ⟦V$name⟧⟦S,⟧ ${[⟦Kfor⟧ (i ⟦Kin⟧ ⟦N0⟧...⟦N3⟧) { i; }]} ⟦E\'⟧⟦Sx⟧⟦E\'⟧⟦S'⟧);
+		⟦Kvar⟧ pattern = ⟦S~/a\/b+/gi⟧;
+		⟦K#if⟧ debug
+		⟦Kif⟧ (name == ⟦Nnull⟧) ⟦Kreturn⟧;
+		⟦K#end⟧
+	}
+}

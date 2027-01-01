@@ -1,0 +1,16 @@
+⟦C#!/usr/bin/env nu⟧
+⟦C# Sends the files⟧
+⟦Kuse⟧ std/log
+⟦A@example⟧ ⟦S"one"⟧ { main a }
+⟦Kdef⟧ ⟦Fmain⟧ [
+    host: ⟦Nstring⟧  ⟦C# where to⟧
+    ⟦A--count⟧ (⟦A-c⟧): ⟦Nint⟧ = ⟦N3⟧
+] {
+    ⟦Klet⟧ files = (⟦Fls⟧ **/*.nu | ⟦Fwhere⟧ size > ⟦N1kb⟧ ⟦Kand⟧ type == ⟦S"a⟧ ⟦E\"⟧⟦Sfile⟧⟦E\"⟧⟦S"⟧)
+    ⟦Kfor⟧ file ⟦Kin⟧ ⟦V$files⟧ {
+        ⟦Fprint⟧ ⟦S$"Sending⟧ (⟦V$file⟧.name | ⟦Fstr⟧ replace (⟦Fchar⟧ nl) ⟦S""⟧) ⟦E\"⟧⟦Snow⟧⟦E\"⟧ ⟦S# no comment"⟧
+        ^scp-if ⟦S`a if`⟧ ⟦V$file⟧.name ⟦S$'⟧(⟦V$host⟧)⟦S:`x`'⟧
+    }
+    ⟦Kif⟧ (⟦V$env⟧.FOO? | ⟦Fis-empty⟧) { ⟦Kreturn⟧ ⟦Ntrue⟧ }
+    ⟦V$files⟧ | ⟦Fsort-by⟧ name | ⟦Feach⟧ { |it| ⟦S'it'⟧ + ⟦Sr#'raw "x"'#⟧ + ⟦Sr##'it's '#'##⟧ }
+}

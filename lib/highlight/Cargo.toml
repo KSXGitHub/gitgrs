@@ -9,10 +9,12 @@ repository.workspace = true
 
 [dependencies]
 gitgrs-worker.workspace = true
+serde.workspace = true
 syntect.workspace = true
 two-face.workspace = true
 
 [dev-dependencies]
+fancy-regex.workspace = true
 pretty_assertions.workspace = true
 
 [lints]

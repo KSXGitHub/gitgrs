@@ -1,0 +1,16 @@
+⟦C<# Builds⟧
+   ⟦Cit #>⟧
+⟦Kparam⟧([⟦Nstring⟧]⟦V$Target⟧ = ⟦S'it⟧⟦E''⟧⟦Ss'⟧, [⟦Nswitch⟧]⟦V$Force⟧)
+⟦C# Write it⟧
+⟦Kfunction⟧ ⟦FGet-Size⟧([⟦Nint⟧] ⟦V$Count⟧) {
+    ⟦V$text⟧ = ⟦S"Hello⟧ ⟦V$Target⟧⟦S,⟧ $(⟦V$env:USER⟧.Trim(⟦N1⟧)) ⟦E`"⟧⟦Syou⟧⟦E`"⟧ ⟦E""⟧⟦Stoo⟧⟦E""⟧ ⟦S# no comment"⟧
+    ⟦Kif⟧ (⟦V$Count⟧ ⟦K-gt⟧ ⟦N0x1F⟧ ⟦K-and⟧ ⟦K-not⟧ ⟦V$Force⟧) { ⟦Kreturn⟧ ⟦N$null⟧ }
+    ⟦FGet-ChildItem⟧ `'a ⟦A-Path⟧ ⟦V${a b}⟧ ⟦A-Recurse⟧ | ⟦FWhere-Object⟧ { ⟦V$_⟧.Length ⟦K-eq⟧ ⟦N3⟧ }
+}
+⟦V$here⟧ = ⟦S@"⟧
+⟦S"quoted"⟧ ⟦V$Target⟧ ⟦E`$⟧⟦Sx⟧ ⟦E""⟧⟦Sa⟧⟦E""⟧ $(⟦FGet-Date⟧ (⟦Kif⟧ (⟦N1⟧)))
+⟦S"@⟧
+⟦V$raw⟧ = ⟦S@'⟧
+⟦Sit's $raw⟧
+⟦S'@⟧
+⟦FWrite-Output⟧ ⟦N$true⟧

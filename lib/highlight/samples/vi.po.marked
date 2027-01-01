@@ -1,0 +1,13 @@
+⟦C# Vietnamese translation⟧
+⟦Kmsgid⟧ ⟦S""⟧
+⟦Kmsgstr⟧ ⟦S"Content-Type: text/plain; charset=UTF-8⟧⟦E\n⟧⟦S"⟧
+
+⟦C#. The name of a button⟧
+⟦C#: src/main.c:12⟧
+⟦A#, c-format, fuzzy⟧
+⟦Kmsgctxt⟧ ⟦S"button"⟧
+⟦Kmsgid⟧ ⟦S"Delete⟧ ⟦V%d⟧ ⟦Sfile # now"⟧
+⟦Kmsgid_plural⟧ ⟦S"Delete⟧ ⟦V%1$d⟧ ⟦Sfiles"⟧
+⟦Kmsgstr⟧[⟦N0⟧] ⟦S"Xoá⟧ ⟦V%d⟧ ⟦Stệp⟧ ⟦E\"⟧⟦Snày⟧⟦E\"⟧ ⟦V{name}⟧ ⟦V%(count)s⟧⟦S"⟧
+
+⟦C#~ msgid "old"⟧

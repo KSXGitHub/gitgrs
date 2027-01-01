@@ -1,0 +1,16 @@
+⟦C/* Start of⟧
+   ⟦Cthe program */⟧
+⟦K#include⟧ ⟦S<asm/page.h>⟧
+⟦K#define⟧ STACK ⟦N0x1000⟧
+	⟦A.section⟧ ⟦A.text⟧
+	⟦A.globl⟧	_start
+⟦F_start⟧:
+	⟦Kmovl⟧	$STACK, ⟦V%esp⟧	⟦C# the stack⟧
+	⟦Kmovb⟧	$⟦S'a'⟧, ⟦V%al⟧
+⟦C#APP⟧
+	⟦C# flags, unused⟧
+⟦N1⟧:	⟦Kjmp⟧	⟦N1b⟧; ⟦Knop⟧
+	⟦Kldr⟧	⟦Vx0⟧, [⟦Vsp⟧, #⟦N16⟧]	⟦C// for ARM⟧
+	⟦Kmov⟧	⟦Vr1⟧, #⟦N3⟧		⟦C@ for old ARM⟧
+	⟦KSYM_CALL⟧(main) + ⟦FPAGE⟧(main)
+⟦Fmsg⟧:	⟦A.asciz⟧ ⟦S"a⟧ ⟦E\"⟧⟦Sb⟧⟦E\"\n⟧⟦S"⟧

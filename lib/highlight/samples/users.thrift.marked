@@ -1,0 +1,17 @@
+⟦C// Users⟧
+⟦C# also a comment⟧
+⟦Knamespace⟧ rs users
+⟦Kinclude⟧ ⟦S"ba⟧⟦E\"⟧⟦Sse.thrift"⟧
+⟦C/* over⟧
+   ⟦Clines */⟧
+⟦Kconst⟧ ⟦Ni32⟧ LIMIT = ⟦N0x1F⟧
+⟦Kenum⟧ ⟦NKind⟧ { HOME = ⟦N1⟧ }
+⟦Kstruct⟧ ⟦NUser⟧ {
+  ⟦N1⟧: ⟦Krequired⟧ ⟦Ni64⟧ id,
+  ⟦N2⟧: ⟦Koptional⟧ ⟦Nstring⟧ name = ⟦S'a⟧ ⟦E\'⟧⟦Sb"'⟧, ⟦C// the name⟧
+  ⟦N3⟧: ⟦Nlist⟧<Kind> kinds = [],
+  ⟦N4⟧: ⟦Nbool⟧ isOn = ⟦Ntrue⟧
+}
+⟦Kservice⟧ ⟦NUsers⟧ ⟦Kextends⟧ ⟦Nbase.Service⟧ {
+  User ⟦Ffind⟧(⟦N1⟧: ⟦Ni64⟧ id) ⟦Kthrows⟧ (⟦N1⟧: base.Error error);
+}

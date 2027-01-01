@@ -1,0 +1,13 @@
+Microsoft Visual Studio Solution File, Format Version ⟦N12.00⟧
+⟦C# Visual Studio Version 17⟧
+VisualStudioVersion = ⟦N17.0.31903.59⟧
+⟦KProject⟧(⟦S"⟧⟦N{9A19103F-16F7-4668-BE54-9A1E7A4F7556}⟧⟦S"⟧) = ⟦S"App"⟧, ⟦S"src\App.csproj"⟧, ⟦S"⟧⟦N{11111111-2222-3333-4444-555555555555}⟧⟦S"⟧
+⟦KEndProject⟧
+⟦KGlobal⟧
+	⟦KGlobalSection⟧(SolutionProperties) = ⟦NpreSolution⟧
+		HideSolutionNode = ⟦NFALSE⟧
+	⟦KEndGlobalSection⟧
+	⟦KGlobalSection⟧(ProjectConfigurationPlatforms) = ⟦NpostSolution⟧
+		⟦N{11111111-2222-3333-4444-555555555555}⟧.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+	⟦KEndGlobalSection⟧
+⟦KEndGlobal⟧

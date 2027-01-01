@@ -1,0 +1,15 @@
+⟦C;; Adds numbers⟧
+(⟦Kmodule⟧ ⟦V$calc⟧
+  ⟦C(; over (; inside ;)⟧
+     ⟦Clines ;)⟧
+  (⟦Kimport⟧ ⟦S"env"⟧ ⟦S"log"⟧ (⟦Kfunc⟧ ⟦V$log⟧ (⟦Kparam⟧ ⟦Ni32⟧)))
+  (⟦Kmemory⟧ ⟦N1⟧)
+  (⟦Kdata⟧ (⟦Fi32.const⟧ ⟦N0x10⟧) ⟦S"a⟧⟦E\00\"⟧⟦Sb"⟧)
+  (⟦Kfunc⟧ ⟦V$add⟧ (⟦Kexport⟧ ⟦S"add"⟧) (⟦Kparam⟧ ⟦V$a⟧ ⟦Ni32⟧) (⟦Kparam⟧ ⟦V$b⟧ ⟦Ni32⟧) (⟦Kresult⟧ ⟦Ni32⟧)
+    (⟦Fi32.store⟧ ⟦Aoffset⟧=⟦N4⟧ (⟦Flocal.get⟧ ⟦V$a⟧) (⟦Fi32.const⟧ ⟦N-1⟧))
+    ⟦Flocal.get⟧ ⟦V$a⟧
+    ⟦Flocal.get⟧ ⟦V$b⟧
+    ⟦Fi32.add⟧
+    ⟦Fcall⟧ ⟦V$log⟧
+    (⟦Fdrop⟧ (⟦Ff64.const⟧ ⟦N1.5e-3⟧))))
+(⟦Kassert_return⟧ (⟦Kinvoke⟧ ⟦S"add"⟧ (⟦Fi32.const⟧ ⟦N1⟧)) (⟦Ff32.const⟧ ⟦Nnan:canonical⟧))

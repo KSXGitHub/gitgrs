@@ -1,0 +1,14 @@
+⟦C// The data⟧
+⟦Kdatasource⟧ ⟦Ndb⟧ {
+  ⟦Aprovider⟧ = ⟦S"postgresql"⟧
+  ⟦Aurl⟧      = ⟦Fenv⟧(⟦S"URL⟧ ⟦E\"⟧⟦Sx⟧⟦E\"⟧⟦S"⟧)
+}
+⟦C/* Who uses⟧
+   ⟦Cit */⟧
+⟦Kmodel⟧ ⟦NUser⟧ {
+  id    ⟦NInt⟧      ⟦A@id⟧ ⟦A@default⟧(⟦Fautoincrement⟧())
+  name  ⟦NString⟧?  ⟦A@db.VarChar⟧(⟦N255⟧) ⟦C// the name⟧
+  isOn  ⟦NBoolean⟧  ⟦A@default⟧(⟦Ntrue⟧)
+  posts ⟦NPost⟧[]   ⟦A@relation⟧(⟦Afields⟧: [id])
+  ⟦A@@index⟧([name])
+}

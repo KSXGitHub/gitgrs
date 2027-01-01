@@ -1,0 +1,18 @@
+⟦K@startuml⟧
+⟦C' A comment⟧
+⟦C/' over two⟧
+⟦Clines '/⟧
+!⟦V$size⟧ = ⟦N3⟧
+⟦Kskinparam⟧ backgroundColor ⟦N#EEEBDC⟧
+⟦Ktitle⟧ Log in
+⟦Kactor⟧ User ⟦Kas⟧ u
+⟦Kparticipant⟧ ⟦S"The⟧⟦E\n⟧⟦Sserver"⟧ ⟦Kas⟧ s ⟦S<<web>>⟧
+u ⟦K->⟧ s: it's ⟦S"me"⟧
+⟦Kactivate⟧ s
+s ⟦K-->⟧ u: ok
+⟦Knote⟧ ⟦Kleft of⟧ u: ⟦N2⟧ lines
+⟦Kclass⟧ Car ⟦Kextends⟧ Vehicle {
+  +drive()
+}
+Car ⟦K*--⟧ ⟦S"4"⟧ Wheel
+⟦K@enduml⟧

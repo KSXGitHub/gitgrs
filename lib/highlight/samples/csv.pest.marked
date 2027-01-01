@@ -1,0 +1,7 @@
+⟦C// A table⟧
+⟦C/* one /* inside */ another */⟧
+⟦FWHITESPACE⟧ = ⟦K_{⟧ ⟦S" "⟧ ⟦K|⟧ ⟦S"⟧⟦E\t⟧⟦S"⟧ }
+⟦Ffield⟧ = ⟦K@{⟧ (⟦NASCII_DIGIT⟧ ⟦K|⟧ ⟦S"."⟧ ⟦K|⟧ ⟦S^"e"⟧)⟦K+⟧ }
+⟦Fchar⟧ = { ⟦S'a'⟧..⟦S'⟧⟦E\'⟧⟦S'⟧ ⟦K|⟧ ⟦K!⟧⟦S"⟧⟦E\"⟧⟦S"⟧ ⟦K~⟧ ⟦NANY⟧ }
+⟦Frecord⟧ = ⟦K${⟧ field ⟦K~⟧ (⟦S","⟧ ⟦K~⟧ field){⟦N2⟧, ⟦N5⟧} }
+⟦Ffile⟧ = { ⟦NSOI⟧ ⟦K~⟧ (record ⟦K~⟧ ⟦NNEWLINE⟧)⟦K*⟧ ⟦K~⟧ ⟦NEOI⟧ }

@@ -1,0 +1,10 @@
+⟦C// Settings⟧
+{
+  ⟦C/* over⟧
+     ⟦Ctwo lines */⟧
+  ⟦Aname⟧: ⟦S'it⟧⟦E\'⟧⟦Ss'⟧, ⟦A"quoted key"⟧: ⟦S"a // b"⟧,
+  ⟦Asize⟧: ⟦N0xFF⟧, ⟦Aratio⟧: -.⟦N5e3⟧, ⟦Alimit⟧: +⟦NInfinity⟧,
+  ⟦AisOn⟧: ⟦Ntrue⟧, ⟦Anone⟧: ⟦Nnull⟧,
+  ⟦A'key'⟧: ⟦S"goes \⟧
+⟦Son"⟧,
+}

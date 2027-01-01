@@ -1,0 +1,11 @@
+⟦C{{/* A page⟧
+  ⟦Cof it */ -}}⟧
+{{ ⟦Kdefine⟧ ⟦S"page"⟧ }}
+⟦C<!-- a comment⟧ {{ ⟦V.Now⟧ }} ⟦C-->⟧
+<⟦Th1⟧ ⟦Aclass⟧=⟦S"big⟧ {{ ⟦Kif⟧ ⟦V.Big⟧ }}⟦Shuge⟧{{ ⟦Kend⟧ }}⟦S"⟧ ⟦Aid⟧=⟦S'a'⟧>{{ ⟦V.Title⟧ | ⟦Fprintf⟧ ⟦S"%q"⟧ }}</⟦Th1⟧>
+{{ ⟦Krange⟧ ⟦V$i⟧, ⟦V$item⟧ := ⟦V.Items⟧ -}}
+  <⟦Tinput⟧ ⟦Avalue⟧=⟦S"it's"⟧ {{ ⟦Kif⟧ ⟦V.Off⟧ }}⟦Adisabled⟧{{ ⟦Kend⟧ }}>{{ ⟦V$item.Name⟧ }} isn't {{ ⟦Flen⟧ ⟦S`raw`⟧ }}
+{{- ⟦Kelse⟧ }}
+  {{ ⟦Ktemplate⟧ ⟦S"no⟧⟦E\"⟧⟦Sne"⟧ . }}{{ ⟦Feq⟧ ⟦N3⟧ ⟦V$.Count⟧ ⟦Ntrue⟧ }}
+{{ ⟦Kend⟧ }}
+{{ ⟦Kend⟧ }}

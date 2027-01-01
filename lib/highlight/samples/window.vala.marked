@@ -1,0 +1,19 @@
+⟦C// The window⟧
+⟦Kusing⟧ ⟦NGtk⟧;
+
+⟦C/* over⟧
+   ⟦Clines */⟧
+⟦K#if⟧ ⟦NDEBUG⟧
+[⟦AGtkTemplate⟧ (ui = ⟦S"/org/example/⟧⟦E\"⟧⟦Swindow.ui"⟧)]
+⟦Kpublic⟧ ⟦Kclass⟧ ⟦NApp⟧.⟦NWindow⟧ : ⟦NGtk⟧.⟦NWindow⟧ {
+    ⟦Kprivate⟧ ⟦Nint⟧ count = ⟦N0x10⟧;
+    ⟦Kpublic⟧ ⟦Ksignal⟧ ⟦Nvoid⟧ ⟦Fclosed⟧ ();
+    ⟦Kconstruct⟧ {
+        ⟦Nstring⟧ name = ⟦Nnull⟧;
+        stdout.⟦Fprintf⟧ (⟦S@"Hello⟧ ⟦V$name⟧⟦S,⟧ $(name.⟦Fup⟧ ((⟦N1⟧))) ⟦E\"⟧⟦Syou⟧⟦E\"\n⟧⟦S"⟧);
+        ⟦Kvar⟧ text = ⟦S"""raw \ "text"⟧
+            ⟦S// no comment"""⟧;
+        ⟦Kif⟧ (name[⟦N0⟧] == ⟦S'\n'⟧ && ⟦Ntrue⟧) ⟦Kreturn⟧;
+    }
+}
+⟦K#endif⟧

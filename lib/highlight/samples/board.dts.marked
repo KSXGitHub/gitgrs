@@ -1,0 +1,17 @@
+⟦C// SPDX-License-Identifier: MIT⟧
+⟦K/dts-v1/⟧;
+⟦K#include⟧ ⟦S<dt-bindings/gpio/gpio.h>⟧
+⟦K#define⟧ RATE ⟦N100⟧
+⟦C/* The board⟧
+   ⟦Citself */⟧
+⟦T/⟧ {
+	⟦A#address-cells⟧ = <⟦N1⟧>;
+	⟦Acompatible⟧ = ⟦S"acme,board"⟧, ⟦S"acme,chip"⟧;
+	⟦Fsoc⟧: ⟦Tbus⟧@⟦Nf000,1⟧ {
+		⟦Areg⟧ = <⟦N0xf000⟧ (RATE * ⟦N2⟧)>;
+		⟦Ainterrupt-controller⟧;
+		⟦Aclocks⟧ = <⟦V&clk⟧ ⟦S'⟧⟦E\'⟧⟦S'⟧ ⟦FGPIO⟧(⟦N1⟧)>;
+	};
+	⟦K/delete-node/⟧ old;
+};
+⟦V&uart0⟧ { ⟦Astatus⟧ = ⟦S"ok⟧⟦E\"⟧⟦Say"⟧; };

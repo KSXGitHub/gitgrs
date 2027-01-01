@@ -1,0 +1,22 @@
+⟦C# The tasks⟧
+⟦Kset⟧ ⟦Ashell⟧ := [⟦S"bash"⟧, ⟦S"-uc"⟧]
+⟦Vversion⟧ := ⟦S`git describe`⟧
+⟦Kexport⟧ ⟦VFLAGS⟧ := ⟦S'-O2'⟧ + ⟦S"⟧⟦E\n⟧⟦S"⟧
+⟦Kalias⟧ ⟦Vb⟧ := build
+⟦Kimport⟧ ⟦S'other.just'⟧
+⟦Vlong⟧ := ⟦S"""⟧
+  ⟦Ssay "it"⟧ ⟦E\n⟧
+⟦S"""⟧
+⟦Voutput⟧ := ⟦S```⟧
+  ⟦Secho `date`⟧
+⟦S```⟧
+
+⟦A[private]⟧
+⟦Fbuild⟧ target=⟦S'debug'⟧ *args: (clean ⟦S"a⟧⟦E\"⟧⟦S"⟧ ⟦Fuppercase⟧(⟦S'b'⟧) ⟦N3⟧) test ⟦C# first⟧
+    ⟦C# inside⟧
+    @cargo build --jobs ⟦N4⟧ {{ ⟦Kif⟧ target == ⟦S"release"⟧ { ⟦S'--release'⟧ } ⟦Kelse⟧ { ⟦Fuppercase⟧(⟦S""⟧) } }}
+    ⟦Kif⟧ [ -n ⟦S"$FLAGS"⟧ ]; ⟦Kthen⟧ echo ⟦Kdone⟧; ⟦Kfi⟧
+
+@⟦Ftest⟧:
+    echo ⟦S'''it's a'''⟧ ⟦Ntrue⟧
+    run-if ⟦S"$FLAGS"⟧ ⟦V$HOME⟧ ⟦S'it'⟧ ⟦S"a⟧ ⟦E\"⟧⟦Sb⟧⟦E\"⟧⟦S"⟧

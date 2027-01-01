@@ -1,0 +1,13 @@
+⟦C// A box⟧
+⟦Kinclude⟧ ⟦S<screws.scad>⟧
+⟦C/* over⟧
+   ⟦Clines */⟧
+⟦V$fn⟧ = ⟦N50⟧;
+⟦Kmodule⟧ ⟦Fbox⟧(size = [⟦N10⟧, ⟦N2.5⟧], open = ⟦Ntrue⟧) {
+    ⟦Fdifference⟧() {
+        ⟦Fcube⟧(size);
+        ⟦Kfor⟧ (i = [⟦N0⟧ : ⟦N3⟧]) ⟦Ftranslate⟧([i, ⟦N0⟧, ⟦N0⟧]) ⟦Fcylinder⟧(h = ⟦NPI⟧);
+    }
+    ⟦Kecho⟧(⟦S"a⟧ ⟦E\"⟧⟦Sb⟧⟦E\"⟧⟦S"⟧, open);
+}
+⟦Fbox⟧();
