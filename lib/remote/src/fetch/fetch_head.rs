@@ -12,7 +12,12 @@ use gix::{
         },
     },
 };
-use std::{fs, mem};
+use std::{
+    fs::File,
+    io::{self, Write},
+    mem,
+    path::Path,
+};
 
 /// Record what was fetched in the file `FETCH_HEAD`, for the programs that read
 /// it. The ref to merge into the current branch comes first, and is the one line
@@ -54,7 +59,16 @@ pub(super) fn write(
     }
     for_merge.extend_from_slice(&others);
     let path = repository.git_dir().join("FETCH_HEAD");
-    fs::write(&path, for_merge).map_err(|source| RemoteError::File { path, source })
+    write_whole(&path, &for_merge).map_err(|source| RemoteError::File { path, source })
+}
+
+/// Write the file, and leave it empty if the disk is full. What reads a part of the
+/// record takes it for all of it.
+fn write_whole(path: &Path, content: &[u8]) -> io::Result<()> {
+    let mut file = File::create(path)?;
+    file.write_all(content).inspect_err(|_| {
+        let _ = file.set_len(0);
+    })
 }
 
 /// A tag that came along is recorded only when it is new.
