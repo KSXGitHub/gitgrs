@@ -4,8 +4,8 @@ use super::{MAIN, deletion, spec, statuses};
 use crate::support::{Hooks, bare, follower, open, origin, refs, session};
 use gitgrs_fixture::Fixture;
 use gitgrs_remote::{
-    HookCall, HookOutcome, HookRunner, PushOptions, PushSpec, PushStatus, Rejection, RemoteError,
-    push,
+    HookCall, HookOutcome, HookRunner, PushAttempt, PushOptions, PushSpec, PushStatus, Rejection,
+    RemoteError, RemoteResult, push,
 };
 use gitgrs_worker::Cancel;
 use pretty_assertions::assert_eq;
@@ -152,32 +152,67 @@ fn a_repository_that_is_missing_does_not_keep_the_push_from_the_other_one() {
     assert_eq!(refs(second), format!("{MAIN} {tip}"));
 }
 
-/// Cancels and refuses the push that it is asked about.
-struct Cancels(Cancel);
+/// Cancels the push to one URL.
+struct CancelsAt {
+    url: String,
+    cancel: Cancel,
+}
 
-impl HookRunner for Cancels {
-    fn run(&self, _: &HookCall) -> io::Result<HookOutcome> {
-        self.0.cancel();
-        Ok(HookOutcome {
-            accepted: false,
-            ..HookOutcome::absent()
-        })
+impl HookRunner for CancelsAt {
+    fn run(&self, call: &HookCall) -> io::Result<HookOutcome> {
+        if call.arguments.iter().any(|argument| *argument == self.url) {
+            self.cancel.cancel();
+        }
+        Ok(HookOutcome::absent())
     }
+}
+
+/// Cancel the push to one of the URLs of a scene.
+fn cancel_at(scene: &Scene, number: usize) -> RemoteResult<Vec<PushAttempt>> {
+    let session = session();
+    let hooks = CancelsAt {
+        url: scene.remotes[number].path().display().to_string(),
+        cancel: session.cancel.clone(),
+    };
+    let options = PushOptions {
+        hooks: Some(Arc::new(hooks)),
+        ..PushOptions::default()
+    };
+    let specs = [spec(MAIN, MAIN)];
+    push(&open(&scene.local), &origin(), &specs, &options, &session)
 }
 
 #[test]
 fn a_cancellation_ends_the_push_to_all_urls() {
     let scene = Scene::new();
-    let session = session();
-    let options = PushOptions {
-        hooks: Some(Arc::new(Cancels(session.cancel.clone()))),
-        ..PushOptions::default()
-    };
-    let specs = [spec(MAIN, MAIN)];
-    let error = push(&open(&scene.local), &origin(), &specs, &options, &session);
-    let error = error.expect_err("cancelled");
+    let error = cancel_at(&scene, 0).expect_err("cancelled");
     assert!(matches!(error, RemoteError::Cancelled), "{error:?}");
     assert_eq!(scene.remotes.each_ref().map(refs), ["", ""]);
+}
+
+#[test]
+fn a_later_cancellation_tells_what_was_pushed_before() {
+    let scene = Scene::new();
+    let url = scene.remotes[1].path().to_str().expect("a temporary path");
+    // One more attempt that is not made.
+    scene
+        .local
+        .git(["config", "--add", "remote.origin.pushurl", url]);
+    let attempts = cancel_at(&scene, 1).expect("the first push is over");
+    let [first, second] = attempts.as_slice() else {
+        panic!("{attempts:?}");
+    };
+    let report = first.outcome.as_ref().expect("it was not cancelled");
+    assert_eq!(statuses(report), [PushStatus::Updated]);
+    assert!(
+        matches!(second.outcome, Err(RemoteError::Cancelled)),
+        "{second:?}",
+    );
+    let tip = scene.local.git(["rev-parse", TRACKING]);
+    assert_eq!(
+        scene.remotes.each_ref().map(refs),
+        [format!("{MAIN} {tip}"), String::new()],
+    );
 }
 
 #[test]
