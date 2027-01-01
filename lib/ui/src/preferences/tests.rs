@@ -1,6 +1,9 @@
 use crate::{WindowCommand, testing::Stage};
 use egui::{Key, Modifiers, pos2};
-use gitgrs_settings::{Activity, Column, DefaultSelection, Preferences, TextDiffMode, ThemeChoice};
+use gitgrs_settings::{
+    Activity, Column, DefaultSelection, Orientation, Preferences, RefOrder, TextDiffMode,
+    ThemeChoice,
+};
 use pretty_assertions::assert_eq;
 use std::sync::Arc;
 
@@ -172,4 +175,161 @@ fn a_system_without_a_dictionary_is_told_where_one_belongs() {
     stage.settled_picture("preferences-no-dictionary");
     let directory = stage.home.join("dictionaries");
     assert!(stage.shows(&directory.display().to_string()));
+}
+
+type Flag = fn(&Preferences) -> bool;
+
+const GENERAL: &[(&str, Flag)] = &[
+    ("Fill in the push dialog with a guess", |all| {
+        all.general.smart_push
+    }),
+    ("Checkout a branch after creating it", |all| {
+        all.general.check_out_created_branch
+    }),
+    ("Show the names of the columns", |all| {
+        all.general.show_column_headers
+    }),
+];
+const INTERFACE: &[(&str, Flag)] = &[
+    ("Fetch the pictures of authors from gravatar.com", |all| {
+        all.interface.use_gravatar
+    }),
+    ("Notice what other programs do to the repository", |all| {
+        all.interface.watch_repository
+    }),
+];
+const HISTORY: &[(&str, Flag)] = &[
+    (
+        "Show the upstream of a selected branch along with it",
+        |all| all.history.show_upstream,
+    ),
+    ("Hide refs that are neither a branch nor a tag", |all| {
+        all.history.hide_unknown_refs
+    }),
+    ("Keep the current branch in the first lane", |all| {
+        all.history.mainline_head
+    }),
+    ("End the line to a parent that is far away", |all| {
+        all.history.collapse_lanes
+    }),
+];
+const COMMIT: &[(&str, Flag)] = &[
+    ("Mark what is too long for the subject", |all| {
+        all.commit.subject_margin.is_shown
+    }),
+    ("Mark what is too long for the other lines", |all| {
+        all.commit.body_margin.is_shown
+    }),
+];
+const DIFF: &[(&str, Flag)] = &[
+    ("Ignore changes of white space", |all| {
+        all.diff.ignore_whitespace
+    }),
+    ("Show the whole file", |all| all.diff.show_whole_file),
+    ("Wrap long lines", |all| all.diff.text.wrap),
+];
+
+/// Each box changes what it names, and a second click takes that back.
+#[test]
+fn every_box_is_for_one_preference() {
+    let mut stage = shown("General");
+    let before = preferences(&stage);
+    for (tab, boxes) in [
+        ("General", GENERAL),
+        ("Interface", INTERFACE),
+        ("History", HISTORY),
+        ("Commit", COMMIT),
+        ("Diff", DIFF),
+    ] {
+        stage.click(tab);
+        for (label, flag) in boxes {
+            stage.click(label);
+            assert_ne!(flag(&preferences(&stage)), flag(&before), "{label}");
+            stage.click(label);
+            assert_eq!(preferences(&stage), before, "{label}");
+        }
+    }
+}
+
+#[test]
+fn every_choice_is_kept() {
+    let mut stage = shown("Interface");
+    stage.click("Under the list of commits");
+    stage.click_last("Commit");
+    stage.click("History");
+    stage.click("By name");
+    stage.click("Diff");
+    stage.click_last("Side by side");
+    stage.click_last("Wrap long lines");
+    let preferences = preferences(&stage);
+    let interface = &preferences.interface;
+    assert_eq!(interface.orientation, Orientation::Vertical);
+    assert_eq!(interface.start_with, Activity::Commit);
+    assert_eq!(preferences.history.ref_order, RefOrder::Name);
+    assert_eq!(preferences.diff.mode, TextDiffMode::Unified);
+    assert_eq!(preferences.staging.mode, TextDiffMode::Split);
+    assert!(!preferences.diff.text.wrap && preferences.staging.text.wrap);
+}
+
+/// Write a number into the field left of a label.
+fn write_before(stage: &mut Stage, label: &str, number: &str) {
+    let label = stage.find(label);
+    stage.click_at(pos2(label.left() - 25.0, label.center().y));
+    stage.key(Modifiers::COMMAND, Key::A);
+    stage.write(number);
+    stage.key(Modifiers::NONE, Key::Enter);
+}
+
+#[test]
+fn every_number_is_kept() {
+    let mut stage = shown("Interface");
+    write_before(&mut stage, "Size in points", "14");
+    stage.click("Commit");
+    write_before(&mut stage, "days at most", "9");
+    stage.click("Diff");
+    write_before(&mut stage, "unchanged lines around a change", "7");
+    write_before(&mut stage, "columns for a tab", "3");
+    let preferences = preferences(&stage);
+    assert_eq!(preferences.interface.monospace_size.get(), 14);
+    assert_eq!(preferences.commit.message_days.get(), 9);
+    let text = preferences.diff.text;
+    assert_eq!((text.context_lines.get(), text.tab_width.get()), (7, 3));
+}
+
+#[test]
+fn each_theme_has_a_scheme_of_its_own() {
+    let mut stage = shown("Interface");
+    let before = preferences(&stage).interface.clone();
+    stage.click(&before.light_scheme);
+    stage.wait_for("InspiredGitHub");
+    assert!(!stage.shows("Dracula"), "it is dark");
+    stage.click("InspiredGitHub");
+    let after = preferences(&stage).interface.clone();
+    assert_eq!(after.light_scheme, "InspiredGitHub");
+    assert_eq!(after.dark_scheme, before.dark_scheme);
+}
+
+#[test]
+fn a_system_without_a_fitting_font_says_so() {
+    let mut stage = shown("Interface");
+    stage.click("Use another font than the desktop does for text of a fixed width");
+    stage.app.offer_text_fonts(&stage.context, Vec::new());
+    stage.wait_for("No font is installed");
+    stage.click("Use another font than the desktop does for text of a fixed width");
+    assert_eq!(preferences(&stage).interface.monospace_font, None);
+}
+
+#[test]
+fn a_predefined_date_format_takes_the_place_of_another() {
+    let mut stage = shown("Commit");
+    stage.click("Another format");
+    let pattern = preferences(&stage).commit.date_format.clone();
+    stage.click(&pattern);
+    stage.key(Modifiers::COMMAND, Key::A);
+    stage.write(" %n");
+    stage.wait_for("nothing would be shown");
+    stage.key(Modifiers::COMMAND, Key::A);
+    stage.write("year %Y");
+    stage.click("One of these formats");
+    assert_eq!(preferences(&stage).commit.date_format, pattern);
 }
