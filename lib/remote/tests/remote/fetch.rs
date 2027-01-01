@@ -1,7 +1,8 @@
+mod record;
+
 use crate::support::{follower, open, origin, refs, session};
 use gitgrs_fixture::Fixture;
 use gitgrs_remote::{FetchOptions, FetchReport, RefUpdateKind, RemoteError, TagPolicy, fetch};
-use gix::bstr::ByteSlice;
 use pretty_assertions::assert_eq;
 
 fn url(fixture: &Fixture) -> String {
@@ -121,24 +122,21 @@ fn a_second_fetch_moves_what_moved_and_says_from_where() {
     );
 }
 
-/// `git pull` merges the one line of the file that is not marked.
+/// The repository has more commits of its own than the first question to the
+/// server names.
 #[test]
-fn the_upstream_of_the_current_branch_is_recorded_for_a_merge() {
+fn what_is_known_is_found_below_many_commits_of_ones_own() {
     let source = Fixture::new();
     source.commit_file("file", "1", "one");
-    source.git(["branch", "a"]);
-    source.git(["branch", "z"]);
     let pair = Pair::of(&source);
-    pair.git(&["config", "branch.main.remote", "origin"]);
-    pair.git(&["config", "branch.main.merge", "refs/heads/z"]);
     pair.fetch(FetchOptions::default(), &[]);
-    let record = pair.ours.read(".git/FETCH_HEAD");
-    assert_eq!(record, pair.theirs.read(".git/FETCH_HEAD"));
-    assert!(record.contains_str("\t\tbranch 'z' of "));
-    pair.git(&["config", "branch.main.remote", "elsewhere"]);
-    pair.fetch(FetchOptions::default(), &["origin"]);
-    let record = pair.ours.read(".git/FETCH_HEAD");
-    assert_eq!(record, pair.theirs.read(".git/FETCH_HEAD"));
+    pair.git(&["reset", "--quiet", "--hard", "origin/main"]);
+    for _ in 0..40 {
+        pair.git(&["commit", "--quiet", "--allow-empty", "-m", "own"]);
+    }
+    source.commit_file("file", "2", "two");
+    pair.fetch(FetchOptions::default(), &[]);
+    pair.ours.git(["fsck", "--strict"]);
 }
 
 #[test]
