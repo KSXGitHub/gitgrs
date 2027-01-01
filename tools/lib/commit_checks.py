@@ -13,7 +13,7 @@ SUBJECT_LIMIT = 72
 LONG_SUBJECT_OPT_OUT = "GITGRS_ALLOW_LONG_SUBJECT"
 REPOSITORY = "KSXGitHub/gitgrs"
 TYPES = ("build", "chore", "ci", "docs", "feat", "fix", "perf", "refactor", "revert", "style", "test")
-WRITTEN_BY_GIT = ("Merge ", 'Revert "', "fixup! ", "squash! ", "amend! ")
+WRITTEN_BY_GIT = ("Merge ", 'Revert "', 'Reapply "', "fixup! ", "squash! ", "amend! ")
 """How the subjects begin that git writes itself."""
 
 
