@@ -363,6 +363,8 @@ fn a_file_that_is_there_stays_there_outside_of_the_sparse_checkout() {
     fixture.commit_file("out/b", "1", "first");
     fixture.git(["sparse-checkout", "set", "in"]);
     fixture.git(["update-index", "--no-skip-worktree", "out/b"]);
+    // Otherwise git mends the mark of a file that is there before it prints it.
+    fixture.git(["config", "sparse.expectFilesOutsideOfPatterns", "true"]);
     fixture.write("out/b", "2");
     run(stage, &fixture, &["out/b"]).unwrap();
     run(unstage, &fixture, &["out/b"]).unwrap();
