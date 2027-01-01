@@ -75,6 +75,16 @@ def warned(text: str) -> bool:
     )
 
 
+def remembers_a_busy_machine(text: str) -> bool:
+    """Whether `why3find` could not time a prover. It keeps that result, and fails with it from then on."""
+    return "can not calibrate prover" in text
+
+
+def forget_provers(root: Path) -> None:
+    """Remove what `why3find` keeps between runs: how fast the provers are, and what they proved."""
+    shutil.rmtree(root / ".why3find", ignore_errors=True)
+
+
 def generated_files(root: Path, package: str) -> int:
     directory = root / "verif" / f"{package.replace('-', '_')}_rlib"
     return sum(1 for _ in directory.rglob("*.coma")) if directory.is_dir() else 0
@@ -127,6 +137,9 @@ def verify(root: Path, only: Sequence[str], arguments: Sequence[str]) -> int:
         command = ["cargo", "creusot", "-p", package, *arguments]
         say("+ " + " ".join(command))
         status, text = _stream(command, environment, root)
+        if remembers_a_busy_machine(text):
+            forget_provers(root)
+            say("error: the machine was too busy to time a prover; .why3find is removed, so run this again")
         if status != 0:
             return status
         found = problems(
