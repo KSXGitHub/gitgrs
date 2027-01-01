@@ -23,13 +23,13 @@ impl Clock {
         self.stopped.unwrap_or(running)
     }
 
-    pub(super) fn skip_a_second(&mut self) {
-        self.skipped += 1.0;
+    pub(super) fn skip(&mut self, seconds: f64) {
+        self.skipped += seconds;
     }
 
     /// Stand still, so long after the last click that the next one is the first of two.
     pub(super) fn stop(&mut self) {
-        self.skip_a_second();
+        self.skip(1.0);
         self.stopped = Some(self.seconds());
     }
 

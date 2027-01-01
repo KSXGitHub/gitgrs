@@ -84,6 +84,7 @@ fn the_menu_of_a_project_begins_a_selection() {
     fixture.git(["init", "--quiet", "--initial-branch=topic", "sub/newer"]);
     let mut stage = listed(&fixture, &["sub/newer", "."]);
     stage.wait_for("main");
+    stage.wait_for("topic");
     stage.secondary_click("topic");
     stage.click("Select");
     stage.wait_for("Remove from the list");
