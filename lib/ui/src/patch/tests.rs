@@ -2,6 +2,7 @@ use crate::testing::Stage;
 use egui::{Key, Modifiers};
 use gitgrs_fixture::Fixture;
 use pretty_assertions::assert_eq;
+use rustix::fs::{CWD, Mode, mkfifoat};
 use std::{fs, path::Path, thread, time::Duration};
 
 fn fixture() -> Fixture {
@@ -172,4 +173,45 @@ fn a_file_needs_a_name_that_it_can_have() {
         assert!(stage.shows("File name"), "nothing is saved as {name}");
         stage.click("Cancel");
     }
+}
+
+#[test]
+fn a_patch_of_one_file_is_named_after_it() {
+    let fixture = fixture();
+    fixture.write("one.txt", "1\n");
+    let mut stage = Stage::open_to_commit(&fixture);
+    stage.wait_for("one.txt");
+    choose(&mut stage, "Unstaged", "Create patch…");
+    stage.wait_for("one.txt.patch");
+}
+
+/// The first file takes as long as the test wants, and the second one is gone by then.
+#[test]
+fn a_cancelled_patch_says_nothing() {
+    let fixture = fixture();
+    for content in ["old", "new"] {
+        for name in ["slow.txt", "torn.txt"] {
+            fixture.write(name, content);
+        }
+        if content == "old" {
+            fixture.commit("Add both");
+        }
+    }
+    let mut stage = Stage::open_to_commit(&fixture);
+    stage.wait_for("torn.txt");
+    stage.click("slow.txt");
+    choose(&mut stage, "Unstaged", "Create patch…");
+    stage.wait_for("File name");
+    let slow = fixture.join("slow.txt");
+    for name in ["slow.txt", "torn.txt"] {
+        fs::remove_file(fixture.join(name)).expect("remove the file");
+    }
+    mkfifoat(CWD, &slow, Mode::RUSR | Mode::WUSR).expect("make a pipe");
+    stage.click("Save");
+    stage.wait_for("Writing");
+    stage.click_last("Cancel");
+    fs::write(&slow, "").expect("let the job go on");
+    stage.wait_until("the end of the job", |stage| !stage.shows("Writing"));
+    assert!(!stage.shows("could not be written"));
+    assert!(!fixture.join("changes.patch").exists());
 }
