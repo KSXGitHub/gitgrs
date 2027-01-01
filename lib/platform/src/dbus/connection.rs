@@ -11,7 +11,7 @@ use rustix::{
 };
 use std::{
     collections::VecDeque,
-    io::{self, IoSlice, PipeReader, Read, Write},
+    io::{self, IoSlice, PipeReader, Read},
     mem::MaybeUninit,
     os::{
         fd::{AsFd, BorrowedFd},
@@ -103,14 +103,14 @@ impl Connection {
             .bytes()
             .map(|digit| format!("{digit:02x}"))
             .collect();
-        write!(self.stream, "\0AUTH EXTERNAL {user}\r\n")?;
+        self.send(format!("\0AUTH EXTERNAL {user}\r\n").as_bytes(), &[], wait)?;
         if !self.read_line(wait)?.starts_with("OK ") {
             return Err(io::ErrorKind::PermissionDenied.into());
         }
-        write!(self.stream, "NEGOTIATE_UNIX_FD\r\n")?;
+        self.send(b"NEGOTIATE_UNIX_FD\r\n", &[], wait)?;
         // A bus that refuses says so again when a file is sent.
         self.read_line(wait)?;
-        write!(self.stream, "BEGIN\r\n")
+        self.send(b"BEGIN\r\n", &[], wait)
     }
 
     fn read_line(&mut self, wait: Wait<'_>) -> io::Result<String> {
@@ -148,7 +148,7 @@ impl Connection {
         self.last_serial = self.last_serial.wrapping_add(1).max(1);
         let serial = self.last_serial;
         let message = call.encode(serial, body, files.len() as u32);
-        self.send(&message, files)?;
+        self.send(&message, files, wait)?;
         loop {
             let message = self.receive(wait)?;
             match message.kind {
@@ -174,17 +174,32 @@ impl Connection {
     }
 
     /// The files travel with the first byte.
-    fn send(&mut self, message: &[u8], files: &[BorrowedFd<'_>]) -> io::Result<()> {
-        let passed = SendAncillaryMessage::ScmRights(files);
-        let mut space = vec![MaybeUninit::uninit(); passed.size()];
-        let mut ancillary = SendAncillaryBuffer::new(&mut space);
-        if !files.is_empty() && !ancillary.push(passed) {
-            return Err(io::ErrorKind::InvalidInput.into());
+    fn send(
+        &self,
+        mut message: &[u8],
+        mut files: &[BorrowedFd<'_>],
+        wait: Wait<'_>,
+    ) -> io::Result<()> {
+        while !message.is_empty() {
+            wait.until(&self.stream, PollFlags::OUT)?;
+            let passed = SendAncillaryMessage::ScmRights(files);
+            let mut space = vec![MaybeUninit::uninit(); passed.size()];
+            let mut ancillary = SendAncillaryBuffer::new(&mut space);
+            if !files.is_empty() && !ancillary.push(passed) {
+                return Err(io::ErrorKind::InvalidInput.into());
+            }
+            let slices = [IoSlice::new(message)];
+            let flags = SendFlags::NOSIGNAL | SendFlags::DONTWAIT;
+            match sendmsg(&self.stream, &slices, &mut ancillary, flags) {
+                Ok(sent) => {
+                    message = message.get(sent..).unwrap_or_default();
+                    files = &[];
+                }
+                Err(Errno::AGAIN | Errno::INTR) => {}
+                Err(error) => return Err(error.into()),
+            }
         }
-        let slices = [IoSlice::new(message)];
-        let sent = sendmsg(&self.stream, &slices, &mut ancillary, SendFlags::NOSIGNAL)?;
-        self.stream
-            .write_all(message.get(sent..).unwrap_or_default())
+        Ok(())
     }
 
     /// Wait for a message that can be read, and skip the others. They are not for this
@@ -208,7 +223,7 @@ impl Connection {
     }
 
     fn read_more(&mut self, wait: Wait<'_>) -> io::Result<()> {
-        wait.for_bytes_of(&self.stream)?;
+        wait.until(&self.stream, PollFlags::IN)?;
         let mut bytes = [0; READ_BYTES];
         let count = self.stream.read(&mut bytes)?;
         if count == 0 {
@@ -220,13 +235,14 @@ impl Connection {
 }
 
 impl Wait<'_> {
-    fn for_bytes_of(self, stream: &UnixStream) -> io::Result<()> {
+    /// Wait until the other side has sent something, or has room for more.
+    fn until(self, stream: &UnixStream, readiness: PollFlags) -> io::Result<()> {
         loop {
             let left = self
                 .deadline
                 .map(|deadline| deadline.saturating_duration_since(Instant::now()));
             let timeout = left.map(Timespec::try_from).and_then(Result::ok);
-            let stream = PollFd::new(stream, PollFlags::IN);
+            let stream = PollFd::new(stream, readiness);
             let stop = self
                 .stop
                 .map(|stop| PollFd::from_borrowed_fd(stop.as_fd(), PollFlags::IN));
