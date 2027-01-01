@@ -49,8 +49,8 @@ pub(super) fn cherry_pick(opened: &Opened, commit: CommitId, onto: BranchName, e
     let is_head = opened.snapshot.head.branch() == Some(&onto);
     let short: String = commit.to_string().chars().take(6).collect();
     let job = Job {
-        title: format!("Cherry pick “{short}” onto “{onto}”"),
-        failure: "Failed to cherry pick",
+        title: format!("Cherry-pick “{short}” onto “{onto}”"),
+        failure: "Failed to cherry-pick",
         repository: opened.repository.clone(),
         run: Arc::new(move |repository, cancel| {
             let destination = Destination::Branch(onto.clone());
@@ -65,7 +65,7 @@ pub(super) fn cherry_pick(opened: &Opened, commit: CommitId, onto: BranchName, e
                 }
                 PickOutcome::Conflicts(conflicts) => {
                     let missing = (!is_head).then(|| onto.clone());
-                    let title = "Cherry pick has conflicts";
+                    let title = "Cherry-pick has conflicts";
                     settle(title, repository.clone(), conflicts, missing)
                 }
             })
@@ -96,15 +96,17 @@ fn settle(
     }
     Outcome::then(move |env| {
         Question::new(title, text)
-            .then("Checkout", move |env| check_out(repository, conflicts, env))
+            .then("Check out", move |env| {
+                check_out(repository, conflicts, env)
+            })
             .ask(env);
     })
 }
 
 fn check_out(repository: Repository, conflicts: Conflicts, env: &mut Env<'_>) {
     let job = Job {
-        title: "Checkout of conflicts".to_owned(),
-        failure: "Failed to checkout conflicts",
+        title: "Checking out the conflicts".to_owned(),
+        failure: "Failed to check out conflicts",
         repository,
         run: Arc::new(move |repository, cancel| {
             let hook = checkout_conflicts(repository, &conflicts, cancel)?;

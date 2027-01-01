@@ -183,7 +183,7 @@ const GENERAL: &[(&str, Flag)] = &[
     ("Fill in the push dialog with a guess", |all| {
         all.general.smart_push
     }),
-    ("Checkout a branch after creating it", |all| {
+    ("Check out a branch after creating it", |all| {
         all.general.check_out_created_branch
     }),
     ("Show the names of the columns", |all| {

@@ -169,7 +169,7 @@ impl Menu<'_> {
         let CommitSummary { id, .. } = *commit;
         self.item(ui, "Create branch…", None, || Action::CreateBranch(id));
         self.item(ui, "Create tag…", None, || Action::CreateTag(id));
-        self.item(ui, "Checkout detached", None, || {
+        self.item(ui, "Check out detached", None, || {
             Action::Checkout(CheckoutTarget::Commit(id))
         });
         self.cherry_pick(ui, commit);
@@ -286,11 +286,11 @@ impl Menu<'_> {
         });
         if let Some(branch) = &branch {
             let obstacle = is_head.then_some("This branch is checked out already");
-            self.item(ui, "Checkout", obstacle, || {
+            self.item(ui, "Check out", obstacle, || {
                 Action::Checkout(CheckoutTarget::Branch(branch.clone()))
             });
         } else if kind == RefKind::RemoteBranch {
-            self.item(ui, "Checkout…", None, || {
+            self.item(ui, "Check out…", None, || {
                 Action::CheckoutRemote(name.clone())
             });
         }
@@ -383,7 +383,7 @@ impl Menu<'_> {
             return;
         }
         ui.separator();
-        refs_menu(ui, "Cherry pick onto", |ui| {
+        refs_menu(ui, "Cherry-pick onto", |ui| {
             for branch in branches {
                 let name = shortened(&branch.to_string());
                 self.item(ui, &name, None, || Action::CherryPick {

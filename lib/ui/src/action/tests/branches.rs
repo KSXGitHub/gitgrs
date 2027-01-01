@@ -63,7 +63,7 @@ fn the_name_of_a_branch_is_copied() {
 fn a_branch_is_checked_out_from_its_menu_or_with_a_double_click() {
     let fixture = fixture();
     let mut stage = opened(&fixture);
-    choose(&mut stage, "feature", "Checkout");
+    choose(&mut stage, "feature", "Check out");
     stage.wait_for("“feature” is checked out.");
     assert_eq!(current(&fixture), "feature");
     stage.wait_for("HEAD -> feature");
@@ -77,7 +77,7 @@ fn a_hook_that_fails_after_a_checkout_is_reported() {
     let fixture = fixture();
     fixture.hook("post-checkout", "echo 'no such environment'; exit 1");
     let mut stage = opened(&fixture);
-    choose(&mut stage, "feature", "Checkout");
+    choose(&mut stage, "feature", "Check out");
     stage.wait_for("no such environment");
     assert!(stage.shows("“feature” is checked out."));
     assert_eq!(current(&fixture), "feature");
@@ -89,8 +89,8 @@ fn a_file_that_git_does_not_track_stops_a_checkout() {
     let fixture = fixture();
     fixture.write("two.txt", "precious\n");
     let mut stage = opened(&fixture);
-    choose(&mut stage, "feature", "Checkout");
-    stage.wait_for("Failed to checkout");
+    choose(&mut stage, "feature", "Check out");
+    stage.wait_for("Failed to check out");
     assert!(stage.shows("two.txt"));
     assert!(!stage.shows("Stash changes"));
     assert_eq!(current(&fixture), "main");
@@ -101,7 +101,7 @@ fn a_file_that_git_does_not_track_stops_a_checkout() {
 fn the_branch_that_is_checked_out_can_be_neither_checked_out_nor_deleted() {
     let fixture = fixture();
     let mut stage = opened(&fixture);
-    for item in ["Checkout", "Delete…"] {
+    for item in ["Check out", "Delete…"] {
         choose_in_sidebar(&mut stage, "main", item);
         stage.finish_jobs();
         stage.finish_jobs();
@@ -247,7 +247,7 @@ fn a_branch_is_checked_out_for_its_conflicts() {
     stage.wait_for("Merge has conflicts");
     assert!(stage.shows("“feature” will be checked out first."));
     assert_eq!(current(&fixture), "main");
-    stage.click("Checkout");
+    stage.click("Check out");
     stage.wait_for("The conflicts are in the working directory.");
     assert_eq!(current(&fixture), "feature");
     let conflicts = fixture.git(["diff", "--name-only", "--diff-filter=U"]);

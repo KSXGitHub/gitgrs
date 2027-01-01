@@ -22,8 +22,8 @@ pub(super) fn checkout(opened: &Opened, target: CheckoutTarget, env: &mut Env<'_
         CheckoutTarget::Commit(commit) => commit.to_string(),
     };
     let job = Job {
-        title: format!("Checkout “{name}”"),
-        failure: "Failed to checkout",
+        title: format!("Check out “{name}”"),
+        failure: "Failed to check out",
         repository: opened.repository.clone(),
         run: Arc::new(move |repository, cancel| {
             let hook = gitgrs_change::checkout(repository, &target, cancel)?;
@@ -64,11 +64,11 @@ pub(super) fn checkout_remote(opened: &Arc<Opened>, name: &RefName, env: &mut En
 
 impl Form for CheckoutRemote {
     fn title(&self) -> String {
-        "Checkout remote branch".to_owned()
+        "Check out remote branch".to_owned()
     }
 
     fn confirm(&self) -> &'static str {
-        "Checkout"
+        "Check out"
     }
 
     fn show(&mut self, ui: &mut Ui, _: &mut Env<'_>) -> bool {

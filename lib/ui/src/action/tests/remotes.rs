@@ -181,13 +181,13 @@ fn a_branch_of_a_remote_is_checked_out_with_a_local_one() {
         stage.wait_until("the branch", |stage| stage.shows("origin/topic"));
         stage.double_click("origin");
         stage.wait_for("topic");
-        choose_in_sidebar(&mut stage, "topic", "Checkout…");
-        stage.wait_for("Checkout remote branch");
+        choose_in_sidebar(&mut stage, "topic", "Check out…");
+        stage.wait_for("Check out remote branch");
         stage.picture("checkout-remote");
         if !tracks {
             stage.click("Track remote branch");
         }
-        stage.click_last("Checkout");
+        stage.click_last("Check out");
         stage.wait_for("“topic” is checked out.");
         let topic = fixture.git(["rev-parse", "topic"]);
         assert_eq!(topic, fixture.git(["rev-parse", "origin/topic"]));
@@ -206,9 +206,9 @@ fn a_branch_keeps_a_name_that_is_not_utf_8_when_it_is_checked_out() {
     stage.wait_for("origin/caf�");
     stage.double_click("origin");
     stage.wait_for("caf�");
-    choose_in_sidebar(&mut stage, "caf�", "Checkout…");
-    stage.wait_for("Checkout remote branch");
-    stage.click_last("Checkout");
+    choose_in_sidebar(&mut stage, "caf�", "Check out…");
+    stage.wait_for("Check out remote branch");
+    stage.click_last("Check out");
     stage.wait_for("“caf�” is checked out.");
     assert_eq!(commit_of_cafe(&fixture), commit_of_cafe(&remote));
 }
@@ -219,10 +219,10 @@ fn a_local_branch_is_not_overwritten_by_that_of_a_remote() {
     let before = fixture.git(["rev-parse", "feature"]);
     let place = remote_feature(&mut stage);
     stage.secondary_click_at(place);
-    stage.wait_for("Checkout…");
-    stage.click("Checkout…");
-    stage.wait_for("Checkout remote branch");
-    stage.click_last("Checkout");
+    stage.wait_for("Check out…");
+    stage.click("Check out…");
+    stage.wait_for("Check out remote branch");
+    stage.click_last("Check out");
     stage.wait_for("Failed to create branch");
     assert_eq!(fixture.git(["rev-parse", "feature"]), before);
     assert_eq!(fixture.git(["branch", "--show-current"]), "main");
