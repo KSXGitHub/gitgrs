@@ -1,0 +1,124 @@
+use super::{Place, Startup, prepare};
+use crate::arguments::Arguments;
+use clap::Parser;
+use gitgrs_fixture::Fixture;
+use gitgrs_settings::Activity;
+use gitgrs_ui::StartSelection;
+use pretty_assertions::assert_eq;
+use std::{ffi::OsStr, fs, path::Path};
+
+fn start_in(directory: &Path, arguments: &[&OsStr]) -> Startup {
+    let program = [OsStr::new("gitgrs")];
+    let arguments = Arguments::parse_from(program.iter().chain(arguments));
+    let place = Place {
+        directory,
+        git_dir: None,
+    };
+    prepare(&arguments, &place)
+}
+
+/// The repositories of the windows, and nothing for a window with the list of projects.
+fn shown(startup: &Startup) -> Vec<Option<&Path>> {
+    let windows = startup.windows.iter();
+    windows.map(|window| window.repository.as_deref()).collect()
+}
+
+#[test]
+fn every_repository_gets_one_window() {
+    let [first, second] = [Fixture::new(), Fixture::new()];
+    fs::create_dir(first.join("inner")).unwrap();
+    let nowhere = first.path().with_added_extension("gone");
+    let uri = format!("file://{}", second.path().display());
+    let startup = start_in(
+        Path::new("/"),
+        &[
+            first.join("inner").as_ref(),
+            uri.as_ref(),
+            nowhere.as_ref(),
+            first.join(".git").as_ref(),
+            "--commit".as_ref(),
+            "--tags".as_ref(),
+        ],
+    );
+    assert_eq!(shown(&startup), [Some(first.path()), Some(second.path())]);
+    for window in &startup.windows {
+        assert_eq!(window.activity, Some(Activity::Commit));
+        assert_eq!(window.selection, StartSelection::Tags);
+    }
+    let [failure] = &startup.failures[..] else {
+        panic!("{startup:?}");
+    };
+    assert_eq!(failure.path, nowhere);
+    let message = failure.to_string();
+    assert!(message.starts_with(nowhere.to_str().unwrap()), "{message}");
+}
+
+#[test]
+fn nothing_is_shown_if_no_repository_can_be() {
+    let startup = start_in(Path::new("/"), &["/gitgrs/is/not/there".as_ref()]);
+    assert_eq!(shown(&startup), [None; 0]);
+    assert_eq!(startup.failures.len(), 1);
+}
+
+#[test]
+fn without_an_argument_the_current_directory_counts() {
+    let fixture = Fixture::new();
+    fs::create_dir(fixture.join("inner")).unwrap();
+    let startup = start_in(&fixture.join("inner"), &["--branches".as_ref()]);
+    assert_eq!(shown(&startup), [Some(fixture.path())]);
+    assert_eq!(startup.windows[0].selection, StartSelection::Branches);
+    let startup = start_in(fixture.path(), &["--no-wd".as_ref()]);
+    assert_eq!(shown(&startup), [None]);
+}
+
+#[test]
+fn a_directory_without_a_repository_leads_to_the_list_of_projects() {
+    let fixture = Fixture::empty_directory();
+    let startup = start_in(fixture.path(), &["--commit".as_ref()]);
+    assert_eq!(shown(&startup), [None]);
+    assert_eq!(startup.windows[0].activity, Some(Activity::Commit));
+    assert!(startup.failures.is_empty());
+}
+
+#[test]
+fn the_variable_stands_for_an_argument() {
+    let [named, other] = [Fixture::new(), Fixture::new()];
+    let place = Place {
+        directory: Path::new("/"),
+        git_dir: Some(named.join(".git").into()),
+    };
+    let none = Arguments::parse_from(["gitgrs"]);
+    assert_eq!(shown(&prepare(&none, &place)), [Some(named.path())]);
+    let one = Arguments::parse_from(["gitgrs".as_ref(), other.path().as_os_str()]);
+    assert_eq!(shown(&prepare(&one, &place)), [Some(other.path())]);
+}
+
+#[test]
+fn a_repository_is_created_where_there_is_none() {
+    let fixture = Fixture::new();
+    fs::create_dir(fixture.join("inner")).unwrap();
+    let outside = Fixture::empty_directory();
+    let new = outside.join("a/b");
+    let init = OsStr::new("--init");
+    let startup = start_in(
+        Path::new("/"),
+        &[init, fixture.join("inner").as_ref(), new.as_ref()],
+    );
+    assert_eq!(shown(&startup), [Some(fixture.path()), Some(&new)]);
+    assert_eq!(startup.created, [&*new]);
+    assert!(new.join(".git/HEAD").exists());
+    let startup = start_in(&new, &[init]);
+    assert_eq!(shown(&startup), [Some(&*new)]);
+    assert!(startup.created.is_empty());
+}
+
+#[test]
+fn a_repository_cannot_take_the_place_of_a_file() {
+    let fixture = Fixture::empty_directory();
+    fixture.write("file", "kept");
+    let path = fixture.join("file");
+    let startup = start_in(Path::new("/"), &["--init".as_ref(), path.as_ref()]);
+    assert_eq!(shown(&startup), [None; 0]);
+    assert_eq!(startup.failures.len(), 1);
+    assert_eq!(fixture.read("file"), b"kept");
+}
