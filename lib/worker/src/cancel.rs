@@ -22,4 +22,10 @@ impl Cancel {
     pub fn flag(&self) -> &AtomicBool {
         &self.0
     }
+
+    /// The same flag, for a library that keeps it.
+    #[must_use]
+    pub fn shared(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.0)
+    }
 }

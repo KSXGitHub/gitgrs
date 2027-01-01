@@ -1,0 +1,153 @@
+use crate::{Content, FileChange, FileMode, FileVersion, Repository, Source, looks_binary};
+use gitgrs_fixture::Fixture;
+use gitgrs_worker::Cancel;
+use pretty_assertions::assert_eq;
+use std::{fs, os::unix::fs::symlink};
+
+fn open(fixture: &Fixture) -> Repository {
+    Repository::open(fixture.path()).expect("open the repository")
+}
+
+/// The change of the one file that differs from the index.
+fn unstaged(fixture: &Fixture) -> FileChange {
+    let status = open(fixture)
+        .status(&Cancel::default())
+        .expect("read the status");
+    let [change] = status.unstaged.try_into().expect("one file changed");
+    change
+}
+
+fn read(fixture: &Fixture, change: &FileChange) -> (Content, Content) {
+    let mut reader = open(fixture).content_reader().expect("make a reader");
+    reader.read(change).expect("read the contents")
+}
+
+fn text(content: &str) -> Content {
+    Content::Text(content.as_bytes().to_vec())
+}
+
+fn in_work_dir(path: &str, mode: FileMode) -> FileChange {
+    let version = FileVersion {
+        path: path.into(),
+        mode,
+        source: Source::WorkDir,
+    };
+    FileChange {
+        new: Some(version),
+        ..FileChange::default()
+    }
+}
+
+#[test]
+fn both_sides_are_read() {
+    let fixture = Fixture::new();
+    fixture.commit_file("file", "old\n", "first");
+    fixture.write("file", "new\n");
+    let change = unstaged(&fixture);
+    assert_eq!(read(&fixture, &change), (text("old\n"), text("new\n")));
+    fs::remove_file(fixture.join("file")).expect("remove the file");
+    assert_eq!(
+        read(&fixture, &unstaged(&fixture)),
+        (text("old\n"), Content::Missing),
+    );
+}
+
+/// The line endings in the working directory are not a change.
+#[test]
+fn a_file_is_read_as_it_would_be_staged() {
+    let fixture = Fixture::new();
+    fixture.git(["config", "core.autocrlf", "true"]);
+    fixture.commit_file("file", "1\n2\n", "first");
+    fixture.write("file", "1\r\n3\r\n");
+    let change = unstaged(&fixture);
+    assert_eq!(read(&fixture, &change), (text("1\n2\n"), text("1\n3\n")));
+    let new = change.new.expect("it is there");
+    let raw = open(&fixture).raw_content(&new).expect("read the file");
+    assert_eq!(raw, b"1\r\n3\r\n");
+}
+
+/// The reader is the same, so the second file must not get what the first had.
+#[test]
+fn one_reader_reads_many_files() {
+    let fixture = Fixture::new();
+    fixture.write("a", "1");
+    fixture.write("b", "2");
+    let mut reader = open(&fixture).content_reader().expect("make a reader");
+    let mut read = |path| {
+        let change = in_work_dir(path, FileMode::Regular);
+        reader.read(&change).expect("read the contents")
+    };
+    assert_eq!(read("a"), (Content::Missing, text("1")));
+    assert_eq!(read("b"), (Content::Missing, text("2")));
+    fixture.write("a", "3");
+    assert_eq!(read("a"), (Content::Missing, text("3")));
+}
+
+#[test]
+fn a_binary_file_is_not_text() {
+    let fixture = Fixture::new();
+    fixture.write(".gitattributes", "*.lock binary\n");
+    fixture.write("data", b"a\0b");
+    fixture.write("x.lock", "text");
+    let new = |path| read(&fixture, &in_work_dir(path, FileMode::Regular)).1;
+    assert_eq!(new("data"), Content::Binary { size: 3 });
+    assert_eq!(new("x.lock"), Content::Binary { size: 4 });
+}
+
+#[test]
+fn a_configured_program_makes_text_of_a_binary_file() {
+    let fixture = Fixture::new();
+    fixture.write(".gitattributes", "*.up diff=upper\n");
+    fixture.git(["config", "diff.upper.textconv", "tr a-z A-Z <"]);
+    fixture.commit_file("x.up", "old\n", "first");
+    fixture.write("x.up", "new\n");
+    let converted = |content: &str| Content::Converted(content.as_bytes().to_vec());
+    let expected = (converted("OLD\n"), converted("NEW\n"));
+    assert_eq!(read(&fixture, &unstaged(&fixture)), expected);
+}
+
+#[test]
+fn the_content_of_a_link_is_its_target() {
+    let fixture = Fixture::new();
+    fixture.write("target", "not this");
+    symlink("target", fixture.join("link")).expect("make a link");
+    let change = in_work_dir("link", FileMode::Symlink);
+    assert_eq!(read(&fixture, &change).1, text("target"));
+    let version = change.new.expect("it is there");
+    assert_eq!(
+        open(&fixture).raw_content(&version).expect("read the link"),
+        b"target",
+    );
+}
+
+#[test]
+fn a_submodule_is_compared_by_its_commit() {
+    let fixture = Fixture::new();
+    let commit = fixture.commit("first");
+    let id = open(&fixture)
+        .resolve("HEAD".into())
+        .expect("there is a commit");
+    let version = FileVersion {
+        path: "module".into(),
+        mode: FileMode::Submodule,
+        source: Source::Commit(id),
+    };
+    let expected = format!("Subproject commit {commit}\n");
+    let raw = open(&fixture).raw_content(&version).expect("make the text");
+    assert_eq!(raw, expected.as_bytes());
+    let change = FileChange {
+        old: Some(version),
+        ..FileChange::default()
+    };
+    assert_eq!(read(&fixture, &change), (text(&expected), Content::Missing));
+}
+
+#[test]
+fn only_the_start_of_a_file_tells_whether_it_is_binary() {
+    let mut bytes = vec![b'a'; 8001];
+    bytes[8000] = 0;
+    assert!(!looks_binary(&bytes));
+    bytes[7999] = 0;
+    assert!(looks_binary(&bytes));
+    assert!(!looks_binary(b""));
+}

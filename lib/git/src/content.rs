@@ -1,0 +1,137 @@
+use crate::{FileChange, FileMode, FileVersion, GitError, GitResult, Repository, Source};
+use bstr::ByteSlice;
+use gix::diff::blob::{
+    Platform, ResourceKind,
+    pipeline::{Mode, WorktreeRoots},
+    platform::resource::Data,
+};
+use std::{fs, os::unix::ffi::OsStrExt, path::Path};
+
+/// What a file holds, as git compares it: a file in the working directory has gone
+/// through the filters that staging it would apply.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub enum Content {
+    #[default]
+    Missing,
+    Text(Vec<u8>),
+    /// What the `textconv` program of its type made of it. Its lines are not those of the
+    /// file.
+    Converted(Vec<u8>),
+    /// Not text, or too large to be treated as such.
+    Binary {
+        size: u64,
+    },
+}
+
+/// Reads the contents of one file after another.
+pub struct ContentReader {
+    local: gix::Repository,
+    platform: Platform,
+}
+
+impl Repository {
+    /// # Errors
+    ///
+    /// If the configuration or the attributes cannot be read.
+    pub fn content_reader(&self) -> GitResult<ContentReader> {
+        let local = self.local();
+        let roots = WorktreeRoots {
+            old_root: None,
+            new_root: local.workdir().map(Path::to_owned),
+        };
+        let platform = local.diff_resource_cache(Mode::ToGitUnlessBinaryToTextIsPresent, roots)?;
+        Ok(ContentReader { local, platform })
+    }
+
+    /// The bytes of a file as they are, with no filter applied.
+    ///
+    /// # Errors
+    ///
+    /// If the file cannot be read.
+    pub fn raw_content(&self, version: &FileVersion) -> GitResult<Vec<u8>> {
+        match version.source {
+            Source::Blob(blob) => {
+                let local = self.local();
+                let mut blob = local.find_blob(blob.object_id())?;
+                Ok(blob.take_data())
+            }
+            Source::Commit(commit) => Ok(submodule_text(&commit.to_string())),
+            Source::WorkDir => self.read_work_dir(version),
+        }
+    }
+
+    fn read_work_dir(&self, version: &FileVersion) -> GitResult<Vec<u8>> {
+        let path = self.work_dir()?.join(version.path.as_path());
+        let bytes = match version.mode {
+            FileMode::Symlink => fs::read_link(&path).map(|to| to.as_os_str().as_bytes().to_vec()),
+            FileMode::Regular | FileMode::Executable | FileMode::Submodule => fs::read(&path),
+        };
+        bytes.map_err(|source| GitError::File { path, source })
+    }
+}
+
+impl ContentReader {
+    /// The old and the new content of a file.
+    ///
+    /// # Errors
+    ///
+    /// If the file cannot be read or a filter fails.
+    pub fn read(&mut self, change: &FileChange) -> GitResult<(Content, Content)> {
+        let old = self.read_version(change.old.as_ref(), ResourceKind::OldOrSource)?;
+        let new = self.read_version(change.new.as_ref(), ResourceKind::NewOrDestination)?;
+        self.platform.clear_resource_cache_keep_allocation();
+        Ok((old, new))
+    }
+
+    fn read_version(
+        &mut self,
+        version: Option<&FileVersion>,
+        kind: ResourceKind,
+    ) -> GitResult<Content> {
+        let Some(version) = version else {
+            return Ok(Content::Missing);
+        };
+        let id = match version.source {
+            Source::Commit(commit) => {
+                return Ok(Content::Text(submodule_text(&commit.to_string())));
+            }
+            Source::Blob(blob) => Some(blob.object_id()),
+            Source::WorkDir => None,
+        };
+        let (path, mode) = (version.path.as_bstr(), version.mode.entry_kind());
+        let set = self
+            .platform
+            .set_resource(id, mode, path, kind, &self.local.objects);
+        set.map_err(gix::Error::from)?;
+        let resource = self.platform.resource(kind);
+        Ok(match resource.map(|resource| resource.data) {
+            None | Some(Data::Missing) => Content::Missing,
+            Some(Data::Binary { size }) => Content::Binary { size },
+            Some(Data::Buffer {
+                buf,
+                is_derived: true,
+            }) => Content::Converted(buf.to_vec()),
+            Some(Data::Buffer {
+                buf,
+                is_derived: false,
+            }) => Content::Text(buf.to_vec()),
+        })
+    }
+}
+
+/// What git compares in the place of a submodule.
+fn submodule_text(commit: &str) -> Vec<u8> {
+    format!("Subproject commit {commit}\n").into_bytes()
+}
+
+/// Whether git treats a file with these bytes as binary unless told otherwise.
+#[must_use]
+pub fn looks_binary(bytes: &[u8]) -> bool {
+    let start = bytes.get(..INSPECTED).unwrap_or(bytes);
+    start.find_byte(0).is_some()
+}
+
+const INSPECTED: usize = 8000;
+
+#[cfg(test)]
+mod tests;

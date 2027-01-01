@@ -13,20 +13,28 @@
 )]
 
 pub use commit::{Commit, Message};
+pub use content::{Content, ContentReader, looks_binary};
 pub use error::{GitError, GitResult};
+pub use file::{ChangeKind, FileChange, FileMode, FileVersion, Source};
 pub use id::{AbbreviatedId, BlobId, CommitId, TagObjectId, TreeId};
 pub use name::{BranchName, InvalidName, RefKind, RefName, RemoteName, RepoPath, TagName};
 pub use person::{Identity, MissingIdentity, Role, Signature, Timestamp};
 pub use reference::{Divergence, Head, Ref, RefSnapshot, Stash, Tag};
 pub use repository::{Location, Repository};
+pub use status::{Conflict, Status};
+pub use tree::TreeEntry;
 pub use walk::{CommitSummary, WalkEvent, WalkOrder, WalkRequest};
 
 mod commit;
+mod content;
 mod encoding;
 mod error;
+mod file;
 mod id;
 mod name;
 mod person;
 mod reference;
 mod repository;
+mod status;
+mod tree;
 mod walk;
