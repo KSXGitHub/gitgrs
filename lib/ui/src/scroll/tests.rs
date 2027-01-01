@@ -1,7 +1,8 @@
 use super::{Scroll, View};
 use crate::theme::Theme;
 use egui::{
-    Context, Event, Id, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, Sense, pos2, vec2,
+    Context, Event, Id, Key, Modifiers, PointerButton, Popup, Pos2, RawInput, Rect, Sense, pos2,
+    vec2,
 };
 use gitgrs_viewport::{Rows, Viewport};
 use pretty_assertions::assert_eq;
@@ -158,6 +159,8 @@ fn the_keys_scroll_what_has_the_focus() {
         assert_eq!(press(&mut list, key), expected, "{key:?}");
     }
     assert!(list.context.memory(|memory| memory.has_focus(keys())));
+    Popup::open_id(&list.context, Id::unique("menu"));
+    assert_eq!(press(&mut list, Key::End), 0, "behind a menu");
 }
 
 const ROWS: Rows = Rows {

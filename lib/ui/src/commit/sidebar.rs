@@ -13,8 +13,8 @@ use crate::{
     widget::{boldness, describe_choice, elide_middle, inside, line},
 };
 use egui::{
-    Align2, Color32, FontId, Id, Key, Modifiers, Rect, Response, Role, Spinner, Stroke, StrokeKind,
-    TextEdit, Ui, WidgetInfo, pos2, vec2,
+    Align2, Color32, FontId, Id, Key, Modifiers, Popup, Rect, Response, Role, Spinner, Stroke,
+    StrokeKind, TextEdit, Ui, WidgetInfo, pos2, vec2,
 };
 use gitgrs_git::ChangeKind;
 use gitgrs_viewport::Rows;
@@ -102,7 +102,8 @@ impl Sidebar {
             claim_keys(ui, *LIST);
         }
         let is_focused = ui.memory(|memory| memory.has_focus(*LIST));
-        let activated = is_focused && self.react_to_keys(ui, list);
+        let has_keys = is_focused && !Popup::is_any_open(ui.ctx());
+        let activated = has_keys && self.react_to_keys(ui, list);
         let request = self.show_list(ui, list, theme);
         SidebarAction {
             has_changed: is_filtered || before != self.listing.choice,

@@ -76,3 +76,30 @@ fn arrows_go_up_one_row_each_before_anything_has_the_focus() {
     stage.wait_for(&fixture.git(["rev-parse", "HEAD~1"]));
     assert!(has_frame(&stage));
 }
+
+#[test]
+fn arrows_leave_the_commits_alone_while_a_menu_is_open() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    stage.secondary_click("Go on");
+    stage.wait_for("Create tag…");
+    stage.key(Modifiers::NONE, Key::ArrowDown);
+    stage.frame();
+    assert!(stage.shows(&fixture.git(["rev-parse", "HEAD"])));
+    stage.key(Modifiers::NONE, Key::Escape);
+    stage.key(Modifiers::NONE, Key::ArrowDown);
+    stage.wait_for(&fixture.git(["rev-parse", "HEAD~1"]));
+}
+
+#[test]
+fn arrows_leave_the_changed_files_alone_while_a_menu_is_open() {
+    let fixture = fixture();
+    let mut stage = Stage::open_to_commit(&fixture);
+    stage.wait_for("three");
+    stage.secondary_click("one.txt");
+    stage.wait_for("Discard changes…");
+    stage.key(Modifiers::NONE, Key::End);
+    stage.key(Modifiers::NONE, Key::Escape);
+    stage.frame();
+    assert!(stage.shows("three"));
+}

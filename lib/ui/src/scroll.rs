@@ -1,5 +1,5 @@
 use crate::theme::Theme;
-use egui::{EventFilter, Id, Key, Modifiers, Rect, Response, Sense, Ui, pos2, vec2};
+use egui::{EventFilter, Id, Key, Modifiers, Popup, Rect, Response, Sense, Ui, pos2, vec2};
 use gitgrs_viewport::{Rows, ScrollBar, Viewport};
 use std::ops::Range;
 
@@ -149,6 +149,9 @@ impl Scroll {
             ..EventFilter::default()
         };
         ui.memory_mut(|memory| memory.set_focus_lock_filter(id, filter));
+        if Popup::is_any_open(ui.ctx()) {
+            return;
+        }
         let page = (rect.height() - LINE).max(LINE);
         let moves = [
             (Key::ArrowUp, -LINE),

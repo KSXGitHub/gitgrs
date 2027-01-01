@@ -4,7 +4,7 @@ use crate::{
     theme::Theme,
     widget::{describe_choice, is_menu_wanted, open_context_menu, take_focus_back},
 };
-use egui::{EventFilter, Id, Key, Modifiers, Rect, Response, Sense, Ui};
+use egui::{EventFilter, Id, Key, Modifiers, Popup, Rect, Response, Sense, Ui};
 use gitgrs_viewport::Rows;
 
 /// A list of rows of the same height, of which one may be selected.
@@ -145,6 +145,9 @@ impl List<'_> {
         let Some(last) = self.rows.count.checked_sub(1) else {
             return ListAction::default();
         };
+        if Popup::is_any_open(ui.ctx()) {
+            return ListAction::default();
+        }
         let page = self.rows_per_page();
         let pressed = |key| ui.input_mut(|input| input.count_and_consume_key(Modifiers::NONE, key));
         let mut row = self.selected;
