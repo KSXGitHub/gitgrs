@@ -2,7 +2,7 @@
 //! move of `HEAD` from one branch to another, and takes no entry out of a log.
 
 use crate::{ChangeError, ChangeResult, refs::LOCK_PATIENCE};
-use bstr::{BStr, ByteSlice};
+use bstr::{BStr, BString, ByteSlice};
 use gitgrs_git::{CommitId, RefName, Repository, Role};
 use gix::{ObjectId, actor::Signature, lock, refs::store::WriteReflog};
 use std::{
@@ -31,14 +31,13 @@ pub(crate) fn author(repository: &Repository) -> ChangeResult<Signature> {
 }
 
 /// A log holds one entry on each line.
-pub(crate) fn one_line(message: &BStr) -> String {
+pub(crate) fn one_line(message: &BStr) -> BString {
     let words: Vec<_> = message
         .lines()
         .map(ByteSlice::trim)
-        .map(ByteSlice::to_str_lossy)
         .filter(|line| !line.is_empty())
         .collect();
-    words.join(" ")
+    words.join(&b" "[..]).into()
 }
 
 /// Every byte of the log of a reference, if it has one.

@@ -2,12 +2,16 @@
 
 use super::{diverged, run};
 use crate::{
-    Destination, FastForward, MergeSource, merge,
-    testing::{open, revision},
+    CommitRequest, Destination, FastForward, MergeOutcome, MergeSource, checkout_conflicts, commit,
+    initial_message, merge,
+    testing::{copy, new_fixture, open, revision},
 };
+use bstr::{BString, ByteSlice};
 use gitgrs_fixture::Fixture;
+use gitgrs_git::RefName;
 use gitgrs_worker::Cancel;
 use pretty_assertions::assert_eq;
+use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
 
 /// Look at the merge on top, and take it back.
 fn take_back(fixture: &Fixture) -> String {
@@ -69,4 +73,85 @@ fn a_destination_is_named_unless_it_is_a_main_branch() {
             compare(&fixture, "theirs", "refs/heads/theirs", destination);
         }
     }
+}
+
+const THEIRS: &[u8] = b"refs/heads/th\xE9";
+
+fn ours() -> [&'static OsStr; 2] {
+    [OsStr::new("caf"), OsStr::from_bytes(b"caf\xE9")]
+}
+
+/// The text of the commit on top, and the last entry of the log of `HEAD`.
+fn words(fixture: &Fixture) -> [BString; 2] {
+    let commit = fixture.try_git_in(fixture.path(), ["cat-file", "commit", "HEAD"]);
+    let (_, text) = commit.stdout.split_once_str("\n\n").unwrap();
+    let log = fixture.read(".git/logs/HEAD");
+    let (_, entry) = log.rsplit_once_str("\t").unwrap();
+    [text.into(), entry.into()]
+}
+
+/// Merge `THEIRS`, and give git the same to do in a copy.
+fn merge_both(fixture: &Fixture) -> (Fixture, MergeOutcome) {
+    let reference = Fixture::empty_directory();
+    copy(fixture, &reference);
+    let arguments = ["merge", "--no-ff", "--no-edit"].map(OsStr::new);
+    let theirs = OsStr::from_bytes(THEIRS.strip_prefix(b"refs/heads/").unwrap());
+    let arguments = arguments.into_iter().chain([theirs]);
+    reference.try_git_in(reference.path(), arguments);
+    let source = MergeSource::Ref(RefName::new(THEIRS).unwrap());
+    let (head, never) = (Destination::Head, FastForward::Never);
+    let outcome = merge(&open(fixture), &source, &head, never, &Cancel::default()).unwrap();
+    (reference, outcome)
+}
+
+#[test]
+fn a_name_that_is_not_utf_8_is_written_as_git_writes_it() {
+    for name in ours() {
+        let fixture = diverged();
+        let theirs = OsStr::from_bytes(THEIRS);
+        fixture.git([OsStr::new("update-ref"), theirs, OsStr::new("theirs")]);
+        let switch = ["switch", "--quiet", "--create"].map(OsStr::new);
+        fixture.git(switch.into_iter().chain([name]));
+        let (reference, outcome) = merge_both(&fixture);
+        assert!(matches!(outcome, MergeOutcome::Merged(_)));
+        // The commit has to be UTF-8, and the log has the bytes of the name.
+        let [text, entry] = words(&fixture);
+        assert!(text.contains_str("'thé'") && entry.contains_str(b"th\xE9:"));
+        assert_eq!([text, entry], words(&reference));
+    }
+}
+
+#[test]
+fn a_commit_that_ends_a_merge_has_such_a_name_too() {
+    let fixture = new_fixture();
+    let path = "line\nbreak";
+    fixture.commit_file(path, "1", "first");
+    fixture.git(["switch", "--quiet", "--create", "theirs"]);
+    fixture.commit_file(path, "2", "second");
+    let theirs = OsStr::from_bytes(THEIRS);
+    fixture.git([OsStr::new("update-ref"), theirs, OsStr::new("theirs")]);
+    fixture.git(["switch", "--quiet", "main"]);
+    fixture.commit_file(path, "3", "third");
+
+    let (reference, outcome) = merge_both(&fixture);
+    let MergeOutcome::Conflicts(conflicts) = outcome else {
+        panic!("no conflict");
+    };
+    let (repository, cancel) = (open(&fixture), Cancel::default());
+    checkout_conflicts(&repository, &conflicts, &cancel).unwrap();
+    let message = |fixture: &Fixture| BString::from(fixture.read(".git/MERGE_MSG"));
+    assert_eq!(message(&fixture), message(&reference));
+
+    for fixture in [&fixture, &reference] {
+        fixture.git(["add", "--all"]);
+    }
+    let proposed = initial_message(&repository, None, &cancel).unwrap();
+    let request = CommitRequest {
+        message: format!("{}\nMore\n", proposed.text),
+        ..CommitRequest::default()
+    };
+    commit(&repository, &request, &cancel).unwrap();
+    let [text, entry] = words(&fixture);
+    assert_eq!(text, "Merge branch 'thé'\n\nMore\n");
+    assert_eq!(entry, "commit (merge): Merge branch 'thé'\n");
 }

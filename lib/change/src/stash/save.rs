@@ -16,7 +16,7 @@ use crate::{
     unfinished,
     worktree::{FsEdit, Occupant, Worktree},
 };
-use bstr::ByteSlice;
+use bstr::{BString, ByteSlice};
 use gitgrs_git::{CommitId, RefName, RepoPath, Repository, Signature, TreeId};
 use gitgrs_host::Host;
 use gitgrs_worker::Cancel;
@@ -61,8 +61,9 @@ pub(crate) fn save_stash_on<Sys: FsEdit>(
     let trees = Trees::collect(&local, &mut index, tree_of(&local, commit)?, cancel)?;
     let names = Names::new(&local, &head, commit)?;
     let author = signature(repository)?;
-    let stash = trees.store(&local, commit, &names, message, &author)?;
-    let added = prepare(&local, [push(&local, stash)?])?;
+    let title = names.title(message);
+    let stash = trees.store(&local, commit, &names, &title, &author)?;
+    let added = prepare(&local, [push(&local, stash, &title)?])?;
     let transition = Transition::between_trees(&local, trees.files, trees.committed, &index)?;
     // Whatever ends the program from here on, the changes have a name.
     added.commit(&actor::Signature::from(&author))?;
@@ -121,10 +122,10 @@ impl Trees {
         local: &gix::Repository,
         head: CommitId,
         names: &Names,
-        message: Option<&str>,
+        title: &[u8],
         author: &Signature,
     ) -> ChangeResult<CommitId> {
-        let store = |tree, parents, text: &str| {
+        let store = |tree, parents, text: &[u8]| {
             let draft = Draft {
                 tree,
                 parents,
@@ -135,50 +136,54 @@ impl Trees {
             };
             draft.store(local, Signing::Never)
         };
-        let Names { branch, place } = names;
-        let index = store(self.index, vec![head], &format!("index on {place}\n"))?;
-        let title = match message {
-            Some(message) => format!("On {branch}: {message}"),
-            None => format!("WIP on {place}"),
-        };
-        store(self.files, vec![head, index], &title)
+        let text = [b"index on ", names.place.as_bytes(), b"\n"].concat();
+        let index = store(self.index, vec![head], &text)?;
+        store(self.files, vec![head, index], title)
     }
 }
 
 /// What git calls the commit that is checked out.
 struct Names {
-    branch: String,
+    branch: BString,
     /// The branch and the commit.
-    place: String,
+    place: BString,
 }
 
 impl Names {
     fn new(local: &gix::Repository, head: &Head, commit: CommitId) -> ChangeResult<Self> {
         let branch = match head.ref_name().and_then(RefName::branch) {
-            Some(branch) => branch.to_string(),
-            None => "(no branch)".to_owned(),
+            Some(branch) => branch.as_bstr().to_owned(),
+            None => "(no branch)".into(),
         };
         let id = local.find_commit(commit.object_id())?.id().shorten_or_id();
         let message = message_of(local, commit)?;
         let title = message.trim_start().split("\n\n").next();
-        let title = one_line(title.unwrap_or_default().as_bytes().as_bstr());
+        let title = one_line(title.unwrap_or_default().into());
+        let id = format!(": {id} ");
         Ok(Self {
-            place: format!("{branch}: {id} {title}"),
+            place: [branch.as_bytes(), id.as_bytes(), &title].concat().into(),
             branch,
         })
+    }
+
+    /// What the stash is called in the list.
+    fn title(&self, message: Option<&str>) -> Vec<u8> {
+        match message {
+            Some(message) => [b"On ", self.branch.as_bytes(), b": ", message.as_bytes()].concat(),
+            None => [b"WIP on ", self.place.as_bytes()].concat(),
+        }
     }
 }
 
 /// The edit that puts a stash on top of the list.
-fn push(local: &gix::Repository, stash: CommitId) -> ChangeResult<RefEdit> {
+fn push(local: &gix::Repository, stash: CommitId, title: &[u8]) -> ChangeResult<RefEdit> {
     let name = ref_name()?;
-    let message = message_of(local, stash)?;
     Ok(RefEdit {
         change: Change::Update {
             log: LogChange {
                 mode: RefLog::AndReference,
                 force_create_reflog: true,
-                message: one_line(message.as_bytes().as_bstr()).into(),
+                message: one_line(title.into()),
             },
             expected: match target(local, &name)? {
                 Some(newest) => PreviousValue::MustExistAndMatch(newest),

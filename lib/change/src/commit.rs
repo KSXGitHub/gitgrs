@@ -88,7 +88,7 @@ pub fn commit(
     run.pre_commit()?;
     let tree = run.tree()?;
     let message = run.encoded(&run.message()?)?;
-    let log = format!("{}{}", run.log_prefix, message.subject());
+    let log = [run.log_prefix.as_bytes(), &message.subject()].concat();
     check(cancel)?;
     let draft = Draft {
         tree,
@@ -251,7 +251,7 @@ impl<'run> Run<'run> {
     }
 
     fn encoded(&self, text: &str) -> ChangeResult<Encoded> {
-        let message = message::encode(self.local, text)?;
+        let message = message::encode(self.local, text.as_bytes())?;
         if self.request.skip_hooks {
             write_message(self.local, &message)?;
             return Ok(message);

@@ -107,13 +107,18 @@ pub(crate) struct Encoded {
 
 impl Encoded {
     /// What the logs of references quote.
-    pub(crate) fn subject(&self) -> String {
+    pub(crate) fn subject(&self) -> BString {
         let encoding = self.encoding.as_ref().map(|label| label.as_bstr());
-        subject(&decode(self.bytes.as_bstr(), encoding)).to_owned()
+        match encoding {
+            Some(_) => subject(&decode(self.bytes.as_bstr(), encoding)).into(),
+            None => self.bytes.lines().next().unwrap_or_default().into(),
+        }
     }
 }
 
-pub(crate) fn encode(local: &gix::Repository, message: &str) -> ChangeResult<Encoded> {
+/// Write a message in the encoding that the configuration asks for. One that is not UTF-8,
+/// because it has the name of a branch, stays as it is.
+pub(crate) fn encode(local: &gix::Repository, message: &[u8]) -> ChangeResult<Encoded> {
     let configured = local.config_snapshot().string(COMMIT_ENCODING);
     let unable = |label: &BStr| ChangeError::Encoding(label.to_string());
     let Some(label) = configured.filter(|label| !is_utf8(label.as_bstr())) else {
@@ -123,7 +128,13 @@ pub(crate) fn encode(local: &gix::Repository, message: &str) -> ChangeResult<Enc
         });
     };
     let encoding = Encoding::for_label(&label).ok_or_else(|| unable(label.as_bstr()))?;
-    let bytes = convert(message.as_bytes(), Encoding::Utf8, encoding)
+    if message.to_str().is_err() {
+        return Ok(Encoded {
+            bytes: message.into(),
+            encoding: Some(label),
+        });
+    }
+    let bytes = convert(message, Encoding::Utf8, encoding)
         .ok()
         .filter(|bytes| !bytes.contains(&0))
         .ok_or_else(|| unable(label.as_bstr()))?;
@@ -133,15 +144,26 @@ pub(crate) fn encode(local: &gix::Repository, message: &str) -> ChangeResult<Enc
     })
 }
 
-/// The text of a message. Bytes that the encoding has no text for are replaced.
+/// The text of a message. Bytes that the encoding has no text for are taken for Latin-1.
 pub(crate) fn decode(bytes: &BStr, encoding: Option<&BStr>) -> String {
     let converted = encoding
         .and_then(|label| Encoding::for_label(label))
         .and_then(|encoding| convert(bytes, encoding, Encoding::Utf8).ok());
     match converted {
-        Some(text) => text.to_str_lossy().into_owned(),
-        None => bytes.to_str_lossy().into_owned(),
+        Some(text) => mend_utf8(&text),
+        None => mend_utf8(bytes),
     }
+}
+
+/// Take each byte that is not UTF-8 for a character of Latin-1. Git does so with the message of a
+/// commit that it writes.
+pub(crate) fn mend_utf8(bytes: &[u8]) -> String {
+    let mut text = String::new();
+    for chunk in bytes.utf8_chunks() {
+        text.push_str(chunk.valid());
+        text.extend(chunk.invalid().iter().copied().map(char::from));
+    }
+    text
 }
 
 /// What [`encode`] writes, read back.

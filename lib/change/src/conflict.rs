@@ -14,6 +14,7 @@ use crate::{
         REVERT_HEAD,
     },
 };
+use bstr::{BString, ByteSlice, ByteVec};
 use gitgrs_git::{CommitId, Conflict, FileMode, FileVersion, RepoPath, Repository, Source};
 use gitgrs_host::Host;
 use gitgrs_worker::Cancel;
@@ -31,7 +32,7 @@ pub struct Conflicts {
     pub(crate) merged: Merged,
     pub(crate) stopped: Stopped,
     /// What the commit that ends it will say, unless the user changes it.
-    pub(crate) message: String,
+    pub(crate) message: BString,
 }
 
 /// The operation that stopped, and the commit that it was to bring in.
@@ -46,7 +47,7 @@ pub(crate) enum Stopped {
 }
 
 impl Conflicts {
-    pub(crate) fn new(place: Place, merged: Merged, stopped: Stopped, message: String) -> Self {
+    pub(crate) fn new(place: Place, merged: Merged, stopped: Stopped, message: BString) -> Self {
         Self {
             files: describe(&merged),
             place,
@@ -169,11 +170,14 @@ impl Conflicts {
         }
     }
 
-    fn message_with_list(&self) -> String {
-        let mut text = self.message.trim_end().to_owned();
+    fn message_with_list(&self) -> BString {
+        let mut text = BString::from(self.message.trim_end());
         text.push_str("\n\n# Conflicts:\n");
         for path in self.merged.conflicts.keys() {
-            text.push_str(&format!("#\t{path}\n"));
+            // Every line has to be a comment, as git writes it.
+            text.push_str("#\t");
+            text.push_str(path.as_bstr().replace("\n", "\n# "));
+            text.push(b'\n');
         }
         text
     }

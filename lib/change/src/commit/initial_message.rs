@@ -58,7 +58,7 @@ pub fn initial_message(
         None => proposal(&local)?,
     };
     let path = message_path(&local);
-    fs::write(&path, encode(&local, &text)?.bytes).map_err(ChangeError::file(&path))?;
+    fs::write(&path, encode(&local, text.as_bytes())?.bytes).map_err(ChangeError::file(&path))?;
     // The hook runs without the identity if there is none, which only matters for
     // the commit itself.
     let author = repository.signature(Role::Author)?.unwrap_or_default();

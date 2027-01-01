@@ -3,10 +3,12 @@ use crate::{
     ChangeError,
     testing::{copy, new_fixture, open, revision, snapshot, state},
 };
+use bstr::{BString, ByteSlice};
 use gitgrs_fixture::Fixture;
 use gitgrs_git::{CommitId, Stash};
 use gitgrs_worker::Cancel;
 use pretty_assertions::assert_eq;
+use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
 
 mod like_git;
 
@@ -119,6 +121,32 @@ fn the_names_are_those_of_git_whatever_the_title_looks_like() {
             fixture.git(["stash"]);
             assert_eq!(ours, take_names(&fixture), "{message} {head:?}");
         }
+    }
+}
+
+#[test]
+fn the_name_of_a_branch_that_is_not_utf_8_is_written_as_git_writes_it() {
+    for message in [None, Some("mine")] {
+        let fixture = changed();
+        let branch = OsStr::from_bytes(b"caf\xE9");
+        let switch = ["switch", "--quiet", "--create"].map(OsStr::new);
+        fixture.git(switch.into_iter().chain([branch]));
+        let reference = Fixture::empty_directory();
+        copy(&fixture, &reference);
+        let mut arguments = vec!["stash", "push", "--quiet"];
+        arguments.extend(message.map(|_| "--message=mine"));
+        reference.git(arguments);
+        save(&fixture, message).unwrap();
+        let words = |fixture: &Fixture| {
+            let log = fixture.read(".git/logs/refs/stash");
+            let (_, entry) = log.rsplit_once_str("\t").unwrap();
+            let show = ["show", "--no-patch", "--format=%B", "stash", "stash^2"];
+            let commits = fixture.try_git_in(fixture.path(), show).stdout;
+            [BString::from(entry), BString::from(commits)]
+        };
+        let [entry, commits] = words(&fixture);
+        assert!(entry.contains_str(b"caf\xE9:") && commits.contains_str("café:"));
+        assert_eq!([entry, commits], words(&reference));
     }
 }
 
