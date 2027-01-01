@@ -221,9 +221,11 @@ impl HistoryView {
             let is_new = self
                 .selected
                 .is_none_or(|selected| selected.commit != commit);
+            // Another list, which may begin with the commit that was selected before.
+            let is_other_list = self.goal == Some(Goal::Newest);
             self.selected = Some(Selected { commit, row });
             self.goal = None;
-            if is_new {
+            if is_new || is_other_list {
                 self.table
                     .scroll
                     .reveal_row(CommitTable::rows(history), row.0);
