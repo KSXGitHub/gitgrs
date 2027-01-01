@@ -1,4 +1,4 @@
-use crate::{JobFailure, Spawner, Waker};
+use crate::{Cancel, JobFailure, Spawner, Waker};
 use pretty_assertions::assert_eq;
 use std::{
     num::NonZeroUsize,
@@ -8,7 +8,7 @@ use std::{
         mpsc,
     },
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 const PATIENCE: Duration = Duration::from_secs(10);
@@ -132,12 +132,57 @@ fn a_stream_ends_after_its_last_item() {
             .expect("the job wakes the frame loop");
     }
     assert_eq!(stream.poll_end(), None);
+    assert!(!stream.is_finished());
     assert_eq!(stream.drain().collect::<Vec<_>>(), [1, 2]);
     assert_eq!(
         stream.poll_end(),
         Some(Err(JobFailure::Failed("broken object"))),
     );
     assert!(stream.is_finished());
+}
+
+#[test]
+fn a_stream_can_be_cancelled_and_still_be_read() {
+    let mut stream = spawner(1).stream(|cancel, outbox| {
+        outbox.send("before");
+        while !cancel.is_cancelled() {
+            thread::yield_now();
+        }
+        Ok::<_, ()>(())
+    });
+    stream.cancel();
+    let asked = Instant::now();
+    let end = loop {
+        if let Some(end) = stream.poll_end() {
+            break end;
+        }
+        assert!(asked.elapsed() < PATIENCE, "the job does not stop");
+        drop(stream.drain());
+        thread::yield_now();
+    };
+    assert!(matches!(end, Ok(()) | Err(JobFailure::Abandoned)));
+}
+
+#[test]
+fn a_library_sees_the_request_to_stop_too() {
+    let cancel = Cancel::default();
+    let shared = cancel.shared();
+    let seen = || [cancel.flag(), &shared].map(|flag| flag.load(Ordering::Relaxed));
+    assert_eq!(seen(), [false, false]);
+    cancel.cancel();
+    assert_eq!(seen(), [true, true]);
+}
+
+#[test]
+fn whoever_holds_the_task_sees_its_progress() {
+    let (advanced, has_advanced) = mpsc::channel();
+    let task = spawner(1).spawn(move |_, progress| {
+        progress.advance(3);
+        advanced.send(()).expect("the test listens");
+        Ok::<_, ()>(())
+    });
+    has_advanced.recv_timeout(PATIENCE).expect("the job begins");
+    assert_eq!(task.progress().done(), 3);
 }
 
 #[test]

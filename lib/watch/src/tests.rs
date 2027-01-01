@@ -40,6 +40,7 @@ fn changes_that_follow_each_other_are_reported_as_one() {
         Change::default(),
         Change { refs, index: false },
         Change { refs: false, index },
+        Change { refs, index: false },
     ] {
         sender.send(change).unwrap();
     }

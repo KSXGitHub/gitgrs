@@ -1,6 +1,6 @@
 use super::{request, resolved, run, show};
 use crate::{
-    CommitRequest, HookOutcome, initial_message,
+    ChangeError, CommitRequest, HookOutcome, initial_message,
     testing::{copy, new_fixture, open, revision},
 };
 use bstr::ByteSlice;
@@ -169,4 +169,13 @@ fn a_hook_that_fails_leaves_the_proposal() {
     let initial = initial_message(&open(&fixture), amended, &Cancel::default()).unwrap();
     assert_eq!(initial.text, "first\n");
     assert!(matches!(initial.hook, HookOutcome::Failed(_)));
+}
+
+#[test]
+fn a_prepared_message_that_cannot_be_read_is_not_passed_over() {
+    let fixture = new_fixture();
+    fixture.commit("first");
+    fixture.write(".git/MERGE_MSG/file", "");
+    let outcome = initial_message(&open(&fixture), None, &Cancel::default());
+    assert!(matches!(outcome, Err(ChangeError::File { .. })));
 }
