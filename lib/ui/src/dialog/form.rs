@@ -139,5 +139,10 @@ pub(crate) fn text_field(ui: &mut Ui, label: &str, text: &mut String, id: Id) ->
         .id(id)
         .desired_width(f32::INFINITY);
     let response = ui.add(field).labelled_by(label.id);
-    response.lost_focus() && ui.input(|input| input.key_pressed(Key::Enter))
+    let is_entered = response.lost_focus() && ui.input(|input| input.key_pressed(Key::Enter));
+    if is_entered {
+        // If the form stays, there is something to change in it.
+        response.request_focus();
+    }
+    is_entered
 }
