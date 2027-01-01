@@ -1,7 +1,7 @@
 //! Reading a git repository.
 //!
-//! Nothing here writes to one, but for [`mend_symbolic_ref`]. Every function blocks, so a program with a window
-//! calls it from a `gitgrs_worker` job.
+//! Nothing here writes to one, but for [`mend_symbolic_ref`]. Every function blocks, so a program
+//! with a window calls it from a `gitgrs_worker` job.
 
 #![cfg_attr(
     test,
