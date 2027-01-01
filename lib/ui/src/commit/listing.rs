@@ -153,7 +153,8 @@ impl Listing {
     /// Show other files, and choose those with the same paths as before.
     ///
     /// If no such path is left in the section, they are looked for in the others, as a file that
-    /// was just staged is.
+    /// was just staged is. If none is left at all, nothing is chosen, because whatever is
+    /// chosen instead would be staged or discarded by the next key. A header stays chosen.
     pub(super) fn update(&mut self, files: Files) {
         let old = mem::replace(&mut self.files, files);
         let choice = mem::take(&mut self.choice);
@@ -182,8 +183,8 @@ impl Listing {
                 let cursor = cursor.and_then(|item| self.index_of(section, &item.path));
                 Choice::of(section, items, cursor)
             }
-            None if choice.section == Section::Staged => Choice::whole(Section::Staged),
-            None => Choice::whole(Section::Unstaged),
+            None if choice.is_whole => Choice::whole(choice.section),
+            None => Choice::nothing(choice.section, self.row_near(choice.cursor)),
         };
     }
 
@@ -197,6 +198,21 @@ impl Listing {
         } else {
             Section::Unstaged
         });
+    }
+
+    /// The row that is now where an item was, or else the last one before it. It is the header
+    /// if the section has become empty.
+    fn row_near(&self, row: Option<Row>) -> Option<Row> {
+        let Row::Item(section, index) = row? else {
+            return row;
+        };
+        let visible = self.visible(section);
+        let after = visible.iter().find(|item| **item >= index);
+        let item = after.or_else(|| visible.last());
+        match item {
+            Some(item) => Some(Row::Item(section, *item)),
+            None => section.is_selectable().then_some(Row::Header(section)),
+        }
     }
 
     fn find(&self, section: Section, paths: &HashSet<&RepoPath>) -> Vec<usize> {
