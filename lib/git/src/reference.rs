@@ -151,10 +151,8 @@ fn read_ref(local: &gix::Repository, mut reference: gix::Reference<'_>) -> Optio
         return None;
     }
     let upstream = (name.kind() == RefKind::Branch)
-        .then(|| reference.remote_tracking_ref_name(Direction::Fetch))
-        .flatten()
-        .and_then(Result::ok)
-        .map(RefName::from);
+        .then(|| read_upstream(&reference))
+        .flatten();
     let commit = reference.peel_to_commit().ok()?;
     let (tag, tagged) = match local.find_tag(target) {
         Ok(tag) => {
@@ -174,6 +172,17 @@ fn read_ref(local: &gix::Repository, mut reference: gix::Reference<'_>) -> Optio
         last_activity: last_activity.map(|time| time.seconds),
         upstream,
     })
+}
+
+/// What the configuration says that a branch follows, which may be another local branch.
+fn read_upstream(branch: &gix::Reference<'_>) -> Option<RefName> {
+    let remote = branch.remote_name(Direction::Fetch)?;
+    let upstream = if remote.as_bstr() == "." {
+        branch.remote_ref_name(Direction::Fetch)
+    } else {
+        branch.remote_tracking_ref_name(Direction::Fetch)
+    };
+    upstream.and_then(Result::ok).map(RefName::from)
 }
 
 fn read_head(local: &gix::Repository) -> Head {

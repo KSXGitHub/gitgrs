@@ -122,6 +122,19 @@ fn the_last_activity_of_a_tag_is_when_it_was_tagged() {
 }
 
 #[test]
+fn a_branch_can_follow_another_local_one() {
+    let fixture = Fixture::new();
+    fixture.commit_file("file", "one\n", "one");
+    fixture.git(["branch", "--quiet", "--track", "topic", "main"]);
+    let snapshot = refs(&fixture);
+    let upstream = find(&snapshot, "refs/heads/topic").upstream;
+    assert_eq!(
+        upstream.expect("it is configured").to_string(),
+        "refs/heads/main",
+    );
+}
+
+#[test]
 fn a_branch_knows_its_upstream_even_when_that_is_gone() {
     let fixture = Fixture::new();
     fixture.commit("first");
