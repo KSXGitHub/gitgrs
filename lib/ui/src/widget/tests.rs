@@ -1,4 +1,4 @@
-use super::elide_middle;
+use super::{elide_middle, shortened};
 use egui::{Context, FontId, RawInput};
 
 fn elided(text: &str, width: f32) -> String {
@@ -21,4 +21,13 @@ fn a_long_text_keeps_both_of_its_ends() {
     assert!((3..20).contains(&head.len()), "{short}");
     assert_eq!(head.chars().count(), tail.chars().count(), "{short}");
     assert_eq!(elided(text, 0.0), "…");
+}
+
+#[test]
+fn a_name_in_a_menu_keeps_its_ends() {
+    assert_eq!(shortened("main"), "main");
+    let name = format!("feature/{}-balloons", "é".repeat(60));
+    let short = shortened(&name);
+    assert_eq!(short.chars().count(), 49);
+    assert!(short.starts_with("feature/é") && short.contains('…') && short.ends_with("é-balloons"));
 }

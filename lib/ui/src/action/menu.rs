@@ -3,7 +3,7 @@ use crate::{
     custom::{Offers, Subject},
     history::{Row, RowKey, Section, Target, column_title},
     repository::Opened,
-    widget::context_menu,
+    widget::{context_menu, shortened},
 };
 use egui::{Button, Response, ScrollArea, Ui};
 use gitgrs_change::CheckoutTarget;
@@ -303,7 +303,7 @@ impl Menu<'_> {
         }
         if name.kind() != RefKind::RemoteBranch {
             let has_remote = !self.opened.snapshot.remotes.is_empty();
-            let label = format!("Push “{}”…", name.short());
+            let label = format!("Push “{}”…", shortened(&name.short().to_string()));
             self.item(ui, &label, has_remote, || {
                 Action::Push(PushSource::Ref(name.clone()))
             });
@@ -332,7 +332,8 @@ impl Menu<'_> {
             return;
         }
         ui.separator();
-        refs_menu(ui, &format!("Merge into “{into}”"), |ui| {
+        let title = format!("Merge into “{}”", shortened(&into.to_string()));
+        refs_menu(ui, &title, |ui| {
             self.sources(ui, sources.upstream.as_slice(), into);
             self.sources(ui, &sources.branches, into);
             for (remote, branches) in &sources.remotes {
@@ -348,7 +349,8 @@ impl Menu<'_> {
 
     fn sources(&mut self, ui: &mut Ui, sources: &[RefName], into: &BranchName) {
         for source in sources {
-            self.item(ui, &source.short().to_string(), true, || Action::Merge {
+            let name = shortened(&source.short().to_string());
+            self.item(ui, &name, true, || Action::Merge {
                 source: source.clone(),
                 into: into.clone(),
             });
@@ -367,7 +369,8 @@ impl Menu<'_> {
         ui.separator();
         refs_menu(ui, "Cherry pick onto", |ui| {
             for branch in branches {
-                self.item(ui, &branch.to_string(), true, || Action::CherryPick {
+                let name = shortened(&branch.to_string());
+                self.item(ui, &name, true, || Action::CherryPick {
                     commit: commit.id,
                     onto: branch.clone(),
                 });
