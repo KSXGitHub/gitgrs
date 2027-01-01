@@ -135,6 +135,18 @@ fn with_submodules(submodules: &[(&str, &str)], url: &str, commit: &str) -> Fixt
     repository
 }
 
+#[test]
+fn a_failure_further_down_names_the_whole_path() {
+    let outer = with_submodules(&[("missing", "missing")], "/nowhere", &"1".repeat(40));
+    let commit = outer.git(["rev-parse", "HEAD"]);
+    let daemon = Daemon::start(outer.path());
+    let source = with_submodules(&[("outer", "libs/outer")], &daemon.url(".git"), &commit);
+    let (_parent, _, report) = clone_of(source.path().to_str().expect("a temporary path"));
+    let failures = report.expect("clone").submodule_failures;
+    let paths = failures.iter().map(|failure| failure.path.to_string());
+    assert_eq!(paths.collect::<Vec<_>>(), ["libs/outer/missing"]);
+}
+
 /// What is in the `hooks` or in the `refs` of a submodule has a meaning there.
 #[test]
 fn a_submodule_cannot_be_within_the_git_directory_of_another_one() {

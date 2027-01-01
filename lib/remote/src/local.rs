@@ -51,13 +51,7 @@ pub(crate) fn connect(
     failures: &FailureSlot,
 ) -> RemoteResult<Box<dyn Transport>> {
     let served = open(url)?;
-    let is_trusted = served.git_dir_trust() == Trust::Full;
-    // The hooks there run with the rights of this user.
-    if matches!(purpose, Purpose::Push { .. }) && !is_trusted {
-        return Err(RemoteError::ForeignRepository {
-            path: served.git_dir().to_owned(),
-        });
-    }
+    check_owner(&served, purpose)?;
     let served = served.into_sync();
     let server = match purpose {
         Purpose::Fetch => Server::UploadPack(UploadPack {
@@ -101,6 +95,17 @@ pub(crate) fn connect(
     )
     .custom_url(Some(url.inner().to_bstring()));
     Ok(Box::new(connection))
+}
+
+/// Fail for a push into a repository of somebody else, whose hooks would run with
+/// the rights of this user.
+fn check_owner(served: &gix::Repository, purpose: &Purpose) -> RemoteResult<()> {
+    match (purpose, served.git_dir_trust()) {
+        (Purpose::Fetch, _) | (Purpose::Push { .. }, Trust::Full) => Ok(()),
+        (Purpose::Push { .. }, Trust::Reduced) => Err(RemoteError::ForeignRepository {
+            path: served.git_dir().to_owned(),
+        }),
+    }
 }
 
 /// Returns what has arrived. The pipe itself waits until the buffer that it is
@@ -156,3 +161,6 @@ pub(crate) fn tips(repository: &gix::Repository) -> RemoteResult<Vec<ObjectId>> 
     }
     Ok(tips)
 }
+
+#[cfg(test)]
+mod tests;
