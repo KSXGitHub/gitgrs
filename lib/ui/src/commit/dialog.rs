@@ -23,7 +23,7 @@ use gitgrs_git::{CommitId, Repository};
 use gitgrs_settings::MessageLimits;
 use gitgrs_worker::{Cancel, JobFailure, Task};
 use recall::Recall;
-use std::{fmt, mem};
+use std::{fmt, mem, num::NonZeroU32};
 
 mod attempt;
 mod author;
@@ -228,7 +228,7 @@ impl CommitDialog {
         }
         let preferences = &env.preferences.commit;
         let limits = MessageLimits {
-            count: usize::try_from(preferences.message_count.get()).unwrap_or_default(),
+            count: NonZeroU32::new(preferences.message_count.get()),
             days: preferences.message_days.get(),
         };
         let now = now();

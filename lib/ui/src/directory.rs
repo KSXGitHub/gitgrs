@@ -14,11 +14,13 @@ use crate::{
 use egui::{
     Align2, FontId, Id, Key, Modifiers, Rect, RichText, Sense, StrokeKind, TextEdit, Ui, vec2,
 };
+use file::{NewFile, Obstacle};
 use gitgrs_viewport::Rows;
 use listing::{Entry, Listing};
 use place::Place;
 use std::{ffi::OsStr, path::PathBuf};
 
+mod file;
 mod listing;
 mod place;
 
@@ -32,6 +34,8 @@ pub(crate) struct Chosen {
     pub(crate) path: PathBuf,
     /// Whether the option of the dialog is on.
     pub(crate) is_option_on: bool,
+    /// Whether the user agrees to lose the file that is there.
+    pub(crate) replaces: bool,
 }
 
 type Sequel = Box<dyn FnOnce(Chosen, &mut Env<'_>)>;
@@ -44,6 +48,8 @@ pub(crate) struct DirectoryDialog {
     scroll: Scroll,
     shows_hidden: bool,
     is_option_on: bool,
+    /// The file that is to be written into the directory, if the dialog asks for one.
+    file: Option<NewFile>,
     /// Whether a directory can be chosen that is not there.
     may_be_new: bool,
     is_new: bool,
@@ -70,6 +76,7 @@ impl DirectoryDialog {
             scroll: Scroll::default(),
             shows_hidden: false,
             is_option_on: false,
+            file: None,
             may_be_new: false,
             is_new: true,
             sequel: None,
@@ -79,6 +86,14 @@ impl DirectoryDialog {
     pub(crate) fn with_option(mut self, option: &'static str) -> Self {
         self.words.option = Some(option);
         self
+    }
+
+    /// Ask for a file in the directory.
+    pub(crate) fn for_file(self, name: String) -> Self {
+        Self {
+            file: Some(NewFile::new(name)),
+            ..self
+        }
     }
 
     pub(crate) fn may_be_new(self) -> Self {
@@ -252,6 +267,60 @@ impl DirectoryDialog {
     }
 }
 
+impl DirectoryDialog {
+    /// Draw what is under the list. Returns whether Enter was pressed in a field.
+    fn show_options(&mut self, ui: &mut Ui, env: &Env<'_>) -> bool {
+        ui.checkbox(&mut self.shows_hidden, "Show hidden directories");
+        if let Some(option) = self.words.option {
+            ui.checkbox(&mut self.is_option_on, option);
+        }
+        let directory = self.place.path();
+        let file = self.file.as_mut();
+        file.is_some_and(|file| file.show(ui, &directory, env))
+    }
+
+    /// What is to be known about the choice, and whether it can be made.
+    fn judge(&self) -> (&'static str, bool) {
+        if self.listing.is_reading() {
+            return ("", false);
+        }
+        match (self.exists(), self.may_be_new) {
+            (false, true) => ("This directory is not there yet.", true),
+            (false, false) => ("There is no such directory.", false),
+            (true, _) => match self.file.as_ref().map(NewFile::obstacle) {
+                None | Some(Obstacle::None) => ("", true),
+                Some(Obstacle::Unknown) => ("", false),
+                Some(Obstacle::NoName) => ("The name of a file cannot hold a /.", false),
+                Some(Obstacle::Directory) => ("There is a directory of this name.", false),
+                Some(Obstacle::File) => (
+                    "There is a file of this name already. Its content will be lost.",
+                    true,
+                ),
+            },
+        }
+    }
+
+    fn replaces(&self) -> bool {
+        let file = self.file.as_ref();
+        file.is_some_and(|file| file.obstacle() == Obstacle::File)
+    }
+
+    fn finish(&mut self, env: &mut Env<'_>) {
+        let directory = self.place.path();
+        let chosen = Chosen {
+            path: match &self.file {
+                Some(file) => directory.join(&file.name),
+                None => directory,
+            },
+            is_option_on: self.is_option_on,
+            replaces: self.replaces(),
+        };
+        if let Some(sequel) = self.sequel.take() {
+            sequel(chosen, env);
+        }
+    }
+}
+
 impl Dialog for DirectoryDialog {
     fn title(&self) -> String {
         self.words.title.to_owned()
@@ -260,43 +329,36 @@ impl Dialog for DirectoryDialog {
     fn show(&mut self, ui: &mut Ui, env: &mut Env<'_>) -> Step {
         ui.set_width(WIDTH);
         self.listing.update(self.place.directory(), env);
-        focus_once(ui, &mut self.is_new, *FIRST_FIELD);
+        let first = match &self.file {
+            Some(_) => NewFile::field(),
+            None => *FIRST_FIELD,
+        };
+        focus_once(ui, &mut self.is_new, first);
         let is_entered = self.show_field(ui, env);
         self.show_list(ui, env);
-        ui.checkbox(&mut self.shows_hidden, "Show hidden directories");
-        if let Some(option) = self.words.option {
-            ui.checkbox(&mut self.is_option_on, option);
-        }
-        let exists = self.exists();
-        let is_known = !self.listing.is_reading();
-        let note = match (exists, self.may_be_new) {
-            (false, true) if is_known => "This directory is not there yet.",
-            (false, false) if is_known => "There is no such directory.",
-            _ => "",
-        };
-        let note = RichText::new(note).size(SMALL_TEXT_SIZE);
-        ui.label(note.color(env.theme.ink.dim));
+        let is_entered = self.show_options(ui, env) || is_entered;
+        let (note, is_possible) = self.judge();
+        let replaces = self.replaces();
+        let ink = &env.theme.ink;
+        let colour = if replaces { ink.warning } else { ink.dim };
+        ui.label(RichText::new(note).size(SMALL_TEXT_SIZE).color(colour));
         let confirm = Confirm {
-            label: self.words.confirm,
-            is_enabled: is_known && (exists || self.may_be_new),
-            is_destructive: false,
+            label: if replaces {
+                "Replace"
+            } else {
+                self.words.confirm
+            },
+            is_enabled: is_possible,
+            is_destructive: replaces,
         };
-        let is_entered = is_entered && confirm.is_enabled;
+        let is_entered = is_entered && is_possible && !replaces;
         let clicked = show_buttons(ui, env, confirm);
         match clicked.or(is_entered.then_some(Choice::Confirm)) {
-            None => Step::Stay,
-            Some(Choice::Cancel) => Step::Close,
-            Some(Choice::Confirm) => {
-                let chosen = Chosen {
-                    path: self.place.path(),
-                    is_option_on: self.is_option_on,
-                };
-                if let Some(sequel) = self.sequel.take() {
-                    sequel(chosen, env);
-                }
-                Step::Close
-            }
+            None => return Step::Stay,
+            Some(Choice::Cancel) => {}
+            Some(Choice::Confirm) => self.finish(env),
         }
+        Step::Close
     }
 }
 

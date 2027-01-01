@@ -1,5 +1,6 @@
 use crate::{
     commit::CommitView,
+    custom::{self, Subject},
     env::{Env, WindowCommand},
     history::{HistoryView, RowKey, Section},
     notice::Notice,
@@ -189,7 +190,7 @@ impl Workspace {
         }
     }
 
-    pub(crate) fn opened(&self) -> &Opened {
+    pub(crate) fn opened(&self) -> &Arc<Opened> {
         &self.opened
     }
 
@@ -238,6 +239,14 @@ impl Workspace {
                 self.history.show(ui, rect, env);
             }
             Activity::Commit => self.commit.show(ui, rect, env),
+        }
+        // After the views, whose own keys come first.
+        let subjects = match self.activity {
+            Activity::History => Some(self.history.subjects()),
+            Activity::Commit => None,
+        };
+        for subject in subjects.into_iter().flatten().chain([Subject::Repository]) {
+            custom::react_to_keys(ui, &subject, &self.opened, env);
         }
     }
 }

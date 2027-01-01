@@ -2,7 +2,8 @@ use crate::env::Env;
 use gitgrs_git::looks_like_repository;
 use gitgrs_worker::Task;
 use std::{
-    ffi::OsString,
+    collections::BTreeSet,
+    ffi::{OsStr, OsString},
     fs, io,
     path::{Path, PathBuf},
 };
@@ -17,15 +18,21 @@ pub(super) struct Entry {
 #[derive(Default)]
 pub(super) struct Listing {
     directory: Option<PathBuf>,
-    job: Option<Task<Vec<Entry>, io::Error>>,
+    job: Option<Task<Found, io::Error>>,
     pub(super) entries: Vec<Entry>,
+    /// The names of what is no directory.
+    files: BTreeSet<OsString>,
     /// Why the directory cannot be read.
     pub(super) problem: Option<io::Error>,
 }
 
-/// The directories in `directory`, and the links to some, by name.
-fn read(directory: &Path) -> io::Result<Vec<Entry>> {
+/// The directories in a directory with the links to some, and the names of the rest.
+type Found = (Vec<Entry>, BTreeSet<OsString>);
+
+/// Read `directory`. The directories in it are sorted by name.
+fn read(directory: &Path) -> io::Result<Found> {
     let mut entries = Vec::new();
+    let mut files = BTreeSet::new();
     for entry in fs::read_dir(directory)?.flatten() {
         let path = entry.path();
         if path.is_dir() {
@@ -33,10 +40,12 @@ fn read(directory: &Path) -> io::Result<Vec<Entry>> {
                 name: entry.file_name(),
                 is_repository: looks_like_repository(&path),
             });
+        } else {
+            files.insert(entry.file_name());
         }
     }
     entries.sort_by_cached_key(|entry| entry.name.to_string_lossy().to_lowercase());
-    Ok(entries)
+    Ok((entries, files))
 }
 
 impl Listing {
@@ -53,7 +62,7 @@ impl Listing {
         }
         match self.job.as_mut().and_then(Task::poll) {
             None => return,
-            Some(Ok(entries)) => self.entries = entries,
+            Some(Ok((entries, files))) => (self.entries, self.files) = (entries, files),
             Some(Err(failure)) => {
                 self.problem = Some(match failure {
                     gitgrs_worker::JobFailure::Failed(error) => error,
@@ -62,6 +71,15 @@ impl Listing {
             }
         }
         self.job = None;
+    }
+
+    pub(super) fn has_file(&self, name: &OsStr) -> bool {
+        self.files.contains(name)
+    }
+
+    /// Whether there is a directory of this name.
+    pub(super) fn has_directory(&self, name: &OsStr) -> bool {
+        self.entries.iter().any(|entry| entry.name == name)
     }
 
     pub(super) fn is_reading(&self) -> bool {

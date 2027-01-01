@@ -36,6 +36,7 @@ const GROUPS: &[Group] = &[
             ("Back to the projects", "Alt+0"),
             ("History", "Alt+1"),
             ("Commit", "Alt+2"),
+            ("Global actions", "Ctrl+Shift+A"),
         ],
     },
     Group {

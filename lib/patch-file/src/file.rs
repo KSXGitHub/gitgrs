@@ -172,6 +172,34 @@ pub fn write_change(
     write_hunks(output, (old, new), &hunks(old, &blocks, context), &blocks)
 }
 
+/// Write the change of a file whose versions hold these bytes, in a form that `git apply`
+/// reads. Where a version is absent, its bytes do not matter.
+///
+/// # Errors
+///
+/// Whatever `output` fails with.
+pub fn write_content(
+    output: &mut impl Write,
+    change: &FileChange,
+    (old, new): (&[u8], &[u8]),
+    context: u32,
+) -> io::Result<()> {
+    for change in separate(change) {
+        let bytes = |version: Option<&FileVersion>, bytes: &[u8]| {
+            version.map(|_| bytes.to_owned()).unwrap_or_default()
+        };
+        let old = bytes(change.old.as_ref(), old);
+        let new = bytes(change.new.as_ref(), new);
+        let content = if old == new && change.old.is_some() == change.new.is_some() {
+            Content::Same
+        } else {
+            Content::of(old, new)
+        };
+        FilePatch { change, content }.write(output, context)?;
+    }
+    Ok(())
+}
+
 impl Content {
     fn of(old: Vec<u8>, new: Vec<u8>) -> Self {
         if looks_binary(&old) || looks_binary(&new) {

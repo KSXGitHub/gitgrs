@@ -1,5 +1,5 @@
 use crate::{
-    about,
+    about, custom,
     env::{Effect, Env, WindowCommand},
     icon::Icon,
     preferences,
@@ -8,6 +8,7 @@ use crate::{
     widget::header_button,
 };
 use egui::{Button, Key, Modifiers, Popup, Ui};
+use std::sync::Arc;
 
 /// Something that the menu of the window offers.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -15,6 +16,7 @@ enum Item {
     NewWindow,
     OpenExternally,
     Reload,
+    GlobalActions,
     Preferences,
     AuthorDetails,
     Shortcuts,
@@ -30,7 +32,7 @@ const FOR_PROJECTS: &[&[Item]] = &[
 ];
 const FOR_REPOSITORY: &[&[Item]] = &[
     &[Item::NewWindow, Item::OpenExternally],
-    &[Item::Reload],
+    &[Item::Reload, Item::GlobalActions],
     &[Item::Preferences, Item::AuthorDetails],
     &[Item::Shortcuts, Item::About],
 ];
@@ -42,6 +44,7 @@ impl Item {
             Self::NewWindow => ("New Window", "Ctrl+N"),
             Self::OpenExternally => ("Open Externally", ""),
             Self::Reload => ("Reload", "Ctrl+R"),
+            Self::GlobalActions => ("Global Actions", "Ctrl+Shift+A"),
             Self::Preferences => ("Preferences", "Ctrl+,"),
             Self::AuthorDetails => ("Author Details", ""),
             Self::Shortcuts => ("Keyboard Shortcuts", "Ctrl+?"),
@@ -49,7 +52,13 @@ impl Item {
         }
     }
 
-    fn perform(&self, opened: Option<&Opened>, env: &mut Env<'_>) {
+    /// Whether the menu has the item.
+    fn is_offered(&self, opened: Option<&Arc<Opened>>) -> bool {
+        let has_actions = opened.is_some_and(|opened| !opened.settings.actions.global.is_empty());
+        *self != Self::GlobalActions || has_actions
+    }
+
+    fn perform(&self, opened: Option<&Arc<Opened>>, env: &mut Env<'_>) {
         match self {
             Self::NewWindow => env.command(WindowCommand::Open(None)),
             Self::OpenExternally => {
@@ -59,6 +68,11 @@ impl Item {
                 }
             }
             Self::Reload => env.emit(Effect::Reload),
+            Self::GlobalActions => {
+                if let Some(opened) = opened {
+                    custom::show_global(opened, env);
+                }
+            }
             Self::Preferences => preferences::show(env),
             Self::AuthorDetails => env.emit(Effect::ShowAuthorDetails),
             Self::Shortcuts => shortcuts::show(env),
@@ -71,12 +85,12 @@ pub(super) fn show_for_projects(ui: &mut Ui, env: &mut Env<'_>) {
     show(ui, FOR_PROJECTS, None, env);
 }
 
-pub(super) fn show_for_repository(ui: &mut Ui, opened: &Opened, env: &mut Env<'_>) {
+pub(super) fn show_for_repository(ui: &mut Ui, opened: &Arc<Opened>, env: &mut Env<'_>) {
     show(ui, FOR_REPOSITORY, Some(opened), env);
 }
 
 /// Draw the button of the menu, and the menu while it is open.
-fn show(ui: &mut Ui, groups: &[&[Item]], opened: Option<&Opened>, env: &mut Env<'_>) {
+fn show(ui: &mut Ui, groups: &[&[Item]], opened: Option<&Arc<Opened>>, env: &mut Env<'_>) {
     let button = header_button(ui, Icon::Dots, "Menu", env.theme);
     if !env.is_blocked && ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::F10)) {
         Popup::toggle_id(ui.ctx(), Popup::default_response_id(&button));
@@ -92,8 +106,8 @@ fn show(ui: &mut Ui, groups: &[&[Item]], opened: Option<&Opened>, env: &mut Env<
     });
 }
 
-fn show_group(ui: &mut Ui, group: &[Item], opened: Option<&Opened>, env: &mut Env<'_>) {
-    for item in group {
+fn show_group(ui: &mut Ui, group: &[Item], opened: Option<&Arc<Opened>>, env: &mut Env<'_>) {
+    for item in group.iter().filter(|item| item.is_offered(opened)) {
         let (label, keys) = item.label();
         if ui.add(Button::new(label).shortcut_text(keys)).clicked() {
             item.perform(opened, env);

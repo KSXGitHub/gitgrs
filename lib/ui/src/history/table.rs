@@ -6,10 +6,10 @@ use crate::{
     date,
     list::{Entry, List, ListAction},
     scroll::Scroll,
-    theme::{ROW_HEIGHT, TEXT_SIZE, Theme},
+    theme::{ROW_HEIGHT, SMALL_TEXT_SIZE, TEXT_SIZE, Theme},
     widget::{inside, line},
 };
-use egui::{Color32, FontId, Id, Rect, Response, Ui};
+use egui::{Color32, FontId, Id, Rect, Response, Stroke, Ui};
 use gitgrs_git::CommitSummary;
 use gitgrs_history::{GraphRow, History};
 use gitgrs_settings::Column;
@@ -19,18 +19,21 @@ use std::{collections::BTreeSet, ops::Range};
 /// What a column is at least given before one of its neighbours is left out.
 const SUBJECT_MINIMUM: f32 = 300.0;
 const PADDING: f32 = 6.0;
+const TITLES_HEIGHT: f32 = 26.0;
 
 /// The list of commits with its graph.
 #[derive(Default)]
 pub(crate) struct CommitTable {
     pub(crate) scroll: Scroll,
+    pub(crate) labels: Labels,
 }
 
 /// What the table shows.
 pub(crate) struct Contents<'frame> {
     pub(crate) history: &'frame History,
-    pub(crate) labels: &'frame Labels,
     pub(crate) columns: &'frame [Column],
+    /// Whether the names of the columns are above the list.
+    pub(crate) has_titles: bool,
     pub(crate) selected: Option<usize>,
     /// The rows that a search has found.
     pub(crate) found: &'frame BTreeSet<usize>,
@@ -132,6 +135,12 @@ impl CommitTable {
         contents: &Contents<'_>,
         mut menu: impl FnMut(Target<'_>, &Response),
     ) -> ListAction {
+        let columns = arrange(contents.columns, rect.width());
+        let rect = if contents.has_titles {
+            paint_titles(ui, rect, &columns, contents.theme)
+        } else {
+            rect
+        };
         let list = List {
             id: Id::unique("commits"),
             rect,
@@ -139,7 +148,6 @@ impl CommitTable {
             selected: contents.selected,
             theme: contents.theme,
         };
-        let columns = arrange(contents.columns, rect.width());
         let ui = &inside(ui, rect);
         let mut graph = GraphWindow::default();
         list.show(ui, &mut self.scroll, |ui, entry| {
@@ -156,7 +164,14 @@ impl CommitTable {
                 let cell = Rect::from_x_y_ranges(left..=right, entry.rect.y_range());
                 if *column == Column::Subject {
                     let cell = graph.paint(ui, cell, entry.index);
-                    contents.paint_subject(ui, cell, entry, commit, &mut menu);
+                    let rest = contents.paint_labels(
+                        ui,
+                        cell,
+                        entry,
+                        labels_of(&self.labels, commit),
+                        &mut menu,
+                    );
+                    contents.paint_subject(ui, rest, entry, commit);
                 } else {
                     let colour = contents.ink(entry, contents.theme.ink.dim);
                     let text = text(*column, commit, contents.now);
@@ -165,6 +180,29 @@ impl CommitTable {
             }
         })
     }
+}
+
+fn labels_of<'labels>(labels: &'labels Labels, commit: &CommitSummary) -> &'labels [Label] {
+    let labels = labels.get(&commit.id);
+    labels.map(Vec::as_slice).unwrap_or_default()
+}
+
+/// Draw the names of the columns. Returns what they leave of the list.
+fn paint_titles(ui: &Ui, rect: Rect, columns: &[(Column, Range<f32>)], theme: &Theme) -> Rect {
+    let (titles, rest) = rect.split_top_bottom_at_y(rect.top() + TITLES_HEIGHT);
+    let painter = ui.painter_at(titles);
+    painter.rect_filled(titles, 0.0, theme.surface.pane);
+    let font = FontId::proportional(SMALL_TEXT_SIZE);
+    for (column, range) in columns {
+        let left = rect.left() + range.start + PADDING;
+        let right = rect.left() + range.end;
+        let cell = Rect::from_x_y_ranges(left..=right, titles.y_range());
+        let title = column_title(*column);
+        line(&painter, cell, title, font.clone(), theme.ink.dim);
+    }
+    let stroke = Stroke::new(1.0, theme.surface.border);
+    painter.hline(titles.x_range(), titles.bottom() - 0.5, stroke);
+    rest
 }
 
 fn font(column: Column) -> FontId {
@@ -196,25 +234,28 @@ impl Contents<'_> {
         }
     }
 
-    fn paint_subject(
+    /// Draw the labels of a commit. Returns what they leave of the cell.
+    fn paint_labels(
         &self,
         ui: &Ui,
         cell: Rect,
         entry: &Entry,
-        commit: &CommitSummary,
+        labels: &[Label],
         menu: &mut impl FnMut(Target<'_>, &Response),
-    ) {
-        let labels = self.labels.get(&commit.id).map(Vec::as_slice);
+    ) -> Rect {
         let id = entry.response.id;
-        let (left, responses) = show_labels(ui, cell, id, labels.unwrap_or_default(), self.theme);
+        let (left, responses) = show_labels(ui, cell, id, labels, self.theme);
         for (label, response) in responses {
             menu(Target::Label(label), &response);
         }
+        cell.with_min_x(left + 2.0)
+    }
+
+    fn paint_subject(&self, ui: &Ui, cell: Rect, entry: &Entry, commit: &CommitSummary) {
         let colour = self.ink(entry, self.theme.ink.text);
-        let rest = cell.with_min_x(left + 2.0);
         line(
             ui.painter(),
-            rest,
+            cell,
             &commit.subject,
             font(Column::Subject),
             colour,

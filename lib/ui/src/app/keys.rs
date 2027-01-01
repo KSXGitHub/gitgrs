@@ -1,5 +1,6 @@
 use super::Screen;
 use crate::{
+    custom,
     env::{Effect, Env, WindowCommand},
     notice::Notice,
     preferences, projects, shortcuts,
@@ -62,6 +63,11 @@ fn show_dialogs(ui: &Ui, env: &mut Env<'_>) {
 }
 
 fn switch_screen(ui: &Ui, workspace: &mut Workspace, env: &mut Env<'_>) {
+    let opened = workspace.opened();
+    let has_actions = !opened.settings.actions.global.is_empty();
+    if has_actions && pressed(ui, Modifiers::COMMAND | Modifiers::SHIFT, Key::A) {
+        custom::show_global(opened, env);
+    }
     if pressed(ui, Modifiers::ALT, Key::Num0) {
         env.emit(Effect::ShowProjects);
     }

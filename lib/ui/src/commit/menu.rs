@@ -15,6 +15,7 @@ pub(super) enum Request {
     Delete,
     Edit,
     CopyPaths,
+    CreatePatch,
 }
 
 /// Whether a change of the file can be taken back to what the index holds.
@@ -25,6 +26,12 @@ pub(super) fn can_discard(item: &Item) -> bool {
 /// Whether the file can be deleted. A repository that is inside of this one may hold work that
 /// is nowhere else.
 pub(super) fn can_delete(item: &Item) -> bool {
+    matches!(item.kind, ItemKind::File(_))
+}
+
+/// Whether the change of the file can be written down. What a conflict would become, and what
+/// is in another repository, is not known yet.
+pub(super) fn has_patch(item: &Item) -> bool {
     matches!(item.kind, ItemKind::File(_))
 }
 
@@ -41,6 +48,7 @@ impl Request {
             Self::Edit => "Edit files",
             Self::CopyPaths if is_single => "Copy path",
             Self::CopyPaths => "Copy paths",
+            Self::CreatePatch => "Create patch…",
         }
     }
 
@@ -50,7 +58,7 @@ impl Request {
             Self::Unstage => "Ctrl+U",
             Self::Discard => "Ctrl+D",
             Self::Edit => "Ctrl+E",
-            Self::Activate | Self::Delete | Self::CopyPaths => "",
+            Self::Activate | Self::Delete | Self::CopyPaths | Self::CreatePatch => "",
         }
     }
 
@@ -68,24 +76,32 @@ impl Request {
             Self::Delete => section == Section::Untracked && any(can_delete),
             Self::Edit => chosen.iter().all(|item| item.is_file()),
             Self::CopyPaths => true,
+            Self::CreatePatch => any(has_patch),
         }
     }
 }
 
 fn offered(section: Section) -> &'static [Request] {
     match section {
-        Section::Staged => &[Request::Unstage, Request::Edit, Request::CopyPaths],
+        Section::Staged => &[
+            Request::Unstage,
+            Request::Edit,
+            Request::CopyPaths,
+            Request::CreatePatch,
+        ],
         Section::Unstaged => &[
             Request::Stage,
             Request::Discard,
             Request::Edit,
             Request::CopyPaths,
+            Request::CreatePatch,
         ],
         Section::Untracked => &[
             Request::Stage,
             Request::Delete,
             Request::Edit,
             Request::CopyPaths,
+            Request::CreatePatch,
         ],
         Section::Submodule => &[Request::CopyPaths],
     }

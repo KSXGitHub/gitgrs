@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use std::collections::VecDeque;
+use std::{collections::VecDeque, num::NonZeroU32};
 
 const SECONDS_PER_DAY: i64 = 24 * 60 * 60;
 
@@ -20,7 +20,8 @@ struct Message {
 /// How much to remember.
 #[derive(Clone, Copy, Debug)]
 pub struct MessageLimits {
-    pub count: usize,
+    /// How many messages, or `None` for all.
+    pub count: Option<NonZeroU32>,
     pub days: u32,
 }
 
@@ -36,7 +37,9 @@ impl Messages {
         self.list.push_front(message);
         let oldest = now.saturating_sub(SECONDS_PER_DAY.saturating_mul(limits.days.into()));
         self.list.retain(|message| message.written >= oldest);
-        self.list.truncate(limits.count);
+        if let Some(count) = limits.count {
+            self.list.truncate(count.get() as usize);
+        }
     }
 
     /// The newest first.

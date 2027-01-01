@@ -39,8 +39,8 @@ pub(crate) enum Step {
 
 /// The button that a dialog is there for.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct Confirm {
-    pub(crate) label: &'static str,
+pub(crate) struct Confirm<'label> {
+    pub(crate) label: &'label str,
     pub(crate) is_enabled: bool,
     /// Whether something is lost by it.
     pub(crate) is_destructive: bool,
@@ -92,7 +92,17 @@ pub(crate) fn focus_once(ui: &Ui, is_new: &mut bool, field: Id) {
 }
 
 /// Draw the buttons at the bottom of a dialog.
-pub(crate) fn show_buttons(ui: &mut Ui, env: &Env<'_>, confirm: Confirm) -> Option<Choice> {
+pub(crate) fn show_buttons(ui: &mut Ui, env: &Env<'_>, confirm: Confirm<'_>) -> Option<Choice> {
+    show_named_buttons(ui, env, confirm, "Cancel")
+}
+
+/// Draw the buttons at the bottom of a dialog, whose other button is not called “Cancel”.
+pub(crate) fn show_named_buttons(
+    ui: &mut Ui,
+    env: &Env<'_>,
+    confirm: Confirm<'_>,
+    cancel: &str,
+) -> Option<Choice> {
     let mut choice = None;
     ui.add_space(4.0);
     ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
@@ -105,7 +115,7 @@ pub(crate) fn show_buttons(ui: &mut Ui, env: &Env<'_>, confirm: Confirm) -> Opti
         if ui.add_enabled(confirm.is_enabled, button).clicked() {
             choice = Some(Choice::Confirm);
         }
-        if ui.button("Cancel").clicked() {
+        if ui.button(cancel).clicked() {
             choice = Some(Choice::Cancel);
         }
     });

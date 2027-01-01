@@ -267,10 +267,12 @@ impl App {
 
     fn choose_font(&mut self) {
         let preferences = self.tools.files.preferences.get();
-        let wanted = &preferences.interface.monospace_font;
-        if *wanted != self.in_effect.font {
-            self.in_effect.font.clone_from(wanted);
-            let command = WindowCommand::UseTextFont(wanted.clone());
+        let wanted = preferences.interface.monospace_font.clone();
+        // The name is empty before the user has entered one.
+        let wanted = wanted.filter(|family| !family.trim().is_empty());
+        if wanted != self.in_effect.font {
+            self.in_effect.font.clone_from(&wanted);
+            let command = WindowCommand::UseTextFont(wanted);
             self.effects.push(Effect::Window(command));
         }
     }
@@ -345,7 +347,7 @@ impl Screen {
     fn opened(&self) -> Option<&Opened> {
         match self {
             Self::Projects => None,
-            Self::Workspace(workspace) => Some(workspace.opened()),
+            Self::Workspace(workspace) => Some(workspace.opened().as_ref()),
         }
     }
 }

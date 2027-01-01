@@ -175,6 +175,9 @@ fn every_file_is_saved() {
         .update(|projects| projects.touch(Path::new("/a"), 1));
     files.window.update(|window| window.is_maximized = true);
     files.commit.update(|commit| commit.sign = true);
+    files
+        .inputs
+        .update(|inputs| inputs.remember("a".to_owned(), "b"));
     assert!(!files.is_saved());
     files.save().expect("save the files");
     assert!(files.is_saved());
@@ -184,6 +187,7 @@ fn every_file_is_saved() {
     assert_eq!(again.projects.get(), files.projects.get());
     assert_eq!(again.window.get(), files.window.get());
     assert_eq!(again.commit.get(), files.commit.get());
+    assert_eq!(again.inputs.get(), files.inputs.get());
 }
 
 #[test]

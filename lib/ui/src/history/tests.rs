@@ -67,3 +67,17 @@ fn a_search_goes_from_match_to_match() {
     stage.key(Modifiers::NONE, Key::Escape);
     assert!(!stage.shows("1 of 2"));
 }
+
+#[test]
+fn the_columns_have_titles_on_demand() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    assert!(!stage.shows("Subject"));
+    let row = stage.find("Merge side");
+    let preferences = &stage.files.preferences;
+    preferences.update(|preferences| preferences.general.show_column_headers = true);
+    stage.wait_for("Subject");
+    stage.settled_picture("column-titles");
+    assert!(stage.find("Subject").bottom() < stage.find("Merge side").top());
+    assert!(stage.find("Merge side").top() > row.top());
+}

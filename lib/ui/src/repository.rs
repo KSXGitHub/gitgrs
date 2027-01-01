@@ -2,6 +2,7 @@ pub(crate) mod links;
 
 use crate::notice::Notice;
 use bstr::{BString, ByteSlice};
+use gitgrs_custom_action::CustomActions;
 use gitgrs_git::{
     BranchName, CommitId, GitResult, Head, Ref, RefKind, RefName, RefSnapshot, RemoteName,
     Repository, Timestamp,
@@ -28,6 +29,7 @@ pub(crate) struct RepositorySettings {
     /// The refs whose history stays in the first lanes.
     pub(crate) mainline: Vec<RefName>,
     pub(crate) links: MessageLinks,
+    pub(crate) actions: CustomActions,
     pub(crate) filter: KeptFilter,
 }
 
@@ -147,6 +149,13 @@ impl KeptFilter {
 impl RepositorySettings {
     /// What is wrong with the configuration.
     pub(crate) fn complaint(&self) -> Option<Notice> {
+        if let Some(broken) = self.actions.broken.first() {
+            return Some(Notice {
+                title: format!("The custom action “{broken}” is left out"),
+                text: "A quotation in one of its commands does not end.".to_owned(),
+                remedy: None,
+            });
+        }
         let invalid = self.links.invalid.first()?;
         Some(Notice {
             title: format!("The custom link “{invalid}” is left out"),
@@ -169,6 +178,7 @@ impl RepositorySettings {
         Self {
             main_remote: RemoteName::new(main_remote).ok(),
             links: MessageLinks::read(repository),
+            actions: CustomActions::read(repository),
             filter: KeptFilter::read(repository),
             mainline: names.map(RefName::new).filter_map(Result::ok).collect(),
         }

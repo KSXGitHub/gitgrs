@@ -1,5 +1,6 @@
 use super::Action;
 use crate::{
+    custom::{Offers, Subject},
     history::{Row, RowKey, Section, Target, column_title},
     repository::Opened,
 };
@@ -17,6 +18,7 @@ struct Menu<'frame> {
     opened: &'frame Opened,
     /// The visible columns of the list of commits.
     columns: &'frame [Column],
+    offers: &'frame mut Offers,
     chosen: &'frame mut Option<Action>,
 }
 
@@ -78,11 +80,17 @@ pub(super) fn merge_sources(opened: &Opened, into: &Ref) -> Sources {
 }
 
 /// The menu of a row in the sidebar.
-pub(crate) fn sidebar_menu(response: &Response, row: &Row, opened: &Opened) -> Option<Action> {
+pub(crate) fn sidebar_menu(
+    response: &Response,
+    row: &Row,
+    opened: &Opened,
+    offers: &mut Offers,
+) -> Option<Action> {
     let mut chosen = None;
     let menu = Menu {
         opened,
         columns: &[],
+        offers,
         chosen: &mut chosen,
     };
     menu.attach(response, &row.key);
@@ -95,11 +103,13 @@ pub(crate) fn commit_menu(
     target: Target<'_>,
     opened: &Opened,
     columns: &[Column],
+    offers: &mut Offers,
 ) -> Option<Action> {
     let mut chosen = None;
     let mut menu = Menu {
         opened,
         columns,
+        offers,
         chosen: &mut chosen,
     };
     match target {
@@ -155,11 +165,15 @@ impl Menu<'_> {
             Action::Push(PushSource::Object(id.into()))
         });
         self.item(ui, "Copy SHA", true, || Action::CopyName(sha));
+        // A merge is no change that could be applied.
+        let is_change = commit.parents.len() <= 1;
+        self.item(ui, "Create patch…", is_change, || Action::CreatePatch(id));
         let mut stashes = self.opened.snapshot.stashes.iter();
         if let Some(stash) = stashes.find(|stash| stash.commit == id) {
             ui.separator();
             ui.menu_button("Stash", |ui| self.stash(ui, stash));
         }
+        self.custom(ui, Subject::Commit(id));
         ui.separator();
         self.choose_columns(ui);
     }
@@ -214,6 +228,14 @@ impl Menu<'_> {
             name: reference.name.clone(),
             is_mainline: !is_mainline,
         });
+        self.custom(ui, Subject::Ref(reference.name.clone()));
+    }
+
+    /// What the configuration adds to the menu.
+    fn custom(&mut self, ui: &mut Ui, subject: Subject) {
+        if let Some(action) = self.offers.show(ui, &subject, self.opened) {
+            *self.chosen = Some(Action::RunCustom(Box::new(action), subject));
+        }
     }
 
     fn changes(&mut self, ui: &mut Ui, reference: &Ref) {
