@@ -1,16 +1,15 @@
-use super::Screen;
+use super::{Overlay, Screen};
 use crate::{
     Start, custom,
     env::{Effect, Env, WindowCommand},
-    notice::Notices,
-    preferences, projects, shortcuts,
+    operation, preferences, projects, shortcuts,
     workspace::Workspace,
 };
 use egui::{Key, KeyboardShortcut, Modifiers, Popup, Ui};
 use gitgrs_settings::Activity;
 
 /// Handle the shortcuts that work everywhere in a window.
-pub(super) fn react(ui: &Ui, screen: &mut Screen, notices: &mut Notices, env: &mut Env<'_>) {
+pub(super) fn react(ui: &Ui, screen: &mut Screen, overlay: &mut Overlay, env: &mut Env<'_>) {
     command_windows(ui, env);
     if env.is_blocked {
         return;
@@ -21,8 +20,13 @@ pub(super) fn react(ui: &Ui, screen: &mut Screen, notices: &mut Notices, env: &m
     }
     // Escape closes a menu before it closes a message.
     let has_menu = Popup::is_any_open(ui.ctx());
-    if notices.top().is_some() && !has_menu && pressed(ui, Modifiers::NONE, Key::Escape) {
-        notices.close();
+    let is_escaped = |ui: &Ui| !has_menu && pressed(ui, Modifiers::NONE, Key::Escape);
+    if overlay.notices.top().is_some() {
+        if is_escaped(ui) {
+            overlay.notices.close();
+        }
+    } else if operation::has_failure(&overlay.operations) && is_escaped(ui) {
+        operation::close_failure(&mut overlay.operations);
     }
     if let Screen::Workspace(workspace) = screen {
         switch_screen(ui, workspace, env);
