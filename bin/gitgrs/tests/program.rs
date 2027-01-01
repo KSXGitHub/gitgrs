@@ -177,7 +177,7 @@ fn press(connection: &RustConnection, window: Window, symbol: u32) {
     let keys = connection.get_keyboard_mapping(first, count).unwrap();
     let keys = keys.reply().unwrap();
     let per_key = usize::from(keys.keysyms_per_keycode);
-    let mut symbols = keys.keysyms.chunks(per_key);
+    let mut symbols = keys.keysyms.chunks_exact(per_key);
     let index = symbols.position(|symbols| symbols[0] == symbol).unwrap();
     let key = first + u8::try_from(index).unwrap();
     connection
