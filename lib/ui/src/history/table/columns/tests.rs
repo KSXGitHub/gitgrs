@@ -1,5 +1,5 @@
-use super::{NARROWEST, PADDING, SUBJECT_MINIMUM, Widths};
-use crate::testing::Stage;
+use super::{NARROWEST, SUBJECT_MINIMUM, Widths};
+use crate::{history::table::PADDING, testing::Stage};
 use egui::vec2;
 use gitgrs_fixture::Fixture;
 use gitgrs_settings::Column;

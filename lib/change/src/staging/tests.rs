@@ -398,12 +398,13 @@ fn an_index_that_is_locked_for_a_moment_is_waited_for() {
     let fixture = edited();
     let lock = fixture.join(".git/index.lock");
     File::create_new(&lock).unwrap();
-    let other = thread::spawn(move || {
-        thread::sleep(Duration::from_millis(150));
-        fs::remove_file(lock).unwrap();
+    thread::scope(|scope| {
+        scope.spawn(|| {
+            thread::sleep(Duration::from_millis(150));
+            fs::remove_file(lock).unwrap();
+        });
+        run(stage, &fixture, &["a"]).unwrap();
     });
-    run(stage, &fixture, &["a"]).unwrap();
-    other.join().unwrap();
 }
 
 #[test]

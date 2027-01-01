@@ -82,7 +82,7 @@ fn add_line(file: &Path, input: &str) -> io::Result<()> {
     }
     let mut options = File::options();
     let mut file = options.create(true).read(true).append(true).open(file)?;
-    let mut last = [b'\n'];
+    let mut last = *b"\n";
     if file.metadata()?.len() > 0 {
         file.seek(SeekFrom::End(-1))?;
         file.read_exact(&mut last)?;
