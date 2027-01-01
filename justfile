@@ -4,6 +4,7 @@ export PATH := justfile_directory() + "/.dev-tools/bin:" + env("PATH")
 
 python := env("PYTHON", "python3")
 release_target := "x86_64-unknown-linux-musl"
+appimage := "target/gitgrs-x86_64.AppImage"
 dylint_version := "6.4.0"
 cargo_locked := env("GITGRS_CARGO_LOCKED", "")
 locked := if cargo_locked == "true" {
@@ -116,9 +117,14 @@ install-release: build-release
 check-standalone: build-release
   {{python}} tools/check_standalone.py target/{{release_target}}/release/gitgrs
 
-# Collect the release binary and its checksum in dist
-package: check-standalone
-  {{python}} tools/package_release.py target/{{release_target}}/release/gitgrs {{release_target}} dist
+# Build an AppImage of the standalone release binary in target
+appimage: check-standalone
+  {{python}} tools/build_appimage.py target/{{release_target}}/release/gitgrs {{appimage}}
+  {{python}} tools/check_standalone.py {{appimage}}
+
+# Collect the release binary, its AppImage and their checksums in dist
+package: appimage
+  {{python}} tools/package_release.py target/{{release_target}}/release/gitgrs {{release_target}} {{appimage}} dist
 
 # Create the GitHub Release of a tag from dist. CI runs this, and nobody else should
 publish-release ref:

@@ -12,16 +12,21 @@ from .version import VersionError, is_prerelease, is_version, strip_ref_prefix
 CHECKSUMS = "SHA256SUMS"
 
 
-def collect(binary: Path, target: str, destination: Path) -> Path:
-    """Put the binary and its checksum into an emptied `destination`. Returns the binary there."""
+def collect(binary: Path, target: str, appimage: Path, destination: Path) -> list[Path]:
+    """Put the binary, its AppImage and their checksums into an emptied `destination`.
+
+    Returns the two programs there.
+    """
     shutil.rmtree(destination, ignore_errors=True)
     destination.mkdir(parents=True)
-    asset = destination / f"{binary.name}-{target}"
-    shutil.copyfile(binary, asset)
-    asset.chmod(0o755)
-    digest = hashlib.sha256(asset.read_bytes()).hexdigest()
-    (destination / CHECKSUMS).write_text(f"{digest}  {asset.name}\n", encoding="utf-8")
-    return asset
+    assets = {destination / f"{binary.name}-{target}": binary, destination / appimage.name: appimage}
+    checksums = []
+    for asset, source in assets.items():
+        shutil.copyfile(source, asset)
+        asset.chmod(0o755)
+        checksums.append(f"{hashlib.sha256(asset.read_bytes()).hexdigest()}  {asset.name}\n")
+    (destination / CHECKSUMS).write_text("".join(checksums), encoding="utf-8")
+    return list(assets)
 
 
 def publish_command(ref: str, assets: Sequence[Path]) -> list[str | Path]:

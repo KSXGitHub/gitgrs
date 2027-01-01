@@ -20,23 +20,32 @@ class Collect(unittest.TestCase):
         self.root = Path(directory.name)
         self.binary = self.root / "gitgrs"
         self.binary.write_bytes(b"#!/bin/sh\nexit 7\n")
+        self.appimage = self.root / "gitgrs-x86_64.AppImage"
+        self.appimage.write_bytes(b"#!/bin/sh\nexit 8\n")
 
-    def test_the_binary_is_named_after_its_target_and_runs(self) -> None:
-        asset = release_assets.collect(self.binary, "some-target", self.root / "dist")
-        self.assertEqual(asset.name, "gitgrs-some-target")
-        self.assertEqual(subprocess.run([asset]).returncode, 7)
+    def collect(self) -> list[Path]:
+        return release_assets.collect(self.binary, "some-target", self.appimage, self.root / "dist")
+
+    def test_the_programs_have_names_of_their_own_and_run(self) -> None:
+        for asset, name, code in zip(
+            self.collect(), ("gitgrs-some-target", "gitgrs-x86_64.AppImage"), (7, 8), strict=True
+        ):
+            with self.subTest(name):
+                self.assertEqual(asset.name, name)
+                self.assertEqual(subprocess.run([asset]).returncode, code)
 
     def test_sha256sum_accepts_the_checksum(self) -> None:
-        dist = release_assets.collect(self.binary, "some-target", self.root / "dist").parent
-        checked = subprocess.run(["sha256sum", "--check", "--strict", release_assets.CHECKSUMS], cwd=dist)
-        self.assertEqual(checked.returncode, 0)
+        dist = self.collect()[0].parent
+        check = ["sha256sum", "--check", "--strict", release_assets.CHECKSUMS]
+        checked = subprocess.run(check, cwd=dist, capture_output=True, text=True, env={"LC_ALL": "C"})
+        self.assertEqual(checked.stdout, "gitgrs-some-target: OK\ngitgrs-x86_64.AppImage: OK\n")
 
     def test_nothing_of_an_earlier_run_is_left(self) -> None:
         dist = self.root / "dist"
         dist.mkdir()
         (dist / "stale").touch()
-        release_assets.collect(self.binary, "some-target", dist)
-        self.assertEqual({path.name for path in dist.iterdir()}, {"gitgrs-some-target", "SHA256SUMS"})
+        assets = {path.name for path in self.collect()}
+        self.assertEqual({path.name for path in dist.iterdir()}, {*assets, "SHA256SUMS"})
 
 
 class PublishCommand(unittest.TestCase):
