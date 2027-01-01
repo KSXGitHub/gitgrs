@@ -107,6 +107,14 @@ pub fn has_no_block_twice(hunks: Seq<Hunk>, count: Int) -> bool {
     }
 }
 
+/// Whether `hunk` does not end before it starts.
+#[logic(open(crate))]
+pub fn is_upright(hunk: Hunk) -> bool {
+    pearlite! {
+        hunk.old.start.0@ <= hunk.old.end.0@ && hunk.new.start.0@ <= hunk.new.end.0@
+    }
+}
+
 /// Whether the hunks are in order, with a line between each and the next in both texts.
 #[logic(open(crate))]
 pub fn are_apart(hunks: Seq<Hunk>) -> bool {
@@ -117,13 +125,14 @@ pub fn are_apart(hunks: Seq<Hunk>) -> bool {
     }
 }
 
-/// Whether `hunk` is its blocks with unchanged lines around them: no more than `context` on
-/// either side, and as many in one text as in the other.
+/// Whether `hunk` is its blocks with `context` unchanged lines around them, or as many as there
+/// are, and as many in one text as in the other. Blocks that are further apart than both
+/// their contexts are not in one hunk.
 #[logic(open(crate))]
 pub fn is_around(hunk: Hunk, blocks: Seq<Block>, line_count: Int, context: Int) -> bool {
     pearlite! {
         is_around_in_old(hunk, blocks, line_count, context)
-            && hunk.new.end.0@ == new_end(hunk, blocks)
+            && hunk.new.end.0@ == new_end(hunk, blocks) && are_close(hunk, blocks, context)
     }
 }
 
@@ -135,8 +144,19 @@ pub fn is_around_in_old(hunk: Hunk, blocks: Seq<Block>, line_count: Int, context
         let last = blocks[hunk.blocks.end@ - 1];
         let above = first.old.start.0@ - hunk.old.start.0@;
         let below = hunk.old.end.0@ - last.old.end.0@;
-        0 <= above && above <= context && hunk.new.start.0@ == first.new.start.0@ - above
-            && 0 <= below && below <= context && hunk.old.end.0@ <= line_count
+        0 <= above && above == least(context, least(first.old.start.0@, first.new.start.0@))
+            && hunk.new.start.0@ == first.new.start.0@ - above
+            && 0 <= below && below == least(context, line_count - last.old.end.0@)
+            && hunk.old.end.0@ <= line_count
+    }
+}
+
+/// Whether no more than the contexts of both lie between a block of `hunk` and the next.
+#[logic(open(crate))]
+pub fn are_close(hunk: Hunk, blocks: Seq<Block>, context: Int) -> bool {
+    pearlite! {
+        forall<index: Int> hunk.blocks.start@ < index && index < hunk.blocks.end@
+            ==> blocks[index].old.start.0@ - blocks[index - 1].old.end.0@ <= 2 * context
     }
 }
 
@@ -209,7 +229,7 @@ fn a_longer_last_hunk_is_apart(before: Seq<Hunk>, after: Seq<Hunk>) {}
         && last.new.end.0@ == least(new_end(last, blocks), u32::MAX@)
 })]
 #[ensures(are_apart(hunks.2))]
-pub fn one_more_block_leaves_them_apart(
+fn one_more_block_leaves_them_apart(
     hunks: (Seq<Hunk>, Hunk, Seq<Hunk>),
     blocks: Seq<Block>,
     line_count: Int,
@@ -244,5 +264,80 @@ pub fn hunks_end_within_the_new_text(hunks: Seq<Hunk>, blocks: Seq<Block>, line_
     proof_assert! {
         forall<hunk: Int> 0 <= hunk && hunk < hunks.len() - 1
             ==> hunks[hunk].new.end.0@ < hunks[hunks.len() - 1].new.start.0@
+    }
+}
+
+/// Whether `hunk` is the one of a single block.
+#[logic(open(crate))]
+pub fn is_of_one_block(
+    hunk: Hunk,
+    index: Int,
+    block: Block,
+    (line_count, context): (Int, Int),
+) -> bool {
+    pearlite! {
+        let head = least(least(block.old.start.0@, block.new.start.0@), context);
+        let tail = least(line_count - block.old.end.0@, context);
+        hunk.blocks.start@ == index && hunk.blocks.end@ == index + 1
+            && hunk.old.start.0@ == block.old.start.0@ - head
+            && hunk.new.start.0@ == block.new.start.0@ - head
+            && (block.old.end.0@ <= line_count ==> hunk.old.end.0@ == block.old.end.0@ + tail
+                && hunk.new.end.0@ == least(block.new.end.0@ + tail, u32::MAX@))
+    }
+}
+
+/// Whether `hunks` are the first `count` blocks with their contexts. The end of the last one
+/// in the new text is known only to where a [`u32`] can count.
+#[logic(open(crate))]
+pub fn are_grouped(
+    hunks: Seq<Hunk>,
+    blocks: Seq<Block>,
+    count: Int,
+    (line_count, context): (Int, Int),
+) -> bool {
+    pearlite! {
+        are_apart(hunks) && (hunks.len() > 0 ==> hunks[hunks.len() - 1].blocks.end@ == count)
+            && forall<hunk: Int> 0 <= hunk && hunk < hunks.len() ==> {
+                let hunk = hunks[hunk];
+                is_around_in_old(hunk, blocks, line_count, context)
+                    && hunk.new.end.0@ == least(new_end(hunk, blocks), u32::MAX@)
+                    && are_close(hunk, blocks, context)
+            }
+    }
+}
+
+/// The hunks of some blocks become those of one more block by adding its hunk.
+#[logic]
+#[requires(is_difference(blocks, limits.0) && 0 <= limits.1)]
+#[requires(0 <= count && count < blocks.len())]
+#[requires(has_no_block_twice(hunks.0, count) && are_grouped(hunks.0, blocks, count, limits))]
+#[requires(is_of_one_block(hunks.1, count, blocks[count], limits))]
+#[requires(is_added(hunks.0, hunks.1, hunks.2))]
+#[ensures(are_grouped(hunks.2, blocks, count + 1, limits))]
+pub fn one_more_block_is_grouped(
+    hunks: (Seq<Hunk>, Hunk, Seq<Hunk>),
+    blocks: Seq<Block>,
+    count: Int,
+    limits: (Int, Int),
+) {
+    pearlite! {
+        one_more_block_leaves_them_apart(hunks, blocks, limits.0, limits.1);
+        let (before, _, after) = hunks;
+        let last = after[after.len() - 1];
+        proof_assert! { is_around_in_old(last, blocks, limits.0, limits.1) };
+        proof_assert! {
+            last.blocks.end@ == count + 1
+                && last.new.end.0@ == least(new_end(last, blocks), u32::MAX@)
+        };
+        proof_assert! {
+            after.len() == before.len()
+                ==> blocks[count].old.start.0@ - blocks[count - 1].old.end.0@ <= 2 * limits.1
+        };
+        proof_assert! {
+            after.len() == before.len() ==> are_close(before[before.len() - 1], blocks, limits.1)
+        };
+        proof_assert! { are_close(last, blocks, limits.1) };
+        proof_assert! { forall<hunk: Int> 0 <= hunk && hunk < after.len() - 1
+            ==> after[hunk] == before[hunk] }
     }
 }
