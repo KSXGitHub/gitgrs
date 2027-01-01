@@ -15,8 +15,9 @@ pub struct PushAttempt {
 pub struct PushReport {
     /// One for each [`PushSpec`](crate::PushSpec), in the same order.
     pub refs: Vec<PushedRef>,
-    /// What the server and its hooks wrote, as it was sent. It may hold escape
-    /// sequences for colours, and carriage returns between states of progress.
+    /// What the server and its hooks wrote, as it was sent, and then a line for each
+    /// remote-tracking ref that could not be moved. It may hold escape sequences for
+    /// colours, and carriage returns between states of progress.
     pub messages: BString,
 }
 

@@ -13,6 +13,7 @@ use advertisement::Advertisement;
 use gitgrs_git::{RemoteName, Repository};
 use gix::{Remote, bstr::BString, remote::Direction};
 use gix_transport::client::{MessageKind, WriteMode, blocking_io::Transport};
+use messages::add_line;
 use plan::{Plan, Planned};
 use std::sync::Arc;
 
@@ -135,12 +136,15 @@ impl Push<'_> {
         } else {
             say_goodbye(&mut *transport);
         }
-        let report = PushReport {
-            refs: plan.into_refs(),
-            messages,
-        };
-        tracking::follow(self.remote, &report.refs)?;
-        Ok(report)
+        Ok(self.follow(plan.into_refs(), messages))
+    }
+
+    /// Move the remote-tracking refs after the pushed ones, and say how it went.
+    fn follow(&self, refs: Vec<PushedRef>, mut messages: BString) -> PushReport {
+        for left_behind in tracking::follow(self.remote, &refs) {
+            add_line(&mut messages, &format!("error: {left_behind}"));
+        }
+        PushReport { refs, messages }
     }
 }
 
