@@ -131,6 +131,38 @@ fn the_keyboard_goes_from_change_to_change() {
     stage.picture("steps");
 }
 
+/// The files are longer than the screen, so that one end of a file hides the other.
+#[test]
+fn the_keyboard_goes_back_and_to_the_ends_of_a_file() {
+    let fixture = Fixture::new();
+    let changed: Vec<_> = (1..=40).step_by(2).collect();
+    change_lines(&fixture, &["one", "two"], &changed);
+    let mut stage = Stage::open(&fixture);
+    stage.wait_for("Expand all");
+    let (first, last) = ("one after 01", "one after 39");
+    let ends = Modifiers::COMMAND | Modifiers::ALT;
+    stage.key(ends, Key::ArrowDown);
+    stage.wait_for(last);
+    assert!(!stage.shows(first));
+    stage.key(ends, Key::ArrowUp);
+    stage.wait_for(first);
+    assert!(!stage.shows(last));
+    stage.key(ends, Key::ArrowDown);
+    for _ in 0..2 {
+        stage.key(Modifiers::ALT, Key::ArrowDown);
+    }
+    stage.wait_for("two after 03");
+    for _ in 0..2 {
+        stage.key(Modifiers::ALT, Key::ArrowUp);
+    }
+    stage.wait_for(last);
+    assert!(!stage.shows(first));
+    for _ in 1..changed.len() {
+        stage.key(Modifiers::ALT, Key::ArrowUp);
+    }
+    stage.wait_for(first);
+}
+
 #[test]
 fn a_step_waits_for_the_one_before_it() {
     let fixture = Fixture::new();
