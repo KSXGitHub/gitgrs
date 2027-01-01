@@ -57,6 +57,7 @@ class ConventionalSubject(unittest.TestCase):
             "1.2.3-rc.1",
             "Merge branch 'a'",
             'Revert "fix: a thing"',
+            'Reapply "fix: a thing"',
         ):
             with self.subTest(subject):
                 self.assertIsNone(commit_checks.conventional_subject(from_stored(f"{subject}\n")))
