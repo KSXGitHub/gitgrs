@@ -1,6 +1,6 @@
 use super::{
     Grid, RowStyle,
-    cells::{byte_at, column_of, end_column},
+    cells::{Column, byte_at, column_of, end_column},
     grid::Colouring,
     measures::Part,
 };
@@ -103,10 +103,10 @@ impl Sheet<'_> {
         clippy::cast_sign_loss,
         reason = "a cast of a float saturates"
     )]
-    fn shown_columns(&self) -> Range<usize> {
+    fn shown_columns(&self) -> Range<Column> {
         let first = self.scrolled / self.grid.cell.x;
         let last = (self.painter.clip_rect().right() - self.left) / self.grid.cell.x;
-        first as usize..last.ceil() as usize
+        Column(first as usize)..Column(last.ceil() as usize)
     }
 
     /// The bytes of the row that are on screen.
@@ -116,8 +116,8 @@ impl Sheet<'_> {
     )]
     fn shown_bytes(&self, line: &Line<'_>) -> Range<usize> {
         let columns = self.shown_columns();
-        let byte = |column: usize| {
-            let byte = byte_at(line.text, self.grid.tab, column as f32);
+        let byte = |column: Column| {
+            let byte = byte_at(line.text, self.grid.tab, column.0 as f32);
             line.start.saturating_add(byte)
         };
         byte(columns.start)..byte(columns.end)
@@ -146,7 +146,7 @@ impl Sheet<'_> {
             self.left
                 + self
                     .grid
-                    .width(column_of(line.text, self.grid.tab, byte, limit))
+                    .left_of(column_of(line.text, self.grid.tab, byte, limit))
         };
         let corner = pos2(left_of(bytes.start), top);
         let size = vec2(left_of(bytes.end) - corner.x, self.grid.cell.y);
@@ -159,7 +159,7 @@ impl Sheet<'_> {
             return;
         };
         let position = pos2(
-            self.left + self.grid.width(end.saturating_add(1)),
+            self.left + self.grid.left_of(end.plus(1)),
             top + self.grid.cell.y / 2.0,
         );
         let font = FontId::proportional(self.grid.font.size * 0.85);

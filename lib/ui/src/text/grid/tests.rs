@@ -1,12 +1,13 @@
 use super::{Colouring, Grid, Kind, runs};
+use crate::text::cells::Column;
 use egui::{Color32, FontId, vec2};
 use gitgrs_highlight::{Colour, Span};
 use gitgrs_settings::TabWidth;
 use pretty_assertions::assert_eq;
 
 fn outline(text: &str) -> Vec<(&str, usize, Kind)> {
-    let runs = runs(text, TabWidth::new(4), 0..100).into_iter();
-    runs.map(|run| (text.get(run.bytes).unwrap(), run.column, run.kind))
+    let runs = runs(text, TabWidth::new(4), Column(0)..Column(100)).into_iter();
+    runs.map(|run| (text.get(run.bytes).unwrap(), run.column.0, run.kind))
         .collect()
 }
 

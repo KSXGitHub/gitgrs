@@ -1,6 +1,6 @@
 use super::{
     RowIndex,
-    cells::{byte_at, cells_in},
+    cells::{byte_at, cell_at},
 };
 use gitgrs_settings::TabWidth;
 use std::{cmp::Ordering, ops::Range};
@@ -55,13 +55,7 @@ impl Unit {
 
 /// The word in a column, or what is between two words.
 fn word_at(text: &str, tab: TabWidth, column: f32) -> Range<usize> {
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "a cast of a float saturates"
-    )]
-    let column = column as usize;
-    let cell = cells_in(text, tab, column..column.saturating_add(1)).next();
+    let cell = cell_at(text, tab, column);
     let byte = cell.map(|cell| cell.start).unwrap_or(text.len());
     let mut words = text.split_word_bound_indices().map(|(start, word)| {
         let end = start.saturating_add(word.len());
