@@ -111,10 +111,6 @@ pub(crate) fn byte_at(text: &str, tab: TabWidth, column: f32) -> usize {
     let Some(cell) = cell_at(text, tab, column) else {
         return text.len();
     };
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "a line that wide ends elsewhere"
-    )]
     let middle = cell.column.0 as f32 + cell.width as f32 / 2.0;
     if column < middle {
         cell.start

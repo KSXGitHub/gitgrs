@@ -30,10 +30,6 @@ fn colour(index: u8) -> Color32 {
 }
 
 /// The place of the middle of a lane in a row.
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "a graph that wide is out of the window"
-)]
 fn middle(row: Rect, lane: LaneIndex) -> Pos2 {
     let left = LANE_WIDTH * lane.0 as f32;
     pos2(row.left() + left + LANE_WIDTH / 2.0, row.center().y)

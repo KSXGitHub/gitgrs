@@ -35,11 +35,8 @@ pub(crate) struct View {
 }
 
 impl View {
-    /// Where on screen a point of the content is.
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "what is far enough from the screen for that is not drawn"
-    )]
+    /// Where on screen a point of the content is. One that is too far away for an `f32` to be
+    /// exact is not drawn.
     pub(crate) fn y(&self, point: u64) -> f32 {
         let down = point.saturating_sub(self.port.top) as f32;
         let up = self.port.top.saturating_sub(point) as f32;
@@ -64,7 +61,6 @@ impl View {
     /// Where a row is, over the whole width.
     pub(crate) fn row(&self, rows: Rows, row: usize) -> Rect {
         let top = self.y(row_top(rows, row));
-        #[expect(clippy::cast_precision_loss, reason = "a row is not that high")]
         let height = rows.height as f32;
         let corner = pos2(self.rect.left(), top);
         Rect::from_min_size(corner, vec2(self.rect.width(), height))
@@ -215,10 +211,6 @@ impl Scroll {
         let left = view.rect.right() - BAR_WIDTH - 2.0;
         let track = view.rect.with_min_x(left);
         let response = ui.interact(track, id.with("bar"), Sense::click_and_drag());
-        #[expect(
-            clippy::cast_precision_loss,
-            reason = "a track is no longer than a screen"
-        )]
         let (start, length) = (thumb.start as f32, thumb.length as f32);
         if let Some(start) = grabbed(ui, id, &response, track, start, length) {
             let start = u32::try_from(whole(start)).unwrap_or(u32::MAX);

@@ -50,7 +50,6 @@ impl SchemeSample {
 /// Add a line, of which `spans` say the colours.
 fn append(job: &mut LayoutJob, line: &str, spans: &[Span], scheme: Scheme, size: u32) {
     let format = |ink: Colour| {
-        #[expect(clippy::cast_precision_loss, reason = "a font is not that big")]
         let size = size as f32 * 4.0 / 3.0;
         TextFormat::simple(FontId::monospace(size), colour(ink))
     };

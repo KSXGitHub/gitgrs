@@ -100,7 +100,6 @@ impl Grid {
     /// What the preferences ask for.
     pub(crate) fn preferred(painter: &Painter, preferences: &Preferences, text: DiffText) -> Self {
         let size = preferences.interface.monospace_size.get();
-        #[expect(clippy::cast_precision_loss, reason = "a font size is bounded")]
         let size = size as f32 * POINTS_PER_TYPOGRAPHIC_POINT;
         Self::new(painter, size, text.tab_width)
     }
@@ -124,10 +123,6 @@ impl Grid {
         self.cell.y as u32
     }
 
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "it only places what is on screen"
-    )]
     pub(crate) fn width(&self, columns: usize) -> f32 {
         self.cell.x * columns as f32
     }

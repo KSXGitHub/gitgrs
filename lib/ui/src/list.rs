@@ -179,7 +179,6 @@ impl List<'_> {
     }
 
     fn rows_per_page(&self) -> usize {
-        #[expect(clippy::cast_precision_loss, reason = "a row is not that high")]
         let rows = self.rect.height() / self.rows.height.max(1) as f32;
         #[expect(
             clippy::cast_possible_truncation,

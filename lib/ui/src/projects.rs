@@ -374,7 +374,6 @@ impl ProjectsView {
 
 /// Where the list goes, which is as high as its rows if there is room for them.
 fn list_rect(rows: Rows, body: Rect) -> Rect {
-    #[expect(clippy::cast_precision_loss, reason = "the body is not that high")]
     let wanted = rows.total_height() as f32;
     let height = wanted.min(body.height() - 2.0 * MARGIN).max(0.0);
     let width = WIDTH.min(body.width() - 2.0 * MARGIN).max(0.0);

@@ -273,10 +273,6 @@ impl GraphWindow {
         }
         paint_lines(&painter, cell, graph);
         paint_dot(&painter, cell, graph);
-        #[expect(
-            clippy::cast_precision_loss,
-            reason = "a graph that wide is out of the window"
-        )]
         let width = lanes_in_use(above, graph) as f32 * LANE_WIDTH;
         cell.with_min_x((cell.left() + width + 4.0).min(cell.right()))
     }

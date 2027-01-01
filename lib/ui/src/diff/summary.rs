@@ -76,7 +76,6 @@ impl Summary {
     /// Draw the list, which takes as much room as it needs up to a few rows.
     pub(crate) fn show(&mut self, ui: &mut Ui, theme: &Theme) {
         self.poll();
-        #[expect(clippy::cast_precision_loss, reason = "there are only a few")]
         let height = self.files.len().min(MOST_ROWS) as f32 * ROW_HEIGHT;
         ui.spacing_mut().item_spacing.y = 0.0;
         let area = ScrollArea::vertical()

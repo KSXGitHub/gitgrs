@@ -53,7 +53,6 @@ impl Picture {
     /// The smallest copy that has enough pixels for a width on screen, and its index.
     #[must_use]
     pub fn level_for(&self, width: f32) -> Option<(usize, &Bitmap)> {
-        #[expect(clippy::cast_precision_loss, reason = "it is at most `LONGEST_SIDE`")]
         let is_enough = |bitmap: &&Bitmap| bitmap.width() as f32 >= width;
         let enough = self.levels.iter().take_while(is_enough).count();
         let index = enough.saturating_sub(1);

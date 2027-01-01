@@ -159,7 +159,6 @@ fn show_tabs(
     let has_image = file.has_drawing();
     let tabs = TABS.into_iter();
     let tabs = tabs.filter(|(mode, _)| mode.is_some() || has_image);
-    #[expect(clippy::cast_precision_loss, reason = "there are three at most")]
     let start = header.right() - tabs.clone().count() as f32 * TAB_WIDTH;
     let mut left = start;
     for (mode, name) in tabs {

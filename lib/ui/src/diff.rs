@@ -363,7 +363,6 @@ impl DiffView {
         // The header stays in sight as long as any of the lines under it.
         let lowest = span.end.saturating_sub(header::HEIGHT.into());
         let top = span.start.max(view.range().start).min(lowest);
-        #[expect(clippy::cast_precision_loss, reason = "it is small")]
         let size = vec2(view.rect.width(), header::HEIGHT as f32);
         let rect = Rect::from_min_size(pos2(view.rect.left(), view.y(top)), size);
         let response = header::show(ui, rect, id.with("header"), file, style.mode, env.theme);

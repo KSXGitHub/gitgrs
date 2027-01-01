@@ -44,10 +44,6 @@ impl Progress {
 
     /// Nothing until the total is known.
     #[must_use]
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "a progress bar is narrower than an `f32` is precise"
-    )]
     pub fn fraction(&self) -> Option<Fraction> {
         let total = self.0.total.load(Ordering::Relaxed);
         (total > 0).then(|| Fraction((self.done() as f32 / total as f32).min(1.0)))

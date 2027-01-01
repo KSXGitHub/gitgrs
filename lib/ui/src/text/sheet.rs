@@ -110,10 +110,6 @@ impl Sheet<'_> {
     }
 
     /// The bytes of the row that are on screen.
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "a line that wide ends elsewhere"
-    )]
     fn shown_bytes(&self, line: &Line<'_>) -> Range<usize> {
         let columns = self.shown_columns();
         let byte = |column: Column| {
