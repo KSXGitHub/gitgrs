@@ -7,7 +7,7 @@ use egui::{
     text::{LayoutJob, TextFormat},
 };
 
-/// The widest texts have 80 columns, which fit in the dialog at this size.
+/// A line of 80 columns fits in the dialog at this size. A longer one is wrapped.
 const CODE_SIZE: f32 = 10.5;
 /// How far the paragraphs of a list are from the edge, and those of a list in it from them.
 const INDENTATION: f32 = 22.0;
