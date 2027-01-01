@@ -106,13 +106,23 @@ pub(crate) fn byte_at(text: &str, tab: usize, column: f32) -> usize {
     }
 }
 
-/// The column that a byte of the line is in.
-pub(crate) fn column_of(text: &str, tab: usize, byte: usize) -> usize {
-    let plain = plain_start(text, byte);
-    if plain >= byte {
+/// The column that a byte of the line is in, or `limit` if it is further to the right.
+pub(crate) fn column_of(text: &str, tab: usize, byte: usize, limit: usize) -> usize {
+    if plain_start(text, byte.min(limit)) == byte {
         return byte;
     }
-    columns(text.get(..byte).unwrap_or(text), tab)
+    let before = text.get(..byte).unwrap_or(text);
+    end_column(before, tab, limit).unwrap_or(limit)
+}
+
+/// The column after the last one of a line, unless that is beyond `limit`. It looks at no more
+/// of the line than that takes.
+pub(crate) fn end_column(text: &str, tab: usize, limit: usize) -> Option<usize> {
+    let Some(last) = cells_in(text, tab, 0..limit).last() else {
+        return text.is_empty().then_some(0);
+    };
+    let end = last.next_column();
+    (last.end == text.len() && end <= limit).then_some(end)
 }
 
 /// Where a line goes on in the next row so that no row is wider than `limit`. It breaks after

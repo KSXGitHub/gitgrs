@@ -115,9 +115,10 @@ fn a_pattern_has_to_be_valid() {
 
 proptest! {
     #[test]
-    fn every_link_is_a_part_of_the_text(text in "([é(.<:@a]|https://|mailto:){0,20}") {
+    fn links_are_parts_of_the_text_in_order(text in "([é(.<:@a]|https://|mailto:){0,20}") {
+        let custom = [custom("a+.", "first"), custom("[.@é]+", "second")];
         let mut end = 0;
-        for link in find_links(&text, &[]) {
+        for link in find_links(&text, &custom) {
             prop_assert!(end <= link.range.start && link.range.start < link.range.end);
             prop_assert!(text.get(link.range.clone()).is_some());
             end = link.range.end;

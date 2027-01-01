@@ -1,6 +1,7 @@
 use crate::testing::Stage;
 use gitgrs_fixture::Fixture;
 use pretty_assertions::assert_eq;
+use std::time::{Duration, Instant};
 use text_block_macros::text_block_fnl;
 
 const BEFORE: &str = text_block_fnl! {
@@ -90,4 +91,23 @@ fn a_diff_can_be_shown_side_by_side() {
     );
     assert_eq!(old.top(), new.top());
     assert!(old.left() < new.left());
+}
+
+/// Laying it out in every frame would take seconds for each.
+#[test]
+fn a_message_in_one_long_line_does_not_hold_up_the_window() {
+    let fixture = Fixture::new();
+    fixture.write("message", format!("Subject\n\n{}", "word ".repeat(400_000)));
+    fixture.git(["commit", "--quiet", "--allow-empty", "-F", "message"]);
+    let mut stage = Stage::open(&fixture);
+    stage.wait_until("more than one line", |stage| {
+        let texts = stage.texts();
+        texts.iter().filter(|text| text.contains("word")).count() > 1
+    });
+    let start = Instant::now();
+    for _ in 0..20 {
+        stage.frame();
+    }
+    let elapsed = start.elapsed();
+    assert!(elapsed < Duration::from_secs(5), "{elapsed:?}");
 }

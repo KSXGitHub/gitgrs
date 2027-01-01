@@ -186,6 +186,12 @@ impl Stage {
         found.rect
     }
 
+    /// Where each copy of a text is.
+    pub(crate) fn find_all(&self, text: &str) -> Vec<Rect> {
+        let found = self.shown.iter().filter(|shown| shown.text == text);
+        found.map(|shown| shown.rect).collect()
+    }
+
     /// Let something happen that no other method is for.
     pub(crate) fn send(&mut self, event: Event) {
         self.events.push(event);

@@ -1,6 +1,7 @@
 use crate::{env::WindowCommand, testing::Stage};
-use egui::{Key, Modifiers, vec2};
+use egui::{Key, Modifiers, Rect, vec2};
 use gitgrs_fixture::Fixture;
+use gitgrs_settings::TextDiffMode;
 use pretty_assertions::assert_eq;
 
 /// Files of 40 lines whose lines `changed` are different after the last commit. Returns the
@@ -70,6 +71,34 @@ fn an_option_is_kept_in_the_preferences() {
     let preferences = stage.files.preferences.get();
     assert!(preferences.diff.text.wrap);
     assert!(!preferences.diff.show_whole_file);
+}
+
+/// The old line takes more rows than the new one.
+#[test]
+fn two_columns_stay_side_by_side_when_a_line_is_wrapped() {
+    let fixture = Fixture::new();
+    fixture.commit_file(
+        "file",
+        format!("first {}\nend\n", "old ".repeat(100)),
+        "Begin",
+    );
+    fixture.commit_file("file", "first new\nend\n", "Change");
+    let mut stage = Stage::open(&fixture);
+    stage.files.preferences.update(|preferences| {
+        preferences.diff.mode = TextDiffMode::Split;
+        preferences.diff.text.wrap = true;
+    });
+    stage.wait_until("several lines of old words", |stage| {
+        let texts = stage.texts();
+        texts.iter().filter(|text| text.contains("old old")).count() > 2
+    });
+    stage.picture("wrapped");
+    let first = stage.find("first new");
+    let tops: Vec<_> = stage.find_all("end").iter().map(Rect::top).collect();
+    assert_eq!(tops.len(), 2);
+    assert_eq!(tops.first(), tops.last());
+    let fourth = first.top() + 3.0 * first.height();
+    assert!(tops.iter().all(|top| *top > fourth));
 }
 
 #[test]
