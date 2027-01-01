@@ -358,7 +358,7 @@ fn a_credential_helper_is_told_that_its_password_is_wrong() {
     try_fetch(&local, &session_with(script.clone())).expect("fetch");
     assert_eq!(
         script.questions(),
-        ["password of user again, also for the helpers"]
+        ["password of user again, also for the helpers"],
     );
     let asked = format!("protocol=http\nhost={}\n", server.address());
     let told = |password| format!("{asked}username=user\npassword={password}\n");
