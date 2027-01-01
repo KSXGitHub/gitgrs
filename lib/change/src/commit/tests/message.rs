@@ -1,8 +1,9 @@
-use super::resolved;
+use super::{request, resolved, run, show};
 use crate::{
-    ChangeError, HookOutcome, initial_message,
+    ChangeError, CommitRequest, HookOutcome, initial_message,
     testing::{copy, new_fixture, open},
 };
+use bstr::ByteSlice;
 use gitgrs_fixture::Fixture;
 use gitgrs_worker::Cancel;
 use pretty_assertions::assert_eq;
@@ -30,11 +31,43 @@ fn a_plain_commit_starts_with_nothing() {
 #[test]
 fn the_template_is_proposed_wherever_it_is() {
     let fixture = new_fixture();
-    fixture.write("doc/template", "\n\n# subject\n\nbody\n\n");
+    fixture.write("doc/template", "\n\nsubject\n\nbody\n\n");
     fixture.git(["config", "commit.template", "doc/template"]);
-    assert_eq!(text(&fixture, false), "# subject\n\nbody");
+    assert_eq!(text(&fixture, false), "subject\n\nbody\n");
     fs::remove_file(fixture.join("doc/template")).unwrap();
     assert_eq!(text(&fixture, false), "");
+}
+
+#[test]
+fn the_comments_of_a_template_and_a_hook_are_not_committed() {
+    for comment in ["#", "%"] {
+        let fixture = new_fixture();
+        let template = format!("\n{comment} Why?\n\nTicket: \n{comment} Which?\n");
+        fixture.write("template", &template);
+        fixture.git(["config", "commit.template", "template"]);
+        fixture.git(["config", "core.commentChar", comment]);
+        let script = r#"cp "$1" seen; { printf '%s\n' '% one' '# two' three; cat seen; } > "$1""#;
+        fixture.hook("prepare-commit-msg", script);
+        let reference = Fixture::empty_directory();
+        copy(&fixture, &reference);
+        reference.git(["commit", "--quiet", "--allow-empty"]);
+        let proposal = text(&fixture, false);
+        assert_eq!(fixture.read("seen").as_bstr(), template);
+        let request = CommitRequest {
+            allow_empty: true,
+            ..request(&proposal)
+        };
+        run(&fixture, &request).unwrap();
+        assert_eq!(show(&fixture, "%B|"), show(&reference, "%B|"));
+    }
+}
+
+#[test]
+fn amending_keeps_what_looks_like_a_comment_in_the_old_message() {
+    let fixture = new_fixture();
+    fixture.commit("first\n\n#4 is fixed");
+    fixture.hook("prepare-commit-msg", r#"echo '# guidance' >> "$1""#);
+    assert_eq!(text(&fixture, true), "first\n\n#4 is fixed\n");
 }
 
 #[test]
@@ -49,6 +82,10 @@ fn a_merge_proposes_its_message_without_the_list_of_conflicts() {
     fixture.git(["config", "core.commentChar", "%"]);
     fixture.write(".git/MERGE_MSG", "one\n% two\n# three\n");
     assert_eq!(text(&fixture, false), "one\n# three\n");
+    for mark in ["auto", ""] {
+        fixture.git(["config", "core.commentChar", mark]);
+        assert_eq!(text(&fixture, false), "one\n% two\n");
+    }
 }
 
 #[test]

@@ -3,21 +3,22 @@ use crate::{
     ChangeError, ChangeResult, HookName, HookOutcome,
     head::Head,
     hook::run_hook,
-    message::{decode, decode_configured, encode, tidy_message},
+    message::{decode, decode_configured, encode},
     unfinished::{self, MERGE_MSG, SQUASH_MSG},
 };
 use bstr::ByteSlice;
 use gitgrs_git::{CommitId, Repository, Role};
 use gitgrs_worker::Cancel;
-use gix::bstr::BString;
-use std::{ffi::OsString, fs};
+use std::{collections::HashSet, ffi::OsString, fs};
 
 /// What a commit dialog shows before the user types anything.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct InitialMessage {
+    /// The comments of a template or a hook are left out, because [`commit`](super::commit)
+    /// keeps every line that looks like one.
     pub text: String,
-    /// How the `prepare-commit-msg` hook went. If it failed, `text` is what it was
-    /// called with.
+    /// How the `prepare-commit-msg` hook went. If it failed, `text` is what it would be
+    /// without the hook.
     pub hook: HookOutcome,
 }
 
@@ -44,7 +45,7 @@ impl Source {
 
 /// Propose a message as `git commit` does: that of the commit to amend, the one
 /// that a merge or a cherry-pick left, or the template. The `prepare-commit-msg` hook
-/// can change each of them.
+/// can change each of them, and sees the comments as well.
 pub fn initial_message(
     repository: &Repository,
     amend: bool,
@@ -71,13 +72,15 @@ pub fn initial_message(
     );
     call.arguments.extend(source.arguments());
     let hook = run_hook(repository, call, cancel)?;
-    let text = match hook {
+    let prepared = match hook {
         HookOutcome::Passed { .. } => {
             let bytes = fs::read(&path).map_err(ChangeError::file(&path))?;
             decode_configured(&local, bytes.as_bstr())
         }
-        HookOutcome::Absent | HookOutcome::Failed(_) => text,
+        HookOutcome::Absent | HookOutcome::Failed(_) => text.clone(),
     };
+    let committed = if amend { text.as_str() } else { "" };
+    let text = without_comments(&local, &prepared, committed);
     Ok(InitialMessage { text, hook })
 }
 
@@ -92,10 +95,10 @@ fn proposal(local: &gix::Repository) -> ChangeResult<(String, Source)> {
     if let Some(merge) = unfinished::read(local, MERGE_MSG)? {
         let mut text = merge;
         text.extend_from_slice(&squash.unwrap_or_default());
-        return Ok((without_comments(local, &text), Source::Merge));
+        return Ok((decode_configured(local, text.as_bstr()), Source::Merge));
     }
     if let Some(squash) = squash {
-        return Ok((without_comments(local, &squash), Source::Squash));
+        return Ok((decode_configured(local, squash.as_bstr()), Source::Squash));
     }
     Ok(match template(local)? {
         Some(text) => (text, Source::Template),
@@ -103,20 +106,34 @@ fn proposal(local: &gix::Repository) -> ChangeResult<(String, Source)> {
     })
 }
 
-/// Git lists the conflicts in comments, which its editor leads to be removed.
-fn without_comments(local: &gix::Repository, message: &BString) -> String {
+/// Leave out the comments of a template, a hook or a merge, and the blank lines around
+/// the rest. A line that is in `committed` is no comment.
+fn without_comments(local: &gix::Repository, prepared: &str, committed: &str) -> String {
+    let mark = comment_mark(local);
+    let committed: HashSet<&str> = committed.lines().collect();
+    let kept: Vec<&str> = prepared
+        .lines()
+        .filter(|line| !line.starts_with(&mark) || committed.contains(line))
+        .collect();
+    let kept = kept.join("\n");
+    match kept.trim_matches('\n') {
+        "" => String::new(),
+        text => format!("{text}\n"),
+    }
+}
+
+/// What a comment in a message starts with.
+fn comment_mark(local: &gix::Repository) -> String {
     let config = local.config_snapshot();
-    let comment = ["core.commentString", "core.commentChar"]
+    let configured = ["core.commentString", "core.commentChar"]
         .iter()
         .find_map(|key| config.string(key))
-        .filter(|comment| !comment.is_empty())
-        .filter(|comment| comment != "auto")
-        .unwrap_or_else(|| "#".into());
-    let kept: Vec<&[u8]> = message
-        .lines()
-        .filter(|line| !line.starts_with(&comment))
-        .collect();
-    tidy_message(&decode_configured(local, kept.join(&b'\n').as_bstr()))
+        .filter(|mark| !mark.is_empty())
+        .filter(|mark| mark != "auto");
+    match configured {
+        Some(mark) => mark.to_str_lossy().into_owned(),
+        None => "#".to_owned(),
+    }
 }
 
 /// The file that `commit.template` names, if it can be read.
@@ -126,5 +143,5 @@ fn template(local: &gix::Repository) -> ChangeResult<Option<String>> {
     };
     let directory = local.workdir().unwrap_or(local.git_dir());
     let content = fs::read(directory.join(path)).ok();
-    Ok(content.map(|content| content.to_str_lossy().trim().to_owned()))
+    Ok(content.map(|content| content.to_str_lossy().into_owned()))
 }
