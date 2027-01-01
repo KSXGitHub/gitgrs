@@ -1,5 +1,6 @@
 use crate::{
-    CommitState, Inputs, Messages, Preferences, Projects, StoreError, Stored, WindowState,
+    CommitState, Inputs, Messages, PersonalWords, Preferences, Projects, StoreError, Stored,
+    WindowState,
     bookmarks::read_bookmarks,
     directories::{Directories, UnknownHome},
 };
@@ -13,6 +14,7 @@ pub struct Files {
     pub projects: Stored<Projects>,
     pub messages: Stored<Messages>,
     pub inputs: Stored<Inputs>,
+    pub words: Stored<PersonalWords>,
     pub window: Stored<WindowState>,
     pub commit: Stored<CommitState>,
 }
@@ -46,6 +48,7 @@ impl Files {
             projects: note(load_projects(directories), &mut errors),
             messages: load(data.join("messages.toml"), &mut errors),
             inputs: load(data.join("inputs.toml"), &mut errors),
+            words: load(data.join("words.toml"), &mut errors),
             window: load(state.join("window.toml"), &mut errors),
             commit: load(state.join("commit.toml"), &mut errors),
         };
@@ -58,6 +61,7 @@ impl Files {
             && self.projects.is_saved()
             && self.messages.is_saved()
             && self.inputs.is_saved()
+            && self.words.is_saved()
             && self.window.is_saved()
             && self.commit.is_saved()
     }
@@ -73,6 +77,7 @@ impl Files {
             self.projects.save(),
             self.messages.save(),
             self.inputs.save(),
+            self.words.save(),
             self.window.save(),
             self.commit.save(),
         ];

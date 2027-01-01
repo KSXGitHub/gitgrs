@@ -1,4 +1,5 @@
 use gitgrs_change::{ChangeResult, UserConfig};
+use gitgrs_spelling::Places;
 use std::{
     env,
     path::{Path, PathBuf},
@@ -10,6 +11,7 @@ pub(crate) struct User {
     pub(crate) home: PathBuf,
     /// The configuration file of git, unless it is the one that git would choose.
     pub(crate) config_file: Option<PathBuf>,
+    pub(crate) dictionaries: Places,
 }
 
 impl User {
@@ -18,6 +20,7 @@ impl User {
         Self {
             home: env::home_dir().unwrap_or_else(|| PathBuf::from("/")),
             config_file: None,
+            dictionaries: Places::of_user(),
         }
     }
 

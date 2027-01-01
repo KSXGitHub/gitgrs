@@ -1,14 +1,19 @@
 use crate::{dialog::focus_once, env::Env, text::Grid};
 use egui::{
     Color32, FontId, Id, Rect, ScrollArea, Stroke, TextBuffer, TextEdit, TextFormat, Ui,
-    text::LayoutJob, text_edit::TextEditOutput, vec2,
+    text::{CCursor, CCursorRange, LayoutJob},
+    text_edit::{TextEditOutput, TextEditState},
+    vec2,
 };
 use gitgrs_settings::{CommitPreferences, Margin};
 use gitgrs_text::{Margins, subject_end};
+use spelling::Spelling;
 use std::{
     ops::Range,
     sync::{Arc, LazyLock},
 };
+
+mod spelling;
 
 const ROWS: usize = 12;
 /// There is no bold font, so the subject is drawn twice this far apart.
@@ -20,6 +25,7 @@ static FIELD: LazyLock<Id> = LazyLock::new(|| Id::unique("commit message"));
 pub(super) struct Editor {
     pub(super) text: String,
     has_opened: bool,
+    spelling: Spelling,
 }
 
 /// How the parts of a message look.
@@ -91,6 +97,7 @@ impl Editor {
         Self {
             text,
             has_opened: false,
+            spelling: Spelling::default(),
         }
     }
 
@@ -121,6 +128,7 @@ impl Editor {
             let output = field.show(ui);
             self.paint_subject(ui, &output);
             paint_margin(ui, &output, &grid, env);
+            self.spelling.show(ui, &mut self.text, &output, env);
         });
     }
 
@@ -143,6 +151,15 @@ impl Editor {
         let ink = ui.visuals().text_color();
         painter.galley(position, Arc::clone(&output.galley), ink);
     }
+}
+
+/// Put the cursor into the field, before a character of the message.
+fn move_cursor(ui: &Ui, character: usize) {
+    let mut state = TextEditState::load(ui, *FIELD).unwrap_or_default();
+    let cursor = CCursor::new(character);
+    state.cursor.set_char_range(Some(CCursorRange::one(cursor)));
+    state.store(ui, *FIELD);
+    ui.memory_mut(|memory| memory.request_focus(*FIELD));
 }
 
 /// Draw a line where the body of a message has to end at the right.

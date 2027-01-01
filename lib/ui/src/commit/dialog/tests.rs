@@ -25,7 +25,11 @@ fn fixture() -> Fixture {
 
 /// The dialog, as soon as it can be used.
 fn dialog(fixture: &Fixture) -> Stage {
-    let mut stage = opened(fixture);
+    dialog_in(opened(fixture))
+}
+
+/// The dialog in a window that is on the changes.
+pub(super) fn dialog_in(mut stage: Stage) -> Stage {
     stage.click("Commit");
     stage.wait_for("Add signature");
     stage.frame();

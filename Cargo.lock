@@ -1849,6 +1849,7 @@ dependencies = [
  "gitgrs-raster",
  "gitgrs-remote",
  "gitgrs-settings",
+ "gitgrs-spelling",
  "gitgrs-text",
  "gitgrs-viewport",
  "gitgrs-watch",

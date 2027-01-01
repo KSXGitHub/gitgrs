@@ -1,7 +1,11 @@
-use super::{Page, date_format::DateFormatPicker};
+use super::{Page, date_format::DateFormatPicker, spelling::SpellingPicker};
 use gitgrs_settings::{Bounded, Margin, Preferences};
 
-pub(super) fn show(page: &mut Page<'_, '_>, date_format: &mut DateFormatPicker) {
+pub(super) fn show(
+    page: &mut Page<'_, '_>,
+    date_format: &mut DateFormatPicker,
+    spelling: &mut SpellingPicker,
+) {
     let commit = &page.env.preferences.commit;
     page.section("Commit message", |page| {
         show_margin(
@@ -16,6 +20,7 @@ pub(super) fn show(page: &mut Page<'_, '_>, date_format: &mut DateFormatPicker) 
             commit.body_margin,
             |preferences| &mut preferences.commit.body_margin,
         );
+        spelling.show(page);
     });
     page.section("Earlier messages to remember", |page| {
         page.number(

@@ -8,6 +8,7 @@ use date_format::DateFormatPicker;
 use egui::{Button, CornerRadius, DragValue, RichText, ScrollArea, Ui, vec2};
 use gitgrs_settings::{Bounded, Preferences};
 use scheme::SchemeSample;
+use spelling::SpellingPicker;
 
 mod commit;
 mod date_format;
@@ -16,6 +17,7 @@ mod general;
 mod history;
 mod interface;
 mod scheme;
+mod spelling;
 
 const WIDTH: f32 = 620.0;
 const HEIGHT: f32 = 520.0;
@@ -43,6 +45,7 @@ const TABS: [(Tab, &str); 5] = [
 struct PreferencesDialog {
     tab: Tab,
     date_format: DateFormatPicker,
+    spelling: SpellingPicker,
     sample: SchemeSample,
 }
 
@@ -50,6 +53,7 @@ pub(crate) fn show(env: &mut Env<'_>) {
     let dialog = PreferencesDialog {
         tab: Tab::default(),
         date_format: DateFormatPicker::new(&env.preferences.commit.date_format),
+        spelling: SpellingPicker::new(env),
         sample: SchemeSample::default(),
     };
     env.emit(Effect::Show(Box::new(dialog)));
@@ -188,7 +192,7 @@ impl Dialog for PreferencesDialog {
                     Tab::General => general::show(page),
                     Tab::Interface => interface::show(page, &mut self.sample),
                     Tab::History => history::show(page),
-                    Tab::Commit => commit::show(page, &mut self.date_format),
+                    Tab::Commit => commit::show(page, &mut self.date_format, &mut self.spelling),
                     Tab::Diff => diff::show(page),
                 }
             });

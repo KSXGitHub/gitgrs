@@ -27,6 +27,7 @@ pub use projects::{Project, Projects};
 pub use state::{CommitState, WindowState};
 pub use stored::{StoreError, Stored};
 pub use stored_path::StoredPath;
+pub use words::PersonalWords;
 
 mod bookmarks;
 mod bounded;
@@ -39,3 +40,4 @@ mod projects;
 mod state;
 mod stored;
 mod stored_path;
+mod words;

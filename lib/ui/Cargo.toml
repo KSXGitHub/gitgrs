@@ -25,6 +25,7 @@ gitgrs-patch-file.workspace = true
 gitgrs-picture.workspace = true
 gitgrs-remote.workspace = true
 gitgrs-settings.workspace = true
+gitgrs-spelling.workspace = true
 gitgrs-text.workspace = true
 gitgrs-viewport.workspace = true
 gitgrs-watch.workspace = true

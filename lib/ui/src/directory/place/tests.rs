@@ -13,6 +13,7 @@ fn user() -> User {
     User {
         home: HOME.into(),
         config_file: None,
+        dictionaries: gitgrs_spelling::Places::default(),
     }
 }
 
