@@ -14,6 +14,7 @@
 )]
 
 pub use bounded::Bounded;
+pub use directories::UnknownHome;
 pub use files::Files;
 pub use messages::{MessageLimits, Messages};
 pub use preferences::{
@@ -27,6 +28,7 @@ pub use stored::{StoreError, Stored};
 pub use stored_path::StoredPath;
 
 mod bounded;
+mod directories;
 mod files;
 mod messages;
 mod preferences;

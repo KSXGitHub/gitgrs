@@ -1,7 +1,10 @@
 use derive_more::{Display, Error};
+use gitgrs_host::{
+    FsCanonicalize, FsCopy, FsCreateDirAll, FsLock, FsReadToString, FsRemoveFile, FsRename,
+    FsSyncAll, Host,
+};
 use serde::{Serialize, de::DeserializeOwned};
 use std::{
-    fs::{self, File},
     io::{self, ErrorKind, Write},
     path::{Path, PathBuf},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
@@ -47,7 +50,7 @@ impl<Value: Clone + Default + DeserializeOwned + Serialize> Stored<Value> {
     /// then there is an error to show.
     #[must_use]
     pub fn load(file: PathBuf) -> (Self, Option<StoreError>) {
-        let (value, error) = match read(&file) {
+        let (value, error) = match read::<Host, _>(&file) {
             Ok(value) => (value, None),
             Err(error) => (Value::default(), Some(error)),
         };
@@ -86,21 +89,36 @@ impl<Value: Clone + Default + DeserializeOwned + Serialize> Stored<Value> {
     ///
     /// If the file cannot be written. The changes are lost then, but for this process.
     pub fn save(&self) -> Result<(), StoreError> {
+        self.save_on::<Host>()
+    }
+
+    fn save_on<Sys>(&self) -> Result<(), StoreError>
+    where
+        Sys: FsCanonicalize
+            + FsCopy
+            + FsCreateDirAll
+            + FsLock
+            + FsReadToString
+            + FsRemoveFile
+            + FsRename
+            + FsSyncAll,
+    {
         let error = |reason: io::Error| StoreError::new(self.file.clone(), &reason);
         let changes = std::mem::take(&mut self.state().unsaved);
         if changes.is_empty() {
             return Ok(());
         }
         if let Some(directory) = self.file.parent() {
-            fs::create_dir_all(directory).map_err(error)?;
+            Sys::create_dir_all(directory).map_err(error)?;
         }
         // Held until the end, so that no other process reads before this one has written.
-        let lock = File::create(self.file.with_added_extension("lock")).map_err(error)?;
-        lock.lock().map_err(error)?;
-        let mut value = match read::<Value>(&self.file) {
+        let lock = Sys::create(&self.file.with_added_extension("lock")).map_err(error)?;
+        Sys::lock(&lock).map_err(error)?;
+        let mut value = match read::<Sys, Value>(&self.file) {
             Ok(value) => value,
             Err(_) => {
-                fs::copy(&self.file, self.file.with_added_extension("broken")).map_err(error)?;
+                let copy = self.file.with_added_extension("broken");
+                Sys::copy(&self.file, &copy).map_err(error)?;
                 Value::default()
             }
         };
@@ -109,7 +127,7 @@ impl<Value: Clone + Default + DeserializeOwned + Serialize> Stored<Value> {
         }
         let text = toml::to_string_pretty(&value);
         let text = text.map_err(|reason| StoreError::new(self.file.clone(), &reason))?;
-        replace(&self.file, &text).map_err(error)
+        replace::<Sys>(&self.file, &text).map_err(error)
     }
 
     fn state(&self) -> MutexGuard<'_, State<Value>> {
@@ -118,8 +136,12 @@ impl<Value: Clone + Default + DeserializeOwned + Serialize> Stored<Value> {
     }
 }
 
-fn read<Value: Default + DeserializeOwned>(file: &Path) -> Result<Value, StoreError> {
-    match fs::read_to_string(file) {
+fn read<Sys, Value>(file: &Path) -> Result<Value, StoreError>
+where
+    Sys: FsReadToString,
+    Value: Default + DeserializeOwned,
+{
+    match Sys::read_to_string(file) {
         Ok(text) => {
             toml::from_str(&text).map_err(|reason| StoreError::new(file.to_owned(), &reason))
         }
@@ -129,14 +151,25 @@ fn read<Value: Default + DeserializeOwned>(file: &Path) -> Result<Value, StoreEr
 }
 
 /// Write the file whole or not at all.
-fn replace(file: &Path, text: &str) -> io::Result<()> {
+fn replace<Sys>(file: &Path, text: &str) -> io::Result<()>
+where
+    Sys: FsCanonicalize + FsRemoveFile + FsRename + FsSyncAll,
+{
     // A file that is a link, into a repository of dotfiles say, stays one.
-    let file = fs::canonicalize(file).unwrap_or_else(|_| file.to_owned());
+    let file = Sys::canonicalize(file).unwrap_or_else(|_| file.to_owned());
     let temporary = file.with_added_extension("new");
-    let mut output = File::create(&temporary)?;
+    let written = write::<Sys>(&temporary, text).and_then(|()| Sys::rename(&temporary, &file));
+    if written.is_err() {
+        // What went wrong before says more than a failure to tidy up.
+        let _ = Sys::remove_file(&temporary);
+    }
+    written
+}
+
+fn write<Sys: FsSyncAll>(file: &Path, text: &str) -> io::Result<()> {
+    let mut output = Sys::create(file)?;
     output.write_all(text.as_bytes())?;
-    output.sync_all()?;
-    fs::rename(temporary, file)
+    Sys::sync_all(&output)
 }
 
 #[cfg(test)]

@@ -11,6 +11,8 @@ use std::{
 };
 use tempfile::TempDir;
 
+mod failure;
+
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 struct Words {
     words: Vec<String>,
