@@ -2,7 +2,7 @@ pub use agent::start_agent;
 pub use daemon::Daemon;
 pub use http::{HttpServer, Options, Refusal, encode_base64};
 pub use prompt::Script;
-pub use ssh::{SshOptions, SshServer, new_key};
+pub use ssh::{Runs, SshOptions, SshServer, new_key};
 
 use command_extra::CommandExtra;
 use gitgrs_fixture::{Fixture, isolation};
