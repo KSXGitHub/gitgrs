@@ -98,15 +98,17 @@ fn a_cherry_pick_onto_another_branch_leaves_the_working_directory_alone() {
 fn the_bytes_of_the_message_and_their_encoding_are_kept() {
     let fixture = diverged();
     fixture.git(["switch", "--quiet", "theirs"]);
-    fixture.write("message", b"caf\xe9\n");
+    fixture.write("message", b"caf\xe9 \n\n\nencore\n");
     fixture.write("d", "1");
     fixture.git(["add", "d"]);
     let encoding = "i18n.commitEncoding=ISO-8859-1";
-    fixture.git(["-c", encoding, "commit", "--quiet", "--file=message"]);
+    let message = ["--cleanup=verbatim", "--file=message"];
+    fixture.git([&["-c", encoding, "commit", "--quiet"], &message[..]].concat());
     fixture.git(["switch", "--quiet", "main"]);
+    fixture.hook("commit-msg", r#"cat "$1" > seen"#);
     pick(&fixture, "theirs", &Destination::Head).unwrap();
-    let raw = fixture.git(["log", "-1", "--format=%e|%s"]);
-    assert_eq!(raw, "ISO-8859-1|café");
+    let raw = fixture.git(["log", "-1", "--format=%e|%B|"]);
+    assert_eq!(raw, "ISO-8859-1|café \n\n\nencore\n|");
 }
 
 #[test]
@@ -151,6 +153,22 @@ fn a_local_change_in_the_way_stops_a_cherry_pick() {
     let outcome = pick(&fixture, "theirs", &Destination::Head);
     assert!(matches!(outcome, Err(ChangeError::Collisions(_))));
     assert_eq!(state(&fixture, fixture.path()), before);
+}
+
+#[test]
+fn the_message_hook_can_change_a_cherry_pick_and_a_revert() {
+    let fixture = diverged();
+    let script = r#"printf '\nhook: %s \n\n\n' "$(cat "$1")" > "$1""#;
+    fixture.hook("commit-msg", script);
+    pick(&fixture, "theirs", &Destination::Head).unwrap();
+    let message = fixture.git(["log", "-1", "--format=%B|"]);
+    assert_eq!(message, "hook: Add c\n\nBecause.\n|");
+    undo(&fixture, "HEAD").unwrap();
+    let log = log(&fixture, "HEAD");
+    assert!(log.ends_with(&[
+        format!("{WHO}\tcherry-pick: hook: Add c"),
+        format!("{WHO}\trevert: hook: Revert \"hook: Add c\""),
+    ]));
 }
 
 #[test]

@@ -1,7 +1,7 @@
 use super::{CommitRequest, Committed, commit};
 use crate::{
     ChangeError, HookFailure, HookName, HookOutcome, Unfinished,
-    testing::{log, new_fixture, open, revision},
+    testing::{copy, log, new_fixture, open, revision},
 };
 use bstr::ByteSlice;
 use gitgrs_fixture::Fixture;
@@ -319,8 +319,12 @@ fn a_message_is_stored_in_the_configured_encoding() {
     let fixture = new_fixture();
     fixture.git(["config", "i18n.commitEncoding", "KOI8-R"]);
     stage(&fixture, "a", "1");
-    fixture.hook("commit-msg", r#"cp "$1" seen"#);
+    fixture.hook("commit-msg", r#"cp "$1" seen; echo >> "$1""#);
     run(&fixture, &request("Тема\n\nтекст")).unwrap();
+    assert_eq!(
+        log(&fixture, "HEAD"),
+        [format!("{WHO}\tcommit (initial): Тема")],
+    );
     let bytes = b"\xf4\xc5\xcd\xc1\n\n\xd4\xc5\xcb\xd3\xd4\n";
     assert_eq!(fixture.read("seen").as_bstr(), bytes.as_bstr());
     fixture.git(["config", "--unset", "i18n.commitEncoding"]);
@@ -391,8 +395,23 @@ fn a_hook_can_stage_more_and_change_the_message() {
     assert_eq!(show(&fixture, "%B"), "hook: subject");
     assert_eq!(
         log(&fixture, "HEAD").pop(),
-        Some(format!("{WHO}\tcommit (initial): subject")),
+        Some(format!("{WHO}\tcommit (initial): hook: subject")),
     );
+}
+
+#[test]
+fn what_a_hook_writes_is_cleaned_and_logged_as_by_git() {
+    let fixture = new_fixture();
+    stage(&fixture, "a", "1");
+    let script = r#"printf '\n\nhooked \n\n\n# %s\t\n\n' "$(cat "$1")" > "$1""#;
+    fixture.hook("commit-msg", script);
+    let reference = Fixture::empty_directory();
+    copy(&fixture, &reference);
+    reference.git(["commit", "--quiet", "--message=subject"]);
+    run(&fixture, &request("subject")).unwrap();
+    assert_eq!(show(&fixture, "%B|"), "hooked\n\n# subject\n|");
+    assert_eq!(show(&fixture, "%B|"), show(&reference, "%B|"));
+    assert_eq!(log(&fixture, "HEAD"), log(&reference, "HEAD"));
 }
 
 #[test]

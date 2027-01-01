@@ -2,7 +2,7 @@ use crate::{
     ChangeError, ChangeResult, Committed, Conflicts, Destination,
     conflict::Stopped,
     message,
-    place::{Addition, Advance, Place, after_merge},
+    place::{Addition, Advance, Log, Place, after_merge},
     reflog,
     three_way::merge_commits,
     transition::check,
@@ -95,7 +95,7 @@ pub fn merge(
         author: None,
         message: message::encode(&local, &text)?,
         // The words that git's own log has, which other programs look for.
-        log: format!("merge {name}: Merge made by the 'ort' strategy."),
+        log: Log::Fixed(format!("merge {name}: Merge made by the 'ort' strategy.")),
     };
     addition
         .commit(repository, &local, &place, cancel)

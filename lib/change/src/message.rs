@@ -10,22 +10,27 @@ use gix::filter::plumbing::encoding::{Encoding, convert};
 /// `#` stay.
 #[must_use]
 pub fn tidy_message(text: &str) -> String {
-    let mut tidied = String::with_capacity(text.len());
+    tidy(text.as_bytes()).to_string()
+}
+
+/// What [`tidy_message`] does, for a message in any encoding that a commit can have.
+pub(crate) fn tidy(message: &[u8]) -> BString {
+    let mut tidied = BString::default();
     let mut is_after_blank = false;
-    for line in text.split('\n') {
+    for line in message.split_str(b"\n") {
         // Git refuses a commit with a NUL in it.
-        let line = line.replace('\0', "");
-        let line = line.trim_end_matches([' ', '\t', '\r']);
+        let line = line.replace(b"\0", b"");
+        let line = line.trim_end_with(|character| matches!(character, ' ' | '\t' | '\r'));
         if line.is_empty() {
             is_after_blank = true;
             continue;
         }
         if is_after_blank && !tidied.is_empty() {
-            tidied.push('\n');
+            tidied.push(b'\n');
         }
         is_after_blank = false;
-        tidied.push_str(line);
-        tidied.push('\n');
+        tidied.extend_from_slice(line);
+        tidied.push(b'\n');
     }
     tidied
 }
@@ -79,7 +84,7 @@ fn is_trailer(line: &str) -> bool {
     })
 }
 
-/// The first line, which the logs of references quote.
+/// The first line.
 pub(crate) fn subject(message: &str) -> &str {
     message.lines().next().unwrap_or_default()
 }
@@ -92,6 +97,14 @@ pub(crate) struct Encoded {
     pub(crate) bytes: BString,
     /// What the commit says about it, unless it is UTF-8.
     pub(crate) encoding: Option<BString>,
+}
+
+impl Encoded {
+    /// What the logs of references quote.
+    pub(crate) fn subject(&self) -> String {
+        let encoding = self.encoding.as_ref().map(|label| label.as_bstr());
+        subject(&decode(self.bytes.as_bstr(), encoding)).to_owned()
+    }
 }
 
 pub(crate) fn encode(local: &gix::Repository, message: &str) -> ChangeResult<Encoded> {
