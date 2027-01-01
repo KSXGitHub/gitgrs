@@ -1,7 +1,7 @@
 use crate::{
     env::{Env, WindowCommand},
     icon::Icon,
-    widget::{elided, header_button, header_toggle, switcher},
+    widget::{elided, header_button, header_toggle, switcher, window_button},
 };
 use egui::{
     Align, Align2, FontId, Id, Layout, PointerButton, Rect, Response, Sense, Ui, UiBuilder, pos2,
@@ -170,7 +170,7 @@ fn window_buttons(ui: &mut Ui, env: &mut Env<'_>) {
     ];
     ui.spacing_mut().item_spacing.x = 4.0;
     for (icon, name, command) in buttons {
-        if header_button(ui, icon, name, env.theme).clicked() {
+        if window_button(ui, icon, name, env.theme).clicked() {
             env.command(command);
         }
     }
