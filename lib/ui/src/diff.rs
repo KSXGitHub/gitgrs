@@ -21,7 +21,7 @@ use gitgrs_git::{FileChange, GitError, Repository};
 use gitgrs_settings::{DiffText, TextDiffMode};
 use gitgrs_viewport::block_at;
 use gitgrs_worker::Stream;
-use std::sync::Arc;
+use std::{collections::VecDeque, sync::Arc};
 use step::{Cursor, Goal, Step};
 
 mod content;
@@ -62,7 +62,7 @@ pub(crate) struct DiffView {
     /// The change that the keyboard is at.
     cursor: Option<Cursor>,
     goal: Option<Goal>,
-    step: Option<Step>,
+    steps: VecDeque<Step>,
 }
 
 struct Source {
@@ -130,7 +130,7 @@ impl DiffView {
             active: None,
             cursor: None,
             goal: None,
-            step: None,
+            steps: VecDeque::new(),
         }
     }
 
@@ -152,6 +152,7 @@ impl DiffView {
         let files = files.into_iter().map(|file| FileBlock::new(file, are_open));
         self.files = files.collect();
         (self.cursor, self.goal) = (None, None);
+        self.steps.clear();
         self.count_lines(env);
     }
 

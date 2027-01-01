@@ -1,6 +1,9 @@
 //! A window without a window system, for tests.
 
-use crate::{App, Start, WindowCommand, WindowInfo, credentials::Questions, env::Env, user::User};
+use crate::{
+    App, Start, WindowCommand, WindowInfo, app::job_threads, credentials::Questions, env::Env,
+    user::User,
+};
 use egui::{
     Context, Event, Key, Modifiers, MouseWheelUnit, OutputCommand, PointerButton, Pos2, RawInput,
     Rect, Shape, TouchPhase, ViewportInfo, epaint::ClippedShape, pos2, vec2,
@@ -8,10 +11,14 @@ use egui::{
 use gitgrs_fixture::Fixture;
 use gitgrs_raster::{Frame, PixelSize, Rasterizer};
 use gitgrs_settings::{Activity, Files};
+use gitgrs_worker::Task;
 use std::{
     env, fs,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{
+        Arc,
+        mpsc::{self, RecvError, Sender},
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -26,6 +33,10 @@ pub(crate) struct Shown {
     pub(crate) text: String,
     pub(crate) rect: Rect,
 }
+
+/// Jobs that keep every thread busy.
+#[must_use]
+pub(crate) struct HeldJobs(Vec<(Sender<()>, Task<(), RecvError>)>);
 
 /// The time that the frames are drawn at.
 struct Clock {
@@ -209,6 +220,19 @@ impl Stage {
     /// Do something that a view would do in a frame.
     pub(crate) fn act(&mut self, act: impl FnOnce(&mut Env<'_>)) {
         self.app.act(act);
+    }
+
+    /// Let no job begin that is asked for from now on, until the result is dropped.
+    pub(crate) fn hold_jobs(&mut self) -> HeldJobs {
+        let mut held = HeldJobs(Vec::new());
+        self.act(|env| {
+            for _ in 0..job_threads().get() {
+                let (hold, released) = mpsc::channel();
+                let job = env.spawner.spawn(move |_, _| released.recv());
+                held.0.push((hold, job));
+            }
+        });
+        held
     }
 
     /// Draw one frame.

@@ -55,13 +55,13 @@ impl DiffView {
         }
         let command_alt = Modifiers::COMMAND | Modifiers::ALT;
         if pressed(command_alt, Key::ArrowUp) {
-            self.step = Some(Step::To(End::First));
+            self.steps.push_back(Step::To(End::First));
         } else if pressed(command_alt, Key::ArrowDown) {
-            self.step = Some(Step::To(End::Last));
+            self.steps.push_back(Step::To(End::Last));
         } else if pressed(Modifiers::ALT, Key::ArrowDown) {
-            self.step = Some(Step::Next);
+            self.steps.push_back(Step::Next);
         } else if self.can_go_back() && pressed(Modifiers::ALT, Key::ArrowUp) {
-            self.step = Some(Step::Previous);
+            self.steps.push_back(Step::Previous);
         }
     }
 
@@ -70,7 +70,8 @@ impl DiffView {
             .is_some_and(|cursor| cursor.file > 0 || cursor.block.is_some_and(|block| block > 0))
     }
 
-    /// Do the step that was asked for, and bring where it leads on screen.
+    /// Do the steps that were asked for, and bring where they lead on screen. A step waits
+    /// until the one before it has arrived.
     pub(super) fn move_cursor(&mut self, ends: &[u64], grid: &Grid, height: f32) {
         #[expect(
             clippy::cast_possible_truncation,
@@ -81,11 +82,17 @@ impl DiffView {
             top: self.scroll.top(),
             height: height as u64,
         };
-        if let Some(step) = self.step.take() {
+        loop {
+            if let Some(goal) = self.goal {
+                self.reach(goal, ends, grid, screen);
+            }
+            if self.goal.is_some() {
+                break;
+            }
+            let Some(step) = self.steps.pop_front() else {
+                break;
+            };
             self.take_step(step, ends, grid, screen);
-        }
-        if let Some(goal) = self.goal {
-            self.reach(goal, ends, grid, screen);
         }
         let cursor = self.cursor;
         for (index, file) in self.files.iter_mut().enumerate() {
@@ -141,8 +148,12 @@ impl DiffView {
 
     /// Put the cursor where it is to go if the file has been read, and have it read otherwise.
     fn reach(&mut self, goal: Goal, ends: &[u64], grid: &Grid, screen: Screen) {
-        let count = self.files.get(goal.file).and_then(FileBlock::block_count);
-        let Some(count) = count else {
+        let file = self.files.get(goal.file).filter(|file| file.is_open);
+        let Some(file) = file else {
+            self.goal = None;
+            return;
+        };
+        let Some(count) = file.block_count() else {
             // A file is read once it is on screen.
             let top = ends.get(goal.file).copied().unwrap_or_default();
             return self.scroll.jump(top);
