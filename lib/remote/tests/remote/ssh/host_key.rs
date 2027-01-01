@@ -1,6 +1,6 @@
 use super::{PASSWORD, Scene};
 use crate::support::{Script, SshOptions, new_key};
-use gitgrs_remote::{HostDecision, RemoteError};
+use gitgrs_remote::{Credentials, HostDecision, NoPrompt, RemoteError};
 use pretty_assertions::assert_eq;
 use russh::keys::{Algorithm, EcdsaCurve};
 use std::fs;
@@ -62,6 +62,61 @@ fn a_changed_key_of_a_server_is_an_error_whatever_the_configuration_says() {
     );
     assert_eq!(scene.server.events(), [""; 0]);
     assert_eq!(scene.script.questions(), [""; 0]);
+}
+
+#[test]
+fn a_revoked_key_is_an_error_even_if_the_server_is_known() {
+    let scene = Scene::with_unknown_host(PASSWORD, Script::default());
+    let known = scene.server.known_hosts_line(scene.server.host_key());
+    let lines = format!("{known}@revoked {known}");
+    scene.home.write(".ssh/known_hosts", lines);
+    let error = scene.fetch().expect_err("the key is revoked");
+    let expected = scene.home.path().join(".ssh/known_hosts");
+    assert!(
+        matches!(&error, RemoteError::HostKeyRevoked { file, line: 2, .. } if *file == expected),
+        "{error:?}",
+    );
+    assert_eq!(scene.server.events(), [""; 0]);
+    assert_eq!(scene.script.questions(), [""; 0]);
+}
+
+#[test]
+fn the_configuration_can_decide_about_an_unknown_server() {
+    let logins = Script::default().with_logins([("git", "right")]);
+    let scene = Scene::with_unknown_host(PASSWORD, logins);
+    let known_hosts = scene.home.path().join(".ssh/known_hosts");
+    scene.home.write(
+        ".ssh/config",
+        "HashKnownHosts no\nStrictHostKeyChecking yes\n",
+    );
+    let error = scene.fetch().expect_err("an unknown server");
+    assert!(
+        matches!(error, RemoteError::HostKeyRefused { .. }),
+        "{error:?}",
+    );
+    assert!(!known_hosts.exists());
+    assert_eq!(scene.script.questions(), [""; 0]);
+    scene.home.write(
+        ".ssh/config",
+        "HashKnownHosts no\nStrictHostKeyChecking accept-new\n",
+    );
+    scene.fetch().expect("accepted");
+    assert_eq!(
+        fs::read_to_string(known_hosts).expect("the file was created"),
+        scene.server.known_hosts_line(scene.server.host_key()),
+    );
+    assert_eq!(scene.script.questions(), ["password of git"]);
+}
+
+#[test]
+fn a_program_that_asks_nobody_trusts_no_unknown_server() {
+    let mut scene = Scene::with_unknown_host(PASSWORD, Script::default());
+    scene.session.credentials = Credentials::new(NoPrompt);
+    let error = scene.fetch().expect_err("nobody trusts the server");
+    assert!(
+        matches!(error, RemoteError::HostKeyRefused { .. }),
+        "{error:?}",
+    );
 }
 
 /// Without the preference, the server would show the kind that comes first, and

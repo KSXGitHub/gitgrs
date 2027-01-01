@@ -1,8 +1,9 @@
 mod command;
+mod complaint;
 mod host_key;
 
 use crate::support::{
-    Hooks, Script, SshOptions, SshServer, bare, environment, follower, new_key, noise, open,
+    Hooks, Runs, Script, SshOptions, SshServer, bare, environment, follower, new_key, noise, open,
     origin, ref_name, session_with, start_agent,
 };
 use gitgrs_fixture::Fixture;
@@ -26,6 +27,7 @@ const PASSWORD: SshOptions = SshOptions {
     is_old: false,
     is_silent_at_the_end: false,
     host_keys: Vec::new(),
+    runs: Runs::Everything,
 };
 
 /// A repository on a server, one that follows it, and the home directory of the
@@ -126,6 +128,20 @@ fn a_password_is_asked_until_it_is_right_and_then_remembered() {
             "password of git: true",
             &scene.upload_pack(),
         ],
+    );
+}
+
+#[test]
+fn a_remembered_password_that_has_changed_is_asked_for_again() {
+    let script = Script::default().with_logins([("git", "right"), ("git", "new")]);
+    let scene = Scene::new(PASSWORD, script);
+    scene.fetch().expect("fetch");
+    scene.server.change_password("new");
+    scene.fetch().expect("fetch with the new password");
+    scene.fetch().expect("fetch again");
+    assert_eq!(
+        scene.script.questions(),
+        ["password of git", "password of git again"],
     );
 }
 
@@ -345,18 +361,6 @@ fn a_server_without_version_two_is_understood() {
     scene.fetch().expect("fetch what is new");
     scene.assert_fetched();
     scene.follower.git(["rev-parse", "v1^{tag}"]);
-}
-
-#[test]
-fn a_missing_repository_is_reported_as_such() {
-    let scene = Scene::new(PASSWORD, Script::default().with_logins([("git", "right")]));
-    let url = scene.server.url("nowhere.git");
-    scene.follower.git(["remote", "set-url", "origin", &url]);
-    let error = scene.fetch().expect_err("there is no repository");
-    assert!(
-        matches!(&error, RemoteError::RepositoryNotFound { url: found } if *found == url),
-        "{error:?}",
-    );
 }
 
 #[test]

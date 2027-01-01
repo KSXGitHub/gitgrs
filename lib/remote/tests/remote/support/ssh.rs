@@ -46,11 +46,23 @@ pub struct SshOptions {
     pub is_silent_at_the_end: bool,
     /// What the server proves its identity with, in place of a new key.
     pub host_keys: Vec<PrivateKey>,
+    pub runs: Runs,
+}
+
+/// What happens to the commands of a user.
+#[derive(Clone, Copy, Default)]
+pub enum Runs {
+    #[default]
+    Everything,
+    /// A script in place of every command.
+    Only(&'static str),
+    Nothing,
 }
 
 struct State {
     directory: PathBuf,
     options: SshOptions,
+    password: Mutex<Option<&'static str>>,
     events: Mutex<Vec<String>>,
 }
 
@@ -78,6 +90,7 @@ impl SshServer {
         let config = Arc::new(config);
         let state = Arc::new(State {
             directory: directory.to_owned(),
+            password: Mutex::new(options.password),
             options,
             events: Mutex::default(),
         });
@@ -106,6 +119,11 @@ impl SshServer {
 
     pub fn port(&self) -> u16 {
         self.port
+    }
+
+    /// Take another password from now on.
+    pub fn change_password(&self, password: &'static str) {
+        *self.state.password.lock().expect("no panic") = Some(password);
     }
 
     /// The line of a `known_hosts` file about one of the keys of this server.
@@ -194,7 +212,8 @@ impl server::Handler for Visit {
     }
 
     async fn auth_password(&mut self, user: &str, password: &str) -> Result<Auth, Self::Error> {
-        let is_right = self.state.options.password == Some(password);
+        let expected = *self.state.password.lock().expect("no panic");
+        let is_right = expected == Some(password);
         self.state.note(format!("password of {user}: {is_right}"));
         Ok(if is_right {
             Auth::Accept
@@ -314,8 +333,12 @@ impl server::Handler for Visit {
     ) -> Result<(), Self::Error> {
         let command = String::from_utf8_lossy(command);
         self.state.note(format!("run {command}"));
+        let mut child = match self.state.options.runs {
+            Runs::Everything => self.run(&command),
+            Runs::Only(script) => self.run(script),
+            Runs::Nothing => return session.channel_failure(channel_id),
+        };
         session.channel_success(channel_id)?;
-        let mut child = self.run(&command);
         let (sender, receiver) = channel::<Vec<u8>>();
         self.inputs.insert(channel_id, sender);
         let mut input = child.stdin.take().expect("a pipe");

@@ -239,9 +239,7 @@ impl<'a> Login<'a> {
     fn try_password(&mut self) -> RemoteResult<AuthResult> {
         let name = format!("ssh://{}@{}", self.target.user, self.target.address);
         let credentials = &self.session.credentials;
-        let known = credentials.recall(&name);
-        let was_known = known.is_some();
-        let password = match known {
+        let password = match credentials.recall(&name) {
             Some(known) => known.password,
             None => self.ask_user(None)?,
         };
@@ -258,9 +256,8 @@ impl<'a> Login<'a> {
         if is_right {
             let user = self.target.user.clone();
             credentials.remember(&name, Credential { user, password });
-        } else if was_known {
-            credentials.forget(&name);
         } else {
+            credentials.forget(&name);
             self.has_refused = true;
         }
         Ok(result)
