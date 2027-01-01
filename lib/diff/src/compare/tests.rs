@@ -35,6 +35,15 @@ fn a_block_covers_the_lines_that_differ() {
 }
 
 #[test]
+fn the_lines_of_several_files_are_counted_together() {
+    let stat = |added, removed| LineStat { added, removed };
+    let sum = stat(1, 2).plus(stat(30, 40));
+    assert_eq!(sum, stat(31, 42));
+    assert_eq!(sum.total(), 73);
+    assert_eq!(stat(u32::MAX, 1).total(), u32::MAX);
+}
+
+#[test]
 fn equal_texts_have_no_blocks() {
     assert_eq!(blocks("a\nb", "a\nb", Whitespace::Compare), []);
     assert_eq!(blocks("", "", Whitespace::Compare), []);
@@ -72,7 +81,21 @@ fn whitespace_is_ignored_wherever_it_is() {
 fn a_block_follows_the_indentation() {
     let old = "fn a() {\n    x\n}\n\nfn c() {\n    x\n}\n";
     let new = "fn a() {\n    x\n}\n\nfn b() {\n    x\n}\n\nfn c() {\n    x\n}\n";
-    assert_eq!(blocks(old, new, Whitespace::Compare), [block(4..4, 4..8)]);
+    for whitespace in [Whitespace::Compare, Whitespace::Ignore] {
+        let found = blocks(old, new, whitespace);
+        assert_eq!(found, [block(4..4, 4..8)], "{whitespace:?}");
+        let found = blocks("if {\n  x\n}\n", "if {\n  y\n}\nif {\n  x\n}\n", whitespace);
+        assert_eq!(found, [block(0..0, 0..3)], "{whitespace:?}");
+    }
+}
+
+/// No two of these lines are equal, which a mistake in the table of lines would show only if
+/// there are many.
+#[test]
+fn many_different_lines_stay_different_without_their_whitespace() {
+    let all = |name| -> String { (0..1000).map(|index| format!("{name} {index}\n")).collect() };
+    let found = blocks(&all("old"), &all("new"), Whitespace::Ignore);
+    assert_eq!(found, [block(0..1000, 0..1000)]);
 }
 
 #[test]

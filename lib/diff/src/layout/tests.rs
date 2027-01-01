@@ -180,6 +180,7 @@ fn a_single_line_is_not_worth_a_fold() {
     ];
     assert_eq!(rows[..4], expected);
     assert_eq!(rows.last(), Some(&fold(1, 8, 4)));
+    assert_eq!(folded(2, &[])[0], fold(0, 0, 2));
 }
 
 #[test]
