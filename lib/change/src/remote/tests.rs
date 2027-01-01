@@ -218,3 +218,18 @@ fn a_rename_that_fails_half_way_is_taken_back() {
     rename_remote(&open(&fixture), &remote("origin/x"), &remote("origin")).unwrap_err();
     assert_eq!(facts(), before);
 }
+
+/// Nothing in the configuration of the repository itself names it.
+#[test]
+fn a_remote_of_another_configuration_file_takes_its_name() {
+    let fixture = cloned();
+    fixture.write(".git/more", "[remote \"shared\"]\n\turl = /shared\n");
+    fixture.git(["config", "include.path", "more"]);
+    let before = fixture.read(".git/config");
+    let outcome = add_remote(&open(&fixture), &remote("shared"), "/other".into());
+    assert!(
+        matches!(&outcome, Err(ChangeError::RemoteExists(name)) if *name == remote("shared")),
+        "{outcome:?}",
+    );
+    assert_eq!(fixture.read(".git/config"), before);
+}

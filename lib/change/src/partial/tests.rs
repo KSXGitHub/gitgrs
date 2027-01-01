@@ -63,9 +63,9 @@ fn staging_all_lines_leaves_the_file_clean() {
         FileMode::Regular,
     )
     .unwrap();
+    // This compares the stat data alone, which `git status` would bring up to date.
+    assert_eq!(fixture.git(["diff-files"]), "");
     assert_eq!(status(&fixture), "M  file");
-    let recorded = fixture.git(["ls-files", "--debug", "file"]);
-    assert!(!recorded.contains("size: 0"), "{recorded}");
 }
 
 #[test]
@@ -113,6 +113,16 @@ fn only_a_file_has_content_to_stage() {
     let hidden = ".git/hooks/pre-commit".into();
     let outcome = write_index_content(&open(&fixture), &hidden, None, b"", FileMode::Regular);
     assert!(matches!(outcome, Err(ChangeError::ForbiddenPath(_))));
+}
+
+#[test]
+fn no_file_takes_the_place_of_a_submodule() {
+    let fixture = committed("one\n");
+    let submodule = format!("160000,{},sub", fixture.git(["rev-parse", "HEAD"]));
+    fixture.git(["update-index", "--add", "--cacheinfo", &submodule]);
+    let outcome = write_worktree_content(&open(&fixture), &"sub".into(), None, b"x");
+    assert!(matches!(outcome, Err(ChangeError::Submodule(path)) if path == "sub".into()));
+    assert!(!fixture.join("sub").exists());
 }
 
 #[test]

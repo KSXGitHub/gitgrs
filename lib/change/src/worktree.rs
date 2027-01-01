@@ -433,3 +433,6 @@ where
     Sys::copy(content, &mut file)?;
     Ok(draft)
 }
+
+#[cfg(test)]
+mod tests;

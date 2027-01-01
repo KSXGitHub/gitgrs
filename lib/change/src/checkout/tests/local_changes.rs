@@ -7,7 +7,11 @@ use crate::{
 };
 use gitgrs_fixture::Fixture;
 use pretty_assertions::assert_eq;
-use std::{fs, os::unix::fs::symlink};
+use std::{
+    fs::{self, File},
+    os::unix::fs::symlink,
+    time::SystemTime,
+};
 
 #[test]
 fn a_switch_keeps_local_changes_to_other_files() {
@@ -94,6 +98,40 @@ fn a_switch_restores_a_file_that_the_user_deleted() {
     );
     fs::remove_dir_all(fixture.join("directory")).unwrap();
     assert_like_git(&fixture);
+}
+
+#[test]
+fn a_switch_protects_a_directory_that_took_the_place_of_a_file() {
+    let fixture = two_branches(
+        |fixture| fixture.write("path", "old"),
+        |fixture| fixture.write("path", "new"),
+    );
+    fs::remove_file(fixture.join("path")).unwrap();
+    fixture.write("path/mine", "by the user");
+    assert_eq!(
+        collisions(switch(&fixture, "other")),
+        [("path".to_owned(), LocalChange::Unstaged)],
+    );
+    assert_eq!(fixture.read("path/mine"), b"by the user");
+}
+
+/// Its content would have to go through the program of the user.
+#[test]
+fn a_switch_does_not_read_a_file_whose_stat_data_is_the_same() {
+    let fixture = two_branches(
+        |fixture| fixture.write("file", "old"),
+        |fixture| fixture.write("file", "new"),
+    );
+    let file = File::options().write(true).open(fixture.join("file"));
+    file.unwrap().set_modified(SystemTime::UNIX_EPOCH).unwrap();
+    fixture.git(["update-index", "--refresh"]);
+    fixture.write(".git/info/attributes", "file filter=witness\n");
+    let witness = fixture.join(".git/witness");
+    let program = format!("touch '{}'; cat", witness.display());
+    fixture.git(["config", "filter.witness.clean", &program]);
+    switch(&fixture, "other").unwrap();
+    assert_eq!(fixture.read("file"), b"new");
+    assert!(!witness.exists());
 }
 
 #[test]

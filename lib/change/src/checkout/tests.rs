@@ -118,6 +118,7 @@ fn a_switch_converts_line_endings_encodings_and_filtered_files() {
     fixture.write("text.crlf", "one\r\ntwo\r\n");
     fixture.write("text.utf16", b"\xff\xfeh\0i\0");
     fixture.write("text.loud", "HELLO");
+    symlink("nowhere", fixture.join("link.loud")).unwrap();
     fixture.commit("other");
     fixture.git(["switch", "--quiet", "main"]);
 

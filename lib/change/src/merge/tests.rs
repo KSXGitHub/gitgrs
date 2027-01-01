@@ -9,7 +9,7 @@ use gitgrs_worker::Cancel;
 use pretty_assertions::assert_eq;
 use std::{
     fs::{self, Permissions},
-    os::unix::fs::PermissionsExt,
+    os::unix::fs::{PermissionsExt, symlink},
 };
 
 mod like_git;
@@ -392,16 +392,19 @@ fn conflicts_that_cannot_be_recorded_are_taken_back() {
     }
 }
 
-/// Each branch moves the submodule `s` to another commit, and adds a program `p`.
+/// Each branch moves the submodule `s` to another commit, and adds a program `p` and a
+/// link `l`.
 #[test]
-fn conflicts_know_submodules_and_programs() {
+fn conflicts_know_submodules_programs_and_links() {
     let fixture = new_fixture();
     let commit_both = |digit: &str| {
         let submodule = format!("160000,{},s", digit.repeat(40));
         fixture.git(["update-index", "--add", "--cacheinfo", &submodule]);
         fixture.write("p", digit);
         fs::set_permissions(fixture.join("p"), Permissions::from_mode(0o755)).unwrap();
-        fixture.git(["add", "p"]);
+        fs::remove_file(fixture.join("l")).ok();
+        symlink(digit, fixture.join("l")).unwrap();
+        fixture.git(["add", "p", "l"]);
         fixture.git(["commit", "--quiet", "--message", digit]);
     };
     fixture.commit_file("a", "1", "first");
@@ -415,18 +418,12 @@ fn conflicts_know_submodules_and_programs() {
     let described: Vec<_> = ours
         .map(|version| (version.path.to_string(), version.mode, version.source))
         .collect();
-    let blob = revision(&fixture, "main:p").object_id();
+    let blob = |name| Source::Blob(revision(&fixture, name).object_id().into());
+    let submodule = Source::Commit(commit_id(&"1".repeat(40)));
     let expected = [
-        (
-            "p".to_owned(),
-            FileMode::Executable,
-            Source::Blob(blob.into()),
-        ),
-        (
-            "s".to_owned(),
-            FileMode::Submodule,
-            Source::Commit(commit_id(&"1".repeat(40))),
-        ),
+        ("l".to_owned(), FileMode::Symlink, blob("main:l")),
+        ("p".to_owned(), FileMode::Executable, blob("main:p")),
+        ("s".to_owned(), FileMode::Submodule, submodule),
     ];
     assert_eq!(described, expected);
 }

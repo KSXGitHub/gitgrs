@@ -255,6 +255,21 @@ fn untracked_files_that_git_saved_come_back() {
     assert_eq!(snapshot(&fixture, fixture.path()), before);
 }
 
+#[test]
+fn untracked_files_come_back_even_if_another_file_has_a_conflict() {
+    let fixture = changed();
+    fixture.write("dir/untracked", "1\n");
+    fixture.git(["stash", "push", "--quiet", "--include-untracked"]);
+    fixture.commit_file("a", "9\n", "another a");
+    let outcome = pop(&fixture, &newest(&fixture));
+    assert!(
+        matches!(outcome, Ok(StashOutcome::Conflicts(_))),
+        "{outcome:?}",
+    );
+    assert_eq!(fixture.read("dir/untracked"), b"1\n");
+    assert!(!list(&fixture).is_empty());
+}
+
 /// Drop each of three stashes, here and with git.
 #[test]
 fn a_dropped_stash_leaves_the_list_that_git_would() {
