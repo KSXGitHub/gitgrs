@@ -58,6 +58,8 @@ fn tracking_prefix(remote: &RemoteName) -> BString {
 
 /// Replace the URL that the configuration holds for a remote, before any
 /// `url.<base>.insteadOf` applies to it. A URL for pushing alone stays.
+///
+/// It fails with [`ChangeError::SeveralUrls`] if there is more than one to replace.
 pub fn set_remote_url(
     repository: &Repository,
     remote: &RemoteName,
@@ -66,7 +68,11 @@ pub fn set_remote_url(
     let url = check_url(url)?;
     let mut config = lock_local(&repository.local())?;
     refuse_missing(&config, remote)?;
-    Section::of_remote(remote).set(&mut config, "url", url)?;
+    let section = Section::of_remote(remote);
+    if section.count(&config, "url") > 1 {
+        return Err(ChangeError::SeveralUrls(remote.clone()));
+    }
+    section.set(&mut config, "url", url)?;
     config.commit()?;
     Ok(())
 }

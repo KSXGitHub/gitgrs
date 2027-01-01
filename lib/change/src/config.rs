@@ -211,6 +211,13 @@ impl<'name> Section<'name> {
         set(config, self.key(key), value)
     }
 
+    /// How many values a key has in all the sections of this name.
+    pub(crate) fn count(self, config: &File, key: &'static str) -> usize {
+        config
+            .raw_values_by(self.kind, Some(self.name), key)
+            .map_or(0, |values| values.len())
+    }
+
     pub(crate) fn unset(self, config: &mut File, key: &'static str) -> ChangeResult<()> {
         unset(config, self.key(key))
     }

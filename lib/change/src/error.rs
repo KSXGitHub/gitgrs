@@ -98,6 +98,9 @@ pub enum ChangeError {
     NotTracked(RefName),
     #[display("a remote needs a URL")]
     EmptyUrl,
+    #[display("the remote {_0} has several URLs; delete all but one from the configuration first")]
+    #[error(ignore)]
+    SeveralUrls(RemoteName),
     #[display("{_0} is no configuration key")]
     #[error(ignore)]
     InvalidKey(String),

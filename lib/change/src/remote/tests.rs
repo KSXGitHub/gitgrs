@@ -112,6 +112,23 @@ fn the_url_is_set_as_it_is_written_whatever_replaces_it() {
     );
 }
 
+/// Git refuses to set one, as it fetches from the first and pushes to all of them.
+#[test]
+fn one_url_does_not_replace_several() {
+    let fixture = cloned();
+    fixture.git(["config", "--add", "remote.origin.url", "/mirror"]);
+    let config = fixture.read(".git/config");
+    let arguments = ["remote", "set-url", "origin", "/new"];
+    let theirs = fixture.try_git_in(fixture.path(), arguments);
+    assert!(!theirs.status.success());
+    let ours = set_remote_url(&open(&fixture), &remote("origin"), b"/new".into());
+    assert!(
+        matches!(&ours, Err(ChangeError::SeveralUrls(name)) if *name == remote("origin")),
+        "{ours:?}",
+    );
+    assert_eq!(fixture.read(".git/config"), config);
+}
+
 #[test]
 fn renaming_a_remote_moves_everything_that_names_it() {
     for name in ["upstream", "origin/mirror", "orig"] {
