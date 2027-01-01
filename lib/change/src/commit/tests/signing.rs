@@ -109,6 +109,7 @@ fn the_signature_of_ssh_is_one_that_git_accepts() {
         signers.to_str().unwrap(),
     ]);
     fixture.git(["config", "gpg.format", "ssh"]);
+    fixture.git(["config", "gpg.ssh.program", "ssh-keygen"]);
     fixture.git(["config", "user.signingKey", key.to_str().unwrap()]);
     run(&fixture, &signed("subject")).unwrap();
     fixture.git(["verify-commit", "HEAD"]);
