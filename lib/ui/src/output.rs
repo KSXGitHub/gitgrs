@@ -17,7 +17,9 @@ use gitgrs_highlight::{Colour, Span};
 use gitgrs_text::{Link, find_links};
 use std::{
     collections::{BTreeSet, HashSet},
+    iter::Peekable,
     ops::Range,
+    slice::Iter,
     sync::Arc,
 };
 
@@ -270,6 +272,16 @@ struct Paint {
     colour: Color32,
 }
 
+/// The part that covers a byte. Those that end before it are gone afterwards.
+fn take_covering<'row>(
+    parts: &mut Peekable<Iter<'row, Paint>>,
+    byte: usize,
+) -> Option<&'row Paint> {
+    while parts.next_if(|part| part.range.end <= byte).is_some() {}
+    let next = parts.peek().copied();
+    next.filter(|part| part.range.contains(&byte))
+}
+
 /// The colours of a row from its start on. `links` are on top of `runs`, and both are in
 /// order.
 fn spans(runs: &[Paint], links: &[Paint], plain: Color32) -> Vec<Span> {
@@ -277,16 +289,15 @@ fn spans(runs: &[Paint], links: &[Paint], plain: Color32) -> Vec<Span> {
     let edges = parts.flat_map(|part| [part.range.start, part.range.end]);
     let edges: BTreeSet<usize> = edges.chain([0]).collect();
     let after = edges.iter().skip(1);
-    let parts = edges.iter().zip(after).map(|(start, end)| {
-        let covers = |part: &&Paint| part.range.contains(start);
-        let paint = links
-            .iter()
-            .find(covers)
-            .or_else(|| runs.iter().find(covers));
+    // A row may have a hundred thousand runs, so that each is only looked at once.
+    let (mut runs, mut links) = (runs.iter().peekable(), links.iter().peekable());
+    let parts = edges.iter().zip(after).map(|(&start, end)| {
+        let run = take_covering(&mut runs, start);
+        let paint = take_covering(&mut links, start).or(run);
         let colour = paint.map(|paint| paint.colour).unwrap_or(plain);
         let [red, green, blue, _] = colour.to_array();
         Span {
-            length: u32::try_from(end.saturating_sub(*start)).unwrap_or(u32::MAX),
+            length: u32::try_from(end.saturating_sub(start)).unwrap_or(u32::MAX),
             colour: Colour([red, green, blue]),
             is_bold: false,
             is_italic: false,
