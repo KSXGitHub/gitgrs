@@ -180,7 +180,6 @@ impl Running {
         })
     }
 
-    /// Wait until the program ends.
     pub(super) fn wait(&mut self) -> RemoteResult<ExitStatus> {
         loop {
             if let Some(status) = self.child.try_wait().map_err(gix::Error::from_error)? {

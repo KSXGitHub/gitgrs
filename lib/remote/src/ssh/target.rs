@@ -134,7 +134,6 @@ impl Target {
         self.settings.is_on("hashknownhosts")
     }
 
-    /// The files of the private keys to try.
     pub(super) fn identity_files(&self) -> Vec<PathBuf> {
         let configured = self
             .settings

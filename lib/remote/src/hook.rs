@@ -15,7 +15,6 @@ pub trait HookRunner: Send + Sync {
     fn run(&self, call: &HookCall) -> io::Result<HookOutcome>;
 }
 
-/// A hook to run.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HookCall {
     /// The repository that the hook belongs to.
@@ -38,7 +37,6 @@ pub struct HookOutcome {
 }
 
 impl HookOutcome {
-    /// The outcome of a hook that does not exist.
     #[must_use]
     pub fn absent() -> Self {
         Self {

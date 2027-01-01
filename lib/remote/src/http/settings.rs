@@ -22,7 +22,6 @@ const USER_AGENT: &str = concat!("gitgrs/", env!("CARGO_PKG_VERSION"));
 /// What the configuration says about connections to one URL.
 pub(super) struct Settings {
     pub config: Config,
-    /// The headers of `http.extraHeader`.
     pub extra_headers: Vec<(String, String)>,
     pub follow_redirects: FollowRedirects,
 }

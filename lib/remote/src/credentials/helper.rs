@@ -36,7 +36,7 @@ pub(super) enum HelperAnswer {
         receipt: NextAction,
     },
     Nothing,
-    /// One of them wants nobody else to be asked, the user included.
+    /// One of them said that nobody else is to be asked, the user included.
     Quit,
 }
 
@@ -61,7 +61,6 @@ impl Helpers {
         })
     }
 
-    /// Whether there are any.
     pub(super) fn are_configured(&self) -> bool {
         !self.programs.is_empty()
     }

@@ -17,7 +17,6 @@ const CONNECT_LIMIT: Duration = Duration::from_secs(30);
 /// progress, and git's own keeps the connection alive with empty packets.
 pub(crate) const SILENCE_LIMIT: Duration = Duration::from_mins(5);
 
-/// A host and a port.
 #[derive(Clone, Debug, Display, Eq, PartialEq)]
 #[display("{host}:{port}")]
 pub(crate) struct Address {

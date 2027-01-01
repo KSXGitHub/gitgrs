@@ -135,7 +135,6 @@ impl Upload {
     }
 }
 
-/// The head of the response to `upload`.
 pub(super) fn head(upload: Arc<Mutex<Upload>>) -> Part {
     Part::pending(move || {
         let mut upload = upload.lock().unwrap_or_else(PoisonError::into_inner);
@@ -144,7 +143,6 @@ pub(super) fn head(upload: Arc<Mutex<Upload>>) -> Part {
     })
 }
 
-/// The body of the response to `upload`.
 pub(super) fn body(upload: Arc<Mutex<Upload>>) -> Part {
     Part::pending(move || {
         let mut upload = upload.lock().unwrap_or_else(PoisonError::into_inner);

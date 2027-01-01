@@ -141,7 +141,7 @@ fn list_refs(
             line.extend_from_slice(b" symref-target:");
             line.extend_from_slice(target.as_bstr());
         }
-        // A symbolic ref that leads nowhere is not worth telling.
+        // A symbolic ref that leads nowhere is left out.
         let Ok(id) = reference.follow_to_object() else {
             continue;
         };

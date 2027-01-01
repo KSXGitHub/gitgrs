@@ -40,12 +40,9 @@ pub struct PushOptions {
 /// Update the refs of `remote` as `specs` say, and the remote-tracking branches
 /// that follow them.
 ///
-/// A remote may have several URLs for pushing. There is one attempt for each of
-/// them, and one that fails does not keep the others from being made. A push that
-/// is cancelled after the first of them ends with the attempt that was cancelled.
-///
-/// A ref that cannot be updated is not an error: [`PushReport::refs`] says so for
-/// each one.
+/// There is one attempt for each URL that the remote has for pushing, whether the
+/// others fail or not. The last one is the one that was cancelled, if any was. A ref
+/// that cannot be updated is not an error, but is in [`PushReport::refs`].
 pub fn push(
     repository: &Repository,
     remote: &RemoteName,
