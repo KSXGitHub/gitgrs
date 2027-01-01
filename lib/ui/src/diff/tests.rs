@@ -60,6 +60,20 @@ fn the_rest_of_a_file_is_folded_until_it_is_asked_for() {
 }
 
 #[test]
+fn every_file_is_folded_at_once() {
+    let fixture = Fixture::new();
+    change_lines(&fixture, &["one", "two"], &[20]);
+    let mut stage = Stage::open(&fixture);
+    stage.wait_for("Expand all");
+    stage.key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Plus);
+    stage.wait_for("one after 20");
+    stage.wait_for("two after 20");
+    stage.key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Minus);
+    stage.wait_for("Expand all");
+    assert!(!stage.shows("one after 20") && !stage.shows("two after 20"));
+}
+
+#[test]
 fn an_option_is_kept_in_the_preferences() {
     let (_fixture, mut stage, id) = with_one_change();
     choose(&mut stage, &id, "Two columns");

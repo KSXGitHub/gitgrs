@@ -1,6 +1,8 @@
-use crate::testing::Stage;
+use crate::{Start, StartSelection, testing::Stage};
 use egui::{Key, Modifiers};
 use gitgrs_fixture::Fixture;
+use gitgrs_settings::RefOrder;
+use pretty_assertions::assert_eq;
 
 /// `main` and the branch `side`, which was merged, and `old` from the first commit.
 fn fixture() -> Fixture {
@@ -80,4 +82,156 @@ fn the_columns_have_titles_on_demand() {
     stage.settled_picture("column-titles");
     assert!(stage.find("Subject").bottom() < stage.find("Merge side").top());
     assert!(stage.find("Merge side").top() > row.top());
+}
+
+#[test]
+fn a_search_starts_with_what_is_typed() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    stage.write(" ");
+    assert!(!stage.shows("Filter…"));
+    stage.write("s");
+    stage.write("ide");
+    stage.wait_for("1 of 1");
+    assert!(stage.shows("side"));
+}
+
+#[test]
+fn nothing_is_searched_behind_a_dialog() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    stage.key(Modifiers::COMMAND, Key::Questionmark);
+    stage.wait_for("Keyboard Shortcuts");
+    stage.write("s");
+    stage.key(Modifiers::COMMAND, Key::F);
+    stage.key(Modifiers::NONE, Key::Escape);
+    stage.wait_until("the dialog to close", |stage| {
+        !stage.shows("Keyboard Shortcuts")
+    });
+    assert!(!stage.shows("Filter…"));
+}
+
+#[test]
+fn the_filter_has_a_shortcut() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    let command_shift = Modifiers::COMMAND | Modifiers::SHIFT;
+    stage.key(command_shift, Key::F);
+    assert!(stage.shows("Paths"));
+    stage.key(command_shift, Key::F);
+    assert!(!stage.shows("Paths"));
+}
+
+fn current_branch(fixture: &Fixture) -> String {
+    fixture.git(["branch", "--show-current"])
+}
+
+#[test]
+fn a_double_click_checks_out_a_branch() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    stage.double_click("side");
+    stage.wait_for("“side” is checked out.");
+    assert_eq!(current_branch(&fixture), "side");
+}
+
+#[test]
+fn a_double_click_leaves_the_checked_out_branch_alone() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    stage.double_click("main");
+    stage.wait_for("Merge side");
+    assert!(!stage.shows("Checkout “main”"));
+}
+
+#[test]
+fn a_double_click_on_a_remote_branch_asks_for_the_name_of_the_local_one() {
+    let origin = fixture();
+    let fixture = Fixture::new();
+    let url = origin.path().to_str().expect("a temporary directory");
+    fixture.git(["pull", "--quiet", url, "main"]);
+    fixture.git(["remote", "add", "origin", url]);
+    fixture.git(["fetch", "--quiet", "origin"]);
+    let mut stage = Stage::start(Start {
+        repository: Some(fixture.path().to_owned()),
+        selection: StartSelection::Ref("origin/side".into()),
+        ..Start::default()
+    });
+    stage.wait_for("side");
+    stage.double_click("side");
+    stage.wait_for("Checkout Remote Branch");
+}
+
+/// The tags are under a header that is closed at first.
+#[test]
+fn a_ref_of_the_command_line_can_be_seen_in_the_sidebar() {
+    let fixture = fixture();
+    let mut stage = Stage::start(Start {
+        repository: Some(fixture.path().to_owned()),
+        selection: StartSelection::Ref("v1".into()),
+        ..Start::default()
+    });
+    stage.wait_for("Merge side");
+    let tags = stage.find("Tags");
+    let tag = stage
+        .find_all("v1")
+        .into_iter()
+        .find(|tag| tag.left() < 200.0);
+    assert!(tag.expect("the tag is in the sidebar").top() > tags.bottom());
+}
+
+#[test]
+fn a_preference_changes_the_lists_at_once() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    let is_old_first = |stage: &Stage| {
+        let top = |name| stage.find(name).top();
+        top("old") < top("side")
+    };
+    assert!(!is_old_first(&stage));
+    stage.files.preferences.update(|preferences| {
+        preferences.history.ref_order = RefOrder::Name;
+    });
+    stage.wait_until("the order to change", is_old_first);
+}
+
+#[test]
+fn the_upstream_joins_the_branch_as_soon_as_it_is_wanted() {
+    let fixture = fixture();
+    fixture.git(["switch", "--quiet", "old"]);
+    fixture.git(["branch", "--quiet", "--set-upstream-to", "main"]);
+    let mut stage = Stage::open(&fixture);
+    stage.files.preferences.update(|preferences| {
+        preferences.history.show_upstream = false;
+    });
+    stage.wait_until("the commits of one branch", |stage| {
+        stage.shows("Add the first file") && !stage.shows("Merge side")
+    });
+    stage.files.preferences.update(|preferences| {
+        preferences.history.show_upstream = true;
+    });
+    stage.wait_for("Merge side");
+}
+
+#[test]
+fn a_branch_without_an_upstream_is_neither_ahead_nor_behind() {
+    let fixture = fixture();
+    fixture.git(["branch", "--quiet", "--set-upstream-to", "main", "old"]);
+    let mut stage = opened(&fixture);
+    stage.wait_for("3 behind");
+    fixture.git(["branch", "--unset-upstream", "old"]);
+    stage.key(Modifiers::COMMAND, Key::R);
+    stage.wait_until("the mark to go", |stage| !stage.shows("3 behind"));
+}
+
+#[test]
+fn a_stash_says_what_is_in_it() {
+    let fixture = fixture();
+    fixture.write("one.txt", "changed\n");
+    fixture.git(["stash", "push", "--quiet", "--message", "An idea"]);
+    let mut stage = opened(&fixture);
+    stage.double_click("Stash");
+    stage.wait_for("stash@{0}");
+    stage.hover("stash@{0}");
+    stage.wait_for("On main: An idea");
 }

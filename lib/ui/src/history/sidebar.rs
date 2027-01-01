@@ -31,6 +31,8 @@ pub(crate) enum Section {
 pub(crate) struct Row {
     pub(crate) key: RowKey,
     pub(crate) label: String,
+    /// What there is to say about it while the pointer is over it.
+    pub(crate) hint: Option<String>,
     /// How many headers it is under.
     pub(crate) depth: u8,
     /// Whether the rows under a header are shown. Nothing for a row that is no header.
@@ -82,8 +84,14 @@ pub(crate) fn rows(snapshot: &RefSnapshot, arrangement: &Arrangement) -> Vec<Row
     builder.section(Section::Tags, |builder| builder.refs(RefKind::Tag, 1));
     builder.section(Section::Stashes, |builder| {
         for stash in &builder.snapshot.stashes {
-            let label = format!("stash@{{{}}}", stash.index);
-            builder.leaf(RowKey::Stash(stash.index), label, 1);
+            builder.rows.push(Row {
+                key: RowKey::Stash(stash.index),
+                label: format!("stash@{{{}}}", stash.index),
+                hint: Some(stash.message.clone()),
+                depth: 1,
+                is_open: None,
+                is_marked: false,
+            });
         }
     });
     builder.rows
@@ -94,6 +102,7 @@ impl<'snapshot> Builder<'snapshot> {
         self.rows.push(Row {
             key,
             label,
+            hint: None,
             depth,
             is_open: None,
             is_marked: false,
@@ -116,6 +125,7 @@ impl<'snapshot> Builder<'snapshot> {
         let header = Row {
             key: RowKey::Section(section),
             label: section.name().to_owned(),
+            hint: None,
             depth: 0,
             is_open: None,
             is_marked: false,
@@ -143,6 +153,7 @@ impl<'snapshot> Builder<'snapshot> {
     fn remote(&mut self, remote: RemoteName) {
         let header = Row {
             label: remote.to_string(),
+            hint: None,
             depth: 1,
             is_open: None,
             is_marked: self.arrangement.main_remote.as_ref() == Some(&remote),
@@ -165,6 +176,7 @@ impl<'snapshot> Builder<'snapshot> {
             let branch = reference.name.branch();
             self.rows.push(Row {
                 label: reference.name.short().to_string(),
+                hint: None,
                 depth,
                 is_open: None,
                 is_marked: branch.is_some() && branch.as_ref() == checked_out,

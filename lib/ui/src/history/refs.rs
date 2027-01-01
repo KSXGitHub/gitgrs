@@ -1,10 +1,12 @@
 use super::{
     sidebar::{Arrangement, Row, RowKey, Section, rows},
-    sidebar_view::Sidebar,
+    sidebar_view::{HEIGHT, Sidebar, SidebarAction},
 };
 use crate::{env::Env, repository::Opened, scroll::Scroll};
 use egui::{Rect, Response, Ui};
-use gitgrs_git::{Divergence, GitError, RefName, RefSnapshot, Repository};
+use gitgrs_git::{Divergence, GitError, Ref, RefKind, RefName, RefSnapshot, Repository};
+use gitgrs_settings::HistoryPreferences;
+use gitgrs_viewport::Rows;
 use gitgrs_worker::{Cancel, Stream};
 use std::{
     collections::{HashMap, HashSet},
@@ -19,17 +21,36 @@ pub(crate) struct RefList {
     scroll: Scroll,
     divergences: HashMap<RefName, Divergence>,
     job: Option<Stream<(RefName, Divergence), GitError>>,
+    /// What the rows were arranged with.
+    preferences: HistoryPreferences,
 }
 
 impl RefList {
-    pub(crate) fn new(selected: RowKey) -> Self {
-        Self {
+    pub(crate) fn new(selected: RowKey, opened: &Opened, env: &Env<'_>) -> Self {
+        let mut open = HashSet::from([RowKey::Section(Section::Branches)]);
+        open.extend(headers(&selected, opened));
+        let mut list = Self {
             rows: Vec::new(),
             selected,
-            open: HashSet::from([RowKey::Section(Section::Branches)]),
+            open,
             scroll: Scroll::default(),
             divergences: HashMap::new(),
             job: None,
+            preferences: env.preferences.history.clone(),
+        };
+        list.update(opened, env);
+        list.reveal_selected();
+        list
+    }
+
+    fn reveal_selected(&mut self) {
+        let mut rows = self.rows.iter();
+        if let Some(row) = rows.position(|row| row.key == self.selected) {
+            let rows = Rows {
+                count: self.rows.len(),
+                height: HEIGHT,
+            };
+            self.scroll.reveal_row(rows, row);
         }
     }
 
@@ -42,12 +63,25 @@ impl RefList {
         if !exists(&opened.snapshot, &self.selected) {
             self.selected = RowKey::AllCommits;
         }
+        let followers = followers(&opened.snapshot).into_iter();
+        let followers: HashSet<_> = followers.map(|(branch, _)| &branch.name).collect();
+        self.divergences.retain(|name, _| followers.contains(name));
         self.arrange(opened, env);
         let repository = opened.repository.clone();
         let snapshot = Arc::clone(&opened.snapshot);
         self.job = Some(env.spawner.stream(move |cancel, outbox| {
             compare_all(&repository, &snapshot, cancel, |item| outbox.send(item))
         }));
+    }
+
+    /// Put the rows in order again if the preferences have changed. Returns whether they have.
+    pub(crate) fn follow_preferences(&mut self, opened: &Opened, env: &Env<'_>) -> bool {
+        let has_changed = self.preferences != env.preferences.history;
+        if has_changed {
+            self.preferences.clone_from(&env.preferences.history);
+            self.arrange(opened, env);
+        }
+        has_changed
     }
 
     fn arrange(&mut self, opened: &Opened, env: &Env<'_>) {
@@ -69,7 +103,7 @@ impl RefList {
         }
     }
 
-    /// Draw the rows. Returns whether another one was selected.
+    /// Draw the rows.
     pub(crate) fn show(
         &mut self,
         ui: &mut Ui,
@@ -77,7 +111,7 @@ impl RefList {
         opened: &Opened,
         env: &Env<'_>,
         menu: impl FnMut(&Row, &Response),
-    ) -> bool {
+    ) -> SidebarAction {
         let sidebar = Sidebar {
             rows: &self.rows,
             selected: &self.selected,
@@ -85,15 +119,16 @@ impl RefList {
             theme: env.theme,
         };
         let action = sidebar.show(ui, rect, &mut self.scroll, menu);
-        if let Some(key) = action.toggled {
-            if !self.open.remove(&key) {
-                self.open.insert(key);
+        if let Some(key) = &action.toggled {
+            if !self.open.remove(key) {
+                self.open.insert(key.clone());
             }
             self.arrange(opened, env);
         }
-        let is_changed = action.selected.is_some();
-        self.selected = action.selected.unwrap_or_else(|| self.selected.clone());
-        is_changed
+        if let Some(key) = &action.selected {
+            self.selected.clone_from(key);
+        }
+        action
     }
 }
 
@@ -111,6 +146,41 @@ fn exists(snapshot: &RefSnapshot, key: &RowKey) -> bool {
     }
 }
 
+/// The headers that a row is under.
+fn headers(row: &RowKey, opened: &Opened) -> Vec<RowKey> {
+    let section = match row {
+        RowKey::AllCommits | RowKey::Section(_) => return Vec::new(),
+        RowKey::DetachedHead => Section::Branches,
+        RowKey::Stash(_) => Section::Stashes,
+        RowKey::Remote(_) => Section::Remotes,
+        RowKey::Ref(name) => match name.kind() {
+            RefKind::Branch => Section::Branches,
+            RefKind::Tag => Section::Tags,
+            RefKind::RemoteBranch => Section::Remotes,
+            RefKind::Stash | RefKind::Other => return Vec::new(),
+        },
+    };
+    let remote = match row {
+        RowKey::Ref(name) => opened.split_remote(name),
+        _ => None,
+    };
+    let remote = remote.map(|(remote, _)| RowKey::Remote(remote));
+    [RowKey::Section(section)]
+        .into_iter()
+        .chain(remote)
+        .collect()
+}
+
+/// Every branch whose upstream is there, along with that.
+fn followers(snapshot: &RefSnapshot) -> Vec<(&Ref, &Ref)> {
+    let refs = snapshot.refs.iter();
+    let by_name: HashMap<_, _> = refs.map(|reference| (&reference.name, reference)).collect();
+    let branches = snapshot.refs.iter();
+    branches
+        .filter_map(|branch| Some((branch, *by_name.get(branch.upstream.as_ref()?)?)))
+        .collect()
+}
+
 /// Compare every branch with its upstream.
 fn compare_all(
     repository: &Repository,
@@ -118,15 +188,9 @@ fn compare_all(
     cancel: &Cancel,
     emit: impl Fn((RefName, Divergence)),
 ) -> Result<(), GitError> {
-    for branch in &snapshot.refs {
-        let upstream = branch.upstream.as_ref().and_then(|upstream| {
-            let mut refs = snapshot.refs.iter();
-            refs.find(|reference| reference.name == *upstream)
-        });
-        if let Some(upstream) = upstream {
-            let divergence = repository.divergence(branch.commit, upstream.commit, cancel)?;
-            emit((branch.name.clone(), divergence));
-        }
+    for (branch, upstream) in followers(snapshot) {
+        let divergence = repository.divergence(branch.commit, upstream.commit, cancel)?;
+        emit((branch.name.clone(), divergence));
     }
     Ok(())
 }

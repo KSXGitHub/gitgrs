@@ -3,13 +3,13 @@ pub(crate) use sidebar::{Row, RowKey, Section};
 pub(crate) use table::{CommitTable, Contents, Target, column_title};
 
 use crate::{
-    action::{commit_menu, sidebar_menu},
+    action::{activate, commit_menu, sidebar_menu},
     custom::{Offers, Subject},
     env::{Env, WindowCommand},
     notice::{Notice, sentence},
     repository::{Opened, now},
     split::{Axis, split},
-    widget::inside,
+    widget::{inside, typed_text},
 };
 use egui::{Id, Key, KeyboardShortcut, Modifiers, Rect, Response, RichText, Ui, vec2};
 use filter::FilterBar;
@@ -87,7 +87,7 @@ fn walk_order(preferences: &HistoryPreferences) -> WalkOrder {
 impl HistoryView {
     pub(crate) fn new(opened: Arc<Opened>, start: RowKey, env: &Env<'_>) -> Self {
         let mut view = Self {
-            refs: RefList::new(start),
+            refs: RefList::new(start, &opened, env),
             loader: Loader::default(),
             table: CommitTable {
                 labels: labels(&opened.snapshot),
@@ -101,7 +101,6 @@ impl HistoryView {
             goal: None,
             opened,
         };
-        view.refs.update(&view.opened, env);
         view.select_ref(env);
         view
     }
@@ -111,8 +110,20 @@ impl HistoryView {
         self.table.labels = labels(&opened.snapshot);
         self.opened = opened;
         self.refs.update(&self.opened, env);
+        self.reload(env);
+    }
+
+    /// Load the commits of the selected row again, and stay where the user is.
+    fn reload(&mut self, env: &Env<'_>) {
         self.goal = self.selected.map(|selected| Goal::Commit(selected.commit));
         self.load(env);
+    }
+
+    /// Follow the preferences as soon as they change.
+    fn follow_preferences(&mut self, env: &Env<'_>) {
+        if self.refs.follow_preferences(&self.opened, env) {
+            self.reload(env);
+        }
     }
 
     /// Load the commits of the selected row, and go to the newest.
@@ -259,7 +270,10 @@ impl HistoryView {
 
     /// Draw the view in `rect`.
     pub(crate) fn show(&mut self, ui: &mut Ui, rect: Rect, env: &mut Env<'_>) {
-        self.react_to_keys(ui, env);
+        if !env.is_blocked {
+            self.react_to_keys(ui, env);
+        }
+        self.follow_preferences(env);
         self.poll(env);
         let rect = self.show_bars(ui, rect, env);
         let mut sizes = *env.files.window.get();
@@ -316,8 +330,14 @@ impl HistoryView {
             pressed(Modifiers::COMMAND, Key::G).then_some(Step::Next)
         };
         self.step(step, env);
-        if pressed(Modifiers::COMMAND, Key::F) {
+        if pressed(command_shift, Key::F) {
+            self.filter.is_open ^= true;
+        } else if pressed(Modifiers::COMMAND, Key::F) {
             self.toggle_search(ui);
+        }
+        let typed = typed_text(ui);
+        if !typed.is_empty() {
+            self.search.open(&typed, self.selected_row());
         }
         let focus = |name| ui.memory_mut(|memory| memory.request_focus(Id::unique(name)));
         if pressed(Modifiers::ALT, Key::ArrowUp) {
@@ -355,8 +375,7 @@ impl HistoryView {
             rect = rest;
         }
         if self.filter.apply(ui, &self.opened, env) {
-            self.goal = self.selected.map(|selected| Goal::Commit(selected.commit));
-            self.load(env);
+            self.reload(env);
         }
         rect
     }
@@ -401,10 +420,13 @@ impl HistoryView {
                 chosen = Some(action);
             }
         };
-        if self.refs.show(ui, list, &self.opened, env, menu) {
+        let done = self.refs.show(ui, list, &self.opened, env, menu);
+        if done.selected.is_some() {
             self.select_ref(env);
         }
-        if let Some(action) = chosen {
+        let activated = done.activated.as_ref();
+        let activated = activated.and_then(|row| activate(row, &self.opened));
+        if let Some(action) = chosen.or(activated) {
             action.perform(&self.opened, env);
         }
         self.inspector.show_switcher(ui, switch, env);

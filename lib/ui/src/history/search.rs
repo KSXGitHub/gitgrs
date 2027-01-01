@@ -1,7 +1,7 @@
 use crate::{
     env::Env,
     icon::Icon,
-    widget::{describe, icon_button},
+    widget::{describe, icon_button, put_cursor_at_end},
 };
 use egui::{Align, Id, Key, Layout, Modifiers, RichText, TextEdit, Ui};
 use gitgrs_git::{GitError, Repository};
@@ -179,6 +179,7 @@ impl Search {
             describe(&field, "Search");
             if self.wants_focus {
                 field.request_focus();
+                put_cursor_at_end(ui, Self::field(), &self.text);
                 self.wants_focus = false;
             }
             if field.changed() {
