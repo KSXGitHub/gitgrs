@@ -1,3 +1,4 @@
+use crate::picture::format_of;
 use gitgrs_diff::{
     Arrangement, Block, Folding, Hunk, Layout, LineStat, Text, Version, Whitespace, compare, hunks,
 };
@@ -24,6 +25,8 @@ pub(crate) enum Extent {
 #[derive(Debug)]
 pub(crate) enum Comparison {
     Text(TextDiff),
+    /// Both versions are pictures.
+    Picture,
     /// There is no line to show, and this is why.
     Notice(String),
 }
@@ -111,7 +114,10 @@ pub(crate) fn read(
         .any(|content| matches!(content, Content::Converted(_)));
     let notice = |text: &str| Ok(Comparison::Notice(text.to_owned()));
     let (Some(old), Some(new)) = (bytes(old), bytes(new)) else {
-        return notice("Binary file");
+        return match format_of(change) {
+            Some(_) => Ok(Comparison::Picture),
+            None => notice("Binary file"),
+        };
     };
     let (old, new) = match (Text::try_from(old), Text::try_from(new)) {
         (Ok(old), Ok(new)) => (old, new),

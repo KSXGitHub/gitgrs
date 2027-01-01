@@ -21,12 +21,14 @@ use gitgrs_git::{FileChange, GitError, Repository};
 use gitgrs_settings::{DiffText, TextDiffMode};
 use gitgrs_viewport::block_at;
 use gitgrs_worker::Stream;
+use image::Pane;
 use std::{collections::VecDeque, sync::Arc};
 use step::{Cursor, Goal, Step};
 
 mod content;
 mod file;
 mod header;
+mod image;
 mod menu;
 mod options;
 mod rows;
@@ -199,7 +201,7 @@ impl DiffView {
     }
 
     /// Where the message and each of the files end, in points from the top.
-    fn ends(&self, grid: &Grid) -> Vec<u64> {
+    fn ends(&self, grid: &Grid, pane: Pane) -> Vec<u64> {
         let message = self
             .message
             .as_ref()
@@ -209,7 +211,7 @@ impl DiffView {
         let mut ends = vec![end];
         for file in &self.files {
             end = end.saturating_add(header::HEIGHT.into());
-            end = end.saturating_add(file.height(grid));
+            end = end.saturating_add(file.height(grid, pane));
             ends.push(end);
         }
         ends
@@ -226,12 +228,17 @@ impl DiffView {
         let style = settings.style(env);
         self.poll(env, style.options);
         let grid = Grid::preferred(ui.painter(), env.preferences, settings.text);
-        let ends = self.ends(&grid);
+        let pane = Pane {
+            width: rect.width(),
+            pixels_per_point: ui.pixels_per_point(),
+        };
+        let ends = self.ends(&grid, pane);
         self.move_cursor(&ends, &grid, rect.height());
         let content = ends.last().copied().unwrap_or_default();
         let content = content.saturating_add(MESSAGE_MARGIN);
         let view = self.scroll.view(ui, rect, content);
-        let ui = &inside(ui, rect);
+        self.release_pictures(&ends, &view);
+        let ui = &mut inside(ui, rect);
         let first = block_at(&ends, view.range().start);
         for (block, end) in ends.iter().enumerate().skip(first) {
             let before = block.checked_sub(1);
@@ -250,6 +257,20 @@ impl DiffView {
         self.scroll
             .bar(ui, self.source.id, &view, content, env.theme);
         self.copy(ui, env);
+    }
+
+    /// Give back the memory of pictures that are far from the screen or not shown.
+    fn release_pictures(&mut self, ends: &[u64], view: &View) {
+        let screen = view.range();
+        let distance = screen.end.saturating_sub(screen.start).saturating_mul(2);
+        let near = screen.start.saturating_sub(distance)..screen.end.saturating_add(distance);
+        let spans = ends.iter().zip(ends.iter().skip(1));
+        for (file, (top, bottom)) in self.files.iter_mut().zip(spans) {
+            let is_near = *top < near.end && *bottom > near.start;
+            if file.image.is_loaded() && !(is_near && file.is_open && file.shows_image()) {
+                file.image.release();
+            }
+        }
     }
 
     fn show_message(
@@ -288,7 +309,7 @@ impl DiffView {
     #[expect(clippy::too_many_arguments, reason = "what a frame is made of")]
     fn show_file(
         &mut self,
-        ui: &Ui,
+        ui: &mut Ui,
         env: &mut Env<'_>,
         view: &View,
         grid: &Grid,
@@ -315,6 +336,12 @@ impl DiffView {
                 selects_text: !file.picks_lines(),
             };
             responses = file.show_text(ui, env, id, &area, style);
+            if file.shows_image() {
+                let bottom = span.end;
+                let rect = view.rect.x_range();
+                let rect = Rect::from_x_y_ranges(rect, view.y(body_top)..=view.y(bottom));
+                file.image.show(ui, rect, env);
+            }
             if let Some(notice) = file.notice() {
                 let position = pos2(view.rect.left() + 116.0, view.y(body_top) + grid.cell.y);
                 paint_notice(ui, position, notice, env.theme);

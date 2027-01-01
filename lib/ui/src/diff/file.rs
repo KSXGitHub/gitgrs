@@ -1,10 +1,12 @@
 use super::{
     content::{Comparison, DiffOptions, Extent, TextDiff, read},
+    image::{ImageDiff, Pane},
     rows::{Colours, DiffRows, DiffStyle, Side},
     selection::Picks,
 };
 use crate::{
     env::Env,
+    picture::format_of,
     text::{Area, AreaResponse, Grid, TextArea},
 };
 use egui::{Id, Response, Ui};
@@ -29,6 +31,7 @@ pub(crate) struct FileBlock {
     pub(crate) has_lines: bool,
     pub(crate) picks: Picks,
     pub(super) renewal: Renewal,
+    pub(super) image: ImageDiff,
 }
 
 /// Whether the body shows what the file holds now.
@@ -47,6 +50,8 @@ enum Body {
     Unread,
     Reading(Task<Comparison, GitError>),
     Text(Box<TextBody>),
+    /// There is nothing but the pictures.
+    Picture,
     Notice(String),
 }
 
@@ -194,12 +199,16 @@ impl FileBlock {
             has_lines: false,
             picks: Picks::default(),
             renewal: Renewal::Done,
+            image: ImageDiff::default(),
         }
     }
 
     /// Compare the versions again when the file is next seen.
     pub(crate) fn forget(&mut self) {
-        self.body = Body::Unread;
+        // No option changes what is shown of a picture.
+        if !matches!(self.body, Body::Picture) {
+            self.body = Body::Unread;
+        }
         self.renewal = Renewal::Done;
         self.picks.clear();
     }
@@ -214,7 +223,26 @@ impl FileBlock {
 
     /// Whether the mouse selects lines rather than text.
     pub(super) fn picks_lines(&self) -> bool {
-        self.has_lines && self.diff().is_some()
+        self.has_lines && self.diff().is_some() && !self.shows_image()
+    }
+
+    /// Show the lines in a mode, or the picture for none.
+    pub(super) fn choose(&mut self, mode: Option<TextDiffMode>) {
+        self.image.is_chosen = mode.is_none();
+        match mode {
+            Some(_) => self.mode = mode,
+            // Nobody sees what is selected behind a picture.
+            None => self.picks.clear(),
+        }
+    }
+
+    /// Whether there is a picture of what the text describes.
+    pub(super) fn has_drawing(&self) -> bool {
+        matches!(self.body, Body::Text(_)) && format_of(&self.change).is_some()
+    }
+
+    pub(super) fn shows_image(&self) -> bool {
+        matches!(self.body, Body::Picture) || (self.image.is_chosen && self.has_drawing())
     }
 
     /// Read the file again if it may have changed. What was read before stays until then.
@@ -225,10 +253,12 @@ impl FileBlock {
             Renewal::Due => {
                 let (repository, change) = (repository.clone(), Arc::clone(&self.change));
                 let (shown, options) = (self.diff().cloned(), style.options);
+                let is_picture = matches!(self.body, Body::Picture);
                 let job = move |_: &_, _: &_| {
                     let comparison = read(&mut repository.content_reader()?, &change, options)?;
                     let is_same = match (&comparison, shown) {
                         (Comparison::Text(diff), Some(shown)) => diff.is_like(&shown),
+                        (Comparison::Picture, _) => is_picture,
                         _ => false,
                     };
                     Ok((!is_same).then_some(comparison))
@@ -251,6 +281,7 @@ impl FileBlock {
     fn show(&mut self, result: JobResult<Comparison, GitError>, look: Look) {
         self.body = match result {
             Ok(Comparison::Text(diff)) => Body::Text(Box::new(TextBody::new(diff, look))),
+            Ok(Comparison::Picture) => Body::Picture,
             Ok(Comparison::Notice(text)) => Body::Notice(text),
             Err(error) => Body::Notice(error.to_string()),
         };
@@ -264,8 +295,9 @@ impl FileBlock {
     /// How many blocks of changed lines there are, once that is known.
     pub(crate) fn block_count(&self) -> Option<usize> {
         match &self.body {
+            _ if self.shows_image() => Some(0),
             Body::Text(body) => Some(body.diff.blocks.len()),
-            Body::Notice(_) => Some(0),
+            Body::Picture | Body::Notice(_) => Some(0),
             Body::Unread | Body::Reading(_) => None,
         }
     }
@@ -289,15 +321,16 @@ impl FileBlock {
     }
 
     /// The height of what is under the header. It is a guess until the file has been read.
-    pub(crate) fn height(&self, grid: &Grid) -> u64 {
+    pub(crate) fn height(&self, grid: &Grid, pane: Pane) -> u64 {
         let rows = |count: u32| u64::from(count).saturating_mul(grid.row_height().into());
         match &self.body {
             _ if !self.is_open => 0,
+            _ if self.shows_image() => self.image.height(pane).unwrap_or(rows(2)),
             Body::Text(body) => {
                 let heights = body.columns.iter().map(|column| column.area.height(grid));
                 heights.max().unwrap_or_default()
             }
-            Body::Notice(_) => rows(2),
+            Body::Picture | Body::Notice(_) => rows(2),
             Body::Unread | Body::Reading(_) => match self.extent {
                 Some(Extent::Lines(stat)) => rows(stat.total().saturating_add(7)),
                 Some(Extent::Binary) | None => rows(2),
@@ -327,10 +360,13 @@ impl FileBlock {
                 body.colour(env, &self.change, style.scheme);
                 None
             }
-            Body::Unread | Body::Notice(_) => None,
+            Body::Unread | Body::Picture | Body::Notice(_) => None,
         };
         if let Some(result) = result {
             self.show(result, look);
+        }
+        if self.shows_image() {
+            self.image.poll(env, repository, &self.change);
         }
     }
 
@@ -344,9 +380,10 @@ impl FileBlock {
     /// What to say instead of showing lines.
     pub(crate) fn notice(&self) -> Option<&str> {
         match &self.body {
+            _ if self.shows_image() => (!self.image.is_known()).then_some("Loading…"),
             Body::Notice(text) => Some(text),
             Body::Unread | Body::Reading(_) => Some("Loading…"),
-            Body::Text(_) => None,
+            Body::Text(_) | Body::Picture => None,
         }
     }
 
@@ -359,10 +396,13 @@ impl FileBlock {
         whole: &Area<'_>,
         style: &FileStyle,
     ) -> Vec<Response> {
-        let picks_lines = self.picks_lines();
+        let (picks_lines, shows_image) = (self.picks_lines(), self.shows_image());
         let Body::Text(body) = &mut self.body else {
             return Vec::new();
         };
+        if shows_image {
+            return Vec::new();
+        }
         let count = body.columns.len();
         #[expect(clippy::cast_precision_loss, reason = "there are two columns at most")]
         let width = (whole.right - whole.left) / count.max(1) as f32;

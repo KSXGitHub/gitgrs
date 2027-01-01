@@ -1,5 +1,8 @@
-use crate::testing::Stage;
-use egui::{Key, Modifiers};
+use crate::testing::{
+    Stage,
+    pictures::{BLUE, RED, png, svg},
+};
+use egui::{Key, Modifiers, vec2};
 use gitgrs_fixture::Fixture;
 use pretty_assertions::assert_eq;
 
@@ -89,4 +92,30 @@ fn a_file_can_be_opened_in_another_program() {
     );
     drop(stage);
     assert!(!path.exists());
+}
+
+#[test]
+fn a_picture_is_shown_instead_of_its_bytes() {
+    let fixture = Fixture::new();
+    fixture.write("a.png", png(200, 100, RED));
+    fixture.write("b.png", "\0broken");
+    fixture.write("c.svg", svg(200, 100, BLUE));
+    fixture.write("README.md", "");
+    fixture.commit("Begin");
+    let mut stage = opened(&fixture);
+    stage.click("a.png");
+    stage.wait_for("200 x 100");
+    stage.picture("files-image");
+    let above = |stage: &Stage| stage.find("200 x 100").center_top() - vec2(0.0, 50.0);
+    assert_eq!(stage.colour_at(above(&stage)), RED);
+    stage.click("b.png");
+    stage.wait_for("The picture cannot be decoded");
+    stage.click("c.svg");
+    stage.wait_for("<svg");
+    stage.click("Image");
+    stage.wait_for("200 x 100");
+    stage.picture("files-svg");
+    assert_eq!(stage.colour_at(above(&stage)), BLUE);
+    stage.click("Text");
+    stage.wait_for("<svg");
 }

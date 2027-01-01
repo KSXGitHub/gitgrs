@@ -23,6 +23,7 @@ fn outline(fixture: &Fixture, options: DiffOptions) -> Vec<String> {
     let mut reader = repository.content_reader().expect("read contents");
     let describe = |change: &FileChange| match read(&mut reader, change, options) {
         Ok(Comparison::Text(diff)) => format!("{} changes", diff.blocks.len()),
+        Ok(Comparison::Picture) => "a picture".to_owned(),
         Ok(Comparison::Notice(notice)) => notice,
         Err(error) => error.to_string(),
     };

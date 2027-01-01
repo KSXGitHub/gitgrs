@@ -20,6 +20,7 @@ gitgrs-history.workspace = true
 gitgrs-lanes.workspace = true
 gitgrs-patch.workspace = true
 gitgrs-patch-file.workspace = true
+gitgrs-picture.workspace = true
 gitgrs-remote.workspace = true
 gitgrs-settings.workspace = true
 gitgrs-text.workspace = true
@@ -36,6 +37,7 @@ unicode-width.workspace = true
 command-extra.workspace = true
 gitgrs-fixture.workspace = true
 gitgrs-raster.workspace = true
+image.workspace = true
 pretty_assertions.workspace = true
 text-block-macros.workspace = true
 

@@ -342,6 +342,7 @@ impl FileBlock {
         self.change = offer.change;
         self.has_lines = offer.has_lines;
         self.renewal = Renewal::Due;
+        self.image.doubt();
     }
 
     fn picked(&self) -> Option<PickedFile> {

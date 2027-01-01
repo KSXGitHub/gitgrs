@@ -1,5 +1,7 @@
 //! A window without a window system, for tests.
 
+pub(crate) mod pictures;
+
 use crate::{
     App, Start, WindowCommand, WindowInfo, app::job_threads, credentials::Questions, env::Env,
     user::User,
@@ -180,6 +182,19 @@ impl Stage {
 
     pub(crate) fn listen_to(&mut self, questions: Questions) {
         self.app.listen_to(questions);
+    }
+
+    /// The colour of a pixel, without its alpha.
+    pub(crate) fn colour_at(&self, position: Pos2) -> [u8; 3] {
+        let pixels = self.screen.rasterizer.canvas().to_rgba();
+        let index = position.y as usize * usize::from(WIDTH) + position.x as usize;
+        let [red, green, blue, _] = pixels.as_chunks::<4>().0[index];
+        [red, green, blue]
+    }
+
+    /// How many textures there are, one of which is for the letters.
+    pub(crate) fn texture_count(&self) -> usize {
+        self.context.tex_manager().read().num_allocated()
     }
 
     /// Keep what is on the screen as a picture, once nothing fades in any more.
