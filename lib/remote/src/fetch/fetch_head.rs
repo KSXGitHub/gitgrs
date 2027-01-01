@@ -3,6 +3,7 @@ use crate::{RemoteError, RemoteResult, RemoteUrl};
 use gitgrs_git::RemoteName;
 use gix::{
     bstr::{BStr, BString, ByteSlice},
+    refspec::{Instruction, RefSpec, instruction::Fetch},
     remote::{
         Direction,
         fetch::{
@@ -11,11 +12,11 @@ use gix::{
         },
     },
 };
-use std::fs;
+use std::{fs, mem};
 
 /// Record what was fetched in the file `FETCH_HEAD`, for the programs that read
-/// it. The upstream of the current branch comes first, and is the one line that
-/// is not marked as `not-for-merge`.
+/// it. The ref to merge into the current branch comes first, and is the one line
+/// that is not marked as `not-for-merge`.
 pub(super) fn write(
     repository: &gix::Repository,
     remote: &RemoteName,
@@ -23,7 +24,8 @@ pub(super) fn write(
     ref_map: &RefMap,
     updates: &[RefUpdate],
 ) -> RemoteResult<()> {
-    let upstream = upstream_on(repository, remote);
+    let followed = Followed::by_current_branch(repository);
+    let mut merges_next = followed.is_none() && starts_with_one_ref(ref_map);
     let new_tags = updates
         .iter()
         .filter(|update| update.kind == RefUpdateKind::New)
@@ -38,8 +40,10 @@ pub(super) fn write(
         if !is_recorded(mapping, &new_tags) {
             continue;
         }
-        let is_upstream = upstream.as_ref().is_some_and(|upstream| upstream == name);
-        let (lines, mark) = if is_upstream {
+        let is_upstream = followed
+            .as_ref()
+            .is_some_and(|followed| followed.is(remote, name));
+        let (lines, mark) = if is_upstream || mem::take(&mut merges_next) {
             (&mut for_merge, "")
         } else {
             (&mut others, "not-for-merge")
@@ -64,17 +68,43 @@ fn is_recorded(mapping: &Mapping, new_tags: &[&BStr]) -> bool {
     }
 }
 
-/// The ref of `remote` that the current branch follows.
-fn upstream_on(repository: &gix::Repository, remote: &RemoteName) -> Option<BString> {
-    let branch = repository.head_name().ok().flatten()?;
-    let of_this_remote = repository
-        .branch_remote_name(branch.shorten(), Direction::Fetch)
-        .is_some_and(|name| name.as_bstr() == remote.as_bstr());
-    of_this_remote
-        .then(|| repository.branch_remote_ref_name(branch.as_ref(), Direction::Fetch))
-        .flatten()?
-        .ok()
-        .map(|name| name.as_bstr().to_owned())
+/// Whether the first refspec is for one ref rather than for a pattern. That ref is
+/// the one to merge into a branch that follows nothing.
+fn starts_with_one_ref(ref_map: &RefMap) -> bool {
+    let is_one_ref = |refspec: &RefSpec| match refspec.to_ref().instruction() {
+        Instruction::Fetch(Fetch::Only { src } | Fetch::AndUpdate { src, .. }) => {
+            !src.contains(&b'*')
+        }
+        _ => false,
+    };
+    ref_map.refspecs.first().is_some_and(is_one_ref)
+}
+
+/// The ref of a remote that a branch follows.
+struct Followed {
+    remote: Option<BString>,
+    name: BString,
+}
+
+impl Followed {
+    fn by_current_branch(repository: &gix::Repository) -> Option<Self> {
+        let branch = repository.head_name().ok().flatten()?;
+        let name = repository.branch_remote_ref_name(branch.as_ref(), Direction::Fetch)?;
+        Some(Self {
+            remote: repository
+                .branch_remote_name(branch.shorten(), Direction::Fetch)
+                .map(|remote| remote.as_bstr().to_owned()),
+            name: name.ok()?.as_bstr().to_owned(),
+        })
+    }
+
+    fn is(&self, remote: &RemoteName, name: &BStr) -> bool {
+        self.name == name
+            && self
+                .remote
+                .as_ref()
+                .is_some_and(|own| own == remote.as_bstr())
+    }
 }
 
 fn description(name: &BStr) -> BString {
