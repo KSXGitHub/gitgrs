@@ -97,6 +97,18 @@ fn who_and_why_survive() {
 }
 
 #[test]
+fn a_subject_of_two_lines_becomes_one() {
+    let fixture = Fixture::new();
+    fixture.commit_file("file", "1\n", "Begin");
+    fixture.commit_file("file", "2\n", "one\ntwo\n\nbody");
+    let patch = String::from_utf8(patch(&fixture, 3)).unwrap();
+    assert!(
+        patch.contains("\nSubject: [PATCH] one two\n\nbody\n\n---\n"),
+        "{patch}"
+    );
+}
+
+#[test]
 fn a_first_commit_adds_every_file() {
     let fixture = Fixture::new();
     fixture.commit_file("file", "1\n", "Begin");

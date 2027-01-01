@@ -1,5 +1,6 @@
 use crate::{
-    CommitId, GitError, GitResult, Identity, Repository, Timestamp, commit::signature,
+    CommitId, GitError, GitResult, Identity, Repository, Timestamp,
+    commit::{signature, split_message},
     encoding::decode,
 };
 use bstr::ByteSlice;
@@ -160,8 +161,7 @@ impl Walker<'_> {
     fn summary(&mut self, info: &gix::revision::walk::Info<'_>) -> GitResult<CommitSummary> {
         let object = info.object()?;
         let commit = object.decode()?;
-        let subject = commit.message.trim_start_with(|byte| byte == '\n');
-        let subject = subject.lines().next().unwrap_or_default();
+        let (subject, _) = split_message(commit.message);
         let author = signature(commit.author(), commit.encoding);
         let committer = signature(commit.committer(), commit.encoding);
         Ok(CommitSummary {
@@ -173,7 +173,7 @@ impl Walker<'_> {
                 .copied()
                 .map(CommitId::from)
                 .collect(),
-            subject: decode(subject, commit.encoding).into(),
+            subject: decode(subject.as_bstr(), commit.encoding).into(),
             author: self.intern(author.identity),
             authored: author.timestamp,
             committer: self.intern(committer.identity),

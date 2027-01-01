@@ -148,7 +148,7 @@ fn a_summary_holds_what_a_list_shows() {
         panic!("two commits, not {}", commits.len());
     };
     assert_eq!(second.parents, [first]);
-    assert_eq!(&*second.subject, "second");
+    assert_eq!(&*second.subject, "second line");
     assert_eq!(second.author.name, "Nguyễn");
     assert_eq!(second.committer.name, "A U Thor");
     assert_eq!(second.committed.offset_seconds, 25_200);

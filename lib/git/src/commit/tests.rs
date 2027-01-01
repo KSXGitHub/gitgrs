@@ -20,13 +20,14 @@ fn message(subject: &str, body: &str) -> Message {
 }
 
 #[test]
-fn a_message_is_split_after_its_first_line() {
+fn a_message_is_split_after_its_first_paragraph() {
     let read = |text: &str| Message::read(text.as_bytes(), None);
     assert_eq!(
         read("subject\n\nbody\n\nmore\n"),
         message("subject", "body\n\nmore"),
     );
-    assert_eq!(read("subject\nbody"), message("subject", "body"));
+    assert_eq!(read("one\r\ntwo \n\nbody"), message("one two", "body"));
+    assert_eq!(read(" \nsubject\n \nbody"), message("subject", "body"));
     assert_eq!(read("subject\n"), message("subject", ""));
     assert_eq!(read("subject"), message("subject", ""));
     assert_eq!(read(""), message("", ""));

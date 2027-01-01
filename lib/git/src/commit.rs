@@ -18,7 +18,7 @@ pub struct Commit {
 /// The text of a commit or of a tag.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Message {
-    /// The first line.
+    /// The first paragraph, in one line.
     pub subject: String,
     /// The rest, without blank lines around it.
     pub body: String,
@@ -26,16 +26,23 @@ pub struct Message {
 
 impl Message {
     pub(crate) fn read(bytes: &[u8], encoding: Option<&BStr>) -> Self {
-        let text = decode(bytes, encoding).replace("\r\n", "\n");
-        let (subject, body) = text
-            .trim_start_matches('\n')
-            .split_once('\n')
-            .unwrap_or((text.trim_start_matches('\n'), ""));
+        let (subject, body) = split_message(bytes);
+        let body = decode(body.as_bstr(), encoding).replace("\r\n", "\n");
         Self {
-            subject: subject.trim_end().to_owned(),
+            subject: decode(subject.as_bstr(), encoding),
             body: body.trim_matches('\n').trim_end().to_owned(),
         }
     }
+}
+
+/// Split a message where git does: the subject is the first paragraph, whose lines are joined.
+pub(crate) fn split_message(message: &[u8]) -> (BString, &[u8]) {
+    let is_blank = |line: &&[u8]| line.trim_ascii().is_empty();
+    let mut lines = message.lines_with_terminator();
+    let paragraph = lines.by_ref().skip_while(is_blank);
+    let paragraph = paragraph.take_while(|line| !is_blank(line));
+    let subject = bstr::join(" ", paragraph.map(<[u8]>::trim_ascii_end));
+    (subject.into(), lines.as_bytes())
 }
 
 impl Identity {
