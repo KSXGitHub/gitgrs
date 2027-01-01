@@ -39,6 +39,7 @@ lint:
 # Run the Rust tests
 test *args:
   GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 cargo test --workspace --all-targets --no-fail-fast {{locked}} {{args}}
+  cargo test --workspace --doc {{locked}}
 
 # Install the pinned Dylint into .dev-tools
 install-dylint:
