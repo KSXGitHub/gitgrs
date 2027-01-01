@@ -1,5 +1,5 @@
 use crate::{
-    author,
+    author, avatar,
     credentials::{Questions, credentials},
     dialog::{self, Dialog},
     env::{Effect, Env, WindowCommand, WindowInfo},
@@ -14,6 +14,7 @@ use crate::{
     workspace::{StartSelection, Workspace},
 };
 use egui::{Context, Rect, Stroke, StrokeKind, Ui, UiBuilder};
+use gitgrs_avatar::Avatars;
 use gitgrs_remote::Credentials;
 use gitgrs_settings::{Activity, Files, StoreError, ThemeChoice};
 use gitgrs_worker::{JobFailure, SpawnError, Spawner, Task, Waker};
@@ -113,6 +114,9 @@ impl App {
         let waker = Waker::new(move || waker.request_repaint());
         let theme = Theme::dark();
         theme.apply(context, false);
+        if let Ok(avatars) = Avatars::of_user() {
+            avatar::find_in(context, avatars);
+        }
         let (credentials, questions) = credentials(waker.clone());
         let tools = Tools {
             credentials,

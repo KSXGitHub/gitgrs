@@ -81,7 +81,12 @@ impl AuthorField {
             email: self.email.as_str().into(),
         };
         ui.horizontal(|ui| {
-            avatar::show(ui, &identity, AVATAR, env);
+            if self.is_open {
+                // No server is asked about an address that is only half written.
+                avatar::show_initials(ui, &identity, AVATAR);
+            } else {
+                avatar::show(ui, &identity, AVATAR, env);
+            }
             ui.vertical(|ui| self.show_details(ui, &identity, env));
         });
         if self.is_open {

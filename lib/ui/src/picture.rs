@@ -2,14 +2,16 @@
 
 use crate::notice::sentence;
 use egui::{
-    Color32, ColorImage, Painter, Pos2, Rect, TextureHandle, TextureOptions, Vec2, pos2, vec2,
+    Color32, ColorImage, Context, Painter, Pos2, Rect, TextureHandle, TextureOptions, Vec2, pos2,
+    vec2,
 };
 use gitgrs_git::{FileChange, FileMode, FileVersion, Repository};
 use gitgrs_picture::{Bitmap, Format, Picture};
 
 /// How many bytes a file may have to be decoded.
 const MOST_BYTES: u64 = 256 << 20;
-const WHOLE: Rect = Rect {
+/// The part of a texture that is all of it.
+pub(crate) const WHOLE: Rect = Rect {
     min: pos2(0.0, 0.0),
     max: pos2(1.0, 1.0),
 };
@@ -98,13 +100,13 @@ impl ShownPicture {
         let known = self.texture.take().filter(|(known, _)| *known == level);
         let (_, texture) = self
             .texture
-            .insert(known.unwrap_or_else(|| (level, upload(painter, bitmap))));
+            .insert(known.unwrap_or_else(|| (level, upload(painter.ctx(), bitmap))));
         let tint = Color32::WHITE.gamma_multiply(opacity);
         painter.image(texture.id(), rect, WHOLE, tint);
     }
 }
 
-fn upload(painter: &Painter, bitmap: &Bitmap) -> TextureHandle {
+pub(crate) fn upload(context: &Context, bitmap: &Bitmap) -> TextureHandle {
     let size = [bitmap.width(), bitmap.height()];
     let size = size.map(|side| usize::try_from(side).unwrap_or(usize::MAX));
     let pixels = bitmap.pixels().iter();
@@ -112,9 +114,7 @@ fn upload(painter: &Painter, bitmap: &Bitmap) -> TextureHandle {
         Color32::from_rgba_premultiplied(red, green, blue, alpha)
     });
     let image = ColorImage::new(size, pixels.collect());
-    painter
-        .ctx()
-        .load_texture("picture", image, TextureOptions::LINEAR)
+    context.load_texture("picture", image, TextureOptions::LINEAR)
 }
 
 #[cfg(test)]

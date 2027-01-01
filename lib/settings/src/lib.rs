@@ -14,7 +14,7 @@
 )]
 
 pub use bounded::Bounded;
-pub use directories::UnknownHome;
+pub use directories::{UnknownHome, cache_directory};
 pub use files::Files;
 pub use inputs::{Inputs, remember_input};
 pub use messages::{MessageLimits, Messages};
