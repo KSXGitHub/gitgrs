@@ -12,8 +12,12 @@ fn fixture() -> Fixture {
 }
 
 fn opened(fixture: &Fixture) -> Stage {
+    opened_at(fixture, "Begin")
+}
+
+fn opened_at(fixture: &Fixture, subject: &str) -> Stage {
     let mut stage = Stage::open(fixture);
-    stage.wait_for("Begin");
+    stage.wait_for(subject);
     stage.frame();
     stage
 }
@@ -54,5 +58,21 @@ fn a_frame_shows_where_the_keys_go_but_not_where_the_pointer_was() {
     stage.click_at(pos2(1200.0, 93.0));
     assert!(!has_frame(&stage));
     stage.key(Modifiers::NONE, Key::ArrowUp);
+    assert!(has_frame(&stage));
+}
+
+/// The first arrow gives the list the focus, and must not lead out of it as well.
+#[test]
+fn arrows_go_up_one_row_each_before_anything_has_the_focus() {
+    let fixture = Fixture::new();
+    for subject in ["First", "Second", "Third", "Fourth"] {
+        fixture.commit_file("file", subject, subject);
+    }
+    let mut stage = opened_at(&fixture, "First");
+    stage.click("First");
+    for key in [Key::Escape, Key::ArrowUp, Key::ArrowUp] {
+        stage.key(Modifiers::NONE, key);
+    }
+    stage.wait_for(&fixture.git(["rev-parse", "HEAD~1"]));
     assert!(has_frame(&stage));
 }
