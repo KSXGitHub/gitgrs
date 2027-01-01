@@ -78,7 +78,7 @@ def read(name: str, text: str) -> Document:
         raise DocumentError(f"{name}: there is no way to show a {suffix} file yet")
     text = tidy(text)
     if suffix in MARKDOWN or (suffix != ".txt" and MARKUP.search(text)):
-        return tuple(_blocks(MarkdownIt().parse(text)))
+        return tuple(_blocks(MarkdownIt().enable("table").parse(text)))
     return (Preformatted(text),)
 
 
