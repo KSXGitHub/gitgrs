@@ -1,8 +1,12 @@
-use super::SettingsWatch;
+use super::{INTERFACE, SettingsWatch};
 use crate::{
     appearance::{ColorScheme, PortalSettings},
-    dbus::{Body, Value, fake::FakeBus},
+    dbus::{
+        Body, NAME_OWNER_CHANGED, Signal, Value,
+        fake::{ANSWERER, FakeBus, Peer},
+    },
     handle::WindowHandle,
+    portal::{DESTINATION, OBJECT},
 };
 use pretty_assertions::assert_eq;
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
@@ -93,30 +97,103 @@ fn next_settings(handle: &WindowHandle) -> PortalSettings {
     handle.take_news().portal_settings.unwrap()
 }
 
-#[test]
-fn the_window_is_told_of_every_change_until_it_is_gone() {
+const SETTING_CHANGED: Signal = Signal {
+    sender: ANSWERER,
+    path: OBJECT,
+    interface: INTERFACE,
+    member: "SettingChanged",
+};
+
+/// Watch the settings, none of which is set.
+fn start_watch() -> (SettingsWatch, WindowHandle, Peer) {
     let bus = FakeBus::start();
     let handle = WindowHandle::new().unwrap();
     let watch = SettingsWatch::start(bus.address(), handle.clone()).unwrap();
     let mut peer = bus.accept();
-    assert_eq!(peer.take_call().member, "AddMatch");
-    peer.answer(&Body::new());
+    for _ in 0..2 {
+        assert_eq!(peer.take_call().member, "AddMatch");
+        peer.answer(&Body::new());
+    }
     let call = peer.take_call();
     assert_eq!(call.member, "ReadAll");
     let namespaces = ["org.freedesktop.appearance", "org.gnome.desktop.interface"];
     assert_eq!(call.values, [Value::Array(namespaces.map(text).to_vec())]);
     peer.answer(&Body::new().options(&[]));
     assert_eq!(next_settings(&handle), PortalSettings::default());
+    (watch, handle, peer)
+}
 
-    let mut change = |namespace: &str, key: &str, number| {
-        let body = Body::new().text(namespace).text(key).variant_number(number);
-        peer.signal("/path", super::INTERFACE, "SettingChanged", &body);
-    };
-    change("org.freedesktop.appearance", "contrast", 1);
-    change("org.freedesktop.appearance", "color-scheme", 1);
+fn color_scheme(number: u32) -> Body {
+    appearance("color-scheme", number)
+}
+
+fn appearance(key: &str, number: u32) -> Body {
+    Body::new()
+        .text("org.freedesktop.appearance")
+        .text(key)
+        .variant_number(number)
+}
+
+#[test]
+fn the_window_is_told_of_every_change_until_it_is_gone() {
+    let (watch, handle, mut peer) = start_watch();
+    peer.signal(SETTING_CHANGED, &appearance("contrast", 1));
+    peer.signal(SETTING_CHANGED, &color_scheme(1));
     let scheme = next_settings(&handle).color_scheme;
     assert_eq!(scheme, Some(ColorScheme::PreferDark));
-
     drop(watch);
     peer.wait_for_end();
+}
+
+/// Any program on the bus can send a message to the watch.
+#[test]
+fn only_the_portal_changes_the_settings() {
+    let (_watch, handle, mut peer) = start_watch();
+    let others = [
+        Signal {
+            sender: ":1.66",
+            ..SETTING_CHANGED
+        },
+        Signal {
+            path: "/elsewhere",
+            ..SETTING_CHANGED
+        },
+    ];
+    for other in others {
+        peer.signal(other, &color_scheme(1));
+    }
+    let font = Body::new()
+        .text("org.gnome.desktop.interface")
+        .text("font-name")
+        .variant_text("Cantarell 11");
+    peer.signal(SETTING_CHANGED, &font);
+    let expected = PortalSettings {
+        font_name: Some("Cantarell 11".to_owned()),
+        ..PortalSettings::default()
+    };
+    assert_eq!(next_settings(&handle), expected);
+}
+
+#[test]
+fn a_message_that_cannot_be_read_does_not_end_the_watch() {
+    let (_watch, handle, mut peer) = start_watch();
+    peer.signal(SETTING_CHANGED, &Body::new().broken_text());
+    peer.signal(SETTING_CHANGED, &Body::new().text(&"x".repeat(20 << 20)));
+    peer.signal(SETTING_CHANGED, &color_scheme(1));
+    let scheme = next_settings(&handle).color_scheme;
+    assert_eq!(scheme, Some(ColorScheme::PreferDark));
+}
+
+#[test]
+fn a_portal_that_was_started_again_is_believed() {
+    let (_watch, handle, mut peer) = start_watch();
+    let restarted = Body::new().text(DESTINATION).text(ANSWERER).text(":1.9");
+    peer.signal(NAME_OWNER_CHANGED, &restarted);
+    let setting_changed = Signal {
+        sender: ":1.9",
+        ..SETTING_CHANGED
+    };
+    peer.signal(setting_changed, &color_scheme(1));
+    let scheme = next_settings(&handle).color_scheme;
+    assert_eq!(scheme, Some(ColorScheme::PreferDark));
 }

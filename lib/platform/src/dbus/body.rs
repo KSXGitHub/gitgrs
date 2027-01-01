@@ -43,11 +43,28 @@ impl Body {
         self
     }
 
+    /// A text that is not UTF-8.
+    #[cfg(test)]
+    pub(crate) fn broken_text(mut self) -> Self {
+        self.signature.push('s');
+        write_u32(&mut self.bytes, 1);
+        self.bytes.extend([0xff, 0]);
+        self
+    }
+
     #[cfg(test)]
     pub(crate) fn variant_number(mut self, number: u32) -> Self {
         self.signature.push('v');
         write_signature(&mut self.bytes, "u");
         write_u32(&mut self.bytes, number);
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn variant_text(mut self, text: &str) -> Self {
+        self.signature.push('v');
+        write_signature(&mut self.bytes, "s");
+        write_text(&mut self.bytes, text);
         self
     }
 

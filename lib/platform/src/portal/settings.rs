@@ -1,7 +1,7 @@
 use super::{CALL_PATIENCE, DESTINATION, OBJECT};
 use crate::{
     appearance::{ColorScheme, PortalSettings},
-    dbus::{Body, Call, Connection, Kind, Value, Wait},
+    dbus::{Body, Call, Connection, Kind, Message, NAME_OWNER_CHANGED, Signal, Value, Wait},
     handle::WindowHandle,
 };
 use std::{
@@ -43,6 +43,9 @@ fn watch(bus: &str, handle: &WindowHandle, stop: &PipeReader) -> io::Result<()> 
     let mut connection = Connection::open(bus, patient)?;
     let rule = format!("type='signal',sender='{DESTINATION}',interface='{INTERFACE}'");
     connection.subscribe(&rule, patient)?;
+    let Signal { sender, member, .. } = NAME_OWNER_CHANGED;
+    let rule = format!("type='signal',sender='{sender}',member='{member}',arg0='{DESTINATION}'");
+    connection.subscribe(&rule, patient)?;
     let read_all = Call {
         destination: DESTINATION,
         path: OBJECT,
@@ -56,17 +59,38 @@ fn watch(bus: &str, handle: &WindowHandle, stop: &PipeReader) -> io::Result<()> 
     }
     let mut settings = PortalSettings::default();
     settings.read_all(&reply.values);
+    let mut portal = reply.sender;
     loop {
         let current = settings.clone();
         handle.tell(|news| news.portal_settings = Some(current));
-        while !settings.read_change(
-            &connection
-                .next_signal(Wait {
-                    deadline: None,
-                    stop: Some(stop),
-                })?
-                .values,
-        ) {}
+        loop {
+            let signal = connection.next_signal(Wait {
+                deadline: None,
+                stop: Some(stop),
+            })?;
+            let setting_changed = Signal {
+                sender: &portal,
+                path: OBJECT,
+                interface: INTERFACE,
+                member: "SettingChanged",
+            };
+            if signal.is(setting_changed) && settings.read_change(&signal.values) {
+                break;
+            }
+            if let Some(owner) = new_portal(&signal) {
+                portal = owner.to_owned();
+            }
+        }
+    }
+}
+
+/// The connection that is the portal from now on, if the signal says so.
+fn new_portal(signal: &Message) -> Option<&str> {
+    match signal.values.as_slice() {
+        [Value::Text(name), _, Value::Text(owner)] if name == DESTINATION => {
+            signal.is(NAME_OWNER_CHANGED).then_some(owner)
+        }
+        _ => None,
     }
 }
 

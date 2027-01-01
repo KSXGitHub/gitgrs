@@ -1,4 +1,4 @@
-use super::{Connection, Wait};
+use super::{Connection, NAME_OWNER_CHANGED, Wait};
 use crate::dbus::{Body, Call, Kind, Value};
 use command_extra::CommandExtra;
 use pretty_assertions::assert_eq;
@@ -126,6 +126,7 @@ fn a_signal_that_comes_before_an_answer_is_kept() {
         // The bus tells each client about its own name first.
         let signal = connection.next_signal(patience()).unwrap();
         if signal.values.first().unwrap().as_text() == Some(newcomer.name()) {
+            assert!(signal.is(NAME_OWNER_CHANGED), "{signal:?}");
             return;
         }
     }

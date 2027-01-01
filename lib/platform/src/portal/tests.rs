@@ -1,8 +1,8 @@
 use super::{Portal, PortalError, handle, open_existing, outcome, request_path};
 use crate::{
     dbus::{
-        Body, Kind, Message, Value,
-        fake::{FakeBus, Peer},
+        Body, Kind, Message, Signal, Value,
+        fake::{ANSWERER, FakeBus, Peer},
     },
     options::Environment,
 };
@@ -17,7 +17,9 @@ use tempfile::tempdir;
 fn message(kind: Kind, error_name: &str, values: Vec<Value>) -> Message {
     Message {
         kind,
+        sender: String::new(),
         path: String::new(),
+        interface: String::new(),
         member: String::new(),
         error_name: error_name.to_owned(),
         reply_serial: Some(1),
@@ -108,21 +110,37 @@ fn portal(bus: &FakeBus) -> Portal {
     Portal::new(&environment).for_window(0x2a)
 }
 
-/// Accept the call that opens something, and tell later how it went.
+/// Accept the call that opens something, and tell later how it went. Before that, tell
+/// the opposite in the name of others.
 fn answer(peer: &mut Peer, response: u32) -> Message {
     assert_eq!(peer.take_call().member, "AddMatch");
     peer.answer(&Body::new());
     let call = peer.take_call();
     peer.answer(&Body::new().text(REQUEST));
-    let interface = "org.freedesktop.portal.Request";
-    let outcome = Body::new().number(response).options(&[]);
-    peer.signal(
-        "/elsewhere",
-        interface,
-        "Response",
-        &Body::new().number(0).options(&[]),
-    );
-    peer.signal(REQUEST, interface, "Response", &outcome);
+    let signal = Signal {
+        sender: ANSWERER,
+        path: REQUEST,
+        interface: "org.freedesktop.portal.Request",
+        member: "Response",
+    };
+    let others = [
+        Signal {
+            sender: ":1.66",
+            ..signal
+        },
+        Signal {
+            path: "/elsewhere",
+            ..signal
+        },
+    ];
+    let opposite = match response {
+        0 => 2,
+        _ => 0,
+    };
+    for other in others {
+        peer.signal(other, &Body::new().number(opposite).options(&[]));
+    }
+    peer.signal(signal, &Body::new().number(response).options(&[]));
     call
 }
 

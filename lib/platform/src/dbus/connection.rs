@@ -1,7 +1,7 @@
 use super::{
     Body, Value,
     address::connect,
-    message::{Call, Kind, Message, take_message},
+    message::{Call, Extent, Kind, Message, Signal, read_message},
 };
 use rustix::{
     event::{PollFd, PollFlags, Timespec, poll},
@@ -26,6 +26,9 @@ mod tests;
 /// How much is read at a time.
 const READ_BYTES: usize = 4096;
 
+/// A longer message is not for this program, which asks for nothing that takes so much.
+const LONGEST_MESSAGE: usize = 1024 * 1024;
+
 /// The longest line that a bus answers during authentication.
 const LONGEST_LINE: usize = 4096;
 
@@ -34,6 +37,15 @@ const BUS: Call = Call {
     path: "/org/freedesktop/DBus",
     interface: "org.freedesktop.DBus",
     member: "",
+};
+
+/// Says that another connection has a name now: the name, the old owner and the new one,
+/// which is empty if there is none.
+pub(crate) const NAME_OWNER_CHANGED: Signal = Signal {
+    sender: BUS.destination,
+    path: BUS.path,
+    interface: BUS.interface,
+    member: "NameOwnerChanged",
 };
 
 /// What ends a wait besides a message.
@@ -49,6 +61,8 @@ pub(crate) struct Connection {
     stream: UnixStream,
     /// What has arrived and is not a whole message yet.
     unread: Vec<u8>,
+    /// How many of the next bytes belong to a message that is too long to keep.
+    unwanted: usize,
     signals: VecDeque<Message>,
     last_serial: u32,
     /// The name that the bus gave to this connection, such as `:1.42`.
@@ -60,6 +74,7 @@ impl Connection {
         let mut connection = Self {
             stream: connect(addresses)?,
             unread: Vec::new(),
+            unwanted: 0,
             signals: VecDeque::new(),
             last_serial: 0,
             name: String::new(),
@@ -172,16 +187,23 @@ impl Connection {
             .write_all(message.get(sent..).unwrap_or_default())
     }
 
+    /// Wait for a message that can be read, and skip the others. They are not for this
+    /// program, which any other may send a message to.
     fn receive(&mut self, wait: Wait<'_>) -> io::Result<Message> {
         loop {
-            if let Some((message, rest)) =
-                take_message(&self.unread).map_err(|_| protocol_error())?
-            {
-                let taken = self.unread.len().saturating_sub(rest.len());
-                self.unread.drain(..taken);
-                return Ok(message);
+            let unwanted = self.unwanted.min(self.unread.len());
+            self.unread.drain(..unwanted);
+            self.unwanted = self.unwanted.saturating_sub(unwanted);
+            match Extent::of(&self.unread).map_err(|_| protocol_error())? {
+                Some(extent) if extent.whole > LONGEST_MESSAGE => self.unwanted = extent.whole,
+                Some(extent) if extent.whole <= self.unread.len() => {
+                    let bytes: Vec<_> = self.unread.drain(..extent.whole).collect();
+                    if let Some(message) = read_message(&bytes, extent) {
+                        return Ok(message);
+                    }
+                }
+                _ => self.read_more(wait)?,
             }
-            self.read_more(wait)?;
         }
     }
 
