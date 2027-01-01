@@ -3,12 +3,12 @@ use crate::{
     theme::{HEADER_BUTTON, TEXT_SIZE, Theme},
 };
 use egui::{
-    Align2, Color32, CornerRadius, Event, FontId, Id, Key, Modifiers, Painter, Popup, Rect,
+    Align, Color32, CornerRadius, Event, FontId, Id, Key, Modifiers, Painter, Popup, Rect,
     Response, Role, Sense, Shape, Stroke, StrokeKind, TextEdit, Ui, UiBuilder, Vec2, WidgetInfo,
     epaint::ClippedShape,
     layers::PaintList,
     pos2,
-    text::{CCursor, CCursorRange},
+    text::{CCursor, CCursorRange, LayoutJob},
     vec2,
 };
 
@@ -387,8 +387,12 @@ pub(crate) fn elide_middle(painter: &Painter, text: &str, font: &FontId, width: 
 /// Say in the middle of an area why there is nothing in it.
 pub(crate) fn paint_remark(ui: &Ui, rect: Rect, text: &str, theme: &Theme) {
     let font = FontId::proportional(TEXT_SIZE);
-    let (place, anchor) = (rect.center(), Align2::CENTER_CENTER);
-    ui.painter().text(place, anchor, text, font, theme.ink.dim);
+    let painter = ui.painter_at(rect);
+    let mut job = LayoutJob::simple(text.to_owned(), font, theme.ink.dim, rect.width() - 24.0);
+    job.halign = Align::Center;
+    let galley = painter.layout_job(job);
+    let top = rect.center().y - galley.size().y / 2.0;
+    painter.galley(pos2(rect.center().x, top), galley, theme.ink.dim);
 }
 
 /// A name for a menu, which is as wide as its widest item. A long one is cut in the middle.

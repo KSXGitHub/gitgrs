@@ -195,3 +195,13 @@ fn a_file_that_an_earlier_commit_does_not_have_is_gone_there() {
     stage.click("Add a note");
     stage.wait_for("not yet");
 }
+
+#[test]
+fn the_files_of_a_commit_say_that_one_can_be_chosen() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    let hint = "Choose a file to see what is in it";
+    assert!(stage.shows(hint));
+    stage.click("README");
+    stage.wait_until("the file", |stage| !stage.shows(hint));
+}

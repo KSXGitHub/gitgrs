@@ -6,7 +6,7 @@ use crate::{
     repository::Opened,
     scroll::Scroll,
     split::{Axis, Divider},
-    widget::{context_menu, inside},
+    widget::{context_menu, inside, paint_remark},
 };
 use egui::{Id, Rect, Response, Ui};
 use gitgrs_git::{CommitId, RepoPath, TreeEntry};
@@ -70,6 +70,9 @@ impl FilesPanel {
         }
         self.show_tree(ui, tree, opened, env);
         self.viewer.show(ui, content, env);
+        if self.viewer.is_empty() && !self.tree.nodes().is_empty() {
+            paint_remark(ui, content, "Choose a file to see what is in it", env.theme);
+        }
     }
 
     /// Show the selected file as it is in this commit.
