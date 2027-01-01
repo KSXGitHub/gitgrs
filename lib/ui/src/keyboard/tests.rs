@@ -120,13 +120,22 @@ fn arrows_leave_the_changed_files_alone_while_a_menu_is_open() {
     assert!(stage.shows("three"));
 }
 
+/// Whether the difference between two pictures can be seen without looking for it.
+fn differs_plainly(one: &[u8], other: &[u8]) -> bool {
+    let pairs = one.iter().zip(other);
+    pairs
+        .filter(|(one, other)| one.abs_diff(**other) > 60)
+        .count()
+        > 60
+}
+
 /// Go around with Tab, and find the stops at which the window looks as it does `without` a focus.
 fn hidden_stops(stage: &mut Stage, without: &[u8]) -> Vec<u8> {
     let is_hidden = |_: &u8| {
         stage.key(Modifiers::NONE, Key::Tab);
         // From the last stop to the first one it takes one frame more.
         stage.frame();
-        stage.pixels() == without
+        !differs_plainly(&stage.pixels(), without)
     };
     (1..30).filter(is_hidden).collect()
 }
