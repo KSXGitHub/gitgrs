@@ -51,6 +51,8 @@ methods that `clippy.toml` lists.
   a count that would overflow is an error.
 - Do not silence one of these lints outside a test. Where the compiler cannot
   see that a call is safe, restructure the code until it can, or return an error.
+  A verified crate may expect the lints on indexing and arithmetic, because
+  Creusot proves that neither panics there.
 - A dependency can still panic. Work on user data runs behind
   `gitgrs_worker`, which turns a panic into an error the window shows.
 
