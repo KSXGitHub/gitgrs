@@ -8,7 +8,10 @@ use crate::{
     theme::{SMALL_TEXT_SIZE, TEXT_SIZE},
     widget::{bold, describe_choice},
 };
-use egui::{Align, FontId, Label, Layout, Margin, Rect, RichText, Sense, Ui, UiBuilder, vec2};
+use egui::{
+    Align, FontId, Label, Layout, Margin, Rect, RichText, Sense, TextStyle, TextWrapMode, Ui,
+    UiBuilder, WidgetText, vec2,
+};
 use gitgrs_git::{Commit, CommitId, FileChange, GitError, Repository, Signature};
 use gitgrs_text::DateFormat;
 use gitgrs_worker::{Cancel, JobFailure, Stream};
@@ -151,6 +154,7 @@ impl Details {
         };
         let top = UiBuilder::new().max_rect(rect);
         let header = ui.scope_builder(top, |ui| {
+            ui.shrink_clip_rect(rect);
             let margin = Margin::symmetric(12, 10);
             egui::Frame::new()
                 .inner_margin(margin)
@@ -302,6 +306,9 @@ fn show_person(ui: &mut Ui, env: &mut Env<'_>, role: &str, person: &Signature) {
     let email = identity.email.to_string();
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
+        ui.style_mut().wrap_mode = Some(TextWrapMode::Truncate);
+        let end = WidgetText::from(">").into_galley(ui, None, f32::INFINITY, TextStyle::Body);
+        ui.set_max_width(ui.available_width() - end.size().x);
         ui.add(Label::new(format!("{role}{} <", identity.name)).selectable(true));
         let local = email.split('@').next().unwrap_or_default();
         if DEAF.contains(&local) {
@@ -309,7 +316,7 @@ fn show_person(ui: &mut Ui, env: &mut Env<'_>, role: &str, person: &Signature) {
         } else if ui.link(&email).clicked() {
             env.command(WindowCommand::OpenUri(format!("mailto:{email}")));
         }
-        ui.label(">");
+        ui.add(Label::new(end));
     });
     let format = DateFormat::try_from(env.preferences.commit.date_format.clone());
     let format = format.unwrap_or_default();
