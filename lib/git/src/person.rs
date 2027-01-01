@@ -1,12 +1,9 @@
 use crate::{GitResult, Repository};
 use bstr::{BString, ByteSlice};
 use derive_more::{Display, Error};
+use gitgrs_host::{Clock, EnvVar, Host};
 use gix::date::Time;
-use std::{
-    cmp::Ordering,
-    env,
-    time::{SystemTime, UNIX_EPOCH},
-};
+use std::{cmp::Ordering, time::UNIX_EPOCH};
 
 /// An instant, and the offset from UTC of the clock that recorded it.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
@@ -19,9 +16,11 @@ impl Timestamp {
     /// The current instant on a clock that is `offset_seconds` ahead of UTC.
     #[must_use]
     pub fn now(offset_seconds: i32) -> Self {
-        let elapsed = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default();
+        Self::now_on::<Host>(offset_seconds)
+    }
+
+    fn now_on<Sys: Clock>(offset_seconds: i32) -> Self {
+        let elapsed = Sys::now().duration_since(UNIX_EPOCH).unwrap_or_default();
         let seconds = elapsed.as_secs().try_into().unwrap_or(i64::MAX);
         Self {
             seconds,
@@ -135,6 +134,13 @@ fn missing_part(has_name: bool, has_email: bool) -> &'static str {
 impl Repository {
     /// The configured author or committer, as of now.
     pub fn signature(&self, role: Role) -> GitResult<Result<Signature, MissingIdentity>> {
+        self.signature_on::<Host>(role)
+    }
+
+    fn signature_on<Sys: Clock + EnvVar>(
+        &self,
+        role: Role,
+    ) -> GitResult<Result<Signature, MissingIdentity>> {
         let local = self.local();
         let (configured, date_variable) = match role {
             Role::Author => (local.author(), "GIT_AUTHOR_DATE"),
@@ -153,10 +159,10 @@ impl Repository {
             return Ok(Err(missing));
         }
         // The library reads the clock once, when it opens the repository.
-        let timestamp = if env::var_os(date_variable).is_some() {
+        let timestamp = if Sys::var_os(date_variable).is_some() {
             signature.timestamp
         } else {
-            Timestamp::now_here()
+            Timestamp::now_on::<Sys>(Time::now_local_or_utc().offset)
         };
         Ok(Ok(Signature {
             timestamp,
