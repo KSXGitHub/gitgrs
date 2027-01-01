@@ -56,6 +56,24 @@ const GROUPS: &[Group] = &[
         ],
     },
     Group {
+        title: "Commit",
+        shortcuts: &[
+            ("Filter the files", "Ctrl+F"),
+            ("Stage or unstage the selected files", "Enter or Space"),
+            ("Stage the selected files", "Ctrl+S"),
+            ("Unstage the selected files", "Ctrl+U"),
+            ("Discard the changes of the selected files", "Ctrl+D"),
+            ("Edit the selected files", "Ctrl+E"),
+            ("Select every file", "Ctrl+A"),
+            ("Select more files", "Shift+Up and Shift+Down"),
+            ("Write the message, and then commit", "Ctrl+Enter"),
+            (
+                "Earlier and later messages",
+                "Alt+Page Up and Alt+Page Down",
+            ),
+        ],
+    },
+    Group {
         title: "Projects",
         shortcuts: &[
             ("Search by typing", "Any letter"),

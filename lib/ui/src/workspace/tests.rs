@@ -1,9 +1,10 @@
 use super::{Reason, StartSelection, Workspace};
-use crate::{Start, repository::Opened, testing::Stage};
+use crate::{Start, env::Effect, repository::Opened, testing::Stage};
 use gitgrs_fixture::Fixture;
 use gitgrs_git::Repository;
 use gitgrs_settings::Activity;
 use pretty_assertions::assert_eq;
+use std::{thread, time::Duration};
 
 #[test]
 fn what_another_program_does_is_shown() {
@@ -61,4 +62,25 @@ fn a_ref_that_is_not_there_is_named() {
     let mut stage = Stage::start(start("main"));
     stage.wait_for("Begin");
     assert!(!stage.shows("There is no ref"));
+}
+
+#[test]
+fn the_repository_is_read_when_the_window_gets_the_focus() {
+    let fixture = Fixture::new();
+    fixture.commit_file("file", "1", "Begin");
+    let mut stage = Stage::start(Start::default());
+    let preferences = &stage.files.preferences;
+    preferences.update(|preferences| preferences.interface.watch_repository = false);
+    stage.act(|env| env.emit(Effect::Open(fixture.path().to_owned())));
+    stage.wait_for("Begin");
+    stage.screen.window.is_focused = false;
+    stage.frame();
+    fixture.git(["branch", "made-elsewhere"]);
+    for _ in 0..20 {
+        stage.frame();
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert!(!stage.shows("made-elsewhere"));
+    stage.screen.window.is_focused = true;
+    stage.wait_for("made-elsewhere");
 }

@@ -4,7 +4,7 @@ use crate::{
     dialog::{self, Dialog},
     env::{Effect, Env, WindowCommand, WindowInfo},
     external::External,
-    header::{self, Header, Side},
+    header::{self, Header, Place, Side},
     notice::Notice,
     operation::{self, Operation, Outcome},
     projects::ProjectsView,
@@ -376,7 +376,7 @@ fn show_projects(
     let header = Header {
         title: &title,
         subtitle: "",
-        activity: None,
+        place: Place::Projects,
         is_searching: projects.is_searching(env),
     };
     let action = header.show(ui, bar, env, &mut |ui, env, side| match side {
@@ -402,7 +402,11 @@ fn show_workspace(
     let header = Header {
         title: &workspace.heading.title,
         subtitle: &workspace.heading.branch,
-        activity: Some(workspace.activity),
+        place: if workspace.can_commit() {
+            Place::Activity(workspace.activity())
+        } else {
+            Place::BareRepository
+        },
         is_searching: workspace.is_searching(),
     };
     let action = header.show(ui, bar, env, &mut |ui, env, side| {
@@ -410,7 +414,9 @@ fn show_workspace(
             menu::show_for_repository(ui, workspace.opened(), env);
         }
     });
-    workspace.activity = action.activity.unwrap_or(workspace.activity);
+    if let Some(activity) = action.activity {
+        workspace.show_activity(activity);
+    }
     if action.toggles_search {
         workspace.history.toggle_search(ui);
     }

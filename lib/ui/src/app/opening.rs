@@ -1,7 +1,7 @@
 use super::Start;
 use crate::{
     env::Env,
-    header::Header,
+    header::{Header, Place},
     notice::Notice,
     repository::{Opened, now},
     workspace::Workspace,
@@ -111,7 +111,7 @@ impl Opening {
         let header = Header {
             title: "gitgrs",
             subtitle: "",
-            activity: None,
+            place: Place::Projects,
             is_searching: None,
         };
         header.show(ui, bar, env, &mut |_, _, _| {});
