@@ -1,5 +1,9 @@
 use super::{Asker, Questions};
-use crate::testing::Stage;
+use crate::{
+    Start,
+    operation::{self, Outcome},
+    testing::Stage,
+};
 use egui::{Key, Modifiers};
 use gitgrs_fixture::Fixture;
 use gitgrs_remote::{HostDecision, HostKeyRequest, PassphraseRequest, Prompt, Secret};
@@ -126,4 +130,39 @@ fn a_closed_question_has_no_answer() {
             assert_eq!(secret.as_ref().map(Secret::expose), expected);
         });
     }
+}
+
+/// One question is shown, and the other has only been asked.
+#[test]
+fn a_window_closes_although_its_questions_have_no_answer() {
+    let mut stage = Stage::start(Start::default());
+    let (sender, receiver) = channel();
+    stage.listen_to(Questions(receiver));
+    let (report, decisions) = channel();
+    let (begin, begun) = channel();
+    let ask = |stage: &mut Stage| {
+        let asker = Asker {
+            questions: sender.clone(),
+            waker: Waker::new(|| {}),
+        };
+        let (report, begin) = (report.clone(), begin.clone());
+        stage.act(|env| {
+            operation::start("Fetching", env, move |_, _| {
+                begin.send(()).expect("the test listens");
+                report
+                    .send(asker.trust_host(&host()))
+                    .expect("the test listens");
+                Ok(Outcome::default())
+            });
+        });
+    };
+    ask(&mut stage);
+    stage.wait_for("SHA256:abc");
+    ask(&mut stage);
+    for _ in 0..2 {
+        begun.recv().expect("the job begins");
+    }
+    stage.close();
+    assert_eq!(decisions.try_recv(), Ok(HostDecision::Refuse));
+    assert_eq!(decisions.try_recv(), Ok(HostDecision::Refuse));
 }

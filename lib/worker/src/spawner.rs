@@ -6,11 +6,11 @@ use crossbeam_channel::{Sender, unbounded};
 use derive_more::{Display, Error};
 use std::{
     any::Any,
-    fmt,
+    fmt, mem,
     num::NonZeroUsize,
     panic::{AssertUnwindSafe, catch_unwind},
-    sync::Arc,
-    thread,
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    thread::{self, JoinHandle},
 };
 
 type Job = Box<dyn FnOnce() + Send>;
@@ -45,6 +45,8 @@ pub struct SpawnError(#[error(source)] std::io::Error);
 pub struct Spawner {
     queue: Sender<Job>,
     waker: Waker,
+    /// The threads that change files.
+    writers: Arc<Mutex<Vec<JoinHandle<()>>>>,
 }
 
 impl Spawner {
@@ -64,7 +66,11 @@ impl Spawner {
                 })
                 .map_err(SpawnError)?;
         }
-        Ok(Self { queue, waker })
+        Ok(Self {
+            queue,
+            waker,
+            writers: Arc::default(),
+        })
     }
 
     /// What tells the owner of the jobs to look for results.
@@ -107,6 +113,42 @@ impl Spawner {
                 .spawn(run),
         );
         task
+    }
+
+    /// Run a job that changes files, and that [`Self::wait_for_writers`] waits for. It gets
+    /// a thread of its own.
+    pub fn spawn_writing<Value, Failure>(
+        &self,
+        job: impl FnOnce(&Cancel, &Progress) -> Result<Value, Failure> + Send + 'static,
+    ) -> Task<Value, Failure>
+    where
+        Value: Send + 'static,
+        Failure: Send + 'static,
+    {
+        let (task, run) = self.prepare(job);
+        let thread = thread::Builder::new().name("gitgrs-writing".to_owned());
+        // A refused thread drops the job, which the task reports as abandoned.
+        if let Ok(writer) = thread.spawn(run) {
+            let mut writers = self.writers();
+            writers.retain(|writer| !writer.is_finished());
+            writers.push(writer);
+        }
+        task
+    }
+
+    /// Wait until every job that changes files has ended.
+    ///
+    /// A program that ends before would stop them between two files. Cancel them first.
+    pub fn wait_for_writers(&self) {
+        let writers = mem::take(&mut *self.writers());
+        for writer in writers {
+            // A panic has been caught and sent to the task.
+            drop(writer.join());
+        }
+    }
+
+    fn writers(&self) -> MutexGuard<'_, Vec<JoinHandle<()>>> {
+        self.writers.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Run a job that hands over its results as it finds them.

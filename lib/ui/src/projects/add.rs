@@ -66,7 +66,7 @@ fn add_to(files: &Files, path: &Path) -> Result<(), Notice> {
 fn ask_to_create(path: PathBuf, text: String, env: &mut Env<'_>) {
     let create = move |env: &mut Env<'_>| {
         let files = Arc::clone(env.files);
-        let job = env.spawner.spawn(move |_, _| {
+        let job = env.spawner.spawn_writing(move |_, _| {
             Repository::init(&path)
                 .map_err(|error| Notice::error("Failed to create repository", &error))?;
             add_to(&files, &path)?;

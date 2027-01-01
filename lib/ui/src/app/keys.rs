@@ -38,12 +38,15 @@ fn command_windows(ui: &Ui, env: &mut Env<'_>) {
     let windows = [
         (Key::N, WindowCommand::Open(None)),
         (Key::Q, WindowCommand::Quit),
-        (Key::W, WindowCommand::Close),
     ];
     for (key, command) in windows {
         if pressed(ui, Modifiers::COMMAND, key) {
             env.command(command);
         }
+    }
+    // Many programs delete a word with this key, and a dialog has fields.
+    if !env.is_blocked && pressed(ui, Modifiers::COMMAND, Key::W) {
+        env.command(WindowCommand::Close);
     }
 }
 

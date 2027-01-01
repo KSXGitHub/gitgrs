@@ -211,7 +211,7 @@ impl CommitDialog {
             },
             ..CommitRequest::default()
         };
-        self.committing = Some(env.spawner.spawn_waiting(move |cancel, _| {
+        self.committing = Some(env.spawner.spawn_writing(move |cancel, _| {
             let request = CommitRequest {
                 author: author.map(OtherAuthor::signature),
                 ..request
@@ -389,6 +389,10 @@ impl Dialog for CommitDialog {
             Exit::Escape => self.cancel(env),
             // It happens by mistake, and would take the message away.
             Exit::ClickBeside => Step::Stay,
+            Exit::Window => {
+                self.remember(env);
+                Step::Close
+            }
         }
     }
 }

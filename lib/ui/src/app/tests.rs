@@ -1,10 +1,25 @@
-use crate::{Start, WindowCommand, notice::Notice, testing::Stage};
+use crate::{
+    Start, WindowCommand,
+    notice::Notice,
+    operation::{self, Outcome},
+    testing::Stage,
+};
 use command_extra::CommandExtra;
 use egui::{Key, Modifiers};
 use gitgrs_change::ChangeError;
 use gitgrs_fixture::Fixture;
 use pretty_assertions::assert_eq;
-use std::{path::Path, process::Command};
+use std::{
+    path::Path,
+    process::Command,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc::channel,
+    },
+    thread,
+    time::Duration,
+};
 
 fn opened(fixture: &Fixture) -> Stage {
     fixture.commit_file("one.txt", "one\n", "Begin");
@@ -68,6 +83,38 @@ fn keys_switch_between_the_screens() {
         stage.key(Modifiers::COMMAND, key);
         assert_eq!(stage.commands.last(), Some(&command));
     }
+}
+
+#[test]
+fn a_key_that_deletes_a_word_elsewhere_does_not_close_the_window_under_a_dialog() {
+    let mut stage = Stage::start(Start::default());
+    stage.key(Modifiers::COMMAND, Key::Questionmark);
+    stage.wait_for("Keyboard Shortcuts");
+    stage.key(Modifiers::COMMAND, Key::W);
+    assert!(!stage.commands.contains(&WindowCommand::Close));
+}
+
+#[test]
+fn a_window_closes_once_a_change_has_been_taken_back() {
+    let fixture = Fixture::new();
+    let mut stage = opened(&fixture);
+    let is_taken_back = Arc::new(AtomicBool::new(false));
+    let taken_back = Arc::clone(&is_taken_back);
+    let (begin, begun) = channel();
+    stage.act(|env| {
+        operation::start("Changing files", env, move |cancel, _| {
+            begin.send(()).expect("the test listens");
+            while !cancel.is_cancelled() {
+                thread::sleep(Duration::from_millis(1));
+            }
+            thread::sleep(Duration::from_millis(100));
+            taken_back.store(true, Ordering::Relaxed);
+            Ok(Outcome::default())
+        });
+    });
+    begun.recv().expect("the job begins");
+    stage.close();
+    assert!(is_taken_back.load(Ordering::Relaxed));
 }
 
 #[test]

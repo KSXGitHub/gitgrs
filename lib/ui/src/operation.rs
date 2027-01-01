@@ -90,7 +90,7 @@ pub(crate) fn start(
 ) {
     let operation = Operation {
         title: title.into(),
-        state: State::Running(env.spawner.spawn_waiting(job)),
+        state: State::Running(env.spawner.spawn_writing(job)),
     };
     env.emit(Effect::Start(operation));
 }
