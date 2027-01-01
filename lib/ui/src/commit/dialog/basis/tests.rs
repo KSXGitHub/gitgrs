@@ -46,3 +46,30 @@ fn everything_is_new_before_the_first_commit() {
     fixture.git(["add", "--all"]);
     assert_eq!(listed(&fixture), [entry(false, true, "directory/file")]);
 }
+
+/// There is no commit to amend, or it is not the one that the user means.
+#[test]
+fn only_a_finished_commit_can_be_amended() {
+    let can_amend = |fixture: &Fixture| {
+        let repository = Repository::open(fixture.path()).expect("open the repository");
+        let basis = Basis::read(&repository, &Cancel::default()).expect("read the basis");
+        basis.can_amend()
+    };
+    let fixture = Fixture::new();
+    assert!(!can_amend(&fixture));
+    fixture.commit_file("file", "1\n", "Begin");
+    assert!(can_amend(&fixture));
+    fixture.git(["switch", "--quiet", "--create", "side"]);
+    fixture.commit_file("file", "2\n", "Change the side");
+    fixture.git(["switch", "--quiet", "main"]);
+    fixture.commit_file("file", "3\n", "Change the file");
+    for (start, abort) in [
+        (["merge", "side"], ["merge", "--abort"]),
+        (["cherry-pick", "side"], ["cherry-pick", "--abort"]),
+    ] {
+        fixture.try_git_in(fixture.path(), start);
+        assert!(!can_amend(&fixture), "{start:?}");
+        fixture.git(abort);
+        assert!(can_amend(&fixture), "{abort:?}");
+    }
+}

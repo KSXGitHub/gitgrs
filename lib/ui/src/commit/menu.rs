@@ -125,3 +125,6 @@ pub(super) fn show_menu(response: &Response, listing: &Listing) -> Option<Reques
     });
     request
 }
+
+#[cfg(test)]
+mod tests;

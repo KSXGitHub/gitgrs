@@ -88,3 +88,6 @@ pub(in crate::commit) fn prepare(skips_hooks: bool) -> Change {
     };
     Change::new("Preparing the commit", "Failed to prepare the commit", run).harmless()
 }
+
+#[cfg(test)]
+mod tests;
