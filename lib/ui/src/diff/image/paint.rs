@@ -73,8 +73,8 @@ impl Versions {
     }
 }
 
-/// Say something in the middle of `rect`, in as many lines as there is room for.
-fn say(painter: &Painter, rect: Rect, text: String, theme: &Theme) {
+/// Write a sentence in the middle of `rect`, in as many lines as there is room for.
+fn paint_sentence(painter: &Painter, rect: Rect, text: String, theme: &Theme) {
     let ink = theme.ink.dim;
     let font = FontId::proportional(TEXT_SIZE);
     let mut job = LayoutJob::simple(text, font, ink, rect.width());
@@ -102,7 +102,7 @@ impl Version {
                 shown.paint(painter, rect, 1.0);
             }
             Self::Released(..) => outline(painter, rect, theme),
-            Self::Failed(reason) => say(painter, rect, reason.clone(), theme),
+            Self::Failed(reason) => paint_sentence(painter, rect, reason.clone(), theme),
         }
     }
 
@@ -192,9 +192,9 @@ impl ImageDiff {
         outline(painter, whole, theme);
         match &mut self.difference {
             Difference::Shown(shown) => shown.paint(painter, whole, 1.0),
-            Difference::Failed(reason) => say(painter, whole, reason.clone(), theme),
+            Difference::Failed(reason) => paint_sentence(painter, whole, reason.clone(), theme),
             Difference::Unread | Difference::Reading(_) => {
-                say(painter, whole, "Loading…".to_owned(), theme)
+                paint_sentence(painter, whole, "Loading…".to_owned(), theme)
             }
         }
     }
