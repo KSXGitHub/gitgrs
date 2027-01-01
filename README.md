@@ -25,8 +25,8 @@ compared side by side, with a slider, blended, or by their difference.
 sign a commit off, or stash the changes. Your git hooks run as usual, and the spelling of
 the message is checked if a Hunspell dictionary is installed.
 
-**Branches and remotes.** Create, rename, delete, check out and merge branches. Tag,
-cherry-pick, revert and reset. Fetch, push and clone over HTTPS, SSH or the git protocol.
+**Branches and remotes.** Create, rename, delete, check out and merge branches. Tag and
+cherry-pick commits. Fetch, push and clone over HTTPS, SSH or the git protocol.
 Add commands of your own to the menus in your git configuration, written like the custom
 actions of Gitg.
 
