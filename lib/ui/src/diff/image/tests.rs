@@ -351,3 +351,15 @@ fn a_drawing_that_is_not_ready_is_loading() {
     stage.wait_for("added (200 x 100)");
     assert!(!stage.shows("Loading…"));
 }
+
+/// One picture is very wide and the other very high, so that what has room for both is huge.
+#[test]
+fn a_difference_that_would_be_huge_is_refused() {
+    let fixture = Fixture::new();
+    fixture.commit_file("a.png", png(8000, 1, RED), "Draw");
+    fixture.commit_file("a.png", png(1, 8000, RED), "Turn");
+    let mut stage = opened(&fixture, "before (8000 x 1)");
+    choose(&mut stage, "Difference");
+    stage.wait_for("too large to be shown: 8000 x 8000");
+    stage.picture("image-no-difference");
+}

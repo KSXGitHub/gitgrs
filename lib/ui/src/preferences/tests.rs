@@ -333,3 +333,19 @@ fn a_predefined_date_format_takes_the_place_of_another() {
     stage.click("One of these formats");
     assert_eq!(preferences(&stage).commit.date_format, pattern);
 }
+
+#[test]
+fn a_date_format_is_chosen_by_what_it_looks_like() {
+    let mut stage = shown("Commit");
+    // The examples show the time of the test.
+    let click_date = |stage: &mut Stage, length: usize| {
+        let texts = stage.texts().into_iter();
+        let is_date = |text: &&str| text.len() == length && text.starts_with("20");
+        let date = texts.filter(is_date).map(str::to_owned).next();
+        stage.click(&date.expect("a date"));
+    };
+    click_date(&mut stage, "2026-03-04T05:06+0700".len());
+    stage.settled_picture("date-formats");
+    click_date(&mut stage, "2026-03-04".len());
+    assert_eq!(preferences(&stage).commit.date_format, "%Y-%m-%d");
+}

@@ -1,5 +1,5 @@
 use crate::testing::Stage;
-use egui::{Event, Key, Modifiers, MouseWheelUnit, TouchPhase, pos2, vec2};
+use egui::{CursorIcon, Event, Key, Modifiers, MouseWheelUnit, TouchPhase, pos2, vec2};
 use gitgrs_fixture::Fixture;
 use pretty_assertions::assert_eq;
 
@@ -78,4 +78,20 @@ fn a_long_line_can_be_scrolled_sideways() {
     });
     stage.wait_for("end");
     assert!(!stage.shows("start"));
+}
+
+#[test]
+fn the_number_of_a_line_is_no_button() {
+    let fixture = fixture("one two\n");
+    let mut stage = opened(&fixture, "file.txt", "one two");
+    let text = stage.find("one two");
+    let number = pos2(text.left() - 20.0, text.center().y);
+    for (position, cursor) in [
+        (number, CursorIcon::Text),
+        (pos2(5.0, 5.0), CursorIcon::Default),
+    ] {
+        stage.send(Event::PointerMoved(position));
+        stage.frame();
+        assert_eq!(stage.screen.cursor, cursor);
+    }
 }
