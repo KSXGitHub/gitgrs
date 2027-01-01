@@ -159,7 +159,7 @@ fn a_stream_can_be_cancelled_and_still_be_read() {
             break end;
         }
         assert!(asked.elapsed() < PATIENCE, "the job does not stop");
-        drop(stream.drain());
+        stream.drain().for_each(drop);
         thread::yield_now();
     };
     assert!(matches!(end, Ok(()) | Err(JobFailure::Abandoned)));
