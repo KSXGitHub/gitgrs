@@ -1,0 +1,248 @@
+use super::{
+    ask_git, choose, choose_in_sidebar, expand, fixture, in_sidebar, opened, wait_to_close,
+    with_origin,
+};
+use crate::testing::Stage;
+use egui::{Event, Key, Modifiers, Pos2};
+use gitgrs_fixture::Fixture;
+use pretty_assertions::assert_eq;
+
+/// A window on a repository with the remote `origin`, whose branches the sidebar shows.
+fn with_branches() -> (Fixture, Fixture, Stage) {
+    let (fixture, remote) = with_origin();
+    let mut stage = opened(&fixture);
+    expand(&mut stage, "Remotes");
+    stage.wait_for("origin");
+    (fixture, remote, stage)
+}
+
+/// Commit to a branch of the remote, as somebody else.
+fn commit_elsewhere(remote: &Fixture, subject: &str) {
+    let other = Fixture::empty_directory();
+    let url = remote.path().display().to_string();
+    other.git(["clone", "--quiet", &url, "."]);
+    other.git(["config", "user.name", "Somebody"]);
+    other.git(["config", "user.email", "somebody@example.com"]);
+    // Each commit is a minute later than the one before. One that is older than its parent
+    // would count as lost.
+    other.git(["switch", "--quiet", "--create", "scratch"]);
+    for file in ["1", "2", "3"] {
+        other.commit_file(file, "1", "Pass the time");
+    }
+    other.git(["switch", "--quiet", "main"]);
+    other.commit_file("elsewhere.txt", subject, subject);
+    other.git(["tag", "release"]);
+    other.git(["push", "--quiet", "origin", "main", "release"]);
+}
+
+/// Open the remote, and say where its branch is, which comes after the local one.
+fn remote_feature(stage: &mut Stage) -> Pos2 {
+    stage.double_click("origin");
+    stage.wait_until("the branches", |stage| stage.find_all("feature").len() > 2);
+    in_sidebar(stage, "feature")
+}
+
+#[test]
+fn what_is_new_on_a_remote_is_fetched() {
+    let (fixture, remote, mut stage) = with_branches();
+    choose(&mut stage, "origin", "Fetch from origin");
+    stage.wait_for("Everything is up to date.");
+    commit_elsewhere(&remote, "Work elsewhere");
+    choose(&mut stage, "origin", "Fetch from origin");
+    stage.wait_for("origin/main (updated)");
+    assert!(stage.shows("release (new)"));
+    let fetched = fixture.git(["log", "-1", "--format=%s", "origin/main"]);
+    assert_eq!(fetched, "Work elsewhere");
+    assert_eq!(fixture.git(["tag", "--list"]), "release");
+}
+
+#[test]
+fn tags_are_left_out_while_shift_is_down() {
+    let (fixture, remote, mut stage) = with_branches();
+    commit_elsewhere(&remote, "Work elsewhere");
+    stage.secondary_click("origin");
+    stage.wait_for("Fetch from origin");
+    stage.send(Event::ModifiersChanged(Modifiers::SHIFT));
+    stage.wait_for("Fetch from origin (without tags)");
+    stage.click("Fetch from origin (without tags)");
+    stage.wait_for("origin/main (updated)");
+    assert_eq!(fixture.git(["tag", "--list"]), "");
+}
+
+#[test]
+fn every_remote_is_fetched_at_once() {
+    let (fixture, remote, mut stage) = with_branches();
+    let url = remote.path().display().to_string();
+    fixture.git(["remote", "add", "mirror", &url]);
+    commit_elsewhere(&remote, "Work elsewhere");
+    stage.key(Modifiers::NONE, Key::F5);
+    stage.wait_for("mirror");
+    choose(&mut stage, "Remotes", "Fetch all remotes");
+    for name in ["origin/main", "mirror/main"] {
+        let fetched = || ask_git(&fixture, &["log", "-1", "--format=%s", name]);
+        stage.wait_until(name, |_| fetched().as_deref() == Some("Work elsewhere"));
+    }
+}
+
+#[test]
+fn a_remote_that_is_gone_cannot_be_fetched() {
+    let (fixture, _remote, mut stage) = with_branches();
+    fixture.git(["remote", "set-url", "origin", "/nowhere/at/all"]);
+    stage.key(Modifiers::NONE, Key::F5);
+    stage.finish_jobs();
+    choose(&mut stage, "origin", "Fetch from origin");
+    stage.wait_for("Failed to fetch from origin");
+}
+
+#[test]
+fn a_remote_is_renamed_and_moved() {
+    let (fixture, _remote, mut stage) = with_branches();
+    choose(&mut stage, "origin", "Edit remote…");
+    stage.wait_for("Edit “origin”");
+    stage.key(Modifiers::COMMAND, Key::A);
+    stage.write("upstream");
+    stage.key(Modifiers::NONE, Key::Tab);
+    stage.key(Modifiers::COMMAND, Key::A);
+    stage.write("https://example.com/repo.git");
+    stage.click("Save");
+    wait_to_close(&mut stage, "Edit “origin”");
+    assert_eq!(fixture.git(["remote"]), "upstream");
+    let url = fixture.git(["remote", "get-url", "upstream"]);
+    assert_eq!(url, "https://example.com/repo.git");
+    let upstream = fixture.git(["rev-parse", "--abbrev-ref", "main@{upstream}"]);
+    assert_eq!(upstream, "upstream/main");
+    stage.wait_for("upstream");
+}
+
+#[test]
+fn a_remote_needs_a_url_and_a_name_that_is_free() {
+    let (fixture, _remote, mut stage) = with_branches();
+    fixture.git(["remote", "add", "taken", "/nowhere"]);
+    choose(&mut stage, "origin", "Edit remote…");
+    stage.wait_for("Edit “origin”");
+    stage.key(Modifiers::COMMAND, Key::A);
+    stage.write("taken");
+    stage.click("Save");
+    stage.wait_for("Failed to edit remote");
+    assert_eq!(fixture.git(["remote"]), "origin\ntaken");
+    stage.click("Cancel");
+    wait_to_close(&mut stage, "Edit “origin”");
+    choose(&mut stage, "Remotes", "Add a new remote…");
+    stage.wait_for("Create Remote");
+    stage.write("taken");
+    stage.key(Modifiers::NONE, Key::Enter);
+    stage.finish_jobs();
+    assert!(!stage.shows("Failed"), "nothing happens without a URL");
+    stage.key(Modifiers::NONE, Key::Tab);
+    stage.write("/elsewhere");
+    stage.key(Modifiers::NONE, Key::Enter);
+    stage.wait_for("Failed to add remote");
+    assert_eq!(fixture.git(["remote", "get-url", "taken"]), "/nowhere");
+}
+
+#[test]
+fn a_remote_is_removed_once_the_user_agrees() {
+    let (fixture, remote, mut stage) = with_branches();
+    for (button, left) in [("Cancel", "origin"), ("Remove", "")] {
+        choose(&mut stage, "origin", "Remove remote…");
+        stage.wait_for("Confirm remote deletion");
+        stage.click(button);
+        wait_to_close(&mut stage, "Confirm remote deletion");
+        stage.wait_until("the end", |_| fixture.git(["remote"]) == left);
+    }
+    assert_eq!(fixture.git(["for-each-ref", "refs/remotes"]), "");
+    assert!(!remote.git(["branch", "--list", "main"]).is_empty());
+}
+
+/// Unless the configuration names one, `origin` is the main one.
+#[test]
+fn a_remote_becomes_the_main_one_and_ceases_to_be() {
+    let (fixture, _remote, mut stage) = with_branches();
+    fixture.git(["remote", "add", "mirror", "/nowhere"]);
+    stage.key(Modifiers::NONE, Key::F5);
+    stage.wait_for("mirror");
+    for expected in ["mirror", ""] {
+        choose(&mut stage, "mirror", "Main remote");
+        let main = || ask_git(&fixture, &["config", "gitg.main-remote"]);
+        stage.wait_until("the change", |_| main().unwrap_or_default() == expected);
+        stage.finish_jobs();
+        stage.finish_jobs();
+    }
+}
+
+#[test]
+fn a_branch_of_a_remote_is_checked_out_with_a_local_one() {
+    for tracks in [true, false] {
+        let (fixture, _remote, mut stage) = with_branches();
+        fixture.git(["branch", "--quiet", "-D", "feature"]);
+        fixture.git(["update-ref", "refs/remotes/origin/topic", "origin/feature"]);
+        stage.key(Modifiers::NONE, Key::F5);
+        stage.wait_until("the branch", |stage| stage.shows("origin/topic"));
+        stage.double_click("origin");
+        stage.wait_for("topic");
+        choose_in_sidebar(&mut stage, "topic", "Checkout…");
+        stage.wait_for("Checkout Remote Branch");
+        stage.picture("checkout-remote");
+        if !tracks {
+            stage.click("Track remote branch");
+        }
+        stage.click_last("Checkout");
+        stage.wait_for("“topic” is checked out.");
+        let topic = fixture.git(["rev-parse", "topic"]);
+        assert_eq!(topic, fixture.git(["rev-parse", "origin/topic"]));
+        let upstream = ask_git(&fixture, &["rev-parse", "--abbrev-ref", "topic@{upstream}"]);
+        assert_eq!(upstream.as_deref(), tracks.then_some("origin/topic"));
+    }
+}
+
+#[test]
+fn a_local_branch_is_not_overwritten_by_that_of_a_remote() {
+    let (fixture, _remote, mut stage) = with_branches();
+    let before = fixture.git(["rev-parse", "feature"]);
+    let place = remote_feature(&mut stage);
+    stage.secondary_click_at(place);
+    stage.wait_for("Checkout…");
+    stage.click("Checkout…");
+    stage.wait_for("Checkout Remote Branch");
+    stage.click_last("Checkout");
+    stage.wait_for("Failed to create branch");
+    assert_eq!(fixture.git(["rev-parse", "feature"]), before);
+    assert_eq!(fixture.git(["branch", "--show-current"]), "main");
+}
+
+#[test]
+fn a_branch_of_a_remote_is_deleted_there_once_the_user_agrees() {
+    let (fixture, remote, mut stage) = with_branches();
+    let place = remote_feature(&mut stage);
+    for (button, left) in [("Cancel", true), ("Delete", false)] {
+        stage.secondary_click_at(place);
+        stage.wait_for("Delete…");
+        stage.click("Delete…");
+        stage.wait_for("The branch “feature” will be deleted from origin");
+        stage.click(button);
+        wait_to_close(&mut stage, "Confirm remote branch deletion");
+        let is_there = || ask_git(&remote, &["rev-parse", "--verify", "feature"]).is_some();
+        stage.wait_until("the end", |_| is_there() == left);
+    }
+    stage.wait_for("Pushed to");
+    assert_eq!(
+        ask_git(&fixture, &["rev-parse", "--verify", "origin/feature"]),
+        None,
+    );
+    assert!(ask_git(&fixture, &["rev-parse", "--verify", "feature"]).is_some());
+}
+
+#[test]
+fn nothing_is_pushed_from_a_repository_without_remotes() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    stage.secondary_click("feature");
+    stage.wait_for("Push “feature”…");
+    assert!(!stage.shows("Fetch from"));
+    stage.click("Push “feature”…");
+    stage.frame();
+    assert!(
+        !stage.shows("Push Reference"),
+        "there is nowhere to push to",
+    );
+}
