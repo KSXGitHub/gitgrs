@@ -24,6 +24,9 @@ fn a_colour_that_cannot_be_read_gets_lighter_or_darker() {
             assert_eq!(ink.r() > behind.r(), is_lighter, "{ink:?} on {behind:?}");
         }
     }
+    // Blue is darker than it seems.
+    let blue = Color32::from_rgb(89, 0, 255);
+    assert_ne!(legible(blue, Color32::BLACK), blue);
     let ink = legible(comment, Theme::dark().diff.removed);
     assert!(ink.g() > comment.g() && ink != Color32::WHITE, "{ink:?}");
 }

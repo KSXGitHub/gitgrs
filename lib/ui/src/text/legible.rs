@@ -9,12 +9,18 @@ const LEAST_CONTRAST: f32 = 3.5;
 const MIDDLE: f32 = 0.179;
 const STEPS: u8 = 8;
 
+/// How light a colour is, by the same guidelines.
+fn luminance(colour: Color32) -> f32 {
+    let colour = Rgba::from(colour);
+    0.2126 * colour.r() + 0.7152 * colour.g() + 0.0722 * colour.b()
+}
+
 /// The colour, or one between it and black or white that can be read on what is behind it.
 ///
 /// The colours of a syntax are made for the background of their scheme, and the ones of a
 /// program for that of a terminal. Neither knows about the lines of a diff.
 pub(super) fn legible(ink: Color32, behind: Color32) -> Color32 {
-    let behind = Rgba::from(behind).intensity();
+    let behind = luminance(behind);
     let goal = if behind < MIDDLE {
         Color32::WHITE
     } else {
@@ -22,7 +28,7 @@ pub(super) fn legible(ink: Color32, behind: Color32) -> Color32 {
     };
     let mixed = |step: u8| ink.lerp_to_gamma(goal, f32::from(step) / f32::from(STEPS));
     let is_legible = |ink: &Color32| {
-        let ink = Rgba::from(*ink).intensity();
+        let ink = luminance(*ink);
         (ink.max(behind) + 0.05) / (ink.min(behind) + 0.05) >= LEAST_CONTRAST
     };
     (0..STEPS).map(mixed).find(is_legible).unwrap_or(goal)
