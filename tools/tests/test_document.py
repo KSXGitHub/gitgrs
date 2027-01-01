@@ -64,6 +64,7 @@ class Markdown(unittest.TestCase):
             "a\n\n---\n\nb",
             "(c) Jane <jane at a.b>",
             "a <script>b()</script>",
+            "| a | b |\n| - | - |\n| c | d |",
         ):
             with self.subTest(text), self.assertRaises(DocumentError):
                 document.read("LICENSE.md", text)
