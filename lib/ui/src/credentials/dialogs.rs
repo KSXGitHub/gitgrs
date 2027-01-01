@@ -65,6 +65,19 @@ impl SecretDialog {
         }
     }
 
+    fn show_remember(&mut self, ui: &mut Ui) {
+        let Some(is_remembered) = &mut self.is_remembered else {
+            return;
+        };
+        // A helper may write it down for good.
+        let text = if self.has_helper {
+            "Remember, and give to the credential helper of git"
+        } else {
+            "Remember until gitgrs ends"
+        };
+        ui.checkbox(is_remembered, text);
+    }
+
     fn send(&mut self) {
         let secret = Secret::new(mem::take(&mut self.secret));
         // Nobody listens any more if the operation has been cancelled.
@@ -121,15 +134,7 @@ impl Dialog for SecretDialog {
             .desired_width(f32::INFINITY);
         let field = ui.add(field).labelled_by(label.id);
         let is_entered = field.lost_focus() && ui.input(|input| input.key_pressed(Key::Enter));
-        if let Some(is_remembered) = &mut self.is_remembered {
-            // A helper may write it down for good.
-            let text = if self.has_helper {
-                "Remember, and give to the credential helper of git"
-            } else {
-                "Remember until gitgrs ends"
-            };
-            ui.checkbox(is_remembered, text);
-        }
+        self.show_remember(ui);
         let has_user = self
             .user
             .as_ref()
