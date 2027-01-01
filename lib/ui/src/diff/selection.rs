@@ -47,8 +47,8 @@ pub(crate) struct Picks {
 /// The last drag over the lines of a file, which stays for a click that extends it.
 struct Drag {
     column: usize,
-    start: RowIndex,
-    last: RowIndex,
+    start_row: RowIndex,
+    last_row: RowIndex,
     /// Whether it selects lines, rather than the opposite.
     is_adding: bool,
     before: Selection,
@@ -78,7 +78,10 @@ impl Drag {
     /// Have the lines between the start and `row` selected, or the opposite. Lines that the
     /// pointer has left again are as they were before.
     fn move_to(&mut self, row: RowIndex, rows: &DiffRows, lines: &mut Selection) {
-        let (old, new) = (range(self.start, self.last), range(self.start, row));
+        let (old, new) = (
+            range(self.start_row, self.last_row),
+            range(self.start_row, row),
+        );
         for row in old.filter(|row| !new.contains(row)).map(RowIndex) {
             if let Some((version, line)) = rows.changed_line(row) {
                 let was_selected = self.before.contains(version, line);
@@ -86,13 +89,13 @@ impl Drag {
             }
         }
         // The rows that the pointer has not moved over since last time have been dealt with.
-        let passed = range(self.last, row).filter(|row| new.contains(row));
+        let passed = range(self.last_row, row).filter(|row| new.contains(row));
         for row in passed.map(RowIndex) {
             if let Some(line) = rows.changed_line(row) {
                 set(lines, line, self.is_adding);
             }
         }
-        self.last = row;
+        self.last_row = row;
     }
 }
 
@@ -149,8 +152,8 @@ impl Picks {
         let is_selected = line.is_some_and(|(version, line)| self.lines.contains(version, line));
         let mut drag = Drag {
             column,
-            start: row,
-            last: row,
+            start_row: row,
+            last_row: row,
             is_adding: !is_selected,
             before: self.lines.clone(),
         };

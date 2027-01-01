@@ -132,7 +132,7 @@ fn a_signal_is_known_by_all_its_names() {
         sender: ":1.5".to_owned(),
         ..message(Vec::new())
     };
-    assert!(message.is(signal));
+    assert!(message.is_signal(signal));
     let others = [
         Signal {
             sender: ":1.6",
@@ -152,11 +152,11 @@ fn a_signal_is_known_by_all_its_names() {
         },
     ];
     for other in others {
-        assert!(!message.is(other), "{other:?}");
+        assert!(!message.is_signal(other), "{other:?}");
     }
     let call = Message {
         kind: Kind::Call,
         ..message
     };
-    assert!(!call.is(signal));
+    assert!(!call.is_signal(signal));
 }

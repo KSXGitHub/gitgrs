@@ -74,7 +74,7 @@ fn watch(bus: &str, handle: &WindowHandle, stop: &PipeReader) -> io::Result<()> 
                 interface: INTERFACE,
                 member: "SettingChanged",
             };
-            if signal.is(setting_changed) && settings.read_change(&signal.values) {
+            if signal.is_signal(setting_changed) && settings.read_change(&signal.values) {
                 break;
             }
             if let Some(owner) = new_portal(&signal) {
@@ -88,7 +88,7 @@ fn watch(bus: &str, handle: &WindowHandle, stop: &PipeReader) -> io::Result<()> 
 fn new_portal(signal: &Message) -> Option<&str> {
     match signal.values.as_slice() {
         [Value::Text(name), _, Value::Text(owner)] if name == DESTINATION => {
-            signal.is(NAME_OWNER_CHANGED).then_some(owner)
+            signal.is_signal(NAME_OWNER_CHANGED).then_some(owner)
         }
         _ => None,
     }

@@ -57,7 +57,7 @@ pub(super) struct Plan {
     pub(super) skipped: Vec<RepoPath>,
 }
 
-pub(super) fn make(
+pub(super) fn make_plan(
     repository: &gix::Repository,
     transition: Transition,
     index: &State,

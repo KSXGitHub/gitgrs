@@ -31,7 +31,7 @@ impl Places {
     /// Where the dictionaries of whoever runs this program are.
     #[must_use]
     pub fn of_user() -> Self {
-        Self::on::<Host>()
+        Self::of_user_on::<Host>()
     }
 
     /// Only these directories.
@@ -43,7 +43,7 @@ impl Places {
         }
     }
 
-    fn on<Sys: EnvVar + HomeDir>() -> Self {
+    fn of_user_on<Sys: EnvVar + HomeDir>() -> Self {
         let variable = |name| Sys::var_os(name).filter(|value| !value.is_empty());
         let home = variable("XDG_DATA_HOME").map(PathBuf::from);
         let home = home.or_else(|| Some(Sys::home_dir()?.join(".local/share")));

@@ -128,7 +128,7 @@ fn a_signal_that_comes_before_an_answer_is_kept() {
         // The bus tells each client about its own name first.
         let signal = connection.next_signal(patience()).unwrap();
         if signal.values.first().unwrap().as_text() == Some(newcomer.name()) {
-            assert!(signal.is(NAME_OWNER_CHANGED), "{signal:?}");
+            assert!(signal.is_signal(NAME_OWNER_CHANGED), "{signal:?}");
             return;
         }
     }

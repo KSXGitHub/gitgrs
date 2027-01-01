@@ -31,7 +31,7 @@ pub(super) fn run(
             return Err(ChangeError::Cancelled);
         }
         let path = file.change.path().cloned().unwrap_or_default();
-        check(action, file, &path, repository)?;
+        check_unmoved(action, file, &path, repository)?;
         match action {
             LineAction::Stage => stage_lines(file, &path, repository, cancel)?,
             LineAction::Unstage => unstage_lines(file, &path, repository, cancel)?,
@@ -42,7 +42,7 @@ pub(super) fn run(
 }
 
 /// Refuse to go on with lines of a file that is another one by now.
-fn check(
+fn check_unmoved(
     action: LineAction,
     file: &PickedFile,
     path: &RepoPath,
