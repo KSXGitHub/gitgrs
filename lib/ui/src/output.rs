@@ -4,7 +4,10 @@ use crate::{
     dialog::{Dialog, Step},
     env::{Effect, Env, WindowCommand},
     scroll::Scroll,
-    text::{Area, AreaStyle, Grid, PlainRows, RowStyle, TextArea, TextRows, copy_menu, plain_area},
+    text::{
+        Area, AreaStyle, Grid, PlainRows, RowIndex, RowStyle, TextArea, TextRows, copy_menu,
+        plain_area,
+    },
     theme::Theme,
     widget::inside,
 };
@@ -239,15 +242,15 @@ fn colour_of(look: Look, theme: &Theme) -> Color32 {
 }
 
 impl OutputStyle<'_> {
-    fn links(&self, row: usize) -> Vec<Link> {
+    fn links(&self, row: RowIndex) -> Vec<Link> {
         let text = self.rows.text(row);
         let end = text.floor_char_boundary(SEARCHED);
         find_links(text.get(..end).unwrap_or_default(), &[])
     }
 
-    fn runs(&self, row: usize) -> &[Run] {
+    fn runs(&self, row: RowIndex) -> &[Run] {
         if self.has_colours {
-            self.output.runs(row)
+            self.output.runs(row.0)
         } else {
             &[]
         }
@@ -310,7 +313,7 @@ fn spans(runs: &[Paint], links: &[Paint], plain: Color32) -> Vec<Span> {
 }
 
 impl AreaStyle for OutputStyle<'_> {
-    fn row(&self, row: usize) -> RowStyle<'_> {
+    fn row(&self, row: RowIndex) -> RowStyle<'_> {
         let mut underlined = Vec::new();
         let mut runs = Vec::new();
         let mut end = 0_usize;
@@ -338,7 +341,7 @@ impl AreaStyle for OutputStyle<'_> {
         }
     }
 
-    fn link_at(&self, row: usize, byte: usize) -> Option<String> {
+    fn link_at(&self, row: RowIndex, byte: usize) -> Option<String> {
         let mut links = self.links(row).into_iter();
         let link = links.find(|link| link.range.contains(&byte))?;
         Some(link.target)

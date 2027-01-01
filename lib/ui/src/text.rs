@@ -3,6 +3,7 @@
 pub(crate) use area::{Area, AreaResponse, AreaStyle, RowStyle, TextArea, TextRows};
 pub(crate) use grid::Grid;
 pub(crate) use plain::{CodeStyle, PlainRows, ProseStyle, plain_area};
+pub(crate) use row_index::RowIndex;
 
 use crate::{
     env::{Effect, Env},
@@ -17,6 +18,7 @@ mod grid;
 mod legible;
 mod measures;
 mod plain;
+mod row_index;
 mod selection;
 mod sheet;
 

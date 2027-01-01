@@ -2,7 +2,7 @@ use super::content::TextDiff;
 use crate::{
     icon::Icon,
     syntax::Syntax,
-    text::{AreaStyle, Grid, RowStyle, TextRows, decode},
+    text::{AreaStyle, Grid, RowIndex, RowStyle, TextRows, decode},
     theme::Theme,
 };
 use egui::{Align2, Color32, Painter, Rect, Stroke, Vec2, pos2};
@@ -76,8 +76,8 @@ impl DiffRows {
         }
     }
 
-    pub(crate) fn row(&self, row: usize) -> Option<Row> {
-        self.layout.row(row)
+    pub(crate) fn row(&self, row: RowIndex) -> Option<Row> {
+        self.layout.row(row.0)
     }
 
     pub(crate) fn diff(&self) -> &TextDiff {
@@ -85,24 +85,24 @@ impl DiffRows {
     }
 
     /// The line that a row shows, if it was added or removed.
-    pub(crate) fn changed_line(&self, row: usize) -> Option<(Version, Line)> {
+    pub(crate) fn changed_line(&self, row: RowIndex) -> Option<(Version, Line)> {
         let is_changed = matches!(self.row(row), Some(Row::Changed { .. }));
         self.line_in(row, self.side).filter(|_| is_changed)
     }
 
     /// The first row of a block.
-    pub(crate) fn row_of(&self, block: usize) -> Option<usize> {
-        self.layout.row_of(block)
+    pub(crate) fn row_of(&self, block: usize) -> Option<RowIndex> {
+        self.layout.row_of(block).map(RowIndex)
     }
 
-    pub(crate) fn fold(&self, row: usize) -> Option<Fold> {
+    pub(crate) fn fold(&self, row: RowIndex) -> Option<Fold> {
         let Row::Fold {
             block, old, lines, ..
-        } = self.layout.row(row)?
+        } = self.layout.row(row.0)?
         else {
             return None;
         };
-        let next = self.layout.row(row.saturating_add(1));
+        let next = self.row(row.next());
         let second = old.plus(1);
         let is_open = matches!(next, Some(Row::Unchanged { old, .. }) if old == second);
         Some(Fold {
@@ -113,8 +113,8 @@ impl DiffRows {
     }
 
     /// The line that a row of some column shows.
-    fn line_in(&self, row: usize, side: Side) -> Option<(Version, Line)> {
-        let (old, new) = match self.layout.row(row)? {
+    fn line_in(&self, row: RowIndex, side: Side) -> Option<(Version, Line)> {
+        let (old, new) = match self.layout.row(row.0)? {
             Row::Header(_) => return None,
             Row::Unchanged { old, new } | Row::Fold { old, new, .. } => (Some(old), Some(new)),
             Row::Changed { old, new, .. } => (old, new),
@@ -128,8 +128,8 @@ impl DiffRows {
         }
     }
 
-    fn text_in(&self, row: usize, side: Side) -> Cow<'_, str> {
-        if let Some(Row::Header(hunk)) = self.layout.row(row) {
+    fn text_in(&self, row: RowIndex, side: Side) -> Cow<'_, str> {
+        if let Some(Row::Header(hunk)) = self.layout.row(row.0) {
             let hunk = self.diff.hunks.get(hunk);
             return hunk.map(ToString::to_string).unwrap_or_default().into();
         }
@@ -147,9 +147,9 @@ impl DiffRows {
     }
 
     /// The bytes of a changed line that differ from the line it took the place of.
-    fn part(&self, row: usize) -> Option<std::ops::Range<usize>> {
+    fn part(&self, row: RowIndex) -> Option<std::ops::Range<usize>> {
         let (version, line) = self.line_in(row, self.side)?;
-        let Row::Changed { block, .. } = self.layout.row(row)? else {
+        let Row::Changed { block, .. } = self.layout.row(row.0)? else {
             return None;
         };
         let block = self.diff.blocks.get(block)?;
@@ -180,11 +180,11 @@ impl TextRows for DiffRows {
         self.layout.row_count()
     }
 
-    fn text(&self, row: usize) -> Cow<'_, str> {
+    fn text(&self, row: RowIndex) -> Cow<'_, str> {
         self.text_in(row, self.side)
     }
 
-    fn neighbour(&self, row: usize) -> Option<Cow<'_, str>> {
+    fn neighbour(&self, row: RowIndex) -> Option<Cow<'_, str>> {
         match self.side {
             Side::Both => None,
             Side::Only(Version::Old) => Some(self.text_in(row, Side::Only(Version::New))),
@@ -217,7 +217,7 @@ enum Fate {
 }
 
 impl DiffStyle<'_> {
-    fn fate(&self, row: usize) -> Fate {
+    fn fate(&self, row: RowIndex) -> Fate {
         match self.rows.row(row) {
             Some(Row::Header(_)) | None => Fate::Header,
             Some(Row::Unchanged { .. } | Row::Fold { .. }) => Fate::Kept,
@@ -229,12 +229,12 @@ impl DiffStyle<'_> {
         }
     }
 
-    fn is_row_selected(&self, row: usize) -> bool {
+    fn is_row_selected(&self, row: RowIndex) -> bool {
         let line = self.rows.changed_line(row);
         line.is_some_and(|(version, line)| (self.is_selected)(version, line))
     }
 
-    fn fill(&self, row: usize) -> Option<Color32> {
+    fn fill(&self, row: RowIndex) -> Option<Color32> {
         let colours = &self.theme.diff;
         match self.fate(row) {
             Fate::Header => Some(colours.header),
@@ -249,7 +249,7 @@ impl DiffStyle<'_> {
     }
 
     /// Something to know about the end of a changed line.
-    fn remark(&self, row: usize) -> Option<Cow<'static, str>> {
+    fn remark(&self, row: RowIndex) -> Option<Cow<'static, str>> {
         if let Some(fold) = self.rows.fold(row).filter(|fold| !fold.is_open) {
             return Some(match fold.rest {
                 1 => "… and another line".into(),
@@ -268,7 +268,7 @@ impl DiffStyle<'_> {
 }
 
 impl AreaStyle for DiffStyle<'_> {
-    fn row(&self, row: usize) -> RowStyle<'_> {
+    fn row(&self, row: RowIndex) -> RowStyle<'_> {
         if self.is_row_selected(row) {
             return RowStyle {
                 fill: self.fill(row),
@@ -297,7 +297,7 @@ impl AreaStyle for DiffStyle<'_> {
         }
     }
 
-    fn is_button(&self, row: usize) -> bool {
+    fn is_button(&self, row: RowIndex) -> bool {
         self.rows.fold(row).is_some()
     }
 
@@ -310,7 +310,7 @@ impl AreaStyle for DiffStyle<'_> {
         grid.width(columns.saturating_add(2))
     }
 
-    fn paint_gutter(&self, painter: &Painter, rect: Rect, row: usize, grid: &Grid) {
+    fn paint_gutter(&self, painter: &Painter, rect: Rect, row: RowIndex, grid: &Grid) {
         painter.rect_filled(rect, 0.0, self.theme.diff.gutter);
         self.paint_numbers(painter, rect, row, grid);
         self.paint_sign(painter, rect, row, grid);
@@ -327,7 +327,7 @@ impl AreaStyle for DiffStyle<'_> {
 
 /// The parts of the gutter.
 impl DiffStyle<'_> {
-    fn paint_numbers(&self, painter: &Painter, rect: Rect, row: usize, grid: &Grid) {
+    fn paint_numbers(&self, painter: &Painter, rect: Rect, row: RowIndex, grid: &Grid) {
         let fate = self.fate(row);
         let (old, new) = match self.rows.row(row) {
             Some(Row::Unchanged { old, new } | Row::Fold { old, new, .. }) => {
@@ -357,7 +357,7 @@ impl DiffStyle<'_> {
     }
 
     /// Draw what happened to the line, or the button that shows what is hidden after it.
-    fn paint_sign(&self, painter: &Painter, rect: Rect, row: usize, grid: &Grid) {
+    fn paint_sign(&self, painter: &Painter, rect: Rect, row: RowIndex, grid: &Grid) {
         let colours = &self.theme.diff;
         let middle = pos2(rect.right() - grid.cell.x, rect.center().y);
         let (sign, colour) = match self.fate(row) {

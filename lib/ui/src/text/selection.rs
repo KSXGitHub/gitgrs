@@ -1,4 +1,7 @@
-use super::cells::{byte_at, cells_in};
+use super::{
+    RowIndex,
+    cells::{byte_at, cells_in},
+};
 use gitgrs_settings::TabWidth;
 use std::{cmp::Ordering, ops::Range};
 use unicode_segmentation::UnicodeSegmentation;
@@ -6,7 +9,7 @@ use unicode_segmentation::UnicodeSegmentation;
 /// A place in a text: a byte in one of its rows.
 #[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
 pub(crate) struct Place {
-    pub(crate) row: usize,
+    pub(crate) row: RowIndex,
     pub(crate) byte: usize,
 }
 
@@ -30,7 +33,13 @@ pub(crate) enum Unit {
 
 impl Unit {
     /// What is selected at a column of a row.
-    pub(crate) fn at(self, text: &str, row: usize, tab: TabWidth, column: f32) -> (Place, Place) {
+    pub(crate) fn at(
+        self,
+        text: &str,
+        row: RowIndex,
+        tab: TabWidth,
+        column: f32,
+    ) -> (Place, Place) {
         let place = |byte| Place { row, byte };
         let range = match self {
             Self::Letter => {
@@ -89,7 +98,7 @@ impl Selection {
 
     /// The bytes of a row that are selected, which has `length` of them. Nothing for a row
     /// outside of the selection.
-    pub(crate) fn in_row(&self, row: usize, length: usize) -> Option<Range<usize>> {
+    pub(crate) fn in_row(&self, row: RowIndex, length: usize) -> Option<Range<usize>> {
         let (start, end) = (self.start(), self.end());
         let from = match row.cmp(&start.row) {
             Ordering::Less => return None,
@@ -107,10 +116,10 @@ impl Selection {
     /// The selected text, where `text` returns that of a row.
     pub(crate) fn text<'text>(
         &self,
-        text: impl Fn(usize) -> std::borrow::Cow<'text, str>,
+        text: impl Fn(RowIndex) -> std::borrow::Cow<'text, str>,
     ) -> String {
         let mut selected = String::new();
-        for row in self.start().row..=self.end().row {
+        for row in (self.start().row.0..=self.end().row.0).map(RowIndex) {
             if row > self.start().row {
                 selected.push('\n');
             }

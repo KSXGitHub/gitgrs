@@ -10,6 +10,7 @@ use crate::{
     env::{Effect, Env},
     notice::Notice,
     operation::Outcome,
+    text::RowIndex,
     widget::context_menu,
 };
 use bstr::ByteSlice;
@@ -47,8 +48,8 @@ pub(crate) struct Picks {
 struct Drag {
     column: usize,
     /// The row that it started at.
-    start: usize,
-    last: usize,
+    start: RowIndex,
+    last: RowIndex,
     /// Whether it selects lines, rather than the opposite.
     is_adding: bool,
     /// What was selected before.
@@ -62,8 +63,8 @@ pub(crate) struct PickedFile {
     lines: Selection,
 }
 
-fn range(one: usize, other: usize) -> RangeInclusive<usize> {
-    one.min(other)..=one.max(other)
+fn range(one: RowIndex, other: RowIndex) -> RangeInclusive<usize> {
+    one.min(other).0..=one.max(other).0
 }
 
 fn set(selection: &mut Selection, (version, line): (Version, Line), is_selected: bool) {
@@ -78,16 +79,17 @@ fn set(selection: &mut Selection, (version, line): (Version, Line), is_selected:
 impl Drag {
     /// Have the lines between the start and `row` selected, or the opposite. Lines that the
     /// pointer has left again are as they were before.
-    fn move_to(&mut self, row: usize, rows: &DiffRows, lines: &mut Selection) {
+    fn move_to(&mut self, row: RowIndex, rows: &DiffRows, lines: &mut Selection) {
         let (old, new) = (range(self.start, self.last), range(self.start, row));
-        for row in old.filter(|row| !new.contains(row)) {
+        for row in old.filter(|row| !new.contains(row)).map(RowIndex) {
             if let Some((version, line)) = rows.changed_line(row) {
                 let was_selected = self.before.contains(version, line);
                 set(lines, (version, line), was_selected);
             }
         }
         // The rows that the pointer has not moved over since last time have been dealt with.
-        for row in range(self.last, row).filter(|row| new.contains(row)) {
+        let passed = range(self.last, row).filter(|row| new.contains(row));
+        for row in passed.map(RowIndex) {
             if let Some(line) = rows.changed_line(row) {
                 set(lines, line, self.is_adding);
             }
@@ -108,7 +110,7 @@ impl Picks {
         ui: &Ui,
         response: &Response,
         (column, rows): (usize, &DiffRows),
-        row_at: impl Fn(f32) -> usize,
+        row_at: impl Fn(f32) -> RowIndex,
     ) {
         if let Some(position) = response.hover_pos() {
             let is_header = matches!(rows.row(row_at(position.y)), Some(Row::Header(_)));
@@ -136,7 +138,7 @@ impl Picks {
         }
     }
 
-    fn start(&mut self, column: usize, row: usize, rows: &DiffRows) {
+    fn start(&mut self, column: usize, row: RowIndex, rows: &DiffRows) {
         self.drag = None;
         if let Some(Row::Header(hunk)) = rows.row(row) {
             self.toggle_hunk(rows.diff(), hunk);

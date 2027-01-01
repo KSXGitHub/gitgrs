@@ -1,5 +1,5 @@
 use super::{
-    Grid,
+    Grid, RowIndex,
     measures::{Limits, Measures, Part},
     selection::{Place, Selection, Unit},
     sheet::{Line, Sheet},
@@ -18,10 +18,10 @@ const BAR: f32 = 6.0;
 pub(crate) trait TextRows: Send + Sync {
     fn count(&self) -> usize;
 
-    fn text(&self, row: usize) -> Cow<'_, str>;
+    fn text(&self, row: RowIndex) -> Cow<'_, str>;
 
     /// What is beside the row, and has to stay beside it when either of them is broken up.
-    fn neighbour(&self, _row: usize) -> Option<Cow<'_, str>> {
+    fn neighbour(&self, _row: RowIndex) -> Option<Cow<'_, str>> {
         None
     }
 }
@@ -60,27 +60,27 @@ pub(crate) struct AreaResponse {
     /// The link that the pointer is over.
     pub(crate) link: Option<String>,
     /// The row whose button in the gutter is under the pointer.
-    pub(crate) button: Option<usize>,
+    pub(crate) button: Option<RowIndex>,
 }
 
 /// How an area draws what is not its text.
 pub(crate) trait AreaStyle {
-    fn row(&self, row: usize) -> RowStyle<'_>;
+    fn row(&self, row: RowIndex) -> RowStyle<'_>;
 
     /// How much room there is at the left for what [`Self::paint_gutter`] draws.
     fn gutter(&self, _grid: &Grid) -> f32 {
         0.0
     }
 
-    fn paint_gutter(&self, _painter: &Painter, _rect: Rect, _row: usize, _grid: &Grid) {}
+    fn paint_gutter(&self, _painter: &Painter, _rect: Rect, _row: RowIndex, _grid: &Grid) {}
 
     /// Whether the gutter of a row can be clicked.
-    fn is_button(&self, _row: usize) -> bool {
+    fn is_button(&self, _row: RowIndex) -> bool {
         false
     }
 
     /// Where a byte of a row leads to, if it belongs to a link.
-    fn link_at(&self, _row: usize, _byte: usize) -> Option<String> {
+    fn link_at(&self, _row: RowIndex, _byte: usize) -> Option<String> {
         None
     }
 }
@@ -138,7 +138,7 @@ impl TextArea {
     }
 
     /// Where a row starts, in points from the top.
-    pub(crate) fn top_of(&self, row: usize, grid: &Grid) -> u64 {
+    pub(crate) fn top_of(&self, row: RowIndex, grid: &Grid) -> u64 {
         let line = self.measures.start_of(row);
         line.saturating_mul(grid.row_height().into())
     }
@@ -227,7 +227,7 @@ impl TextArea {
         }
     }
 
-    fn selected_in(&self, row: usize, length: usize) -> Option<Range<usize>> {
+    fn selected_in(&self, row: RowIndex, length: usize) -> Option<Range<usize>> {
         self.selection.as_ref()?.in_row(row, length)
     }
 
@@ -310,7 +310,7 @@ impl TextArea {
     }
 
     /// The row at a height on screen, or the nearest one.
-    pub(crate) fn row_at(&self, area: &Area<'_>, height: f32) -> usize {
+    pub(crate) fn row_at(&self, area: &Area<'_>, height: f32) -> RowIndex {
         let last = self.line_count().saturating_sub(1);
         let part = self.measures.part(area.line_at(height).min(last));
         part.map(|part| part.row).unwrap_or_default()

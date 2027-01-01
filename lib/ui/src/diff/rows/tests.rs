@@ -1,7 +1,7 @@
 use super::{DiffRows, Side};
 use crate::{
     diff::content::{Comparison, DiffOptions, TextDiff, read},
-    text::TextRows,
+    text::{RowIndex, TextRows},
 };
 use gitgrs_diff::Version;
 use gitgrs_fixture::Fixture;
@@ -46,8 +46,12 @@ fn compare(old: &str, new: &str) -> Arc<TextDiff> {
     }
 }
 
+fn rows_of(rows: &DiffRows) -> impl Iterator<Item = RowIndex> {
+    (0..rows.count()).map(RowIndex)
+}
+
 fn texts(rows: &DiffRows) -> Vec<String> {
-    (0..rows.count())
+    rows_of(rows)
         .map(|row| rows.text(row).into_owned())
         .collect()
 }
@@ -65,7 +69,7 @@ fn one_column_shows_what_was_removed_above_what_was_added() {
         "more",
     ];
     assert_eq!(texts(&rows), expected);
-    assert!((0..rows.count()).all(|row| rows.neighbour(row).is_none()));
+    assert!(rows_of(&rows).all(|row| rows.neighbour(row).is_none()));
 }
 
 #[test]
@@ -87,7 +91,7 @@ fn two_columns_have_the_same_lines_beside_each_other() {
         ("", "more"),
     ];
     assert_eq!(pairs, expected);
-    let neighbours = (0..old.count()).map(|row| old.neighbour(row).unwrap().into_owned());
+    let neighbours = rows_of(&old).map(|row| old.neighbour(row).unwrap().into_owned());
     assert_eq!(neighbours.collect::<Vec<_>>(), new_texts);
 }
 
@@ -98,8 +102,8 @@ fn the_part_that_differs_is_found_where_lines_match_one_by_one() {
         "let sum = 20;\nlet two = 2;\n",
     );
     let rows = DiffRows::new(compare(old, new), Side::Both, None);
-    let part = |row: usize| Some(rows.text(row).get(rows.part(row)?)?.to_owned());
-    let parts: Vec<_> = (0..rows.count()).map(part).collect();
+    let part = |row: RowIndex| Some(rows.text(row).get(rows.part(row)?)?.to_owned());
+    let parts: Vec<_> = rows_of(&rows).map(part).collect();
     let expected = [None, Some("1"), Some("one"), Some("20"), Some("two")];
     assert_eq!(parts, expected.map(|part| part.map(ToOwned::to_owned)));
 }
@@ -107,5 +111,5 @@ fn the_part_that_differs_is_found_where_lines_match_one_by_one() {
 #[test]
 fn no_part_is_marked_where_two_lines_gave_way_to_one() {
     let rows = DiffRows::new(diff(), Side::Both, None);
-    assert!((0..rows.count()).all(|row| rows.part(row).is_none()));
+    assert!(rows_of(&rows).all(|row| rows.part(row).is_none()));
 }

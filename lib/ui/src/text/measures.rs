@@ -1,4 +1,5 @@
 use super::{
+    RowIndex,
     area::TextRows,
     cells::{breaks, columns},
 };
@@ -38,7 +39,7 @@ struct Wrapped {
 /// The part of a row that is on a line.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct Part {
-    pub(super) row: usize,
+    pub(super) row: RowIndex,
     /// Nothing for a line that only the neighbour of the row fills. The last part reaches to
     /// the end of the row, or beyond it.
     pub(super) bytes: Option<Range<usize>>,
@@ -73,8 +74,10 @@ impl Wrapped {
             }
             let before = wrapped.starts.len();
             wrapped.starts.push(0);
-            wrapped.starts.extend(breaks(&rows.text(row), tab, limit));
-            let neighbour = rows.neighbour(row).unwrap_or_default();
+            wrapped
+                .starts
+                .extend(breaks(&rows.text(RowIndex(row)), tab, limit));
+            let neighbour = rows.neighbour(RowIndex(row)).unwrap_or_default();
             let lines = breaks(&neighbour, tab, limit).len().saturating_add(1);
             let end = before.saturating_add(lines).max(wrapped.starts.len());
             wrapped.starts.resize(end, NOWHERE);
@@ -97,7 +100,7 @@ impl Wrapped {
         let next = next.and_then(|next| self.starts.get(usize::try_from(next).ok()?));
         let end = next.copied().unwrap_or(NOWHERE);
         Some(Part {
-            row,
+            row: RowIndex(row),
             bytes: (start != NOWHERE).then_some(start..end),
         })
     }
@@ -116,7 +119,7 @@ impl Measures {
             if row.is_multiple_of(MEASURED_AT_ONCE) && cancel.is_cancelled() {
                 break;
             }
-            widest = columns(&rows.text(row), limits.tab).max(widest);
+            widest = columns(&rows.text(RowIndex(row)), limits.tab).max(widest);
         }
         Self {
             widest,
@@ -132,10 +135,10 @@ impl Measures {
     }
 
     /// The first line of a row.
-    pub(super) fn start_of(&self, row: usize) -> u64 {
+    pub(super) fn start_of(&self, row: RowIndex) -> u64 {
         match &self.wrapped {
-            Some(wrapped) => wrapped.start_of(row),
-            None => row as u64,
+            Some(wrapped) => wrapped.start_of(row.0),
+            None => row.0 as u64,
         }
     }
 
@@ -144,7 +147,7 @@ impl Measures {
         match &self.wrapped {
             Some(wrapped) => wrapped.part(line),
             None => Some(Part {
-                row: usize::try_from(line).ok()?,
+                row: RowIndex(usize::try_from(line).ok()?),
                 bytes: Some(0..NOWHERE),
             }),
         }

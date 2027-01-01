@@ -1,4 +1,4 @@
-use super::{AreaStyle, Grid, RowStyle, TextRows, decode};
+use super::{AreaStyle, Grid, RowIndex, RowStyle, TextRows, decode};
 use crate::{repository::links::MessageLinks, syntax::Syntax, theme::Theme};
 use egui::{Align2, Painter, Rect, Stroke, pos2};
 use gitgrs_diff::{Line, Text};
@@ -13,8 +13,8 @@ const SEARCHED: usize = 4096;
 pub(crate) struct PlainRows(pub(crate) Text);
 
 impl PlainRows {
-    fn bytes(&self, row: usize) -> &[u8] {
-        let line = u32::try_from(row).map(Line).unwrap_or_default();
+    fn bytes(&self, row: RowIndex) -> &[u8] {
+        let line = u32::try_from(row.0).map(Line).unwrap_or_default();
         self.0.line(line).0
     }
 }
@@ -24,7 +24,7 @@ impl TextRows for PlainRows {
         Line(self.0.line_count()).index()
     }
 
-    fn text(&self, row: usize) -> Cow<'_, str> {
+    fn text(&self, row: RowIndex) -> Cow<'_, str> {
         decode(self.bytes(row))
     }
 }
@@ -37,7 +37,7 @@ pub(crate) struct ProseStyle<'frame> {
 }
 
 impl ProseStyle<'_> {
-    fn links_in(&self, row: usize) -> Vec<Link> {
+    fn links_in(&self, row: RowIndex) -> Vec<Link> {
         let bytes = self.rows.bytes(row);
         let searched = bytes.get(..SEARCHED).unwrap_or(bytes);
         self.links.find(&decode(searched))
@@ -45,7 +45,7 @@ impl ProseStyle<'_> {
 }
 
 impl AreaStyle for ProseStyle<'_> {
-    fn row(&self, row: usize) -> RowStyle<'_> {
+    fn row(&self, row: RowIndex) -> RowStyle<'_> {
         let span = |length: usize, colour: egui::Color32| {
             let [red, green, blue, _] = colour.to_array();
             Span {
@@ -71,7 +71,7 @@ impl AreaStyle for ProseStyle<'_> {
         }
     }
 
-    fn link_at(&self, row: usize, byte: usize) -> Option<String> {
+    fn link_at(&self, row: RowIndex, byte: usize) -> Option<String> {
         let mut links = self.links_in(row).into_iter();
         let link = links.find(|link| link.range.contains(&byte))?;
         Some(link.target)
@@ -86,9 +86,9 @@ pub(crate) struct CodeStyle<'frame> {
 }
 
 impl AreaStyle for CodeStyle<'_> {
-    fn row(&self, row: usize) -> RowStyle<'_> {
+    fn row(&self, row: RowIndex) -> RowStyle<'_> {
         RowStyle {
-            spans: self.syntax.line(row).into(),
+            spans: self.syntax.line(row.0).into(),
             ..RowStyle::plain(self.theme.ink.text)
         }
     }
@@ -98,11 +98,11 @@ impl AreaStyle for CodeStyle<'_> {
         grid.width(digits.saturating_add(2))
     }
 
-    fn paint_gutter(&self, painter: &Painter, rect: Rect, row: usize, grid: &Grid) {
+    fn paint_gutter(&self, painter: &Painter, rect: Rect, row: RowIndex, grid: &Grid) {
         let colours = &self.theme.diff;
         painter.rect_filled(rect, 0.0, colours.gutter);
         let position = pos2(rect.right() - grid.cell.x, rect.center().y);
-        let number = row.saturating_add(1);
+        let number = row.number();
         let font = grid.font.clone();
         painter.text(
             position,
