@@ -7,9 +7,9 @@ pub(crate) use summary::Summary;
 use crate::{
     env::{Effect, Env, WindowCommand},
     repository::links::MessageLinks,
-    scroll::{Scroll, View},
+    scroll::{Scroll, View, focus_on_touch},
     syntax::preferred_scheme,
-    text::{Area, AreaResponse, Grid, PlainRows, ProseStyle, TextArea, plain_area},
+    text::{Area, AreaResponse, Grid, PlainRows, ProseStyle, TextArea, copy_menu, plain_area},
     theme::{TEXT_SIZE, Theme},
     widget::inside,
 };
@@ -232,6 +232,7 @@ impl DiffView {
             width: rect.width(),
             pixels_per_point: ui.pixels_per_point(),
         };
+        self.scroll.react_to_keys(ui, rect, self.source.id);
         let ends = self.ends(&grid, pane);
         self.move_cursor(&ends, &grid, rect.height());
         let content = ends.last().copied().unwrap_or_default();
@@ -303,6 +304,7 @@ impl DiffView {
         if let Some(link) = link.filter(|_| response.clicked()) {
             env.command(WindowCommand::OpenUri(link));
         }
+        copy_menu(&response, || self.selected_text(), env);
         self.react_to_drag(ui, &response, Key::Message, view);
     }
 
@@ -380,14 +382,24 @@ impl DiffView {
     ) {
         if self.files.get(file).is_some_and(FileBlock::picks_lines) {
             self.show_pick_menu(responses, env);
+        } else {
+            for response in responses {
+                copy_menu(response, || self.selected_text(), env);
+            }
         }
         for (column, response) in responses.iter().enumerate() {
             self.react_to_drag(ui, response, Key::File { file, column }, view);
         }
     }
 
+    /// Have the keys scroll the diff.
+    pub(crate) fn take_focus(&self, ui: &Ui) {
+        ui.memory_mut(|memory| memory.request_focus(self.source.id));
+    }
+
     /// Keep at most one text selected, and scroll when the pointer drags beyond the edge.
     fn react_to_drag(&mut self, ui: &Ui, response: &Response, key: Key, view: &View) {
+        focus_on_touch(ui, response, self.source.id);
         if !response.is_pointer_button_down_on() {
             return;
         }

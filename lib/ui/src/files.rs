@@ -11,6 +11,7 @@ use crate::{
 use egui::{Id, Rect, Response, Ui};
 use gitgrs_git::{CommitId, RepoPath, TreeEntry};
 use gitgrs_viewport::Rows;
+use std::sync::LazyLock;
 use tree::{Node, Tree};
 use viewer::Viewer;
 
@@ -19,6 +20,7 @@ mod tree;
 mod viewer;
 
 const HEIGHT: u32 = 25;
+static TREE: LazyLock<Id> = LazyLock::new(|| Id::unique("file tree"));
 
 /// The files of a commit as a tree, beside the content of the selected one.
 #[derive(Default)]
@@ -44,6 +46,11 @@ impl FilesPanel {
             self.commit = commit;
             self.tree.load(commit, &opened.repository, env);
         }
+    }
+
+    /// Have the keys move in the tree.
+    pub(crate) fn take_focus(ui: &Ui) {
+        ui.memory_mut(|memory| memory.request_focus(*TREE));
     }
 
     pub(crate) fn show(&mut self, ui: &mut Ui, rect: Rect, opened: &Opened, env: &mut Env<'_>) {
@@ -78,7 +85,7 @@ impl FilesPanel {
         ui.painter().rect_filled(rect, 0.0, env.theme.surface.pane);
         let selected = self.selected.as_ref();
         let list = List {
-            id: Id::unique("file tree"),
+            id: *TREE,
             rect,
             rows: Rows {
                 count: self.tree.nodes().len(),
@@ -89,19 +96,29 @@ impl FilesPanel {
         };
         let mut toggled = None;
         let mut asked = None;
-        let action = list.show(&inside(ui, rect), &mut self.scroll, |ui, entry| {
+        let mut is_clicked_twice = false;
+        let mut action = list.show(&inside(ui, rect), &mut self.scroll, |ui, entry| {
             let Some(node) = self.tree.nodes().get(entry.index) else {
                 return;
             };
             entry.describe(&node.name());
             node.paint(ui, entry, env.theme);
-            if node.is_directory() && entry.response.clicked() {
+            is_clicked_twice |= entry.response.double_clicked();
+            if node.is_directory() && entry.response.clicked() && !entry.response.double_clicked() {
                 toggled = Some(entry.index);
             }
             let chosen = show_menu(&entry.response, node);
             asked = asked.or(chosen.map(|action| (entry.index, action)));
         });
         let node = |row: usize| self.tree.nodes().get(row).cloned();
+        let turned = action.turn(list.selected, self.tree.nodes());
+        // The first click of two has opened or closed the directory.
+        let entered = action.activated.filter(|_| !is_clicked_twice);
+        let entered = entered.filter(|row| node(*row).is_some_and(|node| node.is_directory()));
+        let toggled = toggled.or(turned).or(entered);
+        if let Some(row) = action.selected {
+            self.scroll.reveal_row(list.rows, row);
+        }
         if let Some(node) = action.selected.and_then(node) {
             self.viewer.load(node.file(), &opened.repository, env);
             self.selected = Some(node.entry.path().clone());

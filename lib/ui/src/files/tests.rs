@@ -47,6 +47,7 @@ fn directories_open_and_come_first() {
     ];
     let tops = names.map(|name| stage.find(name).top());
     assert!(tops.is_sorted(), "{tops:?}");
+    stage.click("README.md");
     stage.click("src");
     assert!(!stage.shows("main.rs"));
 }
@@ -118,4 +119,45 @@ fn a_picture_is_shown_instead_of_its_bytes() {
     assert_eq!(stage.colour_at(above(&stage)), BLUE);
     stage.click("Text");
     stage.wait_for("<svg");
+}
+
+#[test]
+fn the_keyboard_opens_directories() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    stage.key(Modifiers::ALT, Key::ArrowRight);
+    stage.key(Modifiers::NONE, Key::ArrowDown);
+    stage.key(Modifiers::NONE, Key::ArrowRight);
+    stage.wait_for("main.rs");
+    stage.key(Modifiers::NONE, Key::ArrowDown);
+    stage.key(Modifiers::NONE, Key::ArrowLeft);
+    stage.key(Modifiers::NONE, Key::ArrowLeft);
+    assert!(!stage.shows("main.rs"));
+    stage.key(Modifiers::NONE, Key::Enter);
+    assert!(stage.shows("main.rs"));
+}
+
+#[test]
+fn two_clicks_open_a_directory_once() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    stage.double_click("src");
+    stage.wait_for("main.rs");
+    stage.frame();
+    assert!(stage.shows("main.rs"));
+}
+
+#[test]
+fn a_text_has_a_menu_that_copies_what_is_selected() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    stage.click("README.md");
+    stage.wait_for("# A title");
+    let text = stage.find("# A title");
+    stage.drag(text.left_center(), text.right_center());
+    stage.secondary_click("# A title");
+    stage.click("Copy");
+    stage.wait_until("the copy", |stage| {
+        stage.copied.as_deref() == Some("# A title")
+    });
 }

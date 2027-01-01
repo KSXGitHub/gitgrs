@@ -2,9 +2,9 @@ use super::exhibit::Exhibit;
 use crate::{
     env::{Effect, Env, WindowCommand},
     picture::format_of_file,
-    scroll::Scroll,
+    scroll::{Scroll, focus_on_touch},
     syntax::{Syntax, preferred_scheme},
-    text::{Area, CodeStyle, Grid, TextArea, plain_area},
+    text::{Area, CodeStyle, Grid, TextArea, copy_menu, plain_area},
     theme::TEXT_SIZE,
     widget::{describe_choice, inside},
 };
@@ -12,6 +12,10 @@ use egui::{Align2, Button, Event, FontId, Id, Rect, Ui, vec2};
 use gitgrs_diff::{Line, Text};
 use gitgrs_git::{FileVersion, GitError, Repository, looks_binary};
 use gitgrs_worker::{JobFailure, Task};
+use std::sync::LazyLock;
+
+/// The text of a file, which scrolls with the keys while it has the focus.
+static CONTENT: LazyLock<Id> = LazyLock::new(|| Id::unique("file content"));
 
 /// The content of a file.
 #[derive(Default)]
@@ -163,9 +167,10 @@ impl Code {
         let options = env.preferences.diff.text;
         let grid = Grid::preferred(ui.painter(), env.preferences, options);
         let height = self.area.height(&grid);
+        scroll.react_to_keys(ui, rect, *CONTENT);
         let view = scroll.view(ui, rect, height);
         let ui = &inside(ui, rect);
-        let id = Id::unique("file content");
+        let id = CONTENT.with("text");
         let area = Area {
             id,
             view: &view,
@@ -182,12 +187,14 @@ impl Code {
             theme: env.theme,
         };
         let response = self.area.show(ui, env, &area, &style).response;
+        focus_on_touch(ui, &response, *CONTENT);
+        copy_menu(&response, || self.area.selected_text(), env);
         scroll.follow(ui, &response, &view);
         scroll.bar(ui, id, &view, height, env.theme);
         let is_copy = |event: &Event| matches!(event, Event::Copy);
         let is_copy = ui.input(|input| input.events.iter().any(is_copy));
         if is_copy
-            && response.has_focus()
+            && ui.memory(|memory| memory.has_focus(*CONTENT))
             && let Some(text) = self.area.selected_text()
         {
             env.emit(Effect::CopyText(text));

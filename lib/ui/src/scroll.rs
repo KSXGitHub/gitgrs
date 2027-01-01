@@ -1,10 +1,12 @@
 use crate::theme::Theme;
-use egui::{Id, Rect, Response, Sense, Ui, pos2, vec2};
+use egui::{EventFilter, Id, Key, Modifiers, Rect, Response, Sense, Ui, pos2, vec2};
 use gitgrs_viewport::{Rows, ScrollBar, Viewport};
 use std::ops::Range;
 
 const BAR_WIDTH: f32 = 8.0;
 const SHORTEST_THUMB: u32 = 24;
+/// How far an arrow key scrolls.
+const LINE: f32 = 40.0;
 
 /// How far some content is scrolled.
 ///
@@ -85,6 +87,15 @@ fn whole(size: f32) -> u64 {
     size as u64
 }
 
+/// Give `whole` the focus once the user presses or clicks a part of it.
+pub(crate) fn focus_on_touch(ui: &Ui, part: &Response, whole: Id) {
+    // A click takes the focus from everything else when it ends.
+    let is_clicked = part.clicked() || part.secondary_clicked();
+    if is_clicked || part.is_pointer_button_down_on() {
+        ui.memory_mut(|memory| memory.request_focus(whole));
+    }
+}
+
 impl Scroll {
     /// Bring a part of the content on screen, moving as little as possible.
     pub(crate) fn reveal(&mut self, part: Range<u64>) {
@@ -128,6 +139,36 @@ impl Scroll {
         if under > 0.0 || over > 0.0 {
             self.move_by((under - over) / 4.0);
             ui.ctx().request_repaint();
+        }
+    }
+
+    /// Scroll with the keys while what fills `rect` has the focus, which Tab gives it too.
+    pub(crate) fn react_to_keys(&mut self, ui: &Ui, rect: Rect, id: Id) {
+        let whole = ui.interact(rect, id, Sense::focusable_noninteractive());
+        if !whole.has_focus() {
+            return;
+        }
+        let filter = EventFilter {
+            vertical_arrows: true,
+            ..EventFilter::default()
+        };
+        ui.memory_mut(|memory| memory.set_focus_lock_filter(id, filter));
+        let page = (rect.height() - LINE).max(LINE);
+        let moves = [
+            (Key::ArrowUp, -LINE),
+            (Key::ArrowDown, LINE),
+            (Key::PageUp, -page),
+            (Key::PageDown, page),
+        ];
+        let pressed = |key| ui.input_mut(|input| input.count_and_consume_key(Modifiers::NONE, key));
+        for (key, points) in moves {
+            (0..pressed(key)).for_each(|_| self.move_by(points));
+        }
+        if pressed(Key::Home) > 0 {
+            self.jump(0);
+        }
+        if pressed(Key::End) > 0 {
+            self.jump(u64::MAX);
         }
     }
 

@@ -137,6 +137,13 @@ impl Details {
         }
     }
 
+    /// Have the keys scroll the diff.
+    pub(crate) fn take_focus(&self, ui: &Ui) {
+        if let Some(shown) = &self.shown {
+            shown.diff.take_focus(ui);
+        }
+    }
+
     pub(crate) fn show(&mut self, ui: &mut Ui, rect: Rect, opened: &Opened, env: &mut Env<'_>) {
         self.poll(opened, env);
         let Some(shown) = &mut self.shown else {

@@ -128,9 +128,6 @@ impl Picks {
         let Some(row) = position.map(|position| row_at(position.y)) else {
             return;
         };
-        if is_pressed {
-            response.request_focus();
-        }
         let known = self.drag.as_mut().filter(|drag| drag.column == column);
         match known {
             Some(drag) if extends || !is_pressed => drag.move_to(row, rows, &mut self.lines),

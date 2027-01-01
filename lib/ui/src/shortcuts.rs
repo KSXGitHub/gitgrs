@@ -53,6 +53,8 @@ const GROUPS: &[Group] = &[
             ("Fold every file", "Ctrl+Shift+Minus"),
             ("Unfold every file", "Ctrl+Shift+Plus"),
             ("Go to the branches and tags", "Alt+Left"),
+            ("Go to the commits, and then to the commit", "Alt+Right"),
+            ("Open or close a group or a directory", "Right and Left"),
         ],
     },
     Group {

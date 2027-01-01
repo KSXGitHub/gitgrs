@@ -30,6 +30,24 @@ pub(crate) struct ListAction {
     pub(crate) selected: Option<usize>,
     /// The row that was double-clicked, or selected when Enter was pressed.
     pub(crate) activated: Option<usize>,
+    turn: Option<Turn>,
+}
+
+/// What the arrow keys do in a tree.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Turn {
+    /// Right goes into a row.
+    Into,
+    /// Left goes out of one.
+    OutOf,
+}
+
+/// A row of a list that is a tree.
+pub(crate) trait Branch {
+    /// How many rows it is under.
+    fn depth(&self) -> u16;
+    /// Whether what is under it is shown. Nothing for a row that nothing can be under.
+    fn is_open(&self) -> Option<bool>;
 }
 
 /// Kept while a menu that the keyboard has opened has the focus of its list.
@@ -48,6 +66,26 @@ impl Entry {
     /// Tell tests and assistive technology what the row says.
     pub(crate) fn describe(&self, name: &str) {
         describe_choice(&self.response, name, self.is_selected);
+    }
+}
+
+impl ListAction {
+    /// The row that the arrow keys open or close in a tree. Left goes from a row that is closed
+    /// to the one that it is under.
+    pub(crate) fn turn(&mut self, selected: Option<usize>, rows: &[impl Branch]) -> Option<usize> {
+        let turn = self.turn?;
+        let row = self.selected.or(selected)?;
+        let branch = rows.get(row)?;
+        match (turn, branch.is_open()) {
+            (Turn::Into, Some(false)) | (Turn::OutOf, Some(true)) => return Some(row),
+            (Turn::Into, _) => {}
+            (Turn::OutOf, _) => {
+                let mut before = rows.iter().take(row);
+                let parent = before.rposition(|other| other.depth() < branch.depth());
+                self.selected = parent.or(self.selected);
+            }
+        }
+        None
     }
 }
 
@@ -121,6 +159,7 @@ impl List<'_> {
     fn react_to_keys(&self, ui: &Ui) -> ListAction {
         let filter = EventFilter {
             vertical_arrows: true,
+            horizontal_arrows: true,
             ..EventFilter::default()
         };
         ui.memory_mut(|memory| memory.set_focus_lock_filter(self.id, filter));
@@ -148,9 +187,12 @@ impl List<'_> {
                 row = Some(moved.min(last));
             }
         }
+        let into = (pressed(Key::ArrowRight) > 0).then_some(Turn::Into);
+        let out_of = (pressed(Key::ArrowLeft) > 0).then_some(Turn::OutOf);
         ListAction {
             selected: row.filter(|row| Some(*row) != self.selected),
             activated: row.filter(|_| pressed(Key::Enter) > 0),
+            turn: into.or(out_of),
         }
     }
 

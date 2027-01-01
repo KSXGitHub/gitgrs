@@ -1,5 +1,5 @@
 use crate::{Start, StartSelection, testing::Stage};
-use egui::{Key, Modifiers};
+use egui::{Key, Modifiers, vec2};
 use gitgrs_fixture::Fixture;
 use gitgrs_settings::RefOrder;
 use pretty_assertions::assert_eq;
@@ -264,4 +264,60 @@ fn a_stash_says_what_is_in_it() {
     stage.wait_for("stash@{0}");
     stage.hover("stash@{0}");
     stage.wait_for("On main: An idea");
+}
+
+#[test]
+fn the_arrow_keys_walk_through_the_refs() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    // The commit has a label with the name of the branch.
+    let is_open = |stage: &Stage| stage.find_all("old").len() == 2;
+    stage.click("Branches");
+    stage.key(Modifiers::NONE, Key::ArrowLeft);
+    assert!(!is_open(&stage));
+    stage.key(Modifiers::NONE, Key::ArrowRight);
+    assert!(is_open(&stage));
+    stage.key(Modifiers::NONE, Key::ArrowDown);
+    stage.key(Modifiers::NONE, Key::ArrowDown);
+    stage.key(Modifiers::NONE, Key::ArrowLeft);
+    assert!(is_open(&stage));
+    stage.key(Modifiers::NONE, Key::ArrowLeft);
+    assert!(!is_open(&stage));
+}
+
+#[test]
+fn the_keyboard_goes_from_the_refs_to_the_commits_and_to_the_changes() {
+    let fixture = fixture();
+    let lines: String = (0..500).map(|line| format!("line {line}\n")).collect();
+    fixture.commit_file("long.txt", &lines, "Add a long file");
+    let mut stage = opened(&fixture);
+    stage.key(Modifiers::ALT, Key::ArrowLeft);
+    stage.key(Modifiers::ALT, Key::ArrowRight);
+    stage.key(Modifiers::NONE, Key::ArrowDown);
+    stage.wait_for("Merge side");
+    stage.key(Modifiers::NONE, Key::ArrowUp);
+    stage.wait_for("line 1");
+    stage.key(Modifiers::ALT, Key::ArrowRight);
+    stage.key(Modifiers::NONE, Key::End);
+    stage.wait_for("line 499");
+    assert!(!stage.shows("line 1"));
+    stage.key(Modifiers::NONE, Key::Home);
+    assert!(stage.shows("line 1"));
+    stage.key(Modifiers::NONE, Key::PageDown);
+    assert!(!stage.shows("line 1"));
+    stage.key(Modifiers::NONE, Key::PageUp);
+    assert!(stage.shows("line 1"));
+}
+
+#[test]
+fn the_buttons_of_the_search_bar_go_from_match_to_match() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    stage.write("first");
+    stage.wait_for("1 of 2");
+    let filter = stage.find("Filter…").left_center();
+    stage.click_at(filter - vec2(26.0, 0.0));
+    assert!(stage.shows("2 of 2"));
+    stage.click_at(filter - vec2(56.0, 0.0));
+    assert!(stage.shows("1 of 2"));
 }

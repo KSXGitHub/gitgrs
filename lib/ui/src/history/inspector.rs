@@ -38,6 +38,14 @@ impl Inspector {
         }
     }
 
+    /// Have the keys move in what is shown.
+    pub(super) fn take_focus(&self, ui: &Ui) {
+        match self.panel {
+            Panel::Diff => self.details.take_focus(ui),
+            Panel::Files => FilesPanel::take_focus(ui),
+        }
+    }
+
     /// Draw the buttons that choose the panel in the middle of `rect`.
     pub(super) fn show_switcher(&mut self, ui: &mut Ui, rect: Rect, env: &Env<'_>) {
         let builder = UiBuilder::new()

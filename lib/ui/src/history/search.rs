@@ -185,12 +185,14 @@ impl Search {
             if field.changed() {
                 self.edited(selected);
             }
-            if icon_button(ui, Icon::Up, "Previous result", env.theme).clicked() {
-                action.step = Some(Step::Previous);
-            }
-            if icon_button(ui, Icon::Down, "Next result", env.theme).clicked() {
-                action.step = Some(Step::Next);
-            }
+            ui.add_enabled_ui(self.query.is_some(), |ui| {
+                if icon_button(ui, Icon::Up, "Previous result", env.theme).clicked() {
+                    action.step = Some(Step::Previous);
+                }
+                if icon_button(ui, Icon::Down, "Next result", env.theme).clicked() {
+                    action.step = Some(Step::Next);
+                }
+            });
             action.toggles_filter = ui.button("Filter…").clicked();
             ui.label(RichText::new(self.summary(selected)).color(env.theme.ink.dim));
         });
