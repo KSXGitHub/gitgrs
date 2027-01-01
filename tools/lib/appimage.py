@@ -16,10 +16,12 @@ BUILDER = Pinned(
     "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0",
 )
 # What an AppImage begins with. It makes the files in there visible and starts the program.
+# The licences of its parts are in `RUNTIME_LICENCES`, which belongs to this release of it.
 RUNTIME = Pinned(
     f"https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-{ARCHITECTURE}",
     "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d",
 )
+RUNTIME_LICENCES = "appimage-runtime.txt"
 
 # The builder and what it builds are both AppImages. This one starts them where there is no FUSE,
 # as in a container.
@@ -58,6 +60,9 @@ def lay_out(app: Path, binary: Path, assets: Path) -> None:
         place.parent.mkdir(parents=True)
         shutil.copyfile(source, place)
         (app / place.name).symlink_to(place.relative_to(app))
+    documents = app / "usr/share/doc" / name
+    documents.mkdir(parents=True)
+    shutil.copyfile(assets / RUNTIME_LICENCES, documents / RUNTIME_LICENCES)
     places[binary].chmod(0o755)
     (app / name).rename(app / "AppRun")
 

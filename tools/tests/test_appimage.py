@@ -34,7 +34,15 @@ class AppImage(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual((moved / name).read_bytes(), (ASSETS / name).read_bytes())
                 self.assertTrue((moved / place).is_file() and not (moved / place).is_symlink())
+        licences = "usr/share/doc/gitgrs/appimage-runtime.txt"
+        self.assertEqual((moved / licences).read_bytes(), (ASSETS / "appimage-runtime.txt").read_bytes())
         self.assertEqual(subprocess.check_output([moved / "AppRun", "--version"]), b"gitgrs 1.2.3\n")
+
+    def test_the_licences_are_those_of_the_pinned_runtime(self) -> None:
+        release = appimage.RUNTIME.url.split("/")[-2]
+        text = (ASSETS / appimage.RUNTIME_LICENCES).read_text(encoding="utf-8")
+        for address in ("releases/tag", "tree"):
+            self.assertIn(f"https://github.com/AppImage/type2-runtime/{address}/{release}\n", text)
 
     def test_another_program_is_refused(self) -> None:
         self.binary.chmod(0o755)
