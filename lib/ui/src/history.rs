@@ -8,14 +8,14 @@ use crate::{
     env::{Env, WindowCommand},
     notice::{Notice, sentence},
     repository::{Opened, now},
-    split::{Axis, Divider},
     widget::{inside, paint_remark, typed_text},
 };
+use areas::Areas;
 use egui::{Id, Key, KeyboardShortcut, Modifiers, Rect, Response, RichText, Ui, vec2};
 use filter::FilterBar;
 use gitgrs_git::{CommitId, RefName, WalkOrder, WalkRequest};
 use gitgrs_history::HistoryRequest;
-use gitgrs_settings::{HistoryPreferences, Orientation};
+use gitgrs_settings::HistoryPreferences;
 use gitgrs_worker::JobFailure;
 use inspector::Inspector;
 use label::labels;
@@ -24,6 +24,7 @@ use search::{Search, Step};
 use sidebar::tips;
 use std::sync::Arc;
 
+mod areas;
 mod details;
 mod filter;
 mod graph;
@@ -277,30 +278,11 @@ impl HistoryView {
         self.follow_preferences(env);
         self.poll(env);
         let rect = self.show_bars(ui, rect, env);
-        let mut sizes = *env.files.window.get();
-        let before = sizes;
-        let theme = env.theme;
-        let divider = |name, axis, least| Divider {
-            id: Id::unique("history").with(name),
-            axis,
-            least,
-        };
-        let beside_sidebar = divider("sidebar", Axis::Horizontal, [120.0, 240.0]);
-        let (sidebar, rest) = beside_sidebar.split(ui, rect, &mut sizes.history_sidebar, theme);
-        let (list, details) = match env.preferences.interface.orientation {
-            Orientation::Horizontal => {
-                let beside_details = divider("details", Axis::Horizontal, [240.0, 240.0]);
-                let (details, list) = beside_details.split(ui, rest, &mut sizes.details, theme);
-                (list, details)
-            }
-            Orientation::Vertical => {
-                let under_list = divider("list", Axis::Vertical, [120.0, 120.0]);
-                under_list.split(ui, rest, &mut sizes.list, theme)
-            }
-        };
-        if sizes != before {
-            env.files.window.update(move |window| *window = sizes);
-        }
+        let Areas {
+            sidebar,
+            list,
+            details,
+        } = Areas::within(rect, ui, env);
         self.show_sidebar(ui, sidebar, env);
         self.show_list(ui, list, env);
         if let Some(problem) = self.offers.take_problem() {

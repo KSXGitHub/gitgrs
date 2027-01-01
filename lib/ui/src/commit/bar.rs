@@ -45,15 +45,16 @@ impl BarState<'_> {
         painter.rect_filled(rect, 0.0, theme.surface.pane);
         let stroke = egui::Stroke::new(1.0, theme.surface.border);
         painter.hline(rect.x_range(), rect.top() + 0.5, stroke);
+        let is_narrow = rect.width() < WIDTH_OF_NAMES;
         let mut action = None;
         let is_idle = !self.work.is_busy();
-        let (hooks, object) = if rect.width() < WIDTH_OF_NAMES {
-            ("Skip hooks", "")
-        } else {
-            ("Skip commit hooks", " selection")
-        };
         let mut bar = inside(ui, rect.shrink2(vec2(12.0, 8.0)));
         bar.horizontal_centered(|ui| {
+            let hooks = if is_narrow {
+                "Skip hooks"
+            } else {
+                "Skip commit hooks"
+            };
             ui.checkbox(self.skips_hooks, hooks);
             if ui
                 .add_enabled(self.can_stash && is_idle, Button::new("Stash"))
@@ -69,16 +70,21 @@ impl BarState<'_> {
                 if ui.add_enabled(is_idle, commit).clicked() {
                     action = Some(BarAction::Commit);
                 }
-                let can_act = self.has_picks && is_idle;
-                let lines = line_actions(self.section).iter();
-                let clicked = lines.fold(None, |clicked, (lines, verb)| {
-                    let button = Button::new(format!("{verb}{object}"));
-                    let button = ui.add_enabled(can_act, button);
-                    clicked.or(button.clicked().then_some(*lines))
+                ui.add_enabled_ui(self.has_picks && is_idle, |ui| {
+                    let clicked = show_line_actions(ui, self.section, is_narrow);
+                    action = action.or(clicked.map(BarAction::Lines));
                 });
-                action = action.or(clicked.map(BarAction::Lines));
             });
         });
         action
     }
+}
+
+fn show_line_actions(ui: &mut Ui, section: Section, is_narrow: bool) -> Option<LineAction> {
+    let object = if is_narrow { "" } else { " selection" };
+    let actions = line_actions(section).iter();
+    actions.fold(None, |clicked, (action, verb)| {
+        let button = ui.button(format!("{verb}{object}"));
+        clicked.or(button.clicked().then_some(*action))
+    })
 }
