@@ -2,9 +2,8 @@
 
 use super::{MAIN, Pair, deletion, forced, spec, statuses};
 use crate::support::{
-    Hooks, bare, follower, object_id, open, origin, program, push, ref_name, refs, session,
+    Hooks, bare, follower, object_id, open, origin, push, ref_name, refs, session,
 };
-use command_extra::CommandExtra;
 use gitgrs_fixture::Fixture;
 use gitgrs_remote::{
     FetchOptions, PushOptions, PushReport, PushSource, PushSpec, PushStatus, Rejection, fetch,
@@ -76,26 +75,12 @@ fn a_ref_that_cannot_be_written_fails_an_atomic_push() {
     );
 }
 
-/// Why the remote refuses what git pushes to it.
-fn refusals_by_git(pair: &Pair, refspecs: &[&str]) -> Vec<String> {
-    let output = program("git")
-        .with_args(["push", "--porcelain", "origin"])
-        .with_args(refspecs)
-        .with_current_dir(pair.local.path())
-        .output()
-        .expect("run git");
-    let output = String::from_utf8(output.stdout).expect("plain text");
-    let refusals = output.lines().filter_map(|line| line.strip_prefix("!\t"));
-    let reasons = refusals.filter_map(|line| line.rsplit_once("[remote rejected] "));
-    reasons.map(|(_, reason)| reason.to_owned()).collect()
-}
-
-fn refusals(report: &PushReport) -> Vec<String> {
-    let reasons = report.rejected().map(|(_, rejection)| match rejection {
-        Rejection::Remote(reason) => format!("({reason})"),
-        other => panic!("{other:?} was not said by the remote"),
-    });
-    reasons.collect()
+/// Whether git as the remote refuses what git pushes to it. Its reasons are not
+/// compared, because each version words them in its own way.
+fn is_refused_by_git(pair: &Pair, refspec: &str) -> bool {
+    let arguments = ["push", "--quiet", "origin", refspec];
+    let output = pair.local.try_git_in(pair.local.path(), arguments);
+    !output.status.success()
 }
 
 #[test]
@@ -114,7 +99,7 @@ fn a_branch_that_points_at_no_commit_is_refused_as_git_refuses_it() {
         &session(),
     )
     .expect("push");
-    assert_eq!(refusals(&report), refusals_by_git(&pair, &[&refspec]));
+    assert!(is_refused_by_git(&pair, &refspec));
     assert_eq!(statuses(&report), [refused("bad ref")]);
 }
 
@@ -137,37 +122,43 @@ fn with_checked_out_branch(is_linked: bool) -> (Pair, Fixture) {
     (pair, worktrees)
 }
 
+/// Push to the branch `topic`, which is checked out, and check that git treats the
+/// push the same way.
+fn compare_with_git(
+    (pair, _worktrees): (Pair, Fixture),
+    spec: PushSpec,
+    refspec: &str,
+) -> PushStatus {
+    let is_refused = is_refused_by_git(&pair, refspec);
+    pair.remote.git(["update-ref", TOPIC, "main"]);
+    let status = statuses(&pair.push(&[spec])).remove(0);
+    assert_eq!(status != PushStatus::Updated, is_refused, "{status:?}");
+    status
+}
+
 #[test]
 fn a_branch_that_is_checked_out_is_refused_as_git_refuses_it() {
-    for is_linked in [false, true] {
-        for config in [
-            "receive.denyCurrentBranch=refuse",
-            "receive.denyCurrentBranch=ignore",
-            "receive.denyDeletes=true",
-            "receive.denyDeleteCurrent=ignore",
-        ] {
-            let (pair, _worktrees) = with_checked_out_branch(is_linked);
-            let (key, value) = config.split_once('=').expect("a setting");
-            pair.remote.git(["config", key, value]);
-            let ours = refusals(&pair.push(&[deletion(TOPIC)]));
-            if ours.is_empty() {
-                pair.remote.git(["update-ref", TOPIC, "main"]);
+    let checked_out = refused("branch is currently checked out");
+    let current = refused("deletion of the current branch prohibited");
+    let allowed = PushStatus::Updated;
+    for (setting, deleted, moved) in [
+        ("denyCurrentBranch=refuse", &checked_out, &checked_out),
+        ("denyCurrentBranch=ignore", &current, &allowed),
+        ("denyDeletes=true", &checked_out, &checked_out),
+        ("denyDeleteCurrent=ignore", &checked_out, &checked_out),
+    ] {
+        for is_linked in [false, true] {
+            let (key, value) = setting.split_once('=').expect("a setting");
+            for (spec, refspec, status) in [
+                (deletion(TOPIC), ":topic", deleted),
+                (spec(MAIN, TOPIC), "main:topic", moved),
+            ] {
+                let scene = with_checked_out_branch(is_linked);
+                let key = format!("receive.{key}");
+                scene.0.remote.git(["config", &key, value]);
+                let ours = compare_with_git(scene, spec, refspec);
+                assert_eq!(ours, *status, "{setting} {is_linked}");
             }
-            assert_eq!(
-                ours,
-                refusals_by_git(&pair, &[":topic"]),
-                "{config} {is_linked}",
-            );
-            if ours.is_empty() {
-                pair.remote.git(["update-ref", TOPIC, "main"]);
-            }
-            let ours = refusals(&pair.push(&[spec(MAIN, TOPIC)]));
-            pair.remote.git(["update-ref", TOPIC, "main"]);
-            assert_eq!(
-                ours,
-                refusals_by_git(&pair, &["main:topic"]),
-                "{config} {is_linked}",
-            );
         }
     }
 }
@@ -195,10 +186,9 @@ fn a_branch_points_at_a_commit() {
             [refused(reason), refused(reason)],
             "{source}",
         );
-        let branches = [format!("+{id}:{MAIN}"), format!("{id}:{TOPIC}")];
-        let branches = branches.each_ref().map(String::as_str);
-        // Each version of git words it in its own way.
-        assert_eq!(refusals_by_git(&pair, &branches).len(), 2, "{source}");
+        for refspec in [format!("+{id}:{MAIN}"), format!("{id}:{TOPIC}")] {
+            assert!(is_refused_by_git(&pair, &refspec), "{refspec}");
+        }
         assert_eq!(refs(&pair.remote), before);
         let report = pair.push(&[spec("refs/tags/other", false)]);
         assert_eq!(statuses(&report), [PushStatus::Updated], "{source}");

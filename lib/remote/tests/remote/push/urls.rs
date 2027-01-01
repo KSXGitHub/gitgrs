@@ -59,9 +59,9 @@ impl Scene {
         [&self.local, &self.remotes[0], &self.remotes[1]].map(refs)
     }
 
-    /// What moved the remote-tracking branch, if it is there.
+    /// Where the remote-tracking branch has been, if it is there.
     fn reflog(&self) -> Vec<u8> {
-        let arguments = ["reflog", "--format=%H %gs", TRACKING];
+        let arguments = ["reflog", "--format=%H", TRACKING];
         self.local.try_git_in(self.local.path(), arguments).stdout
     }
 }

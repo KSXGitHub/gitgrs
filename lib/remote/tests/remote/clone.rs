@@ -63,8 +63,12 @@ fn a_clone_checks_out_the_branch_that_the_remote_has() {
     source.git(["tag", "-a", "-m", "annotated", "v1"]);
     let (twins, report) = Twins::of(path(&source), CloneOptions::default());
     assert_eq!(twins.0.read("ours/dir/file"), b"2");
-    let reflog = ["reflog", "--format=%H %gs"];
+    let reflog = ["reflog", "--format=%H"];
     assert_eq!(twins.ours(&reflog), twins.theirs(&reflog));
+    assert_eq!(
+        twins.ours(&["reflog", "--format=%gs"]),
+        format!("clone: from {}", path(&source)),
+    );
     assert_eq!(twins.ours(&["status", "--porcelain"]), "");
     assert_eq!(
         twins.ours(&["rev-parse", "--abbrev-ref", "@{upstream}"]),
