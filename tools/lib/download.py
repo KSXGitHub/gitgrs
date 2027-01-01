@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import urllib.request
 from dataclasses import dataclass
+from http.client import HTTPException
 from pathlib import Path
 
 from .console import say
@@ -52,7 +53,7 @@ def _fetch(url: str, attempts: int = ATTEMPTS) -> bytes:
         with urllib.request.urlopen(url, timeout=TIMEOUT_SECONDS) as response:  # noqa: S310
             body: bytes = response.read()
             return body
-    except OSError as error:
+    except (OSError, HTTPException) as error:
         if attempts <= 1:
             raise DownloadError(f"{url}: {error}") from error
         say(f"{url}: {error}; trying again")
