@@ -90,11 +90,12 @@ impl Trash {
             .mode(PRIVATE)
             .create(&self.home)?;
         if fs::metadata(&self.home)?.dev() == device {
-            return store(&self.home, &path, &path);
+            return store(&self.home, &path, &note(&path, &ZonedDateTime::now()));
         }
         let top = top_of_disk(&parent, device);
         let inside = path.strip_prefix(top).unwrap_or(&path);
-        store(&trash_at(top, getuid().as_raw())?, &path, inside)
+        let trash = trash_at(top, getuid().as_raw())?;
+        store(&trash, &path, &note(inside, &ZonedDateTime::now()))
     }
 }
 
@@ -136,8 +137,8 @@ fn make_private(directory: &Path, user: u32) -> Result<(), TrashError> {
     }
 }
 
-/// Move a file into a trash, along with a note that says where it was.
-fn store(trash: &Path, path: &Path, recorded: &Path) -> Result<(), TrashError> {
+/// Move a file into a trash, along with the [`note`] about it.
+fn store(trash: &Path, path: &Path, text: &str) -> Result<(), TrashError> {
     let (files, notes) = (trash.join("files"), trash.join("info"));
     for directory in [&files, &notes] {
         DirBuilder::new()
@@ -145,7 +146,6 @@ fn store(trash: &Path, path: &Path, recorded: &Path) -> Result<(), TrashError> {
             .mode(PRIVATE)
             .create(directory)?;
     }
-    let text = note(recorded, &ZonedDateTime::now());
     let name = path.file_name().ok_or(TrashError::Nameless)?;
     for number in 1..=MOST_NAMESAKES {
         let name = numbered(name.to_owned(), number);
@@ -194,6 +194,7 @@ fn move_to(from: &Path, to: &Path) -> io::Result<()> {
     }
 }
 
+/// What says where a file was, and when it was thrown away.
 fn note(path: &Path, now: &ZonedDateTime) -> String {
     let mut encoded = String::new();
     for &byte in path.as_os_str().as_bytes() {

@@ -1,6 +1,6 @@
 use crate::{Trash, TrashError, make_private, move_to, note, store, top_of_disk, trash_at};
 use gitgrs_fixture::Fixture;
-use jiff::civil::date;
+use jiff::{ZonedDateTime, civil::date};
 use pretty_assertions::assert_eq;
 use rustix::process::getuid;
 use std::{
@@ -103,7 +103,8 @@ fn a_disk_has_a_trash_for_each_user() {
     assert_eq!(mode(&own), 0o700);
     fixture.write("sub/file", "1");
     let path = fixture.join("sub/file");
-    store(&own, &path, Path::new("sub/file")).expect("move it");
+    let text = note(Path::new("sub/file"), &ZonedDateTime::now());
+    store(&own, &path, &text).expect("move it");
     let note = fs::read_to_string(own.join("info/file.trashinfo")).expect("read the note");
     assert!(note.contains("\nPath=sub/file\n"), "{note}");
 
