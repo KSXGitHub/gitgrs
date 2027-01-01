@@ -3,6 +3,7 @@
 pub(crate) use atoms::Atoms;
 
 use crate::{error::PlatformError, options::Environment};
+use gitgrs_raster::PixelSize;
 use std::cell::Cell;
 use x11rb::{
     CURRENT_TIME,
@@ -31,6 +32,7 @@ pub(crate) struct WindowVisual {
 pub(crate) struct Display {
     pub(crate) connection: RustConnection,
     pub(crate) screen: usize,
+    pub(crate) screen_size: PixelSize,
     pub(crate) root: Window,
     pub(crate) visual: WindowVisual,
     pub(crate) is_root_visual: bool,
@@ -55,12 +57,15 @@ impl Display {
             .get(screen)
             .ok_or_else(|| failure(ConnectError::InvalidScreen))?;
         let root = screen_setup.root;
+        let screen_size =
+            PixelSize::new(screen_setup.width_in_pixels, screen_setup.height_in_pixels);
         let visual = find_visual(setup, screen_setup).ok_or(PlatformError::UnsupportedVisual)?;
         let is_root_visual = visual.id == screen_setup.root_visual;
         let atoms = Atoms::new(&connection)?.reply()?;
         Ok(Self {
             connection,
             screen,
+            screen_size,
             root,
             visual,
             is_root_visual,
