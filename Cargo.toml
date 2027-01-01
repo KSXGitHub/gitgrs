@@ -10,13 +10,21 @@ publish = false
 repository = "https://github.com/KSXGitHub/gitgrs"
 
 [workspace.dependencies]
+gitgrs-change = { path = "lib/change" }
 gitgrs-fixture = { path = "lib/fixture" }
 gitgrs-git = { path = "lib/git" }
+gitgrs-lanes = { path = "lib/lanes" }
+gitgrs-platform = { path = "lib/platform" }
+gitgrs-raster = { path = "lib/raster" }
+gitgrs-remote = { path = "lib/remote" }
 gitgrs-worker = { path = "lib/worker" }
 
+base64 = "0.23.1"
 bstr = "1.14.0"
+creusot-std = "=0.15.0" # Exact: it has to match the release that `just install-creusot` installs.
 crossbeam-channel = "0.5.17"
 derive_more = { version = "2.1.1", features = ["as_ref", "deref", "display", "error", "from", "into"] }
+egui = { version = "0.38.1", default-features = false, features = ["default_fonts"] }
 gix = { version = "0.91.0", default-features = false, features = [
   "basic",
   "blocking-network-client",
@@ -28,11 +36,34 @@ gix = { version = "0.91.0", default-features = false, features = [
   "sha1",
   "sha256",
 ] }
+gix-pack = { version = "0.78.0", default-features = false, features = ["generate", "streaming-input"] }
+gix-transport = { version = "0.63.0", default-features = false, features = ["blocking-client", "http-client"] }
 pipe-trait = "0.4.0"
+ring = "0.17.14"
+russh = { version = "0.67.1", default-features = false, features = [
+  "cipher-aes-ctr",
+  "cipher-aes-gcm",
+  "flate2",
+  "kex-ecdh",
+  "kex-mlkem",
+  "key-ecdsa",
+  "key-encryption",
+  "key-rsa",
+  "ring",
+] }
+rustix = { version = "1.1.7", default-features = false, features = ["process", "std"] }
+rustls = { version = "0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-native-certs = "0.8.5"
+tokio = { version = "1.55.1", default-features = false, features = ["io-util", "net", "rt", "time"] }
+ureq = { version = "3.6.1", default-features = false, features = ["gzip", "rustls-no-provider", "socks-proxy"] }
+webpki-roots = "1.0.12"
+zeroize = "1.9.2"
 
 # For tests alone.
 command-extra = "1.2.0"
 pretty_assertions = "1.4.1"
+proptest = "1.12.0"
+rcgen = { version = "0.14.12", default-features = false, features = ["crypto", "pem", "ring"] }
 tempfile = "3.27.0"
 
 [workspace.lints.rust]
