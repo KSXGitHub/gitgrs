@@ -18,7 +18,7 @@ use file::{NewFile, Obstacle};
 use gitgrs_viewport::Rows;
 use listing::{Entry, Listing};
 use place::Place;
-use std::{ffi::OsStr, path::PathBuf};
+use std::{ffi::OsStr, io, path::PathBuf};
 
 mod file;
 mod listing;
@@ -244,9 +244,14 @@ impl DirectoryDialog {
     /// Say why the list is empty.
     fn explain_empty_list(&self, ui: &Ui, rect: Rect, env: &Env<'_>) {
         let text = match &self.listing.problem {
+            // The note under the list says so.
+            Some(problem) if problem.kind() == io::ErrorKind::NotFound => String::new(),
             Some(problem) => sentence(&problem.to_string()),
             None if self.listing.is_reading() => "Reading…".to_owned(),
             None if self.listing.entries.is_empty() => "There is no directory in here".to_owned(),
+            None if self.place.name().is_empty() => {
+                "There is no directory in here, unless it is hidden".to_owned()
+            }
             None => "No directory has such a name, unless it is hidden".to_owned(),
         };
         let font = FontId::proportional(TEXT_SIZE);
