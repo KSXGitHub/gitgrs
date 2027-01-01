@@ -1,7 +1,10 @@
-use crate::{RemoteError, RemoteResult, socket::Address};
+use crate::{Environment, RemoteError, RemoteResult, socket::Address};
 use bstr::{BStr, BString, ByteSlice};
 use gix::{error::Message, url::Scheme};
-use std::{fmt, path};
+use std::{
+    fmt,
+    path::{self, Path, PathBuf},
+};
 
 /// Where a remote repository is.
 ///
@@ -43,30 +46,43 @@ impl RemoteUrl {
     }
 
     /// The URL with a path that does not depend on the current directory.
-    pub(crate) fn absolute(&self) -> RemoteResult<Self> {
-        let path = gix::path::from_bstr(&self.0.path)?;
-        if *self.scheme() != Scheme::File || path.is_absolute() {
-            return Ok(self.clone());
-        }
-        let path = path::absolute(&path).map_err(|source| RemoteError::File {
-            path: path.into_owned(),
-            source,
-        })?;
-        let mut url = self.0.clone();
-        url.path = gix::path::into_bstr(path)?.into_owned();
-        Ok(Self(url))
+    pub(crate) fn absolute(&self, environment: &Environment) -> RemoteResult<Self> {
+        self.located(environment, |path| {
+            path::absolute(path).map_err(|source| RemoteError::File {
+                path: path.to_owned(),
+                source,
+            })
+        })
     }
 
     /// The URL with a path that starts where git starts one in the configuration: at the working
     /// directory of the repository, or at the repository itself if it is bare.
-    pub(crate) fn seen_from(&self, repository: &gix::Repository) -> RemoteResult<Self> {
+    pub(crate) fn seen_from(
+        &self,
+        repository: &gix::Repository,
+        environment: &Environment,
+    ) -> RemoteResult<Self> {
+        let start = repository.workdir().unwrap_or(repository.git_dir());
+        self.located(environment, |path| Ok(start.join(path)))
+    }
+
+    /// The URL with a path that is absolute: below the home directory if it starts with `~/`, and
+    /// where `locate` says otherwise.
+    fn located(
+        &self,
+        environment: &Environment,
+        locate: impl FnOnce(&Path) -> RemoteResult<PathBuf>,
+    ) -> RemoteResult<Self> {
         let path = gix::path::from_bstr(&self.0.path)?;
         if *self.scheme() != Scheme::File || path.is_absolute() {
             return Ok(self.clone());
         }
-        let start = repository.workdir().unwrap_or(repository.git_dir());
+        let path = match (path.strip_prefix("~"), environment.home()) {
+            (Ok(below), Some(home)) => home.join(below),
+            _ => locate(&path)?,
+        };
         let mut url = self.0.clone();
-        url.path = gix::path::into_bstr(start.join(path))?.into_owned();
+        url.path = gix::path::into_bstr(path)?.into_owned();
         Ok(Self(url))
     }
 

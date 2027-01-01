@@ -47,7 +47,7 @@ pub fn clone(
 ) -> RemoteResult<CloneReport> {
     let session = &session.for_operation();
     session.check_cancelled()?;
-    let url = url.absolute()?;
+    let url = url.absolute(&session.environment)?;
     let destination = Destination::claim(destination)?;
     if *url.scheme() == Scheme::File {
         // Once the new repository is there, a URL of the same place would lead to it.
