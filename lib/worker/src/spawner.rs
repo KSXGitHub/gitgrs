@@ -181,7 +181,7 @@ impl Spawner {
         let run = move || {
             if !cancel.is_cancelled() {
                 let result = run_caught(|| job(&cancel, &progress));
-                // A receiver that is gone wants no answer.
+                // It fails if the task was dropped, and then nobody reads the answer.
                 drop(answer.send(result));
             }
             drop(answer);

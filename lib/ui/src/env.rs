@@ -51,7 +51,7 @@ pub enum WindowCommand {
     UseTextFont(Option<String>),
 }
 
-/// What a view wants to happen outside of it once the frame is drawn.
+/// What a view asks to have done outside of it once the frame is drawn.
 pub(crate) enum Effect {
     Window(WindowCommand),
     /// Show a message under the header bar.

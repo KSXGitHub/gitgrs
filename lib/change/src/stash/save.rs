@@ -34,10 +34,9 @@ use std::collections::BTreeMap;
 /// Set the local changes of tracked files aside, staged and not, and return to what
 /// the commit that is checked out holds.
 ///
-/// Untracked files stay where they are, and so do changes of a file that
-/// `git update-index` marked as one to skip. Without a `message`, the stash is named
-/// after the commit, as git does it. The result is the commit of the stash, which is
-/// the newest one of the list.
+/// Untracked files stay, and so do changes of a file that `git update-index` marked as
+/// one to skip. Without a `message`, the stash is named after the commit, as git does
+/// it. Returns the commit of the stash.
 pub fn save_stash(
     repository: &Repository,
     message: Option<&str>,

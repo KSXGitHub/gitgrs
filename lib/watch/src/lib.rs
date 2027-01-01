@@ -63,7 +63,7 @@ impl Watch {
         let refs = [&location.common_dir, &location.git_dir].map(|parent| parent.join("refs"));
         let roots = [location.common_dir.clone(), location.git_dir.clone()];
         let mut watcher = notify::recommended_watcher(move |event: notify::Result<Event>| {
-            // The thread is gone only if the receiver is, which wants no report.
+            // It fails if the thread has ended, which it does once nobody reads its reports.
             sender.send(Change::of(event, &location)).ok();
         })
         .map_err(WatchError::System)?;

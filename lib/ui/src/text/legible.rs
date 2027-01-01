@@ -18,7 +18,7 @@ fn luminance(colour: Color32) -> f32 {
 /// The colour, or one between it and black or white that can be read on what is behind it.
 ///
 /// The colours of a syntax are made for the background of their scheme, and the ones of a
-/// program for that of a terminal. Neither knows about the lines of a diff.
+/// program for that of a terminal. Neither is made for the lines of a diff.
 pub(super) fn legible(ink: Color32, behind: Color32) -> Color32 {
     let behind = luminance(behind);
     let goal = if behind < MIDDLE {

@@ -104,7 +104,7 @@ impl Criteria {
         texts(self) != texts(other)
     }
 
-    /// Everything but the labels, which only the list knows.
+    /// Everything but the labels, which only the list has.
     pub(crate) fn filter(&self, now: &ZonedDateTime) -> CommitFilter {
         let bounds = |kind: DateKind| {
             let dates = self.dates.iter().filter(move |date| date.kind == kind);
