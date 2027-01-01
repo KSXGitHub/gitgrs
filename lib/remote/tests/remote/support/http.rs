@@ -44,8 +44,11 @@ pub struct Options {
     pub tls: Option<Arc<ServerConfig>>,
     /// Whether a connection serves more than one request.
     pub keeps_open: bool,
-    /// What every request gets in place of an answer.
+    /// What every request that is allowed gets in place of an answer.
     pub refusal: Option<Refusal>,
+    /// What goes before the path that `/moved/` redirects to, such as the address
+    /// of another server.
+    pub new_address: String,
 }
 
 #[derive(Clone, Copy)]
@@ -157,14 +160,28 @@ impl State {
         if request.target.starts_with("/silent/") {
             thread::sleep(Duration::from_secs(600));
         }
-        if let Some(target) = request.target.strip_prefix("/moved") {
-            return write!(
-                input.get_mut(),
-                "HTTP/1.1 301 Moved\r\nLocation: {target}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
-            );
-        }
         let body = request.body(input)?;
         let connection = input.get_mut();
+        if !self.is_allowed(request) {
+            let warning = if self.options.hangs_up {
+                ""
+            } else {
+                "Connection: close\r\n"
+            };
+            return write!(
+                connection,
+                "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"test\"\r\n\
+                 Content-Length: 0\r\n{warning}\r\n",
+            );
+        }
+        if let Some(target) = request.target.strip_prefix("/moved") {
+            return write!(
+                connection,
+                "HTTP/1.1 301 Moved\r\nLocation: {}{target}\r\n\
+                 Content-Length: 0\r\nConnection: close\r\n\r\n",
+                self.options.new_address,
+            );
+        }
         if let Some(refusal) = self.options.refusal {
             let Refusal {
                 status,
@@ -176,18 +193,6 @@ impl State {
                 "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\n\
                  Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
                 body.len(),
-            );
-        }
-        if !self.is_allowed(request) {
-            let warning = if self.options.hangs_up {
-                ""
-            } else {
-                "Connection: close\r\n"
-            };
-            return write!(
-                connection,
-                "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"test\"\r\n\
-                 Content-Length: 0\r\n{warning}\r\n",
             );
         }
         self.run_backend(request, &body, connection)
