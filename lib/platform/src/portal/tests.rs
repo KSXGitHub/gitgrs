@@ -193,6 +193,20 @@ fn a_file_is_handed_over_open() {
     assert_eq!((files.len(), content.as_str()), (1, "the content"));
 }
 
+/// Otherwise the desktop would open the file instead of showing where it is.
+#[test]
+fn a_file_is_shown_in_its_directory() {
+    let directory = tempdir().unwrap();
+    let path = directory.path().join("notes.txt");
+    std::fs::write(&path, "the content").unwrap();
+    let bus = FakeBus::start();
+    let portal = portal(&bus);
+    let opener = in_background(move || portal.open_directory(&path));
+    let call = answer(&mut bus.accept(), 0);
+    opener.join().unwrap().unwrap();
+    assert_eq!(call.member, "OpenDirectory");
+}
+
 #[test]
 fn a_session_without_a_bus_has_no_portal() {
     let portal = Portal::new(&Environment::default());

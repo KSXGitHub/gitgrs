@@ -367,3 +367,15 @@ fn the_icon_is_drawn_in_every_usual_size() {
         assert_eq!(icon.pixels()[0].a(), 0, "the corners are round");
     }
 }
+
+/// There is no desktop to ask in a test.
+#[test]
+fn a_file_that_cannot_be_shown_in_its_directory_is_reported() {
+    let fixture = Fixture::new();
+    fixture.write("file", "");
+    for name in ["file", "gone"] {
+        let mut desk = Desk::open(None, &[]);
+        desk.command(WindowCommand::ShowFile(fixture.join(name)));
+        desk.wait_for("It could not be opened");
+    }
+}
