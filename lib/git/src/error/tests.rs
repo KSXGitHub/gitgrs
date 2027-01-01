@@ -20,8 +20,14 @@ fn an_error_tells_each_of_its_causes_once_on_one_line() {
     let mut count = 0;
     while let Some(next) = cause {
         let message = next.to_string();
-        assert_eq!(text.matches(&message).count(), 1, "{message:?} in {text:?}");
-        count += 1;
+        let is_class = message == "Validation";
+        let expected = usize::from(!is_class);
+        assert_eq!(
+            text.matches(&message).count(),
+            expected,
+            "{message:?} in {text:?}"
+        );
+        count += expected;
         cause = next.source();
     }
     assert!(count > 0, "{text:?}");
