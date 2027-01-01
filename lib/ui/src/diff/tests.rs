@@ -3,6 +3,7 @@ use egui::{Key, Modifiers, Rect, vec2};
 use gitgrs_fixture::Fixture;
 use gitgrs_settings::TextDiffMode;
 use pretty_assertions::assert_eq;
+use std::fs;
 
 /// Files of 40 lines whose lines `changed` are different after the last commit. Returns the
 /// id of that commit.
@@ -240,4 +241,24 @@ fn a_new_mode_is_told_beside_the_lines_that_changed() {
     let mut stage = Stage::open(&fixture);
     stage.wait_for("walk");
     assert!(stage.shows("script (100644 → 100755)"));
+}
+
+/// Its content is missing, as in a clone that was made without it.
+#[test]
+fn a_file_that_cannot_be_read_says_why_and_the_next_one_is_shown() {
+    let fixture = Fixture::new();
+    change_lines(&fixture, &["one", "two"], &[20]);
+    let id = fixture.git(["rev-parse", "HEAD:one"]);
+    let (directory, name) = id.trim().split_at_checked(2).expect("an id");
+    let object = format!(".git/objects/{directory}/{name}");
+    fs::remove_file(fixture.join(&object)).expect("remove the content");
+    let mut stage = Stage::open(&fixture);
+    stage.wait_for("Expand all");
+    stage.key(Modifiers::ALT, Key::ArrowDown);
+    stage.wait_until("the reason", |stage| {
+        stage.texts().iter().any(|text| text.contains(id.trim()))
+    });
+    assert!(!stage.shows("two after 20"));
+    stage.key(Modifiers::ALT, Key::ArrowDown);
+    stage.wait_for("two after 20");
 }
