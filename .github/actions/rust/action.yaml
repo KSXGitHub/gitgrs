@@ -1,0 +1,35 @@
+name: Set up Rust
+description: Restore the caches, then install the pinned toolchain and just
+
+inputs:
+  cache:
+    description: Names the cache, for the jobs whose build artifacts can be shared
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Cache
+      uses: actions/cache@v6
+      timeout-minutes: 3
+      continue-on-error: true
+      with:
+        path: |
+          ~/.cargo/registry/cache
+          ~/.cargo/registry/index
+          ~/.cargo/git/db
+          ~/.rustup/toolchains
+          ~/.rustup/update-hashes
+          target
+        key: ${{ inputs.cache }}-${{ runner.os }}-${{ hashFiles('rust-toolchain', 'dylint.toml') }}-${{ hashFiles('Cargo.lock') }}
+        restore-keys: |
+          ${{ inputs.cache }}-${{ runner.os }}-${{ hashFiles('rust-toolchain', 'dylint.toml') }}-
+
+    - name: Install the toolchain that rust-toolchain pins
+      shell: bash
+      run: rustup toolchain install --no-self-update
+
+    - name: Install just
+      uses: taiki-e/install-action@v2
+      with:
+        tool: just

@@ -1,0 +1,195 @@
+name: Test
+
+on:
+  push:
+    branches: [master]
+    paths-ignore:
+      - '**.md'
+  pull_request:
+    paths-ignore:
+      - '**.md'
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  # A tag has a group of its own, so that a push to master does not cancel a release.
+  group: test-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: '0'
+  CARGO_TERM_COLOR: always
+  GITGRS_CARGO_LOCKED: 'true'
+
+jobs:
+  tools:
+    name: Check the scripts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install mypy and ruff
+        run: pip install -r tools/requirements.txt
+
+      - name: Install just
+        uses: taiki-e/install-action@v2
+        with:
+          tool: just
+
+      - name: Check the Python
+        run: just check-python
+
+      - name: Check the shell scripts
+        run: just check-shell
+
+      - name: Test the Python
+        run: just test-tools
+
+  lint:
+    name: Format, lint and document
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/rust
+        with:
+          cache: lint
+
+      - name: Check the formatting
+        run: just fmt
+
+      - name: Run Clippy
+        run: just lint
+
+      - name: Check the documentation
+        run: just doc
+
+      - name: Leave the workspace out of the cache
+        if: always()
+        continue-on-error: true
+        run: cargo clean --workspace
+
+  test:
+    name: Build and test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/rust
+        with:
+          cache: test
+
+      - name: Build
+        run: just build
+
+      - name: Test
+        run: just test
+
+      - name: Leave the workspace out of the cache
+        if: always()
+        continue-on-error: true
+        run: cargo clean --workspace
+
+  standalone:
+    name: Check that the release binary is standalone
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/rust
+        with:
+          cache: standalone
+
+      - name: Install the C compiler for musl
+        run: sudo apt-get install --yes --no-install-recommends musl-tools
+
+      - name: Build the release binary and check it
+        run: just check-standalone
+
+      - name: Keep the binary for whoever wants to try it
+        uses: actions/upload-artifact@v7
+        with:
+          name: gitgrs-${{ github.sha }}
+          path: target/x86_64-unknown-linux-musl/release/gitgrs
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Leave the workspace out of the cache
+        if: always()
+        continue-on-error: true
+        run: cargo clean --workspace
+
+  dylint:
+    name: Run the perfectionist lints
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/rust
+        with:
+          cache: dylint
+
+      - name: Cache the Dylint driver
+        uses: actions/cache@v6
+        timeout-minutes: 1
+        continue-on-error: true
+        with:
+          path: |
+            .dev-tools
+            ~/.dylint_drivers
+          key: dylint-${{ runner.os }}-${{ hashFiles('justfile', 'dylint.toml', 'rust-toolchain') }}
+
+      - name: Install Dylint
+        run: just install-dylint
+
+      - name: Run Dylint
+        run: just dylint
+
+      - name: Leave the workspace out of the cache
+        if: always()
+        continue-on-error: true
+        run: cargo clean --workspace
+
+  creusot:
+    name: Prove the verified crates
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      # Why3 has this path compiled in, and the installer does not run as root.
+      - name: Create the prefix of Why3
+        run: sudo install -d -o "$(id -u)" -g "$(id -g)" /opt/creusot-why3
+
+      # The installer checks the digest of each download again. An installation
+      # restored from a cache would go unchecked.
+      - name: Cache the downloads
+        uses: actions/cache@v6
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          path: ~/.cache/creusot-downloads
+          key: creusot-${{ runner.os }}-${{ hashFiles('tools/lib/creusot_pins.py') }}
+
+      - name: Install just
+        uses: taiki-e/install-action@v2
+        with:
+          tool: just
+
+      - name: Install Creusot
+        run: just install-creusot --downloads ~/.cache/creusot-downloads
+
+      - name: Prove
+        run: just verify

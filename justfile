@@ -4,6 +4,7 @@ export PATH := justfile_directory() + "/.dev-tools/bin:" + env("PATH")
 
 python := env("PYTHON", "python3")
 release_target := "x86_64-unknown-linux-musl"
+dylint_version := "6.4.0"
 cargo_locked := env("GITGRS_CARGO_LOCKED", "")
 locked := if cargo_locked == "true" {
     "--locked"
@@ -38,6 +39,10 @@ lint:
 # Run the Rust tests
 test *args:
   cargo test --workspace --all-targets {{locked}} {{args}}
+
+# Install the pinned Dylint into .dev-tools
+install-dylint:
+  cargo install --locked --root .dev-tools --version {{dylint_version}} cargo-dylint dylint-link
 
 # Run the perfectionist lints
 dylint:
