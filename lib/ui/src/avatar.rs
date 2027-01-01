@@ -32,6 +32,8 @@ const COLOURS: [Color32; 8] = [
 const MOST_PIXELS: u32 = 256;
 /// How many people are remembered before all of them are forgotten.
 const MOST_PEOPLE: usize = 500;
+/// How many questions may wait for an answer at once, each of them on a thread of its own.
+const MOST_QUESTIONS: usize = 4;
 /// How long to wait before a server that did not answer is asked again.
 const PAUSE: Duration = Duration::from_mins(1);
 
@@ -79,38 +81,44 @@ fn find(avatars: &Avatars, key: &AvatarKey) -> Result<Option<Bitmap>, FetchError
 }
 
 impl Gallery {
+    /// Take over what the server has said.
+    fn poll(&mut self, context: &Context) {
+        for portrait in self.people.values_mut() {
+            if let Portrait::Sought(task) = portrait
+                && let Some(answer) = task.poll()
+            {
+                *portrait = match answer {
+                    Ok(Some(bitmap)) => Portrait::Found(upload(context, &bitmap)),
+                    Ok(None) => Portrait::Absent,
+                    Err(_) => Portrait::Failed(Instant::now()),
+                };
+            }
+        }
+    }
+
     fn get(
         &mut self,
         key: AvatarKey,
         context: &Context,
         spawner: &Spawner,
     ) -> Option<TextureHandle> {
-        if self.people.len() >= MOST_PEOPLE && !self.people.contains_key(&key) {
-            self.people.clear();
+        self.poll(context);
+        match self.people.get(&key) {
+            Some(Portrait::Found(texture)) => return Some(texture.clone()),
+            Some(Portrait::Failed(since)) if since.elapsed() > PAUSE => {}
+            Some(_) => return None,
+            None => {}
         }
-        let seek = || {
-            let (avatars, key) = (self.avatars.clone(), key.clone());
-            Portrait::Sought(spawner.spawn(move |_, _| find(&avatars, &key)))
-        };
-        let portrait = self.people.entry(key.clone()).or_insert_with(seek);
-        match portrait {
-            Portrait::Sought(task) => {
-                *portrait = match task.poll()? {
-                    Ok(Some(bitmap)) => Portrait::Found(upload(context, &bitmap)),
-                    Ok(None) => Portrait::Absent,
-                    Err(_) => Portrait::Failed(Instant::now()),
-                };
+        let is_sought = |portrait: &&Portrait| matches!(portrait, Portrait::Sought(_));
+        if self.people.values().filter(is_sought).count() < MOST_QUESTIONS {
+            if self.people.len() >= MOST_PEOPLE {
+                self.people.clear();
             }
-            Portrait::Failed(since) if since.elapsed() > PAUSE => {
-                self.people.remove(&key);
-                return None;
-            }
-            _ => {}
+            let (avatars, wanted) = (self.avatars.clone(), key.clone());
+            let answer = spawner.spawn_waiting(move |_, _| find(&avatars, &wanted));
+            self.people.insert(key, Portrait::Sought(answer));
         }
-        match portrait {
-            Portrait::Found(texture) => Some(texture.clone()),
-            _ => None,
-        }
+        None
     }
 }
 

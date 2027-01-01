@@ -7,7 +7,7 @@ use egui::{Key, Modifiers};
 use gitgrs_avatar::{AvatarKey, Avatars};
 use gitgrs_fixture::Fixture;
 use pretty_assertions::assert_eq;
-use std::{fs, net::TcpListener, thread, time::Duration};
+use std::{fs, net::TcpListener, sync::mpsc, thread, time::Duration};
 
 /// Blue, green, red and alpha.
 const RED_PIXEL: [u8; 4] = [0, 0, RED[0], 255];
@@ -108,4 +108,35 @@ fn an_address_is_not_looked_up_while_it_is_written() {
         thread::sleep(Duration::from_millis(5));
     }
     assert!(server.accept().is_err());
+}
+
+#[test]
+fn a_server_that_does_not_answer_holds_up_nothing_else() {
+    let server = TcpListener::bind("127.0.0.1:0").expect("listen");
+    let address = server.local_addr().expect("name the server");
+    let fixture = Fixture::new();
+    for name in ["one", "two", "three"] {
+        fixture.git(["config", "user.email", &format!("{name}@example.com")]);
+        let author = format!("--author={name} <{name}@example.com>");
+        fixture.git(["commit", "--quiet", "--allow-empty", "-m", name, &author]);
+    }
+    let mut stage = Stage::open(&fixture);
+    let directory = stage.home.join("avatars");
+    let avatars = Avatars::new(format!("http://{address}"), directory);
+    find_in(&stage.context, avatars);
+    allow(&stage);
+    stage.wait_for("three");
+    for name in ["three", "two", "one"] {
+        stage.click(name);
+        stage.wait_for(&format!("{name}@example.com"));
+        stage.frame();
+    }
+    let (sender, answer) = mpsc::channel();
+    stage.act(|env| {
+        let job = move |_: &_, _: &_| sender.send(());
+        let _job = env.background.spawn(job);
+        answer
+            .recv_timeout(Duration::from_secs(5))
+            .expect("the job runs at once");
+    });
 }
