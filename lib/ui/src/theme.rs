@@ -28,6 +28,8 @@ pub struct Surfaces {
     /// Behind menus and dialogs.
     pub raised: Color32,
     pub border: Color32,
+    /// Around a button, a field and a box that can be ticked.
+    pub outline: Color32,
     pub hovered: Color32,
     /// Behind a selected row of a list, and a button that is on.
     pub accent: Color32,
@@ -80,6 +82,7 @@ impl Theme {
                 content: grey(17),
                 raised: grey(38),
                 border: grey(52),
+                outline: grey(118),
                 hovered: grey(44),
                 accent: Color32::from_rgb(63, 81, 181),
                 selected: Color32::from_rgb(42, 46, 64),
@@ -121,6 +124,7 @@ impl Theme {
                 content: Color32::WHITE,
                 raised: grey(252),
                 border: grey(208),
+                outline: grey(140),
                 hovered: grey(228),
                 accent: Color32::from_rgb(63, 81, 181),
                 selected: Color32::from_rgb(220, 225, 246),
@@ -217,18 +221,34 @@ impl Theme {
         visuals.selection.stroke = Stroke::new(1.0, ink);
         let widgets = &mut visuals.widgets;
         let states = [
-            (&mut widgets.noninteractive, self.surface.pane),
-            (&mut widgets.inactive, self.surface.hovered),
-            (&mut widgets.hovered, self.surface.border),
+            (
+                &mut widgets.noninteractive,
+                self.surface.pane,
+                self.surface.border,
+            ),
+            (
+                &mut widgets.inactive,
+                self.surface.hovered,
+                self.surface.outline,
+            ),
+            (
+                &mut widgets.hovered,
+                self.surface.border,
+                self.surface.outline,
+            ),
             // egui writes bold text in the colour of this state, so that it has to be one that
             // can be read on a page.
-            (&mut widgets.active, self.surface.border),
-            (&mut widgets.open, self.surface.border),
+            (
+                &mut widgets.active,
+                self.surface.border,
+                self.surface.outline,
+            ),
+            (&mut widgets.open, self.surface.border, self.surface.outline),
         ];
-        for (state, fill) in states {
+        for (state, fill, outline) in states {
             state.bg_fill = fill;
             state.weak_bg_fill = fill;
-            state.bg_stroke = Stroke::new(1.0, self.surface.border);
+            state.bg_stroke = Stroke::new(1.0, outline);
             state.fg_stroke = Stroke::new(1.0, self.ink.text);
             state.corner_radius = radius;
             state.expansion = 0.0;
