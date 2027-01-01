@@ -34,6 +34,8 @@ pub struct SshServer {
 #[derive(Default)]
 pub struct SshOptions {
     pub password: Option<&'static str>,
+    /// What the server takes once somebody has used `password`.
+    pub next_password: Option<&'static str>,
     /// A question, and the answer that lets a user in.
     pub question: Option<(&'static str, &'static str)>,
     pub keys: Vec<PublicKey>,
@@ -212,8 +214,12 @@ impl server::Handler for Visit {
     }
 
     async fn auth_password(&mut self, user: &str, password: &str) -> Result<Auth, Self::Error> {
-        let expected = *self.state.password.lock().expect("no panic");
-        let is_right = expected == Some(password);
+        let mut expected = self.state.password.lock().expect("no panic");
+        let is_right = *expected == Some(password);
+        if is_right {
+            *expected = self.state.options.next_password.or(*expected);
+        }
+        drop(expected);
         self.state.note(format!("password of {user}: {is_right}"));
         Ok(if is_right {
             Auth::Accept

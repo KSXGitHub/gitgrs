@@ -4,7 +4,8 @@ use crate::{
 };
 use egui::{Id, Key, Label, Modifiers, RichText, TextEdit, Ui};
 use gitgrs_remote::{
-    Credential, HostDecision, HostKeyRequest, PassphraseRequest, PasswordRequest, Secret,
+    Credential, HostDecision, HostKeyRequest, PassphraseRequest, PasswordAnswer, PasswordRequest,
+    Secret,
 };
 use std::{mem, sync::mpsc::Sender};
 
@@ -17,19 +18,24 @@ pub(super) struct SecretDialog {
     /// Nothing for a key, which needs no user.
     user: Option<String>,
     secret: String,
+    /// Nothing if the user has no choice.
+    is_remembered: Option<bool>,
     is_new: bool,
     answer: Answer,
 }
 
 enum Answer {
-    Password(Sender<Credential>),
+    Password(Sender<PasswordAnswer>),
     Passphrase(Sender<Secret>),
 }
 
 impl SecretDialog {
-    pub(super) fn password(request: PasswordRequest, answer: Sender<Credential>) -> Self {
+    pub(super) fn password(request: PasswordRequest, answer: Sender<PasswordAnswer>) -> Self {
+        // What a server asks for in its own words, such as a code, is used once.
+        let is_remembered = request.question.is_none().then_some(true);
         Self {
             title: format!("Password required for {}", request.url),
+            is_remembered,
             question: request.question,
             was_refused: request.refused,
             user: Some(request.user.unwrap_or_default()),
@@ -46,6 +52,7 @@ impl SecretDialog {
             was_refused: request.refused,
             user: None,
             secret: String::new(),
+            is_remembered: None,
             is_new: true,
             answer: Answer::Passphrase(answer),
         }
@@ -62,7 +69,11 @@ impl SecretDialog {
                     user: user.trim().to_owned(),
                     password: secret,
                 };
-                answer.send(credential).ok()
+                let answered = PasswordAnswer {
+                    credential,
+                    is_remembered: self.is_remembered.unwrap_or(false),
+                };
+                answer.send(answered).ok()
             }
         };
     }
@@ -103,6 +114,10 @@ impl Dialog for SecretDialog {
             .desired_width(f32::INFINITY);
         let field = ui.add(field).labelled_by(label.id);
         let is_entered = field.lost_focus() && ui.input(|input| input.key_pressed(Key::Enter));
+        if let Some(is_remembered) = &mut self.is_remembered {
+            ui.checkbox(is_remembered, "Remember until gitgrs ends")
+                .on_hover_text("The credential helpers of git get the password as well.");
+        }
         let has_user = self
             .user
             .as_ref()

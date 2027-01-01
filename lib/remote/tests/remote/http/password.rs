@@ -4,8 +4,8 @@ use crate::support::{
 };
 use gitgrs_fixture::Fixture;
 use gitgrs_remote::{
-    Credential, HostDecision, HostKeyRequest, PassphraseRequest, PasswordRequest, Prompt,
-    PushStatus, RemoteError, Secret,
+    CloneOptions, HostDecision, HostKeyRequest, PassphraseRequest, PasswordAnswer, PasswordRequest,
+    Prompt, PushStatus, RemoteError, RemoteUrl, Secret, clone,
 };
 use pretty_assertions::assert_eq;
 use std::{
@@ -32,7 +32,7 @@ fn with_login(directory: &Fixture) -> HttpServer {
 struct Slow(Script);
 
 impl Prompt for Slow {
-    fn user_password(&self, request: &PasswordRequest) -> Option<Credential> {
+    fn user_password(&self, request: &PasswordRequest) -> Option<PasswordAnswer> {
         thread::sleep(Duration::from_millis(200));
         self.0.user_password(request)
     }
@@ -99,6 +99,57 @@ fn a_refused_password_is_asked_for_again_and_a_right_one_is_remembered() {
     assert_eq!(script.questions(), questions);
     assert_eq!(try_fetch(&local, &session).expect("fetch again"), 0);
     assert_eq!(script.questions(), questions);
+}
+
+#[test]
+fn a_password_that_is_not_to_be_remembered_is_for_one_fetch() {
+    let directory = served();
+    let server = with_login(&directory);
+    let local = follower(&server.url("source.git"));
+    let log = local.join("log");
+    let helper = format!("!echo >> '{}'", log.display());
+    local.git(["config", "credential.helper", &helper]);
+    let wrong = ("user", "wrong");
+    let right = ("user", "right password");
+    let script = Script::default().with_logins([right, wrong, right]);
+    let session = session_with(script.clone().for_one_operation());
+    assert_eq!(try_fetch(&local, &session).expect("fetch"), 1);
+    assert_eq!(script.questions(), ["password of anyone"]);
+    // A tag of a commit that is known already takes a connection of its own.
+    let source = directory.join("source.git");
+    for (key, value) in [("user.name", "A"), ("user.email", "a@example.com")] {
+        directory.git_in(&source, ["config", key, value]);
+    }
+    directory.git_in(&source, ["tag", "--annotate", "--message=one", "one"]);
+    assert_eq!(try_fetch(&local, &session).expect("fetch the tag"), 1);
+    assert_eq!(
+        script.questions(),
+        [
+            "password of anyone",
+            "password of anyone",
+            "password of user again",
+        ],
+    );
+    let calls = fs::read_to_string(log).expect("the helper ran");
+    assert_eq!(calls, "get\n".repeat(3));
+}
+
+#[test]
+fn every_push_and_clone_asks_for_a_password_that_is_not_remembered() {
+    let directory = served();
+    let server = with_login(&directory);
+    let local = follower(&server.url("source.git"));
+    local.commit_file("file", "1", "one");
+    let script = Script::default().with_logins([("user", "right password"); 4]);
+    let session = session_with(script.clone().for_one_operation());
+    let url = RemoteUrl::parse(server.url("source.git")).expect("a URL");
+    let clones = Fixture::empty_directory();
+    for name in ["first", "second"] {
+        try_push(&local, "refs/heads/topic", &session).expect("push");
+        let options = CloneOptions::default();
+        clone(&url, &clones.join(name), options, &session).expect("clone");
+    }
+    assert_eq!(script.questions(), ["password of anyone"; 4]);
 }
 
 #[test]

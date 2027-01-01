@@ -9,7 +9,7 @@ use crate::{
 };
 use dialogs::{HostDialog, SecretDialog};
 use gitgrs_remote::{
-    Credential, Credentials, HostDecision, HostKeyRequest, PassphraseRequest, PasswordRequest,
+    Credentials, HostDecision, HostKeyRequest, PassphraseRequest, PasswordAnswer, PasswordRequest,
     Prompt, Secret,
 };
 use gitgrs_worker::Waker;
@@ -19,7 +19,7 @@ mod dialogs;
 
 /// A question, and where the answer goes.
 enum Asked {
-    Password(PasswordRequest, Sender<Credential>),
+    Password(PasswordRequest, Sender<PasswordAnswer>),
     Passphrase(PassphraseRequest, Sender<Secret>),
     HostKey(HostKeyRequest, Sender<HostDecision>),
 }
@@ -54,7 +54,7 @@ impl Asker {
 }
 
 impl Prompt for Asker {
-    fn user_password(&self, request: &PasswordRequest) -> Option<Credential> {
+    fn user_password(&self, request: &PasswordRequest) -> Option<PasswordAnswer> {
         self.ask(|answer| Asked::Password(request.clone(), answer))
     }
 

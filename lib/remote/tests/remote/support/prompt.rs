@@ -1,5 +1,6 @@
 use gitgrs_remote::{
-    Credential, HostDecision, HostKeyRequest, PassphraseRequest, PasswordRequest, Prompt, Secret,
+    Credential, HostDecision, HostKeyRequest, PassphraseRequest, PasswordAnswer, PasswordRequest,
+    Prompt, Secret,
 };
 use std::{
     collections::VecDeque,
@@ -17,6 +18,7 @@ struct State {
     passphrases: VecDeque<&'static str>,
     host_decisions: VecDeque<HostDecision>,
     questions: Vec<String>,
+    is_forgetful: bool,
 }
 
 impl Script {
@@ -42,6 +44,12 @@ impl Script {
         self
     }
 
+    /// No password is to be remembered.
+    pub fn for_one_operation(self) -> Self {
+        self.0.lock().expect("no panic").is_forgetful = true;
+        self
+    }
+
     /// Everything that was asked, in short.
     pub fn questions(&self) -> Vec<String> {
         self.0.lock().expect("no panic").questions.clone()
@@ -53,7 +61,7 @@ fn again(refused: bool) -> &'static str {
 }
 
 impl Prompt for Script {
-    fn user_password(&self, request: &PasswordRequest) -> Option<Credential> {
+    fn user_password(&self, request: &PasswordRequest) -> Option<PasswordAnswer> {
         let mut state = self.0.lock().expect("no panic");
         let user = request.user.as_deref().unwrap_or("anyone");
         let question = request.question.as_deref().unwrap_or("password");
@@ -61,9 +69,12 @@ impl Prompt for Script {
             .questions
             .push(format!("{question} of {user}{}", again(request.refused)));
         let (user, password) = state.logins.pop_front()?;
-        Some(Credential {
-            user: user.to_owned(),
-            password: Secret::new(password),
+        Some(PasswordAnswer {
+            credential: Credential {
+                user: user.to_owned(),
+                password: Secret::new(password),
+            },
+            is_remembered: !state.is_forgetful,
         })
     }
 

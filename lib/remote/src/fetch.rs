@@ -73,6 +73,7 @@ pub fn fetch(
     options: FetchOptions,
     session: &Session,
 ) -> RemoteResult<FetchReport> {
+    let session = &session.for_operation();
     session.check_cancelled()?;
     let mut local = repository.local();
     local.committer_or_set_generic_fallback()?;

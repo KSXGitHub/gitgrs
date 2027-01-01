@@ -1,5 +1,5 @@
 use super::{
-    Credential, PasswordRequest,
+    Credential, PasswordAnswer, PasswordRequest,
     helper::{HelperAnswer, Helpers},
 };
 use crate::{Environment, RemoteError, RemoteResult, RemoteUrl, Session, credentials::Secret};
@@ -11,9 +11,18 @@ use gix::credentials::helper::NextAction;
 pub(crate) struct Passwords {
     url: RemoteUrl,
     helpers: Helpers,
-    next: Source,
+    next: Step,
     /// The user name of the credential that the server refused last.
     refused_user: Option<String>,
+}
+
+/// Where to look for the next password.
+#[derive(Clone, Copy)]
+enum Step {
+    Url,
+    Helpers,
+    Memory,
+    User,
 }
 
 /// A credential to try.
@@ -21,15 +30,14 @@ pub(crate) struct Passwords {
 pub(crate) struct Offer {
     pub credential: Credential,
     source: Source,
-    receipt: Option<NextAction>,
 }
 
-#[derive(Clone, Copy, Eq, PartialEq)]
+#[derive(Clone)]
 enum Source {
     Url,
-    Helpers,
+    Helper(NextAction),
     Memory,
-    User,
+    User { is_remembered: bool },
 }
 
 impl Passwords {
@@ -41,7 +49,7 @@ impl Passwords {
         Ok(Self {
             helpers: Helpers::configured(repository, environment, &url)?,
             url,
-            next: Source::Url,
+            next: Step::Url,
             refused_user: None,
         })
     }
@@ -50,18 +58,13 @@ impl Passwords {
     pub(crate) fn next(&mut self, session: &Session) -> RemoteResult<Offer> {
         loop {
             session.check_cancelled()?;
-            let source = self.next;
-            let offer = match source {
-                Source::Url => self.offer_of_url(),
-                Source::Helpers => self.offer_of_helpers(session)?,
-                Source::Memory => self.offer_of_memory(session),
-                Source::User => Some(self.offer_of_user(session)?),
+            let (offer, next) = match self.next {
+                Step::Url => (self.offer_of_url(), Step::Helpers),
+                Step::Helpers => (self.offer_of_helpers(session)?, Step::Memory),
+                Step::Memory => (self.offer_of_memory(session), Step::User),
+                Step::User => (Some(self.offer_of_user(session)?), Step::User),
             };
-            self.next = match source {
-                Source::Url => Source::Helpers,
-                Source::Helpers => Source::Memory,
-                Source::Memory | Source::User => Source::User,
-            };
+            self.next = next;
             if let Some(offer) = offer {
                 return Ok(offer);
             }
@@ -70,16 +73,21 @@ impl Passwords {
 
     /// Keep a credential that the server accepted.
     pub(crate) fn accept(&self, session: &Session, offer: Offer) -> RemoteResult<()> {
-        match offer.source {
+        let Offer { credential, source } = offer;
+        match source {
             Source::Url | Source::Memory => Ok(()),
-            Source::Helpers => offer
-                .receipt
-                .map(|receipt| self.helpers.store(&session.cancel, receipt))
-                .unwrap_or(Ok(())),
-            Source::User => {
-                let receipt = self.helpers.receipt(&offer.credential);
-                session.credentials.remember(&self.key(), offer.credential);
-                self.helpers.store(&session.cancel, receipt)
+            Source::Helper(receipt) => self.helpers.store(&session.cancel, receipt),
+            Source::User { is_remembered } => {
+                let receipt = self.helpers.receipt(&credential);
+                let answer = PasswordAnswer {
+                    credential,
+                    is_remembered,
+                };
+                session.credentials.keep(self.key(), answer);
+                if is_remembered {
+                    self.helpers.store(&session.cancel, receipt)?;
+                }
+                Ok(())
             }
         }
     }
@@ -88,11 +96,8 @@ impl Passwords {
     pub(crate) fn refuse(&mut self, session: &Session, offer: Offer) -> RemoteResult<()> {
         self.refused_user = Some(offer.credential.user);
         match offer.source {
-            Source::Url | Source::User => Ok(()),
-            Source::Helpers => offer
-                .receipt
-                .map(|receipt| self.helpers.erase(&session.cancel, receipt))
-                .unwrap_or(Ok(())),
+            Source::Url | Source::User { .. } => Ok(()),
+            Source::Helper(receipt) => self.helpers.erase(&session.cancel, receipt),
             Source::Memory => {
                 session.credentials.forget(&self.key());
                 Ok(())
@@ -113,7 +118,6 @@ impl Passwords {
                 password: Secret::new(url.password()?),
             },
             source: Source::Url,
-            receipt: None,
         })
     }
 
@@ -124,8 +128,7 @@ impl Passwords {
                 receipt,
             } => Ok(Some(Offer {
                 credential,
-                source: Source::Helpers,
-                receipt: Some(receipt),
+                source: Source::Helper(receipt),
             })),
             HelperAnswer::Nothing => Ok(None),
             HelperAnswer::Quit => Err(gave_up(&self.url, self.refused_user.is_some())),
@@ -139,7 +142,6 @@ impl Passwords {
             .map(|credential| Offer {
                 credential,
                 source: Source::Memory,
-                receipt: None,
             })
     }
 
@@ -157,13 +159,14 @@ impl Passwords {
         };
         let answer = session.credentials.prompt().user_password(&request);
         session.check_cancelled()?;
-        answer
-            .map(|credential| Offer {
-                credential,
-                source: Source::User,
-                receipt: None,
-            })
-            .ok_or_else(|| gave_up(&self.url, refused))
+        let PasswordAnswer {
+            credential,
+            is_remembered,
+        } = answer.ok_or_else(|| gave_up(&self.url, refused))?;
+        Ok(Offer {
+            credential,
+            source: Source::User { is_remembered },
+        })
     }
 }
 

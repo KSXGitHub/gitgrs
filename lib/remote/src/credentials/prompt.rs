@@ -7,7 +7,7 @@ use std::path::PathBuf;
 /// Every function is called on the thread of the operation and may take as long
 /// as the user does. Nothing as an answer means that the user gave up.
 pub trait Prompt: Send + Sync {
-    fn user_password(&self, request: &PasswordRequest) -> Option<Credential>;
+    fn user_password(&self, request: &PasswordRequest) -> Option<PasswordAnswer>;
     fn passphrase(&self, request: &PassphraseRequest) -> Option<Secret>;
     fn trust_host(&self, request: &HostKeyRequest) -> HostDecision;
 }
@@ -24,6 +24,18 @@ pub struct PasswordRequest {
     pub question: Option<String>,
     /// Whether the server refused what was given to an earlier request.
     pub refused: bool,
+}
+
+/// What the user gave for a server.
+#[derive(Clone, Debug)]
+pub struct PasswordAnswer {
+    pub credential: Credential,
+    /// Whether a password that the server accepts is kept until the program ends,
+    /// and for an HTTP server also in the credential helpers that git is configured
+    /// with. Otherwise it is for this operation alone.
+    ///
+    /// The answer to a [`PasswordRequest::question`] is not kept either way.
+    pub is_remembered: bool,
 }
 
 /// A private key that is encrypted.
@@ -62,7 +74,7 @@ pub enum HostDecision {
 pub struct NoPrompt;
 
 impl Prompt for NoPrompt {
-    fn user_password(&self, _: &PasswordRequest) -> Option<Credential> {
+    fn user_password(&self, _: &PasswordRequest) -> Option<PasswordAnswer> {
         None
     }
 

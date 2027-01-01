@@ -6,7 +6,9 @@ use crate::{
 };
 use egui::{Key, Modifiers};
 use gitgrs_fixture::Fixture;
-use gitgrs_remote::{HostDecision, HostKeyRequest, PassphraseRequest, Prompt, Secret};
+use gitgrs_remote::{
+    HostDecision, HostKeyRequest, PassphraseRequest, PasswordRequest, Prompt, RemoteUrl, Secret,
+};
 use gitgrs_worker::Waker;
 use pretty_assertions::assert_eq;
 use std::{
@@ -128,6 +130,38 @@ fn a_closed_question_has_no_answer() {
             stage.key(Modifiers::NONE, key);
             let secret = secret.join().expect("answer");
             assert_eq!(secret.as_ref().map(Secret::expose), expected);
+        });
+    }
+}
+
+#[test]
+fn the_user_decides_whether_a_password_is_remembered() {
+    let box_label = "Remember until gitgrs ends";
+    for (question, is_unchecked, is_remembered) in [
+        (None, false, true),
+        (None, true, false),
+        (Some("Code from your phone:"), false, false),
+    ] {
+        let request = PasswordRequest {
+            url: RemoteUrl::parse("https://example.com/project.git").unwrap(),
+            user: Some("ada".to_owned()),
+            question: question.map(str::to_owned),
+            refused: false,
+        };
+        let mut stage = Stage::start(Start::default());
+        thread::scope(|scope| {
+            let answer = ask(scope, &mut stage, |asker| asker.user_password(&request));
+            stage.wait_for("Password required for https://example.com/project.git");
+            assert_eq!(stage.shows(box_label), question.is_none());
+            stage.write("secret");
+            if is_unchecked {
+                stage.click(box_label);
+            }
+            stage.click("Continue");
+            let answer = answer.join().expect("answer").expect("a password");
+            assert_eq!(answer.credential.user, "ada");
+            assert_eq!(answer.credential.password.expose(), "secret");
+            assert_eq!(answer.is_remembered, is_remembered);
         });
     }
 }

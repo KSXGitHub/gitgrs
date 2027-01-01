@@ -45,6 +45,7 @@ pub fn clone(
     options: CloneOptions,
     session: &Session,
 ) -> RemoteResult<CloneReport> {
+    let session = &session.for_operation();
     session.check_cancelled()?;
     let url = url.absolute()?;
     let destination = Destination::claim(destination)?;
