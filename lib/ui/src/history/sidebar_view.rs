@@ -1,7 +1,7 @@
 use super::sidebar::{Row, RowKey, divergence_text};
 use crate::{
     icon::Icon,
-    list::{Entry, List},
+    list::{Branch, Entry, List},
     scroll::Scroll,
     theme::{SMALL_TEXT_SIZE, TEXT_SIZE, Theme},
     widget::{elide_middle, elided, inside},
@@ -34,6 +34,16 @@ pub(crate) struct SidebarAction {
     pub(crate) toggled: Option<RowKey>,
 }
 
+impl Branch for Row {
+    fn depth(&self) -> u16 {
+        self.depth.into()
+    }
+
+    fn is_open(&self) -> Option<bool> {
+        self.is_open
+    }
+}
+
 impl Sidebar<'_> {
     /// Draw the rows. `menu` is called for each of them.
     pub(crate) fn show(
@@ -54,7 +64,7 @@ impl Sidebar<'_> {
             theme: self.theme,
         };
         let mut toggled = None;
-        let action = list.show(&inside(ui, rect), scroll, |ui, entry| {
+        let mut action = list.show(&inside(ui, rect), scroll, |ui, entry| {
             let Some(row) = self.rows.get(entry.index) else {
                 return;
             };
@@ -65,7 +75,12 @@ impl Sidebar<'_> {
                 toggled = Some(row.key.clone());
             }
         });
+        let turned = action.turn(list.selected, self.rows);
+        if let Some(row) = action.selected {
+            scroll.reveal_row(list.rows, row);
+        }
         let key = |row: usize| self.rows.get(row).map(|row| row.key.clone());
+        let toggled = toggled.or_else(|| turned.and_then(key));
         let activated = action.activated.and_then(|row| self.rows.get(row));
         let is_header = activated.is_some_and(|row| row.is_open.is_some());
         let activated = activated.map(|row| row.key.clone());

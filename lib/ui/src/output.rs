@@ -4,7 +4,7 @@ use crate::{
     dialog::{Dialog, Step},
     env::{Effect, Env, WindowCommand},
     scroll::Scroll,
-    text::{Area, AreaStyle, Grid, PlainRows, RowStyle, TextArea, TextRows, plain_area},
+    text::{Area, AreaStyle, Grid, PlainRows, RowStyle, TextArea, TextRows, copy_menu, plain_area},
     theme::Theme,
     widget::inside,
 };
@@ -104,6 +104,7 @@ impl OutputDialog {
             self.visited.insert(link.clone());
             env.command(WindowCommand::OpenUri(link));
         }
+        copy_menu(&shown.response, || self.area.selected_text(), env);
         let is_copy = |event: &Event| matches!(event, Event::Copy);
         if ui.input(|input| input.events.iter().any(is_copy))
             && let Some(text) = self.area.selected_text()

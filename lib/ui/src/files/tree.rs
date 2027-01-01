@@ -1,7 +1,7 @@
 use crate::{
     env::Env,
     icon::Icon,
-    list::Entry,
+    list::{Branch, Entry},
     notice::Notice,
     theme::{TEXT_SIZE, Theme},
     widget::line,
@@ -113,6 +113,16 @@ impl Node {
             "" => (Icon::File, theme.ink.dim),
             _ => (Icon::File, Color32::from_rgb(222, 120, 80)),
         }
+    }
+}
+
+impl Branch for Node {
+    fn depth(&self) -> u16 {
+        self.depth
+    }
+
+    fn is_open(&self) -> Option<bool> {
+        self.is_directory().then_some(self.is_open)
     }
 }
 

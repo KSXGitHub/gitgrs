@@ -1,3 +1,5 @@
+pub(crate) use columns::column_title;
+
 use super::{
     graph::{LANE_WIDTH, lanes_in_use, paint_dot, paint_lines},
     label::{Label, Labels, show_labels},
@@ -6,26 +8,29 @@ use crate::{
     date,
     list::{Entry, List, ListAction},
     scroll::Scroll,
-    theme::{ROW_HEIGHT, SMALL_TEXT_SIZE, TEXT_SIZE, Theme},
+    theme::{ROW_HEIGHT, TEXT_SIZE, Theme},
     widget::{inside, line},
 };
-use egui::{Color32, FontId, Id, Rect, Response, Stroke, Ui};
+use columns::Widths;
+use egui::{Color32, FontId, Id, Rect, Response, Ui};
 use gitgrs_git::CommitSummary;
 use gitgrs_history::{GraphRow, History};
 use gitgrs_settings::Column;
 use gitgrs_viewport::Rows;
-use std::{collections::BTreeSet, ops::Range};
+use std::collections::BTreeSet;
 
-/// What a column is at least given before one of its neighbours is left out.
-const SUBJECT_MINIMUM: f32 = 300.0;
+mod columns;
+
 const PADDING: f32 = 6.0;
-const TITLES_HEIGHT: f32 = 26.0;
+/// How many seconds pass until the dates are written again.
+const DATE_PRECISION: f32 = 30.0;
 
 /// The list of commits with its graph.
 #[derive(Default)]
 pub(crate) struct CommitTable {
     pub(crate) scroll: Scroll,
     pub(crate) labels: Labels,
+    widths: Widths,
 }
 
 /// What the table shows.
@@ -48,62 +53,6 @@ pub(crate) enum Target<'frame> {
     Label(&'frame Label),
 }
 
-pub(crate) fn column_title(column: Column) -> &'static str {
-    match column {
-        Column::Id => "ID",
-        Column::Subject => "Subject",
-        Column::Author => "Author",
-        Column::AuthorName => "Author name",
-        Column::AuthorEmail => "Author e-mail",
-        Column::AuthorDate => "Author date",
-        Column::Committer => "Committer",
-        Column::CommitterName => "Committer name",
-        Column::CommitterEmail => "Committer e-mail",
-        Column::CommitterDate => "Committer date",
-    }
-}
-
-fn column_width(column: Column) -> f32 {
-    match column {
-        Column::Subject => SUBJECT_MINIMUM,
-        Column::Id => 90.0,
-        Column::AuthorName | Column::CommitterName => 170.0,
-        Column::AuthorDate | Column::CommitterDate => 150.0,
-        Column::AuthorEmail | Column::CommitterEmail => 230.0,
-        Column::Author | Column::Committer => 330.0,
-    }
-}
-
-/// Where each column goes. The last ones are left out if there is no room, and the subject
-/// gets what is left over.
-fn arrange(columns: &[Column], width: f32) -> Vec<(Column, Range<f32>)> {
-    let mut kept = Vec::new();
-    let mut used = 0.0;
-    for &column in columns {
-        let needed = column_width(column);
-        if kept.is_empty() || used + needed <= width || column == Column::Subject {
-            used += needed;
-            kept.push(column);
-        }
-    }
-    let spare = (width - used).max(0.0);
-    let mut left = 0.0;
-    let has_subject = kept.contains(&Column::Subject);
-    let widen = |column| {
-        if column == Column::Subject || !has_subject {
-            spare
-        } else {
-            0.0
-        }
-    };
-    let place = |column: Column| {
-        let start = left;
-        left += column_width(column) + widen(column);
-        (column, start..left)
-    };
-    kept.into_iter().map(place).collect()
-}
-
 fn text(column: Column, commit: &CommitSummary, now: i64) -> String {
     match column {
         Column::Id => commit.id.to_string().chars().take(10).collect(),
@@ -120,6 +69,13 @@ fn text(column: Column, commit: &CommitSummary, now: i64) -> String {
 }
 
 impl CommitTable {
+    pub(crate) fn new(labels: Labels) -> Self {
+        Self {
+            labels,
+            ..Self::default()
+        }
+    }
+
     pub(crate) fn rows(history: &History) -> Rows {
         Rows {
             count: history.row_count(),
@@ -135,12 +91,18 @@ impl CommitTable {
         contents: &Contents<'_>,
         mut menu: impl FnMut(Target<'_>, &Response),
     ) -> ListAction {
-        let columns = arrange(contents.columns, rect.width());
+        let columns = self.widths.arrange(contents.columns, rect.width());
         let rect = if contents.has_titles {
-            paint_titles(ui, rect, &columns, contents.theme)
+            let widths = &mut self.widths;
+            widths.show_titles(ui, rect, &columns, contents.theme)
         } else {
             rect
         };
+        let is_date =
+            |column: &Column| matches!(column, Column::AuthorDate | Column::CommitterDate);
+        if contents.columns.iter().any(is_date) {
+            ui.ctx().request_repaint_after_secs(DATE_PRECISION);
+        }
         let list = List {
             id: Id::unique("commits"),
             rect,
@@ -185,24 +147,6 @@ impl CommitTable {
 fn labels_of<'labels>(labels: &'labels Labels, commit: &CommitSummary) -> &'labels [Label] {
     let labels = labels.get(&commit.id);
     labels.map(Vec::as_slice).unwrap_or_default()
-}
-
-/// Draw the names of the columns. Returns what they leave of the list.
-fn paint_titles(ui: &Ui, rect: Rect, columns: &[(Column, Range<f32>)], theme: &Theme) -> Rect {
-    let (titles, rest) = rect.split_top_bottom_at_y(rect.top() + TITLES_HEIGHT);
-    let painter = ui.painter_at(titles);
-    painter.rect_filled(titles, 0.0, theme.surface.pane);
-    let font = FontId::proportional(SMALL_TEXT_SIZE);
-    for (column, range) in columns {
-        let left = rect.left() + range.start + PADDING;
-        let right = rect.left() + range.end;
-        let cell = Rect::from_x_y_ranges(left..=right, titles.y_range());
-        let title = column_title(*column);
-        line(&painter, cell, title, font.clone(), theme.ink.dim);
-    }
-    let stroke = Stroke::new(1.0, theme.surface.border);
-    painter.hline(titles.x_range(), titles.bottom() - 0.5, stroke);
-    rest
 }
 
 fn font(column: Column) -> FontId {
@@ -305,6 +249,3 @@ impl GraphWindow {
         cell.with_min_x((cell.left() + width + 4.0).min(cell.right()))
     }
 }
-
-#[cfg(test)]
-mod tests;

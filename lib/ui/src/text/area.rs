@@ -262,14 +262,20 @@ impl TextArea {
         let Some(position) = response.interact_pointer_pos() else {
             return;
         };
-        if !response.is_pointer_button_down_on() {
+        // A quick click is pressed and released within one frame.
+        let (is_down, is_pressed) = ui.input(|input| {
+            (
+                input.pointer.primary_down(),
+                input.pointer.primary_pressed(),
+            )
+        });
+        if !(is_down || is_pressed) || !response.is_pointer_button_down_on() {
             return;
         }
-        if ui.input(|input| input.pointer.primary_pressed()) {
+        if is_pressed {
             let now = ui.input(|input| input.time);
             self.unit = self.press.again(now, position);
             self.selection = None;
-            response.request_focus();
         }
         let place = self.place_at(area, origin, position);
         match &mut self.selection {

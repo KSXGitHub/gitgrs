@@ -28,7 +28,7 @@ pub struct GeneralPreferences {
 }
 
 /// A column of the list of commits.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Column {
     Id,

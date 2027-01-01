@@ -89,10 +89,7 @@ impl HistoryView {
         let mut view = Self {
             refs: RefList::new(start, &opened, env),
             loader: Loader::default(),
-            table: CommitTable {
-                labels: labels(&opened.snapshot),
-                ..CommitTable::default()
-            },
+            table: CommitTable::new(labels(&opened.snapshot)),
             search: Search::default(),
             filter: FilterBar::new(&opened),
             inspector: Inspector::default(),
@@ -345,6 +342,13 @@ impl HistoryView {
         }
         if pressed(Modifiers::ALT, Key::ArrowLeft) {
             focus("sidebar");
+        }
+        if pressed(Modifiers::ALT, Key::ArrowRight) {
+            if ui.memory(|memory| memory.has_focus(Id::unique("sidebar"))) {
+                focus("commits");
+            } else {
+                self.inspector.take_focus(ui);
+            }
         }
     }
 
