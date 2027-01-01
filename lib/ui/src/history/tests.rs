@@ -322,9 +322,10 @@ fn the_buttons_of_the_search_bar_go_from_match_to_match() {
     assert!(stage.shows("1 of 2"));
 }
 
-/// Whether the details are those of the commit, whose subject the list has as well.
+/// Whether the details are those of the commit, whose subject the list has as well. They draw it
+/// twice, to make it bold.
 fn shows_details(stage: &Stage, subject: &str) -> bool {
-    stage.find_all(subject).len() == 2
+    stage.find_all(subject).len() == 3
 }
 
 #[test]

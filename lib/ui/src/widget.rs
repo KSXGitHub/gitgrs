@@ -4,7 +4,10 @@ use crate::{
 };
 use egui::{
     Color32, CornerRadius, Event, FontId, Id, Key, Modifiers, Painter, Popup, Rect, Response, Role,
-    Sense, Stroke, StrokeKind, TextEdit, Ui, UiBuilder, Vec2, WidgetInfo, pos2,
+    Sense, Shape, Stroke, StrokeKind, TextEdit, Ui, UiBuilder, Vec2, WidgetInfo,
+    epaint::ClippedShape,
+    layers::PaintList,
+    pos2,
     text::{CCursor, CCursorRange},
     vec2,
 };
@@ -288,6 +291,27 @@ pub(crate) fn put_cursor_at_end(ui: &Ui, field: Id, text: &str) {
 
 /// How far to the right of itself a text is drawn again to look bold, as there is no bold font.
 pub(crate) const BOLDNESS: f32 = 0.6;
+
+/// Draw the texts that `add_contents` adds in bold.
+pub(crate) fn bold(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui)) {
+    let (context, layer) = (ui.ctx().clone(), ui.layer_id());
+    let before = context.graphics(|layers| {
+        let shapes = layers.get(layer).map(PaintList::all_entries);
+        shapes.map(|shapes| shapes.len()).unwrap_or_default()
+    });
+    add_contents(ui);
+    let texts: Vec<ClippedShape> = context.graphics(|layers| {
+        let shapes = layers.get(layer).map(PaintList::all_entries);
+        let added = shapes.into_iter().flatten().skip(before);
+        let texts = added.filter(|shape| matches!(shape.shape, Shape::Text(_)));
+        texts.cloned().collect()
+    });
+    for mut text in texts {
+        text.shape.translate(vec2(BOLDNESS, 0.0));
+        let painter = ui.painter().with_clip_rect(text.clip_rect);
+        painter.add(text.shape);
+    }
+}
 
 /// Cut the middle out of a text that is wider than `width`.
 pub(crate) fn elide_middle(painter: &Painter, text: &str, font: &FontId, width: f32) -> String {
