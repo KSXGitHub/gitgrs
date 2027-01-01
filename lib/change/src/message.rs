@@ -35,21 +35,27 @@ pub(crate) fn tidy(message: &[u8]) -> BString {
     tidied
 }
 
-/// Add the trailer that certifies a commit, unless the message has it already.
+/// Add the trailer that certifies a commit, unless it is among the trailers of the
+/// message already.
 pub(crate) fn sign_off(message: &str, committer: &Identity) -> String {
     let trailer = format!("Signed-off-by: {committer}");
-    if message.to_lowercase().contains(&trailer.to_lowercase()) {
-        return message.to_owned();
-    }
-    let last_paragraph = message
+    let trailers = message
         .trim_end()
         .rsplit_once("\n\n")
-        .map(|(_, paragraph)| paragraph);
-    let separator = match last_paragraph {
-        Some(paragraph) if is_trailer_block(paragraph) => "",
-        _ => "\n",
+        .map(|(_, last_paragraph)| last_paragraph)
+        .filter(|paragraph| is_trailer_block(paragraph));
+    let separator = match trailers {
+        Some(trailers) if has_line(trailers, &trailer) => return message.to_owned(),
+        Some(_) => "",
+        None => "\n",
     };
     format!("{message}{separator}{trailer}\n")
+}
+
+/// Whether a line of `text` is `wanted`, whatever the case.
+fn has_line(text: &str, wanted: &str) -> bool {
+    let wanted = wanted.to_lowercase();
+    text.lines().any(|line| line.to_lowercase() == wanted)
 }
 
 /// The rule of `git interpret-trailers`: every line is a trailer, or one of git's own
