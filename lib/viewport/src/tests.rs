@@ -85,6 +85,7 @@ fn revealing_scrolls_as_little_as_it_can() {
     assert_eq!(SCREEN.reveal(20..40), at(20));
     assert_eq!(SCREEN.reveal(80..100), at(70));
     assert_eq!(SCREEN.reveal(40..140), at(40));
+    assert_eq!(SCREEN.reveal(50..150), at(50));
 }
 
 const BAR: ScrollBar = ScrollBar {
@@ -166,6 +167,13 @@ fn dragging_the_thumb_scrolls_in_proportion() {
     let tops = [0, 10, 25, 50, 60].map(|start| BAR.drag(view, start).top);
     assert_eq!(tops, [0, 100, 250, 500, 500]);
     assert_eq!(ScrollBar { content: 10, ..BAR }.drag(view, 60).top, 0);
+}
+
+#[test]
+fn a_thumb_without_room_to_move_leaves_the_content_at_its_start() {
+    let bar = ScrollBar { track: 15, ..BAR };
+    let view = Viewport { top: 7, height: 10 };
+    assert_eq!(bar.drag(view, 0).top, 0);
 }
 
 #[test]
