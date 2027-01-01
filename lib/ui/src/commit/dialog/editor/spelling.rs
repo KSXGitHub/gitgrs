@@ -1,7 +1,10 @@
 //! Underlines the words of the message that no dictionary has.
 
-use crate::env::Env;
-use egui::{Pos2, Ui, text_edit::TextEditOutput};
+use crate::{
+    env::Env,
+    widget::{open_context_menu, take_focus_back},
+};
+use egui::{Rect, Ui, text_edit::TextEditOutput};
 use gitgrs_settings::PersonalWords;
 use gitgrs_spelling::{Dictionary, Language};
 use gitgrs_worker::Task;
@@ -41,6 +44,8 @@ pub(super) struct Spelling {
     /// Where the cursor was after the last change. The word there is not complete yet.
     typed_at: Option<usize>,
     asked: Option<Asked>,
+    /// Where the cursor was when the keyboard opened the menu.
+    menu_place: Option<Rect>,
 }
 
 /// Words that a job looks up.
@@ -191,6 +196,7 @@ impl Spelling {
         ui: &Ui,
         text: &mut String,
         output: &TextEditOutput,
+        wants_menu: bool,
         env: &Env<'_>,
     ) {
         self.update(env);
@@ -219,26 +225,30 @@ impl Spelling {
         if response.secondary_clicked()
             && let Some(pointer) = pointer
         {
-            self.ask(text, output, pointer, &personal, env);
+            let cursor = output.galley.cursor_from_pos(pointer - output.galley_pos);
+            self.ask(text, cursor.index.0, &personal, env);
         }
-        let choice = self.menu(env).show(response);
+        if wants_menu
+            && self.menu(env).is_offered()
+            && let Some(range) = output.cursor_range
+        {
+            let place = output.galley.pos_from_cursor(range.primary);
+            self.menu_place = Some(place.translate(output.galley_pos.to_vec2()));
+            self.ask(text, range.primary.index.0, &personal, env);
+            open_context_menu(ui, response.id, response);
+        }
+        let place = self.menu_place.unwrap_or(response.rect);
+        let choice = self.menu(env).show(response, place);
+        take_focus_back(ui, response.id);
         if let Some(choice) = choice {
             self.react(choice, ui, text, env);
         }
     }
 
-    /// Look for suggestions if there is a wrong word under the pointer.
-    fn ask(
-        &mut self,
-        text: &str,
-        output: &TextEditOutput,
-        pointer: Pos2,
-        personal: &PersonalWords,
-        env: &Env<'_>,
-    ) {
-        let cursor = output.galley.cursor_from_pos(pointer - output.galley_pos);
+    /// Look for suggestions if the word at a character is wrong.
+    fn ask(&mut self, text: &str, cursor: usize, personal: &PersonalWords, env: &Env<'_>) {
         let words = self.passage.words.iter();
-        let mut words = words.filter(|word| word.touches(cursor.index.0));
+        let mut words = words.filter(|word| word.touches(cursor));
         let found = words.find(|word| self.is_wrong(word, text, personal));
         let asked = found.cloned().zip(self.dictionary().cloned());
         self.asked = asked.map(|(word, dictionary)| {

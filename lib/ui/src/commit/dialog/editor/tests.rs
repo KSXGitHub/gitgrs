@@ -1,4 +1,4 @@
-use super::{Look, cut, margins};
+use super::{Look, cut, indentation, margins};
 use crate::testing::Stage;
 use egui::{Color32, FontId, Key, Modifiers};
 use gitgrs_fixture::Fixture;
@@ -68,4 +68,42 @@ fn the_subject_is_bold_if_the_preferences_ask_for_markup() {
     preferences.update(|preferences| preferences.commit.show_markup = false);
     stage.frame();
     assert_eq!(stage.find_all("Go on").len(), 1);
+}
+
+#[test]
+fn a_new_line_begins_like_the_one_before_it() {
+    for (text, character, expected) in [
+        ("plain", 5, ""),
+        ("  two", 5, "  "),
+        ("ä\n\t tab", 6, "\t "),
+        ("one\n  two\nthree", 15, ""),
+        ("    four", 2, "  "),
+        ("   ", 3, "   "),
+        ("", 0, ""),
+    ] {
+        assert_eq!(indentation(text, character), expected, "{text:?}");
+    }
+}
+
+#[test]
+fn a_message_is_laid_out_again_once_something_is_different() {
+    let look = Look {
+        font: FontId::monospace(10.0),
+        ink: Color32::WHITE,
+        excess: Color32::RED,
+        on_excess: Color32::BLACK,
+        margins: margins(&CommitPreferences::default()),
+    };
+    let other = Look {
+        ink: Color32::BLACK,
+        ..look.clone()
+    };
+    let mut last = None;
+    let first = look.job("text", 100.0, &mut last);
+    assert_eq!(look.job("text", 100.0, &mut last), first);
+    assert_eq!(look.job("more text", 100.0, &mut last).text, "more text");
+    let wider = look.job("more text", 200.0, &mut last);
+    assert_eq!(wider.wrap.max_width, 200.0);
+    let dark = other.job("more text", 200.0, &mut last);
+    assert_eq!(dark.sections[0].format.color, Color32::BLACK);
 }

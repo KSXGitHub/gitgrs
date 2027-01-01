@@ -1,6 +1,6 @@
 use super::Asked;
-use crate::notice::sentence;
-use egui::{Label, Response, RichText, Ui};
+use crate::{notice::sentence, widget::context_menu_under};
+use egui::{Label, Rect, Response, RichText, Ui};
 use gitgrs_spelling::Language;
 
 /// How wide an explanation gets before it is wrapped.
@@ -27,13 +27,18 @@ pub(super) enum Choice {
 }
 
 impl MenuState<'_> {
-    /// Draw the menu if it is open. There is none without a dictionary.
-    pub(super) fn show(&self, response: &Response) -> Option<Choice> {
-        if self.is_on && self.languages.is_empty() {
+    /// Whether there is a menu. There is none without a dictionary.
+    pub(super) fn is_offered(&self) -> bool {
+        !(self.is_on && self.languages.is_empty())
+    }
+
+    /// Draw the menu if it is open, under `place` if the keyboard has opened it.
+    pub(super) fn show(&self, response: &Response, place: Rect) -> Option<Choice> {
+        if !self.is_offered() {
             return None;
         }
         let mut choice = None;
-        response.context_menu(|ui| {
+        context_menu_under(response, place, |ui| {
             if let Some(asked) = self.asked {
                 choice = show_word(ui, asked);
                 ui.separator();

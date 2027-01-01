@@ -1,9 +1,9 @@
 use crate::{
     scroll::{Scroll, View},
     theme::Theme,
-    widget::describe_choice,
+    widget::{describe_choice, is_menu_wanted, open_context_menu, take_focus_back},
 };
-use egui::{EventFilter, Id, Key, Modifiers, Popup, Rect, Response, Sense, Ui};
+use egui::{EventFilter, Id, Key, Modifiers, Rect, Response, Sense, Ui};
 use gitgrs_viewport::Rows;
 
 /// A list of rows of the same height, of which one may be selected.
@@ -48,18 +48,6 @@ pub(crate) trait Branch {
     fn depth(&self) -> u16;
     /// Whether what is under it is shown. Nothing for a row that nothing can be under.
     fn is_open(&self) -> Option<bool>;
-}
-
-/// Kept while a menu that the keyboard has opened has the focus of its list.
-#[derive(Clone, Default)]
-struct HasLentFocus;
-
-/// Whether the key for the menu of something has been pressed.
-fn is_menu_wanted(ui: &Ui) -> bool {
-    ui.input_mut(|input| {
-        input.consume_key(Modifiers::NONE, Key::Menu)
-            || input.consume_key(Modifiers::SHIFT, Key::F10)
-    })
 }
 
 impl Entry {
@@ -123,7 +111,7 @@ impl List<'_> {
             }
             draw(ui, &entry);
         }
-        self.take_focus_back(ui);
+        take_focus_back(ui, self.id);
         scroll.bar(ui, self.id, &view, content, self.theme);
         action
     }
@@ -142,18 +130,7 @@ impl List<'_> {
 
     /// Open the menu of a row, if it has one.
     fn open_menu(&self, ui: &Ui, entry: &Entry) {
-        Popup::open_id(ui.ctx(), Popup::default_response_id(&entry.response));
-        ui.memory_mut(|memory| memory.surrender_focus(self.id));
-        ui.data_mut(|data| data.insert_temp(self.id, HasLentFocus));
-    }
-
-    /// Have the focus again once a menu has closed that the keyboard had opened.
-    fn take_focus_back(&self, ui: &Ui) {
-        let has_lent = ui.data(|data| data.get_temp::<HasLentFocus>(self.id).is_some());
-        if has_lent && !Popup::is_any_open(ui.ctx()) {
-            ui.data_mut(|data| data.remove_temp::<HasLentFocus>(self.id));
-            ui.memory_mut(|memory| memory.request_focus(self.id));
-        }
+        open_context_menu(ui, self.id, &entry.response);
     }
 
     fn react_to_keys(&self, ui: &Ui) -> ListAction {

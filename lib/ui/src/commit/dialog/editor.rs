@@ -1,6 +1,12 @@
-use crate::{dialog::focus_once, env::Env, text::Grid};
+use crate::{
+    dialog::focus_once,
+    env::Env,
+    text::Grid,
+    widget::{BOLDNESS, is_menu_wanted},
+};
 use egui::{
-    Color32, FontId, Id, Rect, ScrollArea, Stroke, TextBuffer, TextEdit, TextFormat, Ui,
+    Color32, Event, FontId, Id, Key, Modifiers, Rect, ScrollArea, Stroke, TextBuffer, TextEdit,
+    TextFormat, Ui,
     text::{CCursor, CCursorRange, LayoutJob},
     text_edit::{TextEditOutput, TextEditState},
     vec2,
@@ -15,10 +21,6 @@ use std::{
 
 mod spelling;
 
-const ROWS: usize = 12;
-/// There is no bold font, so the subject is drawn twice this far apart.
-const BOLDNESS: f32 = 0.6;
-
 static FIELD: LazyLock<Id> = LazyLock::new(|| Id::unique("commit message"));
 
 /// The field for the message.
@@ -26,6 +28,14 @@ pub(super) struct Editor {
     pub(super) text: String,
     has_opened: bool,
     spelling: Spelling,
+    last_job: Option<LastJob>,
+}
+
+/// What the message was last laid out from. To make it takes a while if the message is long, and
+/// it is the same in most frames.
+struct LastJob {
+    look: Look,
+    job: LayoutJob,
 }
 
 /// How the parts of a message look.
@@ -73,6 +83,25 @@ impl Look {
         }
     }
 
+    /// What [`Self::lay_out`] makes, or the last one if it would be the same.
+    fn job(&self, text: &str, width: f32, last: &mut Option<LastJob>) -> LayoutJob {
+        let is_same = |last: &&LastJob| {
+            let job = &last.job;
+            last.look == *self
+                && job.wrap.max_width.to_bits() == width.to_bits()
+                && job.text == text
+        };
+        if let Some(last) = last.as_ref().filter(is_same) {
+            return last.job.clone();
+        }
+        let job = self.lay_out(text, width);
+        *last = Some(LastJob {
+            look: self.clone(),
+            job: job.clone(),
+        });
+        job
+    }
+
     fn lay_out(&self, text: &str, width: f32) -> LayoutJob {
         let mut job = LayoutJob::default();
         job.wrap.max_width = width;
@@ -93,27 +122,40 @@ impl Look {
     }
 }
 
+/// The white space at the start of the line that a character is in, up to that character.
+fn indentation(text: &str, character: usize) -> &str {
+    let found = text.char_indices().nth(character);
+    let end = found.map(|(byte, _)| byte).unwrap_or(text.len());
+    let before = text.get(..end).unwrap_or_default();
+    let line = before.rsplit('\n').next().unwrap_or_default();
+    let rest = line.trim_start();
+    line.strip_suffix(rest).unwrap_or_default()
+}
+
 impl Editor {
     pub(super) fn new(text: String) -> Self {
         Self {
             text,
             has_opened: false,
             spelling: Spelling::default(),
+            last_job: None,
         }
     }
 
-    pub(super) fn show(&mut self, ui: &mut Ui, env: &Env<'_>) {
-        let mut is_new = !self.has_opened;
-        focus_once(ui, &mut is_new, *FIELD);
-        self.has_opened = !is_new;
+    pub(super) fn show(&mut self, ui: &mut Ui, height: f32, env: &Env<'_>) {
+        self.take_focus(ui);
         let grid = Grid::preferred(ui.painter(), env.preferences, env.preferences.staging.text);
         let look = Look::of(&grid, env);
+        let mut last_job = self.last_job.take();
         let mut layouter = |ui: &Ui, text: &dyn TextBuffer, width: f32| {
-            let job = look.lay_out(text.as_str(), width);
+            let job = look.job(text.as_str(), width, &mut last_job);
             ui.fonts_mut(|fonts| fonts.layout_job(job))
         };
-        #[expect(clippy::cast_precision_loss, reason = "there are only a few rows")]
-        let height = grid.cell.y * ROWS as f32;
+        let has_focus = ui.memory(|memory| memory.has_focus(*FIELD));
+        if has_focus {
+            self.indent(ui);
+        }
+        let wants_menu = has_focus && is_menu_wanted(ui);
         let area = ScrollArea::vertical()
             .id_salt("message")
             .max_height(height)
@@ -124,14 +166,55 @@ impl Editor {
                 .font(look.font.clone())
                 .hint_text("Commit message")
                 .desired_width(f32::INFINITY)
-                .desired_rows(ROWS)
+                .desired_rows(1)
+                .min_size(vec2(0.0, height))
                 .layouter(&mut layouter);
             let output = field.show(ui);
             if env.preferences.commit.show_markup {
                 self.paint_subject(ui, &output);
                 paint_margin(ui, &output, &grid, env);
             }
-            self.spelling.show(ui, &mut self.text, &output, env);
+            self.spelling
+                .show(ui, &mut self.text, &output, wants_menu, env);
+        });
+        self.last_job = last_job;
+    }
+
+    /// Have the keyboard when the dialog opens.
+    fn take_focus(&mut self, ui: &Ui) {
+        let mut is_new = !self.has_opened;
+        focus_once(ui, &mut is_new, *FIELD);
+        self.has_opened = !is_new;
+    }
+
+    /// Have a new line begin with the white space that the one before it begins with.
+    fn indent(&self, ui: &Ui) {
+        let is_new_line = |event: &Event| {
+            matches!(
+                event,
+                Event::Key {
+                    key: Key::Enter,
+                    pressed: true,
+                    modifiers: Modifiers::NONE,
+                    ..
+                },
+            )
+        };
+        if !ui.input(|input| input.events.iter().any(is_new_line)) {
+            return;
+        }
+        let state = TextEditState::load(ui, *FIELD);
+        let Some(cursor) = state.and_then(|state| state.cursor.char_range()) else {
+            return;
+        };
+        let indentation = indentation(&self.text, cursor.as_sorted_char_range().start.0);
+        if indentation.is_empty() {
+            return;
+        }
+        ui.input_mut(|input| {
+            for event in input.events.iter_mut().filter(|event| is_new_line(event)) {
+                *event = Event::Paste(format!("\n{indentation}"));
+            }
         });
     }
 
