@@ -1,10 +1,10 @@
 use crate::{
     icon::Icon,
-    theme::{HEADER_BUTTON, Theme},
+    theme::{HEADER_BUTTON, TEXT_SIZE, Theme},
 };
 use egui::{
-    Color32, CornerRadius, Event, FontId, Id, Key, Modifiers, Painter, Popup, Rect, Response, Role,
-    Sense, Shape, Stroke, StrokeKind, TextEdit, Ui, UiBuilder, Vec2, WidgetInfo,
+    Align2, Color32, CornerRadius, Event, FontId, Id, Key, Modifiers, Painter, Popup, Rect,
+    Response, Role, Sense, Shape, Stroke, StrokeKind, TextEdit, Ui, UiBuilder, Vec2, WidgetInfo,
     epaint::ClippedShape,
     layers::PaintList,
     pos2,
@@ -340,6 +340,13 @@ pub(crate) fn elide_middle(painter: &Painter, text: &str, font: &FontId, width: 
     head.chain(['…'])
         .chain(text.chars().skip(skipped))
         .collect()
+}
+
+/// Say in the middle of an area why there is nothing in it.
+pub(crate) fn paint_remark(ui: &Ui, rect: Rect, text: &str, theme: &Theme) {
+    let font = FontId::proportional(TEXT_SIZE);
+    let (place, anchor) = (rect.center(), Align2::CENTER_CENTER);
+    ui.painter().text(place, anchor, text, font, theme.ink.dim);
 }
 
 #[cfg(test)]

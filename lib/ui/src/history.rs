@@ -9,7 +9,7 @@ use crate::{
     notice::{Notice, sentence},
     repository::{Opened, now},
     split::{Axis, Divider},
-    widget::{inside, typed_text},
+    widget::{inside, paint_remark, typed_text},
 };
 use egui::{Id, Key, KeyboardShortcut, Modifiers, Rect, Response, RichText, Ui, vec2};
 use filter::FilterBar;
@@ -471,6 +471,12 @@ impl HistoryView {
         }
         if let Some(row) = action.selected {
             self.select_row(row, env);
+        }
+        let is_empty = self.loader.history().row_count() == 0 && !self.loader.is_loading();
+        if is_empty && self.opened.snapshot.refs.is_empty() {
+            paint_remark(ui, rect, "There are no commits yet", env.theme);
+        } else if is_empty && self.filter.is_active() {
+            paint_remark(ui, rect, "No commit passes the filter", env.theme);
         }
     }
 }

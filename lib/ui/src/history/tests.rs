@@ -397,3 +397,9 @@ fn subjects_are_seen_beside_long_names_in_a_small_window() {
     stage.hover("+3");
     stage.wait_for(&format!("a/{long}"));
 }
+
+#[test]
+fn a_repository_without_commits_says_so() {
+    let fixture = Fixture::new();
+    Stage::open(&fixture).wait_for("There are no commits yet");
+}
