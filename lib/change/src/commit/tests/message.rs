@@ -1,7 +1,7 @@
 use super::{request, resolved, run, show};
 use crate::{
-    ChangeError, CommitRequest, HookOutcome, initial_message,
-    testing::{copy, new_fixture, open},
+    CommitRequest, HookOutcome, initial_message,
+    testing::{copy, new_fixture, open, revision},
 };
 use bstr::ByteSlice;
 use gitgrs_fixture::Fixture;
@@ -10,7 +10,8 @@ use pretty_assertions::assert_eq;
 use std::fs;
 
 fn text(fixture: &Fixture, amend: bool) -> String {
-    let initial = initial_message(&open(fixture), amend, &Cancel::default()).unwrap();
+    let amended = amend.then(|| revision(fixture, "HEAD"));
+    let initial = initial_message(&open(fixture), amended, &Cancel::default()).unwrap();
     assert!(!matches!(initial.hook, HookOutcome::Failed(_)));
     initial.text
 }
@@ -118,9 +119,6 @@ fn amending_proposes_the_whole_old_message() {
         "--file=message",
     ]);
     assert_eq!(text(&fixture, true), "café\n");
-    let empty = new_fixture();
-    let outcome = initial_message(&open(&empty), true, &Cancel::default());
-    assert!(matches!(outcome, Err(ChangeError::NoCommitYet)));
 }
 
 #[test]
@@ -167,7 +165,8 @@ fn a_hook_that_fails_leaves_the_proposal() {
     let fixture = new_fixture();
     fixture.commit("first");
     fixture.hook("prepare-commit-msg", r#"echo > "$1"; exit 1"#);
-    let initial = initial_message(&open(&fixture), true, &Cancel::default()).unwrap();
+    let amended = Some(revision(&fixture, "HEAD"));
+    let initial = initial_message(&open(&fixture), amended, &Cancel::default()).unwrap();
     assert_eq!(initial.text, "first\n");
     assert!(matches!(initial.hook, HookOutcome::Failed(_)));
 }

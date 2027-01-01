@@ -1,7 +1,6 @@
 use super::{hook_call, message_path};
 use crate::{
     ChangeError, ChangeResult, HookName, HookOutcome,
-    head::Head,
     hook::run_hook,
     message::{decode, decode_configured, encode},
     unfinished::{self, MERGE_MSG, SQUASH_MSG},
@@ -46,18 +45,17 @@ impl Source {
 /// Propose a message as `git commit` does: that of the commit to amend, the one
 /// that a merge or a cherry-pick left, or the template. The `prepare-commit-msg` hook
 /// can change each of them, and sees the comments as well.
+///
+/// `amended` is the commit to amend, if it is not about a new one.
 pub fn initial_message(
     repository: &Repository,
-    amend: bool,
+    amended: Option<CommitId>,
     cancel: &Cancel,
 ) -> ChangeResult<InitialMessage> {
     let local = repository.local();
-    let (text, source) = if amend {
-        let commit = Head::read(&local)?.commit();
-        let commit = commit.ok_or(ChangeError::NoCommitYet)?;
-        (message_of(&local, commit)?, Source::Commit(commit))
-    } else {
-        proposal(&local)?
+    let (text, source) = match amended {
+        Some(commit) => (message_of(&local, commit)?, Source::Commit(commit)),
+        None => proposal(&local)?,
     };
     let path = message_path(&local);
     fs::write(&path, encode(&local, &text)?.bytes).map_err(ChangeError::file(&path))?;
@@ -79,7 +77,7 @@ pub fn initial_message(
         }
         HookOutcome::Absent | HookOutcome::Failed(_) => text.clone(),
     };
-    let committed = if amend { text.as_str() } else { "" };
+    let committed = if amended.is_some() { text.as_str() } else { "" };
     let text = without_comments(&local, &prepared, committed);
     Ok(InitialMessage { text, hook })
 }

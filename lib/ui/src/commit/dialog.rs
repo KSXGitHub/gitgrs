@@ -17,9 +17,9 @@ use draft::{Draft, amendment};
 use editor::Editor;
 use egui::{Checkbox, Frame, Key, Label, Margin, Modifiers, RichText, ScrollArea, Spinner, Ui};
 use gitgrs_change::{
-    CommitRequest, Committed, HookOutcome, Signing, Unfinished, commit, tidy_message,
+    CommitRequest, Committed, HookOutcome, Position, Signing, Unfinished, commit, tidy_message,
 };
-use gitgrs_git::{FileChange, Repository};
+use gitgrs_git::{CommitId, FileChange, Repository};
 use gitgrs_settings::MessageLimits;
 use gitgrs_worker::{Cancel, JobFailure, Task};
 use recall::Recall;
@@ -40,8 +40,8 @@ pub(super) struct Setting {
     staged: Vec<Arc<FileChange>>,
     unfinished: Option<Unfinished>,
     has_conflicts: bool,
-    /// Whether there is a commit to amend.
-    has_commit: bool,
+    /// The commit that was checked out when the dialog opened.
+    head: Option<CommitId>,
     /// Whether git would sign the commit.
     signs: bool,
     skips_hooks: bool,
@@ -69,6 +69,8 @@ struct Options {
 /// What belongs to a new commit while the last one is amended.
 #[derive(Default)]
 struct Amending {
+    /// The commit whose message and author the dialog has taken up.
+    commit: Option<CommitId>,
     reading: Option<Task<Draft, Notice>>,
     set_aside: Option<(String, AuthorField)>,
 }
@@ -79,7 +81,7 @@ impl Setting {
             self.unfinished,
             Some(Unfinished::Merge | Unfinished::CherryPick),
         );
-        self.has_commit && !is_refused
+        self.head.is_some() && !is_refused
     }
 
     /// Why there can be no commit.
@@ -167,6 +169,7 @@ impl CommitDialog {
     }
 
     fn start_to_amend(&mut self, draft: Draft) {
+        self.amending.commit = draft.amended;
         let text = mem::replace(&mut self.editor.text, draft.message);
         let amended = AuthorField::new(draft.author, draft.is_dated);
         let author = mem::replace(&mut self.author, amended);
@@ -187,6 +190,7 @@ impl CommitDialog {
             return;
         }
         self.amending.reading = None;
+        self.amending.commit = None;
         if let Some((text, author)) = self.amending.set_aside.take() {
             self.editor.text = text;
             self.author = author;
@@ -194,17 +198,16 @@ impl CommitDialog {
     }
 
     fn commit(&mut self, env: &Env<'_>) {
-        let Options {
-            amend,
-            sign_off,
-            sign,
-        } = self.options;
+        let Options { sign_off, sign, .. } = self.options;
         self.problem = None;
         let repository = self.setting.repository.clone();
         let author = self.author.changed();
         let request = CommitRequest {
             message: self.editor.text.clone(),
-            amend,
+            position: match self.amending.commit {
+                Some(commit) => Position::Replacing(commit),
+                None => Position::After(self.setting.head),
+            },
             sign_off,
             skip_hooks: self.setting.skips_hooks,
             signing: if sign {

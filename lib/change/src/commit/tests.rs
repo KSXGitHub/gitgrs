@@ -1,4 +1,4 @@
-use super::{CommitRequest, Committed, commit};
+use super::{CommitRequest, Committed, Position, commit};
 use crate::{
     ChangeError, HookFailure, HookName, HookOutcome, Unfinished,
     testing::{copy, log, new_fixture, open, revision},
@@ -10,6 +10,7 @@ use gitgrs_worker::Cancel;
 use pretty_assertions::assert_eq;
 
 mod message;
+mod seen;
 mod signing;
 
 const WHO: &str = "A U Thor <author@example.com>";
@@ -21,9 +22,10 @@ fn request(message: &str) -> CommitRequest {
     }
 }
 
-fn amend(message: &str) -> CommitRequest {
+/// Replace the commit that is checked out now.
+fn amend(fixture: &Fixture, message: &str) -> CommitRequest {
     CommitRequest {
-        amend: true,
+        position: Position::Replacing(revision(fixture, "HEAD")),
         ..request(message)
     }
 }
@@ -267,7 +269,7 @@ fn amending_the_first_commit_keeps_its_author_and_gives_it_no_parent() {
     ]);
     fixture.git(["config", "user.name", "New"]);
     stage(&fixture, "b", "2");
-    run(&fixture, &amend("new")).unwrap();
+    run(&fixture, &amend(&fixture, "new")).unwrap();
     assert_eq!(
         show(&fixture, "%P|%an <%ae> %ad|%cn|%B"),
         "|Old <o@x> Thu Jan 1 01:00:07 1970 +0100|New|new",
@@ -294,7 +296,7 @@ fn amending_a_merge_keeps_its_parents_and_its_other_headers() {
     );
     let id = fixture.git(["hash-object", "-t", "commit", "-w", "commit"]);
     fixture.git(["reset", "--quiet", "--soft", &id]);
-    run(&fixture, &amend("only the message")).unwrap();
+    run(&fixture, &amend(&fixture, "only the message")).unwrap();
     assert_eq!(show(&fixture, "%P"), parents);
     let raw = raw(&fixture, "HEAD");
     assert!(raw.contains("\nkept value\n"), "{raw}");
@@ -303,13 +305,16 @@ fn amending_a_merge_keeps_its_parents_and_its_other_headers() {
 
 #[test]
 fn there_has_to_be_a_finished_commit_to_amend() {
-    let outcome = run(&new_fixture(), &amend("text"));
+    let elsewhere = new_fixture();
+    elsewhere.commit("first");
+    let outcome = run(&new_fixture(), &amend(&elsewhere, "text"));
     assert!(matches!(outcome, Err(ChangeError::NoCommitYet)));
     for (arguments, unfinished) in [
         (["merge", "other"], Unfinished::Merge),
         (["cherry-pick", "other"], Unfinished::CherryPick),
     ] {
-        let outcome = run(&resolved(&arguments), &amend("text"));
+        let fixture = resolved(&arguments);
+        let outcome = run(&fixture, &amend(&fixture, "text"));
         assert!(matches!(outcome, Err(ChangeError::Unfinished(what)) if what == unfinished));
     }
 }

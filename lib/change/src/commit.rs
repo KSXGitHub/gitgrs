@@ -26,8 +26,7 @@ mod initial_message;
 pub struct CommitRequest {
     /// It is cleaned with [`tidy_message`] first.
     pub message: String,
-    /// Replace the commit that is checked out instead of adding one to it.
-    pub amend: bool,
+    pub position: Position,
     /// Without one, it is the author of the commit that is amended or picked, or else
     /// the configured one.
     pub author: Option<Signature>,
@@ -38,6 +37,20 @@ pub struct CommitRequest {
     /// Run neither `pre-commit` nor `commit-msg`, which are the hooks that can refuse.
     pub skip_hooks: bool,
     pub signing: Signing,
+}
+
+/// Where a commit goes. Naming the commit that the user has seen keeps the user from
+/// changing one that another program has made since, which fails with
+/// [`ChangeError::HeadMoved`].
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Position {
+    /// On top of whatever is checked out by then.
+    #[default]
+    AfterAny,
+    /// On top of this commit, or at the start of a branch that has none.
+    After(Option<CommitId>),
+    /// In the place of this commit, which amends it.
+    Replacing(CommitId),
 }
 
 /// A commit that was made.
@@ -87,6 +100,31 @@ pub fn commit(
     })
 }
 
+impl Position {
+    fn replaced(self) -> Option<CommitId> {
+        match self {
+            Self::Replacing(commit) => Some(commit),
+            Self::AfterAny | Self::After(_) => None,
+        }
+    }
+
+    /// Refuse to go on if another commit is checked out than the user has seen.
+    fn check(self, head: &Head) -> ChangeResult<()> {
+        let found = head.commit();
+        let expected = match self {
+            Self::AfterAny => return Ok(()),
+            Self::After(expected) => expected,
+            Self::Replacing(_) if found.is_none() => return Err(ChangeError::NoCommitYet),
+            Self::Replacing(commit) => Some(commit),
+        };
+        if found == expected {
+            Ok(())
+        } else {
+            Err(ChangeError::HeadMoved { expected, found })
+        }
+    }
+}
+
 /// A commit in the making.
 struct Run<'run> {
     repository: &'run Repository,
@@ -112,13 +150,13 @@ impl<'run> Run<'run> {
         let head = Head::read(local)?;
         let committer = repository.signature(Role::Committer)??;
         let unfinished = unfinished::current(local);
-        let replaced = match (request.amend, unfinished) {
-            (false, _) => None,
-            (true, Some(unfinished @ (Unfinished::Merge | Unfinished::CherryPick))) => {
-                return Err(ChangeError::Unfinished(unfinished));
-            }
-            (true, _) => Some(head.commit().ok_or(ChangeError::NoCommitYet)?),
-        };
+        let replaced = request.position.replaced();
+        if replaced.is_some()
+            && let Some(unfinished @ (Unfinished::Merge | Unfinished::CherryPick)) = unfinished
+        {
+            return Err(ChangeError::Unfinished(unfinished));
+        }
+        request.position.check(&head)?;
         let picked = unfinished::read_commits(local, CHERRY_PICK_HEAD)?;
         let merged = unfinished::read_commits(local, MERGE_HEAD)?;
         let log_prefix = match (&head, replaced) {
@@ -177,8 +215,9 @@ impl<'run> Run<'run> {
             Some(commit) => tree != tree_of(self.local, commit)?,
             None => tree.object_id() != self.local.empty_tree().id,
         };
-        let is_merge = !self.request.amend && self.parents.len() > 1;
-        if is_new || is_merge || self.request.amend || self.request.allow_empty {
+        let is_amended = self.request.position.replaced().is_some();
+        let is_merge = !is_amended && self.parents.len() > 1;
+        if is_new || is_merge || is_amended || self.request.allow_empty {
             Ok(tree)
         } else {
             Err(ChangeError::NothingToCommit)
