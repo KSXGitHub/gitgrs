@@ -162,7 +162,7 @@ impl Dialog for AboutDialog {
         let dim = env.theme.ink.dim;
         ui.label(RichText::new("Under the MIT licence, with parts under others:").color(dim));
         let room = ui.ctx().content_rect().height() - HEIGHT_OF_THE_REST;
-        let height = room.min(HIGHEST).max(LOWEST);
+        let height = room.clamp(LOWEST, HIGHEST);
         let (_, room) = ui.allocate_space(vec2(ui.available_width(), height));
         let (list, texts) = room.split_left_right_at_x(room.left() + LIST_WIDTH);
         let texts = texts.with_min_x(texts.left() + GAP);
