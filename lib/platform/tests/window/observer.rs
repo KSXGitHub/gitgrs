@@ -1,4 +1,5 @@
-use super::{probe::PATIENCE, server::Server};
+use super::probe::PATIENCE;
+use gitgrs_fixture::XServer;
 use std::{
     thread::sleep,
     time::{Duration, Instant},
@@ -38,7 +39,7 @@ pub(super) fn eventually<Output>(what: &str, look: impl Fn() -> Option<Output>) 
 }
 
 impl Observer {
-    pub(super) fn new(server: &Server) -> Self {
+    pub(super) fn new(server: &XServer) -> Self {
         let (connection, screen) = RustConnection::connect(Some(server.display())).unwrap();
         let root = connection.setup().roots[screen].root;
         // The extension answers nothing before it has been told a version.

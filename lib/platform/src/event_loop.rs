@@ -48,18 +48,23 @@ const HANDOVER_PATIENCE: Duration = Duration::from_secs(1);
 /// Show a window, and return when it has closed.
 ///
 /// The window lives on this thread. Several windows take several threads.
-pub fn run<Application: App>(
+pub fn run<Application, Failure>(
     options: WindowOptions,
-    create: impl FnOnce(&Context, &WindowHandle) -> Application,
-) -> Result<(), PlatformError> {
+    create: impl FnOnce(&Context, &WindowHandle) -> Result<Application, Failure>,
+) -> Result<(), Failure>
+where
+    Application: App,
+    Failure: From<PlatformError>,
+{
     let display = Display::connect(&options.environment)?;
     let handle = WindowHandle::new().map_err(PlatformError::Wait)?;
     let context = Context::default();
     handle.serve_repaint_requests(&context);
     load_compose_file_in_background();
     let mut event_loop = EventLoop::new(&display, options, context.clone(), handle.clone())?;
-    let mut app = create(&context, &handle);
-    event_loop.run(&mut app)
+    let mut app = create(&context, &handle)?;
+    event_loop.run(&mut app)?;
+    Ok(())
 }
 
 /// How the window looks, and what it takes to put a frame on the screen.

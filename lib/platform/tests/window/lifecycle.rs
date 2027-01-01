@@ -2,9 +2,9 @@ use super::{
     input::KEY_A,
     observer::{Observer, eventually},
     probe::{Beginning, PATIENCE, TestWindow, options},
-    server::Server,
 };
 use egui::{Color32, ColorImage, Event, Ui, vec2};
+use gitgrs_fixture::XServer;
 use gitgrs_platform::{
     Decorations, Environment, PlatformError, Scale, ThemePreference, WindowHandle, WindowOptions,
     run,
@@ -31,7 +31,7 @@ const DECORATIONS: usize = 2;
 
 #[test]
 fn a_window_introduces_itself_to_the_desktop() {
-    let Some(server) = Server::start() else {
+    let Some(server) = XServer::start() else {
         return;
     };
     let observer = Observer::new(&server);
@@ -53,7 +53,7 @@ fn a_window_introduces_itself_to_the_desktop() {
 
 #[test]
 fn a_window_begins_as_its_options_say() {
-    let Some(server) = Server::start() else {
+    let Some(server) = XServer::start() else {
         return;
     };
     let observer = Observer::new(&server);
@@ -88,7 +88,7 @@ fn a_window_begins_as_its_options_say() {
 /// A window on another workspace would draw for nobody.
 #[test]
 fn an_unmapped_window_hardly_draws() {
-    let Some(server) = Server::start() else {
+    let Some(server) = XServer::start() else {
         return;
     };
     let observer = Observer::new(&server);
@@ -114,7 +114,7 @@ fn an_unmapped_window_hardly_draws() {
 
 #[test]
 fn a_window_closes_when_it_is_asked_to() {
-    let Some(server) = Server::start() else {
+    let Some(server) = XServer::start() else {
         return;
     };
     let observer = Observer::new(&server);
@@ -125,7 +125,7 @@ fn a_window_closes_when_it_is_asked_to() {
 
 #[test]
 fn an_app_may_refuse_to_close() {
-    let Some(server) = Server::start() else {
+    let Some(server) = XServer::start() else {
         return;
     };
     let observer = Observer::new(&server);
@@ -144,7 +144,7 @@ fn an_app_may_refuse_to_close() {
 
 #[test]
 fn a_window_answers_that_it_is_alive() {
-    let Some(server) = Server::start() else {
+    let Some(server) = XServer::start() else {
         return;
     };
     let observer = Observer::new(&server);
@@ -162,7 +162,7 @@ fn a_window_answers_that_it_is_alive() {
 
 #[test]
 fn a_resize_reaches_the_app() {
-    let Some(server) = Server::start() else {
+    let Some(server) = XServer::start() else {
         return;
     };
     let observer = Observer::new(&server);
@@ -179,7 +179,7 @@ fn a_resize_reaches_the_app() {
 
 #[test]
 fn a_scaled_window_has_more_pixels() {
-    let Some(server) = Server::start() else {
+    let Some(server) = XServer::start() else {
         return;
     };
     let observer = Observer::new(&server);
@@ -203,7 +203,7 @@ fn a_scaled_window_has_more_pixels() {
 
 #[test]
 fn a_window_rests_until_it_is_woken() {
-    let Some(server) = Server::start() else {
+    let Some(server) = XServer::start() else {
         return;
     };
     let observer = Observer::new(&server);
@@ -229,7 +229,7 @@ fn a_window_rests_until_it_is_woken() {
 
 #[test]
 fn a_raised_window_gets_the_focus() {
-    let Some(server) = Server::start() else {
+    let Some(server) = XServer::start() else {
         return;
     };
     let observer = Observer::new(&server);
@@ -248,7 +248,7 @@ fn a_raised_window_gets_the_focus() {
 
 #[test]
 fn a_frame_that_panics_is_reported_to_the_app() {
-    let Some(server) = Server::start() else {
+    let Some(server) = XServer::start() else {
         return;
     };
     let observer = Observer::new(&server);
@@ -263,7 +263,7 @@ fn a_frame_that_panics_is_reported_to_the_app() {
 /// egui and its plugins run code after the app, and that may panic as well.
 #[test]
 fn a_panic_outside_the_app_is_reported_to_the_app() {
-    let Some(server) = Server::start() else {
+    let Some(server) = XServer::start() else {
         return;
     };
     let observer = Observer::new(&server);
@@ -283,7 +283,7 @@ fn a_panic_outside_the_app_is_reported_to_the_app() {
 
 #[test]
 fn a_lost_server_is_an_error() {
-    let Some(mut server) = Server::start() else {
+    let Some(mut server) = XServer::start() else {
         return;
     };
     let observer = Observer::new(&server);
@@ -307,7 +307,10 @@ fn a_display_that_cannot_be_used_is_an_error() {
             },
             ..WindowOptions::new("gitgrs-test", "Absent")
         };
-        run(options, |_, _: &WindowHandle| Nothing).unwrap_err()
+        run(options, |_, _: &WindowHandle| {
+            Ok::<_, PlatformError>(Nothing)
+        })
+        .unwrap_err()
     };
     assert!(matches!(open(None), PlatformError::NoDisplay));
     let absent = open(Some(":54321"));
@@ -321,7 +324,7 @@ fn a_display_that_cannot_be_used_is_an_error() {
 /// A click on a link of egui, which there is no portal for.
 #[test]
 fn a_link_that_cannot_be_opened_does_no_harm() {
-    let Some(server) = Server::start() else {
+    let Some(server) = XServer::start() else {
         return;
     };
     let observer = Observer::new(&server);

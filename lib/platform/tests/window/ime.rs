@@ -2,9 +2,9 @@ use super::{
     input::{KEY_A, KEY_RETURN, KEY_S},
     observer::Observer,
     probe::{Beginning, PATIENCE, TestWindow, options},
-    server::Server,
 };
 use egui::{Event, ImeEvent};
+use gitgrs_fixture::XServer;
 use gitgrs_platform::{Environment, WindowOptions};
 use pretty_assertions::assert_eq;
 use std::{
@@ -154,7 +154,7 @@ struct InputMethod {
 }
 
 impl InputMethod {
-    fn start(server: &Server) -> Self {
+    fn start(server: &XServer) -> Self {
         let (connection, screen) = RustConnection::connect(Some(server.display())).unwrap();
         let (hear, heard) = channel();
         let (stop, stopped) = channel();
@@ -198,7 +198,7 @@ impl Drop for InputMethod {
     }
 }
 
-fn open(server: &Server, observer: &Observer) -> TestWindow {
+fn open(server: &XServer, observer: &Observer) -> TestWindow {
     let options = options(server, "Composing");
     let options = WindowOptions {
         environment: Environment {
@@ -224,7 +224,7 @@ fn compose(observer: &Observer, window: &TestWindow) {
 
 #[test]
 fn an_input_method_composes_text() {
-    let Some(server) = Server::start() else {
+    let Some(server) = XServer::start() else {
         return;
     };
     let observer = Observer::new(&server);
@@ -247,7 +247,7 @@ fn an_input_method_composes_text() {
 
 #[test]
 fn a_click_ends_what_is_being_composed() {
-    let Some(server) = Server::start() else {
+    let Some(server) = XServer::start() else {
         return;
     };
     let observer = Observer::new(&server);
@@ -267,7 +267,7 @@ fn a_click_ends_what_is_being_composed() {
 
 #[test]
 fn an_input_method_may_start_after_the_window() {
-    let Some(server) = Server::start() else {
+    let Some(server) = XServer::start() else {
         return;
     };
     let observer = Observer::new(&server);
@@ -283,7 +283,7 @@ fn an_input_method_may_start_after_the_window() {
 /// The keys of an input method that is gone must not go with it.
 #[test]
 fn an_input_method_may_end_before_the_window() {
-    let Some(server) = Server::start() else {
+    let Some(server) = XServer::start() else {
         return;
     };
     let observer = Observer::new(&server);

@@ -1,10 +1,10 @@
 use super::{
     observer::{Observer, eventually},
     probe::{Beginning, PATIENCE, TestWindow, options},
-    server::Server,
 };
 use command_extra::CommandExtra;
 use egui::{CursorIcon, Event, Key, Modifiers, MouseWheelUnit, PointerButton, pos2, vec2};
+use gitgrs_fixture::XServer;
 use pretty_assertions::assert_eq;
 use std::{
     io::{Write, stderr},
@@ -41,7 +41,7 @@ fn is_released(event: &Event) -> bool {
 
 #[test]
 fn keys_write_into_the_field_that_has_the_focus() {
-    let Some(server) = Server::start() else {
+    let Some(server) = XServer::start() else {
         return;
     };
     let observer = Observer::new(&server);
@@ -56,7 +56,7 @@ fn keys_write_into_the_field_that_has_the_focus() {
 
 #[test]
 fn a_shortcut_writes_nothing() {
-    let Some(server) = Server::start() else {
+    let Some(server) = XServer::start() else {
         return;
     };
     let observer = Observer::new(&server);
@@ -79,7 +79,7 @@ fn a_shortcut_writes_nothing() {
 /// A held key writes again and again, and goes up once.
 #[test]
 fn a_key_repeats_until_it_is_released() {
-    let Some(server) = Server::start() else {
+    let Some(server) = XServer::start() else {
         return;
     };
     let observer = Observer::new(&server);
@@ -93,7 +93,7 @@ fn a_key_repeats_until_it_is_released() {
 }
 
 /// Set the keyboard of the server. Returns whether the program for it runs.
-fn has_set_layouts(server: &Server, layouts: &[&str]) -> bool {
+fn has_set_layouts(server: &XServer, layouts: &[&str]) -> bool {
     let change = Command::new("setxkbmap")
         .with_args(["-display", server.display()])
         .with_args(layouts)
@@ -107,7 +107,7 @@ fn has_set_layouts(server: &Server, layouts: &[&str]) -> bool {
 
 #[test]
 fn dead_keys_compose_a_letter() {
-    let Some(server) = Server::start() else {
+    let Some(server) = XServer::start() else {
         return;
     };
     let observer = Observer::new(&server);
@@ -131,7 +131,7 @@ fn dead_keys_compose_a_letter() {
 
 #[test]
 fn a_shortcut_works_in_a_layout_without_latin_letters() {
-    let Some(server) = Server::start() else {
+    let Some(server) = XServer::start() else {
         return;
     };
     let observer = Observer::new(&server);
@@ -163,7 +163,7 @@ fn a_shortcut_works_in_a_layout_without_latin_letters() {
 
 #[test]
 fn clicks_arrive_with_their_button_and_place() {
-    let Some(server) = Server::start() else {
+    let Some(server) = XServer::start() else {
         return;
     };
     let observer = Observer::new(&server);
@@ -195,7 +195,7 @@ fn clicks_arrive_with_their_button_and_place() {
 /// egui zooms by itself, and the pointer has to follow.
 #[test]
 fn a_pointer_stays_in_place_when_the_user_zooms() {
-    let Some(server) = Server::start() else {
+    let Some(server) = XServer::start() else {
         return;
     };
     let observer = Observer::new(&server);
@@ -212,7 +212,7 @@ fn a_pointer_stays_in_place_when_the_user_zooms() {
 /// Each step of the wheel scrolls once, whichever way the server reports it.
 #[test]
 fn the_wheel_scrolls_by_steps() {
-    let Some(server) = Server::start() else {
+    let Some(server) = XServer::start() else {
         return;
     };
     let observer = Observer::new(&server);
@@ -243,7 +243,7 @@ fn the_wheel_scrolls_by_steps() {
 
 #[test]
 fn the_cursor_is_the_one_that_the_app_asks_for() {
-    let Some(server) = Server::start() else {
+    let Some(server) = XServer::start() else {
         return;
     };
     let observer = Observer::new(&server);
@@ -270,7 +270,7 @@ fn the_cursor_is_the_one_that_the_app_asks_for() {
 
 #[test]
 fn a_drag_goes_on_outside_the_window() {
-    let Some(server) = Server::start() else {
+    let Some(server) = XServer::start() else {
         return;
     };
     let observer = Observer::new(&server);
@@ -301,7 +301,7 @@ fn a_drag_goes_on_outside_the_window() {
 
 #[test]
 fn the_middle_button_pastes_the_selected_text() {
-    let Some(server) = Server::start() else {
+    let Some(server) = XServer::start() else {
         return;
     };
     let observer = Observer::new(&server);

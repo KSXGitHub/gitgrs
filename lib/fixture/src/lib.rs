@@ -1,6 +1,6 @@
-//! Temporary git repositories for the tests.
+//! Temporary git repositories and X servers for the tests.
 //!
-//! They are built by the `git` command, so that a test compares this program with
+//! The repositories are built by the `git` command, so that a test compares this program with
 //! git itself. Only a `[dev-dependencies]` section may name this crate.
 
 #![allow(
@@ -8,6 +8,8 @@
     clippy::panic,
     reason = "a test that cannot build its fixture has to fail"
 )]
+
+pub use x_server::XServer;
 
 use command_extra::CommandExtra;
 use std::{
@@ -19,6 +21,8 @@ use std::{
     process::{Command, Output},
 };
 use tempfile::TempDir;
+
+mod x_server;
 
 /// The date of the first commit. Each later one is a minute after the last.
 const EPOCH: u32 = 1_700_000_000;

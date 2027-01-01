@@ -123,5 +123,5 @@ fn main() -> Result<(), PlatformError> {
         size: Vec2::new(900.0, 700.0),
         ..WindowOptions::new("gitgrs-demo", "gitgrs demo")
     };
-    run(options, |_, _| Demo::default())
+    run(options, |_, _| Ok(Demo::default()))
 }
