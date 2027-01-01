@@ -1,6 +1,6 @@
 use super::{
     input::{KEY_A, KEY_C, KEY_CONTROL, KEY_V},
-    observer::Observer,
+    observer::{Observer, eventually},
     probe::{Beginning, TestWindow, options},
 };
 use egui::Event;
@@ -9,6 +9,7 @@ use pretty_assertions::assert_eq;
 use std::{thread::sleep, time::Duration};
 use x11rb::{
     CURRENT_TIME, NONE,
+    errors::ReplyError,
     protocol::{
         Event as XEvent,
         xproto::{
@@ -81,6 +82,42 @@ impl Observer {
             _ => None,
         });
         (answer != NONE).then(|| self.take(window, property))
+    }
+
+    /// Wait for the request for the text itself, after the one for the forms that there are.
+    fn next_request_for_text(&self) -> SelectionRequestEvent {
+        loop {
+            let request = self.next_request();
+            if request.target == self.atom("UTF8_STRING") {
+                return request;
+            }
+            self.answer(&request, NONE);
+        }
+    }
+
+    /// Add bytes to the answer to a request.
+    fn append(
+        &self,
+        request: &SelectionRequestEvent,
+        kind: u32,
+        bytes: &[u8],
+    ) -> Result<(), ReplyError> {
+        let SelectionRequestEvent {
+            requestor,
+            property,
+            ..
+        } = *request;
+        self.connection
+            .change_property8(PropMode::APPEND, requestor, property, kind, bytes)?
+            .check()
+    }
+
+    /// Wait until the window does not wait for an answer any more.
+    fn wait_for_end_of(&self, request: &SelectionRequestEvent) {
+        eventually("end of the transfer", || {
+            let cookie = self.connection.get_geometry(request.requestor).unwrap();
+            cookie.reply().is_err().then_some(())
+        });
     }
 
     fn take(&self, window: Window, property: u32) -> (u32, Vec<u8>) {
@@ -324,6 +361,69 @@ fn a_text_comes_from_a_program_that_knows_less() {
         break;
     }
     window.wait_for("the text", |report| report.text == "naïve");
+    window.close();
+}
+
+const MEGABYTE: usize = 1024 * 1024;
+
+/// Press a key, and check that no text was pasted before.
+fn assert_nothing_pasted(observer: &Observer, window: &TestWindow) {
+    observer.press_key(KEY_A);
+    let events = window.events_until("a key", |event| matches!(event, Event::Text(_)));
+    assert!(!events.iter().any(is_paste));
+}
+
+#[test]
+fn a_text_that_is_too_long_is_not_pasted() {
+    let Some(server) = XServer::start() else {
+        return;
+    };
+    let observer = Observer::new(&server);
+    let window = TestWindow::open(&server, &observer, "Target");
+    window.without_field();
+    observer.own(observer.hidden_window(), "CLIPBOARD");
+    observer.press_with(KEY_CONTROL, KEY_V);
+    let request = observer.next_request_for_text();
+    let megabyte = [b'x'; MEGABYTE];
+    for _ in 0..65 {
+        observer
+            .append(&request, request.target, &megabyte)
+            .unwrap();
+    }
+    observer.answer(&request, request.property);
+    observer.wait_for_end_of(&request);
+    assert_nothing_pasted(&observer, &window);
+    window.close();
+}
+
+/// The owner sends the text in parts, and need not know how long it is.
+#[test]
+fn a_text_that_becomes_too_long_is_given_up() {
+    let Some(server) = XServer::start() else {
+        return;
+    };
+    let observer = Observer::new(&server);
+    let window = TestWindow::open(&server, &observer, "Target");
+    window.without_field();
+    observer.own(observer.hidden_window(), "CLIPBOARD");
+    observer.press_with(KEY_CONTROL, KEY_V);
+    let request = observer.next_request_for_text();
+    observer.watch(request.requestor, EventMask::PROPERTY_CHANGE);
+    observer
+        .append(&request, observer.atom("INCR"), &[])
+        .unwrap();
+    observer.answer(&request, request.property);
+    observer.wait_for("request for the first part", |event| match event {
+        XEvent::PropertyNotify(change) => (change.state == Property::DELETE).then_some(()),
+        _ => None,
+    });
+    let megabyte = [b'x'; MEGABYTE];
+    for _ in 0..65 {
+        // It fails once the window has given up.
+        let _ = observer.append(&request, request.target, &megabyte);
+    }
+    observer.wait_for_end_of(&request);
+    assert_nothing_pasted(&observer, &window);
     window.close();
 }
 
