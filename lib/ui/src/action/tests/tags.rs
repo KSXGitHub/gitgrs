@@ -28,7 +28,7 @@ fn a_tag_is_deleted_once_the_user_agrees() {
         wait_to_close(&mut stage, "Confirm tag deletion");
         stage.wait_until("the end", |_| tags(&fixture) == left);
     }
-    stage.wait_until("the tag to go", |stage| !stage.shows("v1"));
+    stage.wait_until("the tag to go", |stage| stage.find_all("v1").is_empty());
 }
 
 #[test]
