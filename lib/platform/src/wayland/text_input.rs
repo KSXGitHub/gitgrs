@@ -118,8 +118,7 @@ impl TextInput {
         }
     }
 
-    /// Have the input method start anew. What it was composing is the business of egui, which
-    /// keeps the text.
+    /// Have the input method start anew. egui keeps the text that was being composed.
     pub(super) fn interrupt(&mut self) {
         self.composition = Composition::default();
         if self.is_enabled {

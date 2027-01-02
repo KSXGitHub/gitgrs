@@ -161,10 +161,10 @@ pub(crate) trait WindowSystem {
 
     fn toggle_maximize(&mut self) -> Result<(), PlatformError>;
 
-    /// Hand a drag over to the window manager. Returns whether it takes the drag.
+    /// Have the window manager move the window with the pointer. Returns whether it does.
     fn begin_move(&mut self) -> Result<bool, PlatformError>;
 
-    /// Hand a drag over to the window manager. Returns whether it takes the drag.
+    /// Have the window manager resize the window with the pointer. Returns whether it does.
     fn begin_resize(&mut self, edge: ResizeEdge) -> Result<bool, PlatformError>;
 
     /// Returns whether the window manager shows a menu.

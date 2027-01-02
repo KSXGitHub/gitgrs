@@ -1,4 +1,4 @@
-//! The way of the pixels from the canvas to the compositor.
+//! The pictures that the compositor reads, and how the canvas gets into them.
 
 use super::State;
 use crate::{shared_canvas::SharedCanvas, stale::Stale};

@@ -231,7 +231,7 @@ fn a_window_that_nothing_happens_to_comes_to_rest() {
 
 /// Otherwise a window that nothing happens to keeps a processor busy.
 #[test]
-fn sleep_lasts_until_the_time_is_up_or_there_are_news() {
+fn sleep_lasts_until_the_time_is_up_or_there_is_news() {
     let handle = WindowHandle::new().unwrap();
     let sleep_for = |timeout| {
         let start = Instant::now();

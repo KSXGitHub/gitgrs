@@ -111,7 +111,7 @@ fn the_input_method_is_off_where_nothing_takes_text() {
     window.close();
 }
 
-/// Without that, the next window would show what was composed in this one.
+/// The next window would otherwise show what was composed in this one.
 #[test]
 fn what_is_composed_goes_with_the_focus() {
     let compositor = start();

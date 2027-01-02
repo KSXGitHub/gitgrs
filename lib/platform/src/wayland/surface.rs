@@ -1,4 +1,4 @@
-//! The window and its conversation with the compositor.
+//! The window, and what it and the compositor tell each other about it.
 
 use super::{
     State,

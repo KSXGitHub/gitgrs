@@ -74,7 +74,7 @@ impl State {
         self.devices.plugged.seats.extend(seat);
     }
 
-    /// Take the devices of the user away who came first.
+    /// Take away the devices of the user who came first.
     pub(crate) fn unplug_seat(&mut self) {
         let seat = self.devices.plugged.seats.pop_front().unwrap();
         self.devices.pointer = None;
@@ -161,7 +161,7 @@ impl GlobalDispatch<WlOutput, ()> for State {
     ) {
         let output = init.init(resource, ());
         output.mode(Mode::Current, 1366, 960, state.behaviour.refresh_rate);
-        // Older compositors name the modes as well that the monitor is not in.
+        // Older compositors also name the modes that the monitor is not in.
         output.mode(Mode::Preferred, 1920, 1080, 240_000);
         output.scale(i32::try_from(state.behaviour.scale.div_ceil(120)).unwrap());
         output.done();

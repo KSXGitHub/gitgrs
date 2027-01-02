@@ -79,7 +79,7 @@ impl Default for Behaviour {
 pub(super) struct Connections {
     /// What they go through, to end them.
     streams: Vec<UnixStream>,
-    /// What the last one can be asked with whether it is alive.
+    /// The object that asks the last window whether it is alive.
     pub(super) shell: Option<XdgWmBase>,
     /// The numbers of the questions that were answered.
     pub(super) answered: Vec<u32>,

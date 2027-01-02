@@ -175,7 +175,7 @@ fn another_scale_keeps_a_window_maximised() {
 
 /// A size of zero lets the window choose, which takes the size that it had before.
 #[test]
-fn a_window_returns_to_the_size_it_had_before_it_was_maximized() {
+fn a_window_returns_to_the_size_it_had_before_it_was_maximised() {
     let compositor = start();
     let window = open(&compositor);
     for (size, states, expected, is_maximized) in [

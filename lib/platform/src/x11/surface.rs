@@ -1,4 +1,4 @@
-//! The X window and its conversation with the window manager.
+//! The X window, and what it and the window manager tell each other about it.
 
 use crate::{
     error::PlatformError,
@@ -234,12 +234,12 @@ impl<'display> Surface<'display> {
         self.ask(atoms._NET_WM_STATE, both)
     }
 
-    /// Hand a drag over to the window manager. Returns whether it takes the drag.
+    /// Have the window manager move the window with the pointer. Returns whether it does.
     pub(crate) fn begin_move(&self) -> Result<bool, ConnectionError> {
         self.begin_drag(MOVE)
     }
 
-    /// Hand a drag over to the window manager. Returns whether it takes the drag.
+    /// Have the window manager resize the window with the pointer. Returns whether it does.
     pub(crate) fn begin_resize(&self, edge: ResizeEdge) -> Result<bool, ConnectionError> {
         self.begin_drag(edge as u32)
     }
