@@ -55,7 +55,12 @@ fn write(pattern: &str, unix_seconds: i64, offset_seconds: i32) -> Result<String
     let describe = |error: jiff::Error| error.to_string();
     let offset = tz::Offset::from_seconds(offset_seconds).unwrap_or(tz::Offset::UTC);
     let time = Timestamp::from_second(unix_seconds).map_err(describe)?;
-    strtime::format(pattern, &time.to_zoned_datetime(offset.to_time_zone())).map_err(describe)
+    let time = time.to_zoned_datetime(offset.to_time_zone());
+    // `%c` and `%x` are what `date` prints for them where no language is set.
+    let config = strtime::Config::new().custom(strtime::PosixCustom::new());
+    let time = strtime::BrokenDownTime::from(&time);
+    time.to_string_with_config(&config, pattern)
+        .map_err(describe)
 }
 
 #[cfg(test)]

@@ -39,3 +39,15 @@ fn a_date_that_no_calendar_has_is_written_as_a_number() {
     assert_eq!(write("%Y", i64::MAX, 0), i64::MAX.to_string());
     assert_eq!(write("%Y", 0, i32::MAX), "1970");
 }
+
+#[test]
+fn a_date_as_a_whole_is_written_as_by_other_programs() {
+    for (pattern, expected) in [
+        ("%c", "Wed Nov 15 05:13:20 2023"),
+        ("%x", "11/15/23"),
+        ("%X", "05:13:20"),
+        ("%r", "05:13:20 AM"),
+    ] {
+        assert_eq!(write(pattern, 1_700_000_000, 25_200), expected, "{pattern}");
+    }
+}
