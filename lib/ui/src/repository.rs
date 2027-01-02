@@ -38,7 +38,7 @@ pub(crate) struct RepositorySettings {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct KeptFilter {
     pub(crate) is_kept: bool,
-    pub(crate) paths: String,
+    pub(crate) paths: BString,
     pub(crate) only_labelled: bool,
 }
 
@@ -139,7 +139,7 @@ impl KeptFilter {
         let paths = repository.config_value("gitg.filter.path");
         Self {
             is_kept: true,
-            paths: paths.unwrap_or_default().to_string(),
+            paths: paths.unwrap_or_default(),
             only_labelled: flag("gitg.filter.decorated"),
         }
     }

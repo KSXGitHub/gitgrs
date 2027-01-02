@@ -35,7 +35,7 @@ impl FilterBar {
     pub(super) fn new(opened: &Opened) -> Self {
         let criteria = Criteria {
             is_kept: opened.settings.filter.is_kept,
-            paths: opened.settings.filter.paths.clone(),
+            paths: opened.settings.filter.paths.clone().into(),
             only_labelled: opened.settings.filter.only_labelled,
             ..Criteria::default()
         };
@@ -125,7 +125,7 @@ impl FilterBar {
 
     fn show_paths(&mut self, ui: &mut Ui) {
         let criteria = &mut self.criteria;
-        let paths = text(ui, "Paths", &mut criteria.paths, 300.0);
+        let paths = text(ui, "Paths", &mut criteria.paths.text, 300.0);
         paths.on_hover_text("Files and directories. “:!path” leaves one out.");
         ui.checkbox(&mut criteria.only_labelled, "Only commits with a label");
         ui.checkbox(&mut criteria.is_kept, "Remember")

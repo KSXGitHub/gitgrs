@@ -1,5 +1,5 @@
 use crate::{CommitId, GitResult, RepoPath, Repository};
-use bstr::BString;
+use bstr::{BString, ByteSlice};
 use gix::{ObjectId, objs::tree::EntryMode};
 use std::collections::BTreeMap;
 
@@ -15,17 +15,20 @@ impl PathFilter {
     /// Read paths that are separated by spaces. `:!path` or `:^path` excludes one, and
     /// quotes go around one with spaces.
     #[must_use]
-    pub fn parse(text: &str) -> Self {
+    pub fn parse(text: impl AsRef<[u8]>) -> Self {
         let mut filter = Self::default();
-        let mut rest = text.trim_start();
+        let mut rest = text.as_ref().trim_start();
         while !rest.is_empty() {
-            let (is_excluded, path) = [":!", ":^"]
+            let (is_excluded, path) = [b":!", b":^"]
                 .iter()
-                .find_map(|mark| rest.strip_prefix(mark))
+                .find_map(|mark| rest.strip_prefix(mark.as_slice()))
                 .map(|path| (true, path))
                 .unwrap_or((false, rest));
-            let (path, after) = take_path(path);
-            let path = path.trim_start_matches("./").trim_matches('/');
+            let (mut path, after) = take_path(path);
+            while let Some(below) = path.strip_prefix(b"./") {
+                path = below;
+            }
+            let path = path.trim_with(|sign| sign == '/');
             let list = if is_excluded {
                 &mut filter.exclude
             } else {
@@ -77,13 +80,16 @@ enum Relevance {
 }
 
 /// Everything up to the next space, or what is between quotes.
-fn take_path(input: &str) -> (&str, &str) {
+fn take_path(input: &[u8]) -> (&[u8], &[u8]) {
     let quoted = input
-        .strip_prefix('"')
-        .and_then(|rest| rest.split_once('"'));
-    quoted
-        .or_else(|| input.split_once(char::is_whitespace))
-        .unwrap_or((input, ""))
+        .strip_prefix(b"\"")
+        .and_then(|rest| rest.split_once_str(b"\""));
+    let space = || {
+        let mut signs = input.char_indices();
+        let (start, end, _) = signs.find(|(_, _, sign)| sign.is_whitespace())?;
+        Some((input.get(..start)?, input.get(end..)?))
+    };
+    quoted.or_else(space).unwrap_or((input, b""))
 }
 
 fn is_within(path: &[u8], directory: &[u8]) -> bool {

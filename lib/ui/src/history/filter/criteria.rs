@@ -1,3 +1,4 @@
+use crate::dialog::NameDraft;
 use bstr::BString;
 use gitgrs_git::{PathFilter, Range, RangeKind};
 use gitgrs_history::{CommitFilter, PersonPattern};
@@ -10,7 +11,7 @@ pub(crate) const OPEN_END: &str = "HEAD";
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct Criteria {
     pub(crate) only_labelled: bool,
-    pub(crate) paths: String,
+    pub(crate) paths: NameDraft,
     /// Keep the paths and `only_labelled` in the configuration of the repository.
     pub(crate) is_kept: bool,
     pub(crate) dates: [DateBound; 2],
@@ -85,7 +86,7 @@ impl Criteria {
             let has_text = !date.text.trim().is_empty();
             date.kind != DateKind::None && has_text
         });
-        let texts = [&self.paths, &self.author, &self.committer];
+        let texts = [&self.paths.text, &self.author, &self.committer];
         let has_text = texts.iter().any(|text| !text.trim().is_empty());
         self.only_labelled || has_date || has_text || self.range().is_some()
     }
@@ -95,7 +96,7 @@ impl Criteria {
         let texts = |criteria: &Self| {
             let [first, second] = &criteria.dates;
             [
-                criteria.paths.clone(),
+                criteria.paths.text.clone(),
                 criteria.author.clone(),
                 criteria.committer.clone(),
                 criteria.left.clone(),
@@ -115,7 +116,7 @@ impl Criteria {
         };
         CommitFilter {
             decorated: None,
-            paths: PathFilter::parse(&self.paths),
+            paths: PathFilter::parse(self.paths.name()),
             since: bounds(DateKind::Since).max(),
             until: bounds(DateKind::Until).min(),
             author: PersonPattern::new(self.author.trim()),
@@ -146,7 +147,7 @@ impl Criteria {
 
     /// What has to change in the configuration, given what it was made from.
     pub(crate) fn configuration(&self, before: &Self) -> Vec<(&'static str, BString)> {
-        let paths = |criteria: &Self| criteria.is_kept.then(|| criteria.paths.trim().to_owned());
+        let paths = |criteria: &Self| criteria.is_kept.then(|| criteria.paths.name());
         let labels = |criteria: &Self| criteria.is_kept && criteria.only_labelled;
         let flag = |is_on: bool| BString::from(if is_on { "true" } else { "" });
         let mut changes = Vec::new();
@@ -156,7 +157,7 @@ impl Criteria {
         }
         if paths(self) != paths(before) {
             let paths = paths(self).unwrap_or_default();
-            changes.push(("gitg.filter.path", paths.into()));
+            changes.push(("gitg.filter.path", paths));
         }
         if labels(self) != labels(before) {
             changes.push(("gitg.filter.decorated", flag(labels(self))));

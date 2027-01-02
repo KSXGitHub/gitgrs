@@ -105,3 +105,11 @@ fn a_file_in_the_place_of_a_directory_is_not_what_was_excluded() {
         assert_eq!(kept(&fixture, text), expected(&fixture, text), "{text}");
     }
 }
+
+#[test]
+fn a_path_need_not_be_utf_8() {
+    let filter = PathFilter::parse(b":!\"a \xE9\" ././caf\xE9/\xC2\xA0b");
+    assert_eq!(filter.exclude, [RepoPath::from(&b"a \xE9"[..])]);
+    let include = [&b"caf\xE9"[..], b"b"].map(RepoPath::from);
+    assert_eq!(filter.include, include);
+}

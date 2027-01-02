@@ -3,14 +3,20 @@ use super::{
     criteria::{Criteria, DateBound, DateKind, Dots},
 };
 use crate::testing::Stage;
+use bstr::ByteSlice;
 use egui::{Key, Modifiers};
 use gitgrs_fixture::Fixture;
 use gitgrs_git::RangeKind;
 use gitgrs_text::ZonedDateTime;
 use pretty_assertions::assert_eq;
-use std::sync::{
-    Arc,
-    atomic::{AtomicBool, Ordering},
+use std::{
+    ffi::OsStr,
+    fs,
+    os::unix::ffi::OsStrExt,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 fn fixture() -> Fixture {
@@ -184,7 +190,7 @@ fn a_range_with_one_end_says_what_the_other_one_is() {
 #[test]
 fn forgetting_a_filter_empties_the_configuration() {
     let kept = Criteria {
-        paths: "src".to_owned(),
+        paths: "src".into(),
         only_labelled: true,
         is_kept: true,
         ..Criteria::default()
@@ -355,11 +361,38 @@ fn commits_without_a_label_are_left_out_on_demand() {
 fn a_cleared_filter_is_still_remembered() {
     let mut bar = FilterBar::default();
     bar.criteria.is_kept = true;
-    bar.criteria.paths = "src".to_owned();
+    bar.criteria.paths = "src".into();
     bar.clear();
     let expected = Criteria {
         is_kept: true,
         ..Criteria::default()
     };
     assert_eq!(bar.criteria, expected);
+}
+
+#[test]
+fn a_kept_path_that_is_not_utf_8_is_used_and_kept_as_it_is() {
+    let fixture = fixture();
+    let name = OsStr::from_bytes(b"caf\xE9");
+    fs::write(fixture.path().join(name), "").expect("write the file");
+    fixture.git(["add", "."]);
+    fixture.commit("Add a file with an old name");
+    fixture.git(["config", "gitg.filter.path-use-repo-config", "true"]);
+    let mut config = fixture.read(".git/config");
+    config.extend_from_slice(b"[gitg \"filter\"]\n\tpath = caf\xE9\n");
+    fixture.write(".git/config", &config);
+    let mut stage = Stage::open(&fixture);
+    stage.wait_for("Add a file with an old name");
+    stage.key(Modifiers::COMMAND | Modifiers::SHIFT, Key::F);
+    stage.wait_for("Remember");
+    assert!(!stage.shows("Add the first file"));
+    let value = || {
+        fixture
+            .read(".git/config")
+            .contains_str(b"path = caf\xE9\n")
+    };
+    stage.click("Remember");
+    stage.wait_until("the path to be forgotten", |_| !value());
+    stage.click("Remember");
+    stage.wait_until("the path to be kept", |_| value());
 }

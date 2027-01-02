@@ -173,7 +173,7 @@ fn a_filter_counts_only_if_it_is_kept() {
     fixture.git(["config", "gitg.filter.path-use-repo-config", "true"]);
     let expected = KeptFilter {
         is_kept: true,
-        paths: "src docs".to_owned(),
+        paths: "src docs".into(),
         only_labelled: true,
     };
     assert_eq!(filter(), expected);
