@@ -1842,6 +1842,7 @@ dependencies = [
  "rcgen",
  "ring",
  "russh",
+ "rustix",
  "rustls",
  "rustls-native-certs",
  "tempfile",

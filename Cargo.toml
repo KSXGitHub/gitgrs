@@ -94,7 +94,7 @@ russh = { version = "0.67.1", default-features = false, features = [
   "key-rsa",
   "ring",
 ] }
-rustix = { version = "1.1.7", default-features = false, features = ["event", "fs", "net", "process", "std"] }
+rustix = { version = "1.1.7", default-features = false, features = ["event", "fs", "net", "process", "std", "system"] }
 rustls = { version = "0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
 rustls-native-certs = "0.8.5"
 serde = { version = "1.0.230", features = ["derive"] }

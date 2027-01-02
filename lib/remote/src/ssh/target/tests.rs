@@ -1,6 +1,8 @@
 use super::{Target, UnknownHost};
 use crate::{Environment, RemoteUrl, socket::Address};
 use pretty_assertions::assert_eq;
+use ring::digest::{SHA1_FOR_LEGACY_USE_ONLY, digest};
+use rustix::process::getuid;
 use std::{fs, path::PathBuf};
 use tempfile::TempDir;
 
@@ -96,6 +98,38 @@ fn the_identity_files_are_the_configured_ones_or_else_the_usual_ones() {
     assert!(target.uses_identity_files_only());
     let none = User::new("IdentityFile none\n").target("ssh://host/x");
     assert!(none.identity_files().is_empty());
+}
+
+#[test]
+fn a_path_can_depend_on_everything_that_ssh_knows_of_a_connection() {
+    let path = |url: &str, token: &str| {
+        let config = format!(
+            "Host alias\n  HostName real\n  HostKeyAlias key\n  ProxyJump a,b\n\
+             Host *\n  IdentityFile /%{token}\n",
+        );
+        let files = User::new(&config).target(url).identity_files();
+        files.first().expect("one file").display().to_string()
+    };
+    let host = fs::read_to_string("/proc/sys/kernel/hostname").expect("the name of the computer");
+    let host = host.trim();
+    let short = host.split('.').next().expect("a first part");
+    let configured = "ssh://git@alias:1/x";
+    assert_eq!(path(configured, "i"), format!("/{}", getuid().as_raw()));
+    assert_eq!(path(configured, "j"), "/a,b");
+    assert_eq!(path(configured, "k"), "/key");
+    assert_eq!(path(configured, "l"), format!("/{host}"));
+    assert_eq!(path(configured, "L"), format!("/{short}"));
+    let plain = "ssh://git@other:1/x";
+    assert_eq!(path(plain, "j"), "/");
+    assert_eq!(path(plain, "k"), "/other");
+    for (url, rest) in [(configured, "real1gita,b"), (plain, "other1git")] {
+        let hash = digest(
+            &SHA1_FOR_LEGACY_USE_ONLY,
+            format!("{host}{rest}").as_bytes(),
+        );
+        let hash = format!("{hash:?}").replace("SHA1:", "");
+        assert_eq!(path(url, "C"), format!("/{hash}"));
+    }
 }
 
 #[test]

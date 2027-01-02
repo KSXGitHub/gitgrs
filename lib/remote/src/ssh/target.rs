@@ -1,5 +1,7 @@
 use super::config::Settings;
 use crate::{Environment, RemoteError, RemoteResult, RemoteUrl, socket::Address};
+use ring::digest::{SHA1_FOR_LEGACY_USE_ONLY, digest};
+use rustix::{process::getuid, system::uname};
 use std::path::{Path, PathBuf};
 
 const DEFAULT_PORT: u16 = 22;
@@ -73,8 +75,8 @@ impl Target {
                 ),
             });
         }
-        let jumps = self.settings.first("proxyjump").unwrap_or("none");
-        if jumps == "none" {
+        let jumps = self.jump_hosts();
+        if jumps.is_empty() {
             return Ok(Vec::new());
         }
         jumps
@@ -89,7 +91,7 @@ impl Target {
 
     /// The name of this server in a `known_hosts` file.
     pub(super) fn known_as(&self) -> String {
-        if let Some(alias) = self.settings.first("hostkeyalias") {
+        if let Some(alias) = self.key_alias() {
             return alias.to_owned();
         }
         match &self.address {
@@ -174,6 +176,34 @@ impl Target {
         }
     }
 
+    /// The value of `ProxyJump`, or an empty string.
+    fn jump_hosts(&self) -> &str {
+        let jumps = self.settings.first("proxyjump");
+        jumps.filter(|jumps| *jumps != "none").unwrap_or_default()
+    }
+
+    /// The name that the host goes by in the `known_hosts` files, if it has one of its own.
+    fn key_alias(&self) -> Option<&str> {
+        self.settings.first("hostkeyalias")
+    }
+
+    /// What tells this connection apart from others, for a path.
+    fn connection_hash(&self) -> String {
+        let Address { host, port } = &self.address;
+        let parts = [
+            &local_host(),
+            host,
+            &port.to_string(),
+            &self.user,
+            self.jump_hosts(),
+        ];
+        let hash = digest(&SHA1_FOR_LEGACY_USE_ONLY, parts.concat().as_bytes());
+        hash.as_ref()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect()
+    }
+
     /// A path from the configuration, unless it refers to something that is not
     /// there.
     fn path(&self, text: &str) -> Option<PathBuf> {
@@ -204,8 +234,14 @@ impl Target {
     fn token(&self, letter: char) -> Option<String> {
         match letter {
             '%' => Some("%".to_owned()),
+            'C' => Some(self.connection_hash()),
             'd' => self.environment.text("HOME").map(str::to_owned),
             'h' => Some(self.address.host.clone()),
+            'i' => Some(getuid().as_raw().to_string()),
+            'j' => Some(self.jump_hosts().to_owned()),
+            'k' => Some(self.key_alias().unwrap_or(&self.name).to_owned()),
+            'l' => Some(local_host()),
+            'L' => local_host().split('.').next().map(str::to_owned),
             'n' => Some(self.name.clone()),
             'p' => Some(self.address.port.to_string()),
             'r' => Some(self.user.clone()),
@@ -213,6 +249,10 @@ impl Target {
             _ => None,
         }
     }
+}
+
+fn local_host() -> String {
+    uname().nodename().to_string_lossy().into_owned()
 }
 
 fn local_user(environment: &Environment) -> Option<&str> {

@@ -26,6 +26,18 @@ fn a_line_is_a_keyword_and_its_arguments() {
         ("User a=b", line("user", &["a=b"])),
         ("User someone # a comment", line("user", &["someone"])),
         ("User a#b", line("user", &["a#b"])),
+        ("User 'single q'", line("user", &["single q"])),
+        (r"User back\ slash", line("user", &["back slash"])),
+        (
+            r#"User mid"dle q"uote'd x'"#,
+            line("user", &["middle quoted x"]),
+        ),
+        (r#"User a\b\\c\"d\'e"#, line("user", &[r#"a\b\c"d'e"#])),
+        (
+            r#"User "in\ double\"q""#,
+            line("user", &[r#"in\ double"q"#]),
+        ),
+        (r#"User "it's""#, line("user", &["it's"])),
     ];
     for (text, expected) in cases {
         assert_eq!(parse_line(text), expected, "{text}");
@@ -42,6 +54,7 @@ fn a_line_without_a_keyword_or_an_argument_says_nothing() {
         "Port #",
         "= 22",
         r#"User "someone"#,
+        "User some'one",
     ] {
         assert_eq!(parse_line(text), None, "{text}");
     }

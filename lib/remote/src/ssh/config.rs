@@ -230,15 +230,36 @@ fn take_keyword(input: &str) -> Option<(&str, &str)> {
     Some((keyword, rest.strip_prefix('=').unwrap_or(rest).trim_start()))
 }
 
-/// An argument, which may be in quotes. Nothing if the quotes are not closed.
+/// An argument, any part of which may be in quotes. A backslash takes the meaning from a quote,
+/// from another backslash and, outside quotes, from a blank. Nothing if the quotes are not closed.
 fn take_argument(input: &str) -> Option<(String, &str)> {
-    if let Some(quoted) = input.strip_prefix('"') {
-        return quoted
-            .split_once('"')
-            .map(|(argument, rest)| (argument.to_owned(), rest));
+    let mut argument = String::new();
+    let mut quote = None;
+    let mut rest = input.chars();
+    loop {
+        let before = rest.as_str();
+        let Some(character) = rest.next() else {
+            return quote.is_none().then_some((argument, ""));
+        };
+        match character {
+            '\\' => {
+                let next = rest.clone().next();
+                let is_escape = match next {
+                    Some('\'' | '"' | '\\') => true,
+                    Some(' ') => quote.is_none(),
+                    _ => false,
+                };
+                argument.extend(next.filter(|_| is_escape).or(Some(character)));
+                if is_escape {
+                    rest.next();
+                }
+            }
+            '\'' | '"' if quote.is_none() => quote = Some(character),
+            _ if quote == Some(character) => quote = None,
+            _ if quote.is_none() && character.is_whitespace() => return Some((argument, before)),
+            _ => argument.push(character),
+        }
     }
-    let (argument, rest) = take_until(input, char::is_whitespace);
-    Some((argument.to_owned(), rest))
 }
 
 /// What comes before the first character that `ends` it.
