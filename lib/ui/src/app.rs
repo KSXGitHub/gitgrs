@@ -17,6 +17,7 @@ use crate::{
 };
 use egui::{Context, Rect, Stroke, StrokeKind, Ui, UiBuilder};
 use gitgrs_avatar::Avatars;
+use gitgrs_git::RefName;
 use gitgrs_remote::Credentials;
 use gitgrs_settings::{Activity, Files, StoreError, ThemeChoice};
 use gitgrs_worker::{JobFailure, SpawnError, Spawner, Task, Waker};
@@ -365,6 +366,7 @@ impl App {
                     commands.push(WindowCommand::SetTitle("gitgrs".to_owned()));
                 }
                 Effect::Reload => self.reload(),
+                Effect::FollowRename(names) => self.screen.follow_rename(names),
                 Effect::Open(path) => {
                     self.overlay.notices.clear();
                     self.with_env(WindowInfo::default(), |app, env| {
@@ -413,6 +415,12 @@ impl App {
 }
 
 impl Screen {
+    fn follow_rename(&mut self, names: [RefName; 2]) {
+        if let Self::Workspace(workspace) = self {
+            workspace.follow_rename(names);
+        }
+    }
+
     fn opened(&self) -> Option<&Opened> {
         match self {
             Self::Projects => None,

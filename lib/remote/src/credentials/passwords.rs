@@ -1,5 +1,5 @@
 use super::{
-    Credential, PasswordAnswer, PasswordRequest,
+    Credential, PasswordAnswer, PasswordRefusal, PasswordRequest,
     helper::{HelperAnswer, Helpers},
 };
 use crate::{Environment, RemoteError, RemoteResult, RemoteUrl, Session, credentials::Secret};
@@ -12,8 +12,8 @@ pub(crate) struct Passwords {
     url: RemoteUrl,
     helpers: Helpers,
     next: Step,
-    /// The user name of the credential that the server refused last.
-    refused_user: Option<String>,
+    /// The user name of the credential that the server refused last, and why.
+    refused: Option<(String, PasswordRefusal)>,
 }
 
 /// Where to look for the next password.
@@ -50,7 +50,7 @@ impl Passwords {
             helpers: Helpers::configured(repository, environment, &url)?,
             url,
             next: Step::Url,
-            refused_user: None,
+            refused: None,
         })
     }
 
@@ -68,6 +68,26 @@ impl Passwords {
             if let Some(offer) = offer {
                 return Ok(offer);
             }
+        }
+    }
+
+    /// Ask the user for another credential than `denied`, whose account may not do something.
+    /// Nothing if the user gives up, or has just given that one, so that the questions end.
+    pub(crate) fn after_denial(
+        &mut self,
+        session: &Session,
+        denied: &Offer,
+    ) -> RemoteResult<Option<Offer>> {
+        if let Source::User { .. } = denied.source {
+            return Ok(None);
+        }
+        self.next = Step::User;
+        let user = denied.credential.user.clone();
+        self.refused = Some((user, PasswordRefusal::NotAllowed));
+        match self.offer_of_user(session) {
+            Ok(offer) => Ok(Some(offer)),
+            Err(RemoteError::AuthenticationFailed { .. }) => Ok(None),
+            Err(error) => Err(error),
         }
     }
 
@@ -94,7 +114,7 @@ impl Passwords {
 
     /// Drop a credential that the server refused.
     pub(crate) fn refuse(&mut self, session: &Session, offer: Offer) -> RemoteResult<()> {
-        self.refused_user = Some(offer.credential.user);
+        self.refused = Some((offer.credential.user, PasswordRefusal::Wrong));
         match offer.source {
             Source::Url | Source::User { .. } => Ok(()),
             Source::Helper(receipt) => self.helpers.erase(&session.cancel, receipt),
@@ -131,7 +151,7 @@ impl Passwords {
                 source: Source::Helper(receipt),
             })),
             HelperAnswer::Nothing => Ok(None),
-            HelperAnswer::Quit => Err(gave_up(&self.url, self.refused_user.is_some())),
+            HelperAnswer::Quit => Err(gave_up(&self.url, self.refused.is_some())),
         }
     }
 
@@ -146,16 +166,16 @@ impl Passwords {
     }
 
     fn offer_of_user(&self, session: &Session) -> RemoteResult<Offer> {
-        let refused = self.refused_user.is_some();
-        let refused_user = self.refused_user.as_deref();
+        let (refused_user, refusal) = self.refused.clone().unzip();
         let user = refused_user
+            .as_deref()
             .filter(|user| !user.is_empty())
             .or_else(|| self.helpers.user());
         let request = PasswordRequest {
             url: self.url.anonymous(),
             user: user.map(str::to_owned),
             question: None,
-            refused,
+            refusal,
             has_helper: self.helpers.are_configured(),
         };
         let answer = session.credentials.prompt().user_password(&request);
@@ -163,7 +183,7 @@ impl Passwords {
         let PasswordAnswer {
             credential,
             is_remembered,
-        } = answer.ok_or_else(|| gave_up(&self.url, refused))?;
+        } = answer.ok_or_else(|| gave_up(&self.url, refusal.is_some()))?;
         Ok(Offer {
             credential,
             source: Source::User { is_remembered },

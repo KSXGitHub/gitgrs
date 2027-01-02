@@ -1,5 +1,5 @@
-use super::Loader;
-use crate::testing::Stage;
+use super::{Change, Loader};
+use crate::{history::Seen, testing::Stage};
 use gitgrs_fixture::Fixture;
 use gitgrs_git::{Repository, WalkRequest};
 use gitgrs_history::HistoryRequest;
@@ -23,13 +23,13 @@ fn it_is_known_how_many_commits_were_looked_at() {
     let mut loader = Loader::default();
     let mut stage = Stage::open(&fixture);
     let jobs = stage.hold_jobs();
-    stage.act(|env| loader.start(env.spawner, repository, request, None));
-    loader.poll();
+    stage.act(|env| loader.start(env.spawner, repository, request, None, Change::Other));
+    loader.poll(&Seen::default());
     assert!(loader.is_loading());
     assert_eq!(loader.examined(), 0);
     drop(jobs);
     stage.finish_jobs();
-    loader.poll();
+    loader.poll(&Seen::default());
     assert!(!loader.is_loading());
     assert_eq!(loader.examined(), 3);
 }

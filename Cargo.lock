@@ -1558,7 +1558,7 @@ dependencies = [
 
 [[package]]
 name = "gitgrs"
-version = "0.0.0"
+version = "0.0.0-rc.0"
 dependencies = [
  "bstr",
  "clap",
@@ -1584,7 +1584,7 @@ dependencies = [
 
 [[package]]
 name = "gitgrs-avatar"
-version = "0.0.0"
+version = "0.0.0-rc.0"
 dependencies = [
  "derive_more",
  "gitgrs-fixture",
@@ -1599,7 +1599,7 @@ dependencies = [
 
 [[package]]
 name = "gitgrs-change"
-version = "0.0.0"
+version = "0.0.0-rc.0"
 dependencies = [
  "bstr",
  "command-extra",
@@ -1617,7 +1617,7 @@ dependencies = [
 
 [[package]]
 name = "gitgrs-changed-part"
-version = "0.0.0"
+version = "0.0.0-rc.0"
 dependencies = [
  "creusot-std",
  "pretty_assertions",
@@ -1626,7 +1626,7 @@ dependencies = [
 
 [[package]]
 name = "gitgrs-custom-action"
-version = "0.0.0"
+version = "0.0.0-rc.0"
 dependencies = [
  "bstr",
  "command-extra",
@@ -1640,7 +1640,7 @@ dependencies = [
 
 [[package]]
 name = "gitgrs-diff"
-version = "0.0.0"
+version = "0.0.0-rc.0"
 dependencies = [
  "bstr",
  "derive_more",
@@ -1655,7 +1655,7 @@ dependencies = [
 
 [[package]]
 name = "gitgrs-doap"
-version = "0.0.0"
+version = "0.0.0-rc.0"
 dependencies = [
  "derive_more",
  "pretty_assertions",
@@ -1665,7 +1665,7 @@ dependencies = [
 
 [[package]]
 name = "gitgrs-fixture"
-version = "0.0.0"
+version = "0.0.0-rc.0"
 dependencies = [
  "command-extra",
  "tempfile",
@@ -1673,7 +1673,7 @@ dependencies = [
 
 [[package]]
 name = "gitgrs-git"
-version = "0.0.0"
+version = "0.0.0-rc.0"
 dependencies = [
  "bstr",
  "derive_more",
@@ -1689,7 +1689,7 @@ dependencies = [
 
 [[package]]
 name = "gitgrs-highlight"
-version = "0.0.0"
+version = "0.0.0-rc.0"
 dependencies = [
  "fancy-regex",
  "gitgrs-worker",
@@ -1701,7 +1701,7 @@ dependencies = [
 
 [[package]]
 name = "gitgrs-history"
-version = "0.0.0"
+version = "0.0.0-rc.0"
 dependencies = [
  "derive_more",
  "gitgrs-fixture",
@@ -1717,11 +1717,11 @@ dependencies = [
 
 [[package]]
 name = "gitgrs-host"
-version = "0.0.0"
+version = "0.0.0-rc.0"
 
 [[package]]
 name = "gitgrs-hunk"
-version = "0.0.0"
+version = "0.0.0-rc.0"
 dependencies = [
  "creusot-std",
  "derive_more",
@@ -1732,7 +1732,7 @@ dependencies = [
 
 [[package]]
 name = "gitgrs-lanes"
-version = "0.0.0"
+version = "0.0.0-rc.0"
 dependencies = [
  "creusot-std",
  "pretty_assertions",
@@ -1741,7 +1741,7 @@ dependencies = [
 
 [[package]]
 name = "gitgrs-patch"
-version = "0.0.0"
+version = "0.0.0-rc.0"
 dependencies = [
  "creusot-std",
  "pretty_assertions",
@@ -1750,7 +1750,7 @@ dependencies = [
 
 [[package]]
 name = "gitgrs-patch-file"
-version = "0.0.0"
+version = "0.0.0-rc.0"
 dependencies = [
  "bstr",
  "derive_more",
@@ -1766,7 +1766,7 @@ dependencies = [
 
 [[package]]
 name = "gitgrs-picture"
-version = "0.0.0"
+version = "0.0.0-rc.0"
 dependencies = [
  "derive_more",
  "image",
@@ -1776,7 +1776,7 @@ dependencies = [
 
 [[package]]
 name = "gitgrs-platform"
-version = "0.0.0"
+version = "0.0.0-rc.0"
 dependencies = [
  "command-extra",
  "derive_more",
@@ -1800,7 +1800,7 @@ dependencies = [
 
 [[package]]
 name = "gitgrs-process"
-version = "0.0.0"
+version = "0.0.0-rc.0"
 dependencies = [
  "command-extra",
  "gitgrs-fixture",
@@ -1810,7 +1810,7 @@ dependencies = [
 
 [[package]]
 name = "gitgrs-raster"
-version = "0.0.0"
+version = "0.0.0-rc.0"
 dependencies = [
  "egui",
  "gitgrs-tiles",
@@ -1820,7 +1820,7 @@ dependencies = [
 
 [[package]]
 name = "gitgrs-remote"
-version = "0.0.0"
+version = "0.0.0-rc.0"
 dependencies = [
  "base64",
  "bstr",
@@ -1847,7 +1847,7 @@ dependencies = [
 
 [[package]]
 name = "gitgrs-settings"
-version = "0.0.0"
+version = "0.0.0-rc.0"
 dependencies = [
  "derive_more",
  "gitgrs-host",
@@ -1860,7 +1860,7 @@ dependencies = [
 
 [[package]]
 name = "gitgrs-spelling"
-version = "0.0.0"
+version = "0.0.0-rc.0"
 dependencies = [
  "derive_more",
  "encoding_rs",
@@ -1874,7 +1874,7 @@ dependencies = [
 
 [[package]]
 name = "gitgrs-text"
-version = "0.0.0"
+version = "0.0.0-rc.0"
 dependencies = [
  "caseless",
  "derive_more",
@@ -1889,7 +1889,7 @@ dependencies = [
 
 [[package]]
 name = "gitgrs-tiles"
-version = "0.0.0"
+version = "0.0.0-rc.0"
 dependencies = [
  "creusot-std",
  "pretty_assertions",
@@ -1897,7 +1897,7 @@ dependencies = [
 
 [[package]]
 name = "gitgrs-trash"
-version = "0.0.0"
+version = "0.0.0-rc.0"
 dependencies = [
  "derive_more",
  "gitgrs-fixture",
@@ -1910,7 +1910,7 @@ dependencies = [
 
 [[package]]
 name = "gitgrs-ui"
-version = "0.0.0"
+version = "0.0.0-rc.0"
 dependencies = [
  "bstr",
  "command-extra",
@@ -1953,7 +1953,7 @@ dependencies = [
 
 [[package]]
 name = "gitgrs-viewport"
-version = "0.0.0"
+version = "0.0.0-rc.0"
 dependencies = [
  "creusot-std",
  "pretty_assertions",
@@ -1962,7 +1962,7 @@ dependencies = [
 
 [[package]]
 name = "gitgrs-watch"
-version = "0.0.0"
+version = "0.0.0-rc.0"
 dependencies = [
  "crossbeam-channel",
  "derive_more",
@@ -1974,7 +1974,7 @@ dependencies = [
 
 [[package]]
 name = "gitgrs-worker"
-version = "0.0.0"
+version = "0.0.0-rc.0"
 dependencies = [
  "crossbeam-channel",
  "derive_more",

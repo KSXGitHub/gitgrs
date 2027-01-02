@@ -2,7 +2,7 @@
 
 use super::{fixture, opened, shows_details};
 use crate::testing::Stage;
-use egui::{Key, Modifiers, pos2, vec2};
+use egui::{Key, Modifiers, Rect, pos2, vec2};
 use gitgrs_fixture::Fixture;
 use gitgrs_settings::Column;
 use pretty_assertions::assert_eq;
@@ -154,6 +154,77 @@ fn a_reload_leaves_the_list_where_it_is() {
     assert!(stage.shows(&shown) && !stage.shows("Commit 290"));
 }
 
+/// The commits from `first` to `last`, each after the one before.
+fn commit_many(fixture: &Fixture, first: u32, last: u32) {
+    for number in first..=last {
+        fixture.commit(&format!("Commit {number}"));
+    }
+}
+
+/// Reload, and return where a commit was before and where it is afterwards.
+fn reloaded(stage: &mut Stage, kept: &str, new: &str) -> [Rect; 2] {
+    let before = stage.find(kept);
+    stage.key(Modifiers::COMMAND, Key::R);
+    for _ in 0..3 {
+        stage.finish_jobs();
+    }
+    assert!(!stage.shows(new), "the list went to the top");
+    let after = stage.find(kept);
+    stage.scroll_at(after.center(), 100_000.0);
+    stage.wait_for(new);
+    [before, after]
+}
+
+#[test]
+fn new_commits_do_not_move_what_the_user_reads() {
+    let fixture = Fixture::new();
+    commit_many(&fixture, 100, 400);
+    let mut stage = Stage::open(&fixture);
+    stage.wait_for("Commit 400");
+    let list = stage.find("Commit 395");
+    stage.scroll_at(list.center(), -300.0);
+    // The details still show the selected one.
+    assert!(!stage.shows("Commit 399"));
+    commit_many(&fixture, 401, 405);
+    let [before, after] = reloaded(&mut stage, "Commit 385", "Commit 404");
+    assert_eq!(after, before);
+    // At the top, the newest commit appears.
+    commit_many(&fixture, 406, 406);
+    stage.key(Modifiers::COMMAND, Key::R);
+    stage.wait_for("Commit 406");
+}
+
+/// The commit is not among the first ones that are loaded, and the one that was selected is
+/// gone.
+#[test]
+fn a_rewritten_commit_does_not_move_what_is_far_below_it() {
+    let fixture = Fixture::new();
+    commit_many(&fixture, 100, 400);
+    let mut stage = Stage::open(&fixture);
+    stage.wait_for("Commit 400");
+    // The rest of the commits comes later.
+    for _ in 0..3 {
+        stage.finish_jobs();
+    }
+    let list = stage.find("Commit 395");
+    stage.scroll_at(list.center(), -5000.0);
+    assert!(!stage.shows("Commit 260"));
+    fixture.git([
+        "commit",
+        "--quiet",
+        "--amend",
+        "--allow-empty",
+        "-m",
+        "Commit 401",
+    ]);
+    commit_many(&fixture, 402, 403);
+    let kept = stage.texts().into_iter();
+    let mut kept = kept.filter(|text| text.starts_with("Commit 2") || text.starts_with("Commit 1"));
+    let kept = kept.nth(3).expect("there are rows").to_owned();
+    let [before, after] = reloaded(&mut stage, &kept, "Commit 402");
+    assert_eq!(after, before);
+}
+
 #[test]
 fn a_commit_that_is_gone_gives_way_to_the_newest() {
     let fixture = fixture();
@@ -288,4 +359,44 @@ fn a_subject_is_behind_the_lanes() {
     let first = stage.find("HEAD -> main").left();
     let second = stage.find("Extend the first file").left();
     assert!(second > first + 8.0, "{first} {second}");
+}
+
+#[test]
+fn the_open_bar_says_that_the_filter_is_at_work() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    stage.key(Modifiers::COMMAND | Modifiers::SHIFT, Key::F);
+    stage.click_right_of("Paths");
+    let place = stage.find("All commits");
+    let jobs = stage.hold_jobs();
+    stage.write("src");
+    stage.wait_for("Filtering, 0 commits examined");
+    stage.picture("filtering");
+    assert_eq!(stage.find("All commits"), place);
+    drop(jobs);
+    stage.wait_until("the filter to end", |stage| !stage.shows("Filtering"));
+    assert_eq!(stage.find("All commits"), place);
+}
+
+#[test]
+fn a_click_on_a_label_selects_its_commit() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    stage.wait_until("the details", |stage| shows_details(stage, "Merge side"));
+    // The sidebar has the branch as well.
+    let in_list = |stage: &Stage| {
+        let places = stage.find_all("old").into_iter();
+        let place = places.max_by(|one, other| one.left().total_cmp(&other.left()));
+        place.expect("the label is there").center()
+    };
+    stage.click_at(in_list(&stage));
+    stage.wait_until("the details", |stage| {
+        shows_details(stage, "Add the first file")
+    });
+    stage.key(Modifiers::NONE, Key::ArrowUp);
+    stage.wait_until("the keys to work in the list", |stage| {
+        !shows_details(stage, "Add the first file")
+    });
+    stage.secondary_click_at(in_list(&stage));
+    stage.wait_for("Rename…");
 }

@@ -42,3 +42,20 @@ fn a_commit_is_signed_if_the_configuration_says_so() {
         });
     }
 }
+
+#[test]
+fn a_template_that_cannot_be_read_is_named_and_the_user_can_go_on() {
+    let fixture = fixture();
+    fixture.git(["config", "commit.gpgSign", "false"]);
+    fixture.git(["config", "commit.template", "no/template"]);
+    fixture.hook("prepare-commit-msg", "echo 'no ticket'; exit 1");
+    let mut stage = dialog_in(opened(&fixture));
+    assert!(stage.shows("The template could not be read"));
+    assert!(stage.shows("no/template"));
+    assert!(stage.shows("no ticket"));
+    stage.write("Done");
+    stage.key(Modifiers::COMMAND, Key::Enter);
+    stage.wait_until("the commit", |_| {
+        fixture.git(["log", "-1", "--format=%s"]) == "Done"
+    });
+}

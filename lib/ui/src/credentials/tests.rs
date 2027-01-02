@@ -7,7 +7,8 @@ use crate::{
 use egui::{Key, Modifiers};
 use gitgrs_fixture::Fixture;
 use gitgrs_remote::{
-    HostDecision, HostKeyRequest, PassphraseRequest, PasswordRequest, Prompt, RemoteUrl, Secret,
+    HostDecision, HostKeyRequest, PassphraseRequest, PasswordRefusal, PasswordRequest, Prompt,
+    RemoteUrl, Secret,
 };
 use gitgrs_worker::Waker;
 use pretty_assertions::assert_eq;
@@ -179,7 +180,7 @@ fn the_user_decides_whether_a_password_is_remembered() {
             url: RemoteUrl::parse("https://example.com/project.git").unwrap(),
             user: Some("ada".to_owned()),
             question: question.map(str::to_owned),
-            refused: false,
+            refusal: None,
             has_helper: box_label == with_helper,
         };
         let mut stage = Stage::start(Start::default());
@@ -196,6 +197,37 @@ fn the_user_decides_whether_a_password_is_remembered() {
             assert_eq!(answer.credential.user, "ada");
             assert_eq!(answer.credential.password.expose(), "secret");
             assert_eq!(answer.is_remembered, is_remembered);
+        });
+    }
+}
+
+#[test]
+fn a_question_says_what_was_wrong_with_the_password_before() {
+    let wrong = "That was not accepted.";
+    let not_allowed = "The server does not allow that with this user and password.";
+    for (refusal, expected) in [
+        (None, [false, false]),
+        (Some(PasswordRefusal::Wrong), [true, false]),
+        (Some(PasswordRefusal::NotAllowed), [false, true]),
+    ] {
+        let request = PasswordRequest {
+            url: RemoteUrl::parse("https://example.com/project.git").unwrap(),
+            user: Some("ada".to_owned()),
+            question: None,
+            refusal,
+            has_helper: false,
+        };
+        let mut stage = Stage::start(Start::default());
+        thread::scope(|scope| {
+            let answer = ask(scope, &mut stage, |asker| asker.user_password(&request));
+            stage.wait_for("Password required for");
+            let shown = [wrong, not_allowed].map(|text| stage.shows(text));
+            if refusal == Some(PasswordRefusal::NotAllowed) {
+                stage.settled_picture("password-not-allowed");
+            }
+            stage.key(Modifiers::NONE, Key::Escape);
+            assert!(answer.join().expect("answer").is_none());
+            assert_eq!(shown, expected);
         });
     }
 }

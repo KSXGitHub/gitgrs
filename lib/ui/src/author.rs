@@ -1,14 +1,14 @@
 //! Who signs the commits.
 
 use crate::{
-    dialog::{FIRST_FIELD, Form, FormDialog, Readiness, text_field},
+    dialog::{FIRST_FIELD, Form, FormDialog, NameDraft, Readiness, text_field},
     env::{Effect, Env},
     notice::Notice,
     operation::Outcome,
     repository::Opened,
     user::User,
 };
-use bstr::BString;
+use bstr::{BStr, BString, ByteSlice};
 use egui::{Id, Label, RichText, Ui};
 use gitgrs_change::{ChangeResult, ConfigFile, set_config_values};
 use gitgrs_git::Repository;
@@ -17,11 +17,14 @@ use std::sync::Arc;
 
 const KEYS: [&str; 2] = ["user.name", "user.email"];
 
+/// A key of the configuration, and what it is to be.
+type Value = (&'static str, BString);
+
 /// A name and an e-mail address, as they are in the fields.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 struct Details {
-    name: String,
-    email: String,
+    name: NameDraft,
+    email: NameDraft,
 }
 
 /// Asks for the name and the e-mail address.
@@ -43,7 +46,7 @@ struct Local {
 
 impl From<[Option<BString>; 2]> for Details {
     fn from(values: [Option<BString>; 2]) -> Self {
-        let [name, email] = values.map(|value| value.unwrap_or_default().to_string());
+        let [name, email] = values.map(|value| value.unwrap_or_default().into());
         Self { name, email }
     }
 }
@@ -51,23 +54,29 @@ impl From<[Option<BString>; 2]> for Details {
 impl Details {
     /// Draw the fields. Returns whether Enter was pressed in one of them.
     fn show(&mut self, ui: &mut Ui) -> bool {
-        let in_name = text_field(ui, "Name", &mut self.name, *FIRST_FIELD);
+        let in_name = text_field(ui, "Name", &mut self.name.text, *FIRST_FIELD);
         let email = Id::unique("author e-mail");
-        let in_email = text_field(ui, "E-mail address", &mut self.email, email);
+        let in_email = text_field(ui, "E-mail address", &mut self.email.text, email);
         in_name || in_email
     }
 
     /// Git leaves these signs out of a commit without an error.
     fn holds_a_sign_of_git(&self) -> bool {
         let signs = ['<', '>', '\n', '\r', '\0'];
-        self.name.contains(signs) || self.email.contains(signs)
+        self.name.text.contains(signs) || self.email.text.contains(signs)
     }
 
-    fn values(&self) -> [(&'static str, &bstr::BStr); 2] {
-        let [name, email] = KEYS;
-        let text = [self.name.as_str(), self.email.as_str()];
-        let [name_text, email_text] = text.map(bstr::BStr::new);
-        [(name, name_text), (email, email_text)]
+    fn all(&self) -> Vec<Value> {
+        let drafts = [&self.name, &self.email];
+        let values = KEYS.into_iter().zip(drafts);
+        values.map(|(key, draft)| (key, draft.name())).collect()
+    }
+
+    fn changed(&self) -> Vec<Value> {
+        let drafts = [&self.name, &self.email];
+        let values = KEYS.into_iter().zip(drafts);
+        let changed = values.filter(|(_, draft)| draft.is_changed());
+        changed.map(|(key, draft)| (key, draft.name())).collect()
     }
 }
 
@@ -122,6 +131,17 @@ impl AuthorForm {
         match &self.local {
             None => Some(&self.global),
             Some(local) => local.overrides.then_some(&local.details),
+        }
+    }
+
+    /// What has to be written. The fields may show other bytes than the file has, so those that
+    /// the user has left alone stay out.
+    fn values(&self) -> Vec<Value> {
+        match &self.local {
+            None => self.global.changed(),
+            Some(local) if !local.overrides => Details::default().all(),
+            Some(local) if local.exists => local.details.changed(),
+            Some(local) => local.details.all(),
         }
     }
 }
@@ -180,11 +200,17 @@ impl Form for AuthorForm {
     }
 
     fn submit(&mut self, env: &mut Env<'_>) -> Option<Task<Outcome, Notice>> {
-        let details = self.edited().cloned().unwrap_or_default();
+        let values = self.values();
+        if values.is_empty() {
+            return None;
+        }
         let repository = self.local.as_ref().map(|local| local.repository.clone());
         let user = Arc::clone(&self.user);
         Some(env.spawner.spawn_writing(move |_, _| {
-            let values = details.values();
+            let values: Vec<(&str, &BStr)> = values
+                .iter()
+                .map(|(key, value)| (*key, value.as_bstr()))
+                .collect();
             let saved = match &repository {
                 Some(repository) => set_config_values(repository, ConfigFile::Local, &values),
                 None => user.config().and_then(|config| config.set(&values)),

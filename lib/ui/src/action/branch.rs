@@ -139,6 +139,9 @@ impl Form for Rename {
     fn submit(&mut self, env: &mut Env<'_>) -> Option<Task<Outcome, Notice>> {
         let (from, to) = (self.from.clone(), self.name.name());
         let failure = "Failed to rename";
+        if let Some(to) = renamed(&from, to.clone()) {
+            env.emit(Effect::FollowRename([from.clone(), to]));
+        }
         Some(in_form(
             &self.repository,
             failure,
@@ -152,6 +155,15 @@ impl Form for Rename {
                 Ok(Outcome::default())
             },
         ))
+    }
+}
+
+/// The ref that a branch or a tag becomes.
+fn renamed(from: &RefName, to: BString) -> Option<RefName> {
+    match from.kind() {
+        RefKind::Branch => BranchName::new(to).ok()?.ref_name().ok(),
+        RefKind::Tag => TagName::new(to).ok()?.ref_name().ok(),
+        _ => None,
     }
 }
 

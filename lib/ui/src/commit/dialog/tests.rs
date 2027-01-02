@@ -493,3 +493,40 @@ fn a_new_line_is_indented_like_the_one_before_it() {
     wait_to_close(&mut stage);
     assert_eq!(log(&fixture, "%B"), "Subject\n\n  one\n  two");
 }
+
+#[test]
+fn what_was_written_for_the_amended_commit_comes_back_with_it() {
+    let fixture = fixture();
+    let mut stage = dialog(&fixture);
+    stage.write("Mine");
+    let toggle = |stage: &mut Stage, text: &str| {
+        stage.click("Amend previous commit");
+        stage.wait_for(text);
+    };
+    toggle(&mut stage, "Add the old file");
+    stage.click("Add the old file");
+    stage.key(Modifiers::COMMAND, Key::A);
+    stage.write("Edited");
+    stage.click("Change author");
+    stage.wait_for("Author name");
+    stage.click("A U Thor");
+    stage.key(Modifiers::COMMAND, Key::A);
+    stage.write("Somebody");
+    toggle(&mut stage, "Mine");
+    assert!(!stage.shows("Edited") && !stage.shows("Somebody"));
+    toggle(&mut stage, "Edited");
+    assert!(stage.shows("Somebody") && !stage.shows("Mine"));
+    toggle(&mut stage, "Mine");
+    // The text was about another commit.
+    fixture.git([
+        "commit",
+        "--quiet",
+        "--amend",
+        "-m",
+        "Somebody else was here",
+    ]);
+    toggle(&mut stage, "Somebody else was here");
+    assert!(!stage.shows("Edited"));
+    let messages = stage.files.messages.get();
+    assert_eq!(messages.texts(), ["Edited\n"]);
+}

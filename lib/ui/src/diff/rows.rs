@@ -184,6 +184,10 @@ impl TextRows for DiffRows {
         self.text_in(row, self.side)
     }
 
+    fn has_line(&self, row: RowIndex) -> bool {
+        matches!(self.row(row), Some(Row::Header(_))) || self.line_in(row, self.side).is_some()
+    }
+
     fn neighbour(&self, row: RowIndex) -> Option<Cow<'_, str>> {
         match self.side {
             Side::Both => None,

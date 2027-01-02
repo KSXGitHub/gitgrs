@@ -5,7 +5,7 @@ use crate::{
 };
 use egui::{Align, Id, Key, Layout, Modifiers, RichText, TextEdit, Ui};
 use gitgrs_git::{GitError, Repository};
-use gitgrs_history::{CommitRow, History, SearchQuery, search};
+use gitgrs_history::{CommitRow, History, Matches, SearchQuery, search};
 use gitgrs_worker::Stream;
 use std::{collections::BTreeSet, ops::Bound, sync::Arc};
 
@@ -17,9 +17,8 @@ pub(crate) struct Search {
     pub(crate) is_open: bool,
     text: String,
     query: Option<Arc<SearchQuery>>,
-    /// The rows that match.
-    found: BTreeSet<CommitRow>,
-    job: Option<Stream<Vec<usize>, GitError>>,
+    found: Found,
+    job: Option<Stream<Matches, GitError>>,
     /// How many chunks of the history a job has been given.
     given: usize,
     /// How many of them have been looked at.
@@ -29,6 +28,24 @@ pub(crate) struct Search {
     /// Whether to go to the first match once there is one.
     is_seeking: bool,
     wants_focus: bool,
+}
+
+#[derive(Default)]
+struct Found {
+    /// The rows that match.
+    rows: BTreeSet<CommitRow>,
+    /// How many commits could not be read.
+    unreadable: usize,
+}
+
+impl Found {
+    /// Take over what was found in a chunk that begins at the row `first`.
+    fn add(&mut self, first: usize, matches: &Matches) {
+        let rows = matches.rows.iter();
+        let rows = rows.map(|row| CommitRow(first.saturating_add(*row)));
+        self.rows.extend(rows);
+        self.unreadable = self.unreadable.saturating_add(matches.unreadable);
+    }
 }
 
 /// What the user asked of the search bar.
@@ -63,7 +80,7 @@ impl Search {
 
     /// The rows that match.
     pub(crate) fn found(&self) -> &BTreeSet<CommitRow> {
-        &self.found
+        &self.found.rows
     }
 
     fn edited(&mut self, selected: Option<CommitRow>) {
@@ -75,7 +92,7 @@ impl Search {
 
     /// Look at every commit again, because the rows have changed.
     pub(crate) fn restart(&mut self) {
-        self.found.clear();
+        self.found = Found::default();
         self.job = None;
         self.given = 0;
         self.searched = 0;
@@ -90,11 +107,10 @@ impl Search {
     ) -> Option<CommitRow> {
         let query = self.query.clone()?;
         if let Some(job) = &mut self.job {
-            for rows in job.drain() {
+            for matches in job.drain() {
                 let first = history.first_row(self.searched);
                 self.searched = self.searched.saturating_add(1);
-                let rows = rows.iter().map(|row| first.saturating_add(*row));
-                self.found.extend(rows.map(CommitRow));
+                self.found.add(first, &matches);
             }
             if job.poll_end().is_some() {
                 self.job = None;
@@ -107,7 +123,9 @@ impl Search {
             self.searched = self.given.saturating_sub(rest.len());
             let repository = repository.clone();
             self.job = Some(env.spawner.stream(move |cancel, outbox| {
-                search(&repository, &rest, &query, cancel, |rows| outbox.send(rows))
+                search(&repository, &rest, &query, cancel, |matches| {
+                    outbox.send(matches)
+                })
             }));
         }
         self.seek()
@@ -118,15 +136,15 @@ impl Search {
         if !self.is_seeking {
             return None;
         }
-        let next = self.found.range(self.origin..).next();
-        let next = next.or_else(|| self.found.first().filter(|_| self.job.is_none()));
+        let next = self.found.rows.range(self.origin..).next();
+        let next = next.or_else(|| self.found.rows.first().filter(|_| self.job.is_none()));
         self.is_seeking = next.is_none() && self.job.is_some();
         next.copied()
     }
 
     /// The next match after the selected row, or the first one after the last.
     pub(crate) fn step(&self, step: Step, selected: Option<CommitRow>) -> Option<CommitRow> {
-        let found = &self.found;
+        let found = &self.found.rows;
         let Some(row) = selected else {
             return found.first().copied();
         };
@@ -145,15 +163,22 @@ impl Search {
 
     /// Say how many matches there are, and which of them is selected.
     fn summary(&self, selected: Option<CommitRow>) -> String {
-        let count = self.found.len();
-        let position = selected.filter(|row| self.found.contains(row));
-        let position = position.map(|row| self.found.range(..=row).count());
-        match position {
+        let found = &self.found.rows;
+        let count = found.len();
+        let position = selected.filter(|row| found.contains(row));
+        let position = position.map(|row| found.range(..=row).count());
+        let summary = match position {
             _ if self.query.is_none() => String::new(),
             _ if count == 0 && self.job.is_some() => "Searching…".to_owned(),
             _ if count == 0 => "No commit matches".to_owned(),
             Some(position) => format!("{position} of {count}"),
             None => format!("{count} found"),
+        };
+        match self.found.unreadable {
+            _ if self.job.is_some() => summary,
+            0 => summary,
+            1 => format!("{summary}, 1 commit could not be read"),
+            unreadable => format!("{summary}, {unreadable} commits could not be read"),
         }
     }
 
@@ -185,7 +210,7 @@ impl Search {
             if field.changed() {
                 self.edited(selected);
             }
-            ui.add_enabled_ui(!self.found.is_empty(), |ui| {
+            ui.add_enabled_ui(!self.found.rows.is_empty(), |ui| {
                 let previous = hint("Previous result", "Ctrl+Shift+G");
                 if icon_button(ui, Icon::Up, &previous, env.theme).clicked() {
                     action.step = Some(Step::Previous);

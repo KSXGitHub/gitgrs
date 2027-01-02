@@ -1,5 +1,5 @@
 use crate::{env::WindowCommand, testing::Stage};
-use egui::{Key, Modifiers, Rect, vec2};
+use egui::{Event, Key, Modifiers, Rect, vec2};
 use gitgrs_fixture::Fixture;
 use gitgrs_settings::TextDiffMode;
 use pretty_assertions::assert_eq;
@@ -153,6 +153,27 @@ fn an_option_is_kept_in_the_preferences() {
 }
 
 /// The old line takes more rows than the new one.
+#[test]
+fn a_column_is_copied_without_the_room_beside_the_lines_of_the_other() {
+    let fixture = Fixture::new();
+    fixture.commit_file("file", "one\ngone\ngone too\n\ntwo\n", "before");
+    fixture.commit_file("file", "one\n\ntwo\n", "after");
+    let mut stage = Stage::open(&fixture);
+    stage.files.preferences.update(|preferences| {
+        preferences.diff.mode = TextDiffMode::Split;
+    });
+    stage.wait_until("both sides", |stage| stage.find_all("two").len() == 2);
+    let right = |stage: &Stage, text: &str| {
+        let mut found = stage.find_all(text);
+        found.sort_by(|one, other| one.left().total_cmp(&other.left()));
+        *found.last().expect("the text is there")
+    };
+    let (first, last) = (right(&stage, "one"), right(&stage, "two"));
+    stage.drag(first.left_center(), last.right_center() + vec2(9.0, 0.0));
+    stage.send(Event::Copy);
+    assert_eq!(stage.copied.as_deref(), Some("one\n\ntwo"));
+}
+
 #[test]
 fn two_columns_stay_side_by_side_when_a_line_is_wrapped() {
     let fixture = Fixture::new();

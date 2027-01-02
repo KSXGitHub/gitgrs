@@ -4,7 +4,7 @@ use gitgrs_fixture::Fixture;
 use gitgrs_git::{GitError, Repository, WalkRequest};
 use gitgrs_worker::Cancel;
 use pretty_assertions::assert_eq;
-use std::sync::Arc;
+use std::{fs, sync::Arc};
 
 fn fixture() -> Fixture {
     let fixture = Fixture::new();
@@ -39,9 +39,13 @@ fn found(fixture: &Fixture, text: &str) -> Vec<usize> {
     let query = SearchQuery::new(text).expect("it is not blank");
     let chunks = chunks(&repository);
     let mut found = Vec::new();
-    let result = search(&repository, &chunks, &query, &Cancel::default(), |rows| {
-        found.push(rows)
-    });
+    let result = search(
+        &repository,
+        &chunks,
+        &query,
+        &Cancel::default(),
+        |matches| found.push(matches.rows),
+    );
     result.expect("search the history");
     found.concat()
 }
@@ -77,11 +81,41 @@ fn the_rows_come_chunk_by_chunk() {
     let query = SearchQuery::new("two").expect("it is not blank");
     let mut found = Vec::new();
     let many = vec![chunk; 20];
-    let result = search(&repository, &many, &query, &Cancel::default(), |rows| {
-        found.push(rows)
+    let result = search(&repository, &many, &query, &Cancel::default(), |matches| {
+        found.push(matches.rows)
     });
     result.expect("search the history");
     assert_eq!(found, vec![vec![1]; 20]);
+}
+
+/// The list has read every commit by then, and a search reads only the message again.
+#[test]
+fn a_search_goes_on_past_a_commit_that_cannot_be_read() {
+    let fixture = fixture();
+    fixture.commit("four\n\nThe body says Xin Chào as well.");
+    let repository = Repository::open(fixture.path()).expect("open the repository");
+    let chunks = chunks(&repository);
+    let id = fixture.git(["rev-parse", "HEAD~1"]);
+    let (directory, file) = id.split_at_checked(2).expect("an id");
+    let object = fixture.join(".git/objects").join(directory).join(file);
+    fs::remove_file(object).expect("delete a commit");
+    let search = |text: &str| {
+        let query = SearchQuery::new(text).expect("it is not blank");
+        let mut found = Vec::new();
+        let result = search(
+            &repository,
+            &chunks,
+            &query,
+            &Cancel::default(),
+            |matches| {
+                found.push((matches.rows, matches.unreadable));
+            },
+        );
+        result.expect("search the history");
+        found
+    };
+    assert_eq!(search("xin chao"), [(vec![0, 3], 1)]);
+    assert_eq!(search("three"), [(vec![1], 0)]);
 }
 
 #[test]

@@ -7,17 +7,21 @@ use crate::{
 };
 use egui::{Key, Label, Modifiers, RichText, TextEdit, Ui};
 use gitgrs_remote::{
-    Credential, HostDecision, HostKeyRequest, PassphraseRequest, PasswordAnswer, PasswordRequest,
-    Secret,
+    Credential, HostDecision, HostKeyRequest, PassphraseRequest, PasswordAnswer, PasswordRefusal,
+    PasswordRequest, Secret,
 };
 use std::{mem, sync::mpsc::Sender};
+
+const NOT_ACCEPTED: &str = "That was not accepted.";
+const NOT_ALLOWED: &str = "The server does not allow that with this user and password.";
 
 /// Asks for a password or a passphrase.
 pub(super) struct SecretDialog {
     title: String,
     /// What the server asks for, in its own words.
     question: Option<String>,
-    was_refused: bool,
+    /// Why the user is asked again.
+    problem: Option<&'static str>,
     /// Nothing for a key, which needs no user.
     user: Option<String>,
     secret: String,
@@ -43,7 +47,10 @@ impl SecretDialog {
             is_remembered,
             has_helper: request.has_helper,
             question: request.question,
-            was_refused: request.refused,
+            problem: request.refusal.map(|refusal| match refusal {
+                PasswordRefusal::Wrong => NOT_ACCEPTED,
+                PasswordRefusal::NotAllowed => NOT_ALLOWED,
+            }),
             user: Some(request.user.unwrap_or_default()),
             secret: String::new(),
             is_new: true,
@@ -55,7 +62,7 @@ impl SecretDialog {
         Self {
             title: format!("Passphrase required for {}", request.key_file.display()),
             question: None,
-            was_refused: request.refused,
+            problem: request.refused.then_some(NOT_ACCEPTED),
             user: None,
             secret: String::new(),
             is_remembered: None,
@@ -109,8 +116,8 @@ impl Dialog for SecretDialog {
         let needs_user = self.user.as_ref().is_some_and(String::is_empty);
         let first = if needs_user { *FIRST_FIELD } else { secret_id };
         focus_once(ui, &mut self.is_new, first);
-        if self.was_refused {
-            let text = RichText::new("That was not accepted.").color(env.theme.ink.error);
+        if let Some(problem) = self.problem {
+            let text = RichText::new(problem).color(env.theme.ink.error);
             ui.label(text);
         }
         if let Some(question) = &self.question {

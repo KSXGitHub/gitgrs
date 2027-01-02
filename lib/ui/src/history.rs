@@ -1,4 +1,5 @@
-pub(crate) use loader::Loader;
+pub(crate) use loader::{Change, Loader};
+pub(crate) use seen::Seen;
 pub(crate) use sidebar::{Row, RowKey, Section};
 pub(crate) use table::{CommitTable, Contents, Target, column_title};
 
@@ -34,6 +35,7 @@ mod label;
 mod loader;
 mod refs;
 mod search;
+mod seen;
 mod sidebar;
 mod sidebar_view;
 mod table;
@@ -71,6 +73,8 @@ enum Goal {
     /// The one that the selected ref points at, or else the first of the list.
     Newest,
     Commit(CommitId),
+    /// The same, or else the first of the list, while the list stays where it is.
+    Unseen(CommitId),
 }
 
 /// For how many rows a lane may be idle.
@@ -110,28 +114,33 @@ impl HistoryView {
         self.table.labels = labels(&opened.snapshot);
         self.opened = opened;
         self.refs.update(&self.opened, env);
-        self.reload(env);
+        self.reload(Change::Later, env);
+    }
+
+    /// Keep a ref selected when it gets another name.
+    pub(crate) fn follow_rename(&mut self, names: [RefName; 2]) {
+        self.refs.follow_rename(names);
     }
 
     /// Load the commits of the selected row again, and stay where the user is.
-    fn reload(&mut self, env: &Env<'_>) {
+    fn reload(&mut self, change: Change, env: &Env<'_>) {
         // What is still to be selected goes before what was.
         let selected = self.selected.map(|selected| Goal::Commit(selected.commit));
         self.goal = self.goal.or(selected).or(Some(Goal::Newest));
-        self.load(env);
+        self.load(change, env);
     }
 
     /// Follow the preferences as soon as they change.
     fn follow_preferences(&mut self, env: &Env<'_>) {
         if self.refs.follow_preferences(&self.opened, env) {
-            self.reload(env);
+            self.reload(Change::Later, env);
         }
     }
 
     /// Load the commits of the selected row, and go to the newest.
     fn select_ref(&mut self, env: &Env<'_>) {
         self.goal = Some(Goal::Newest);
-        self.load(env);
+        self.load(Change::Other, env);
     }
 
     fn tips(&self, env: &Env<'_>) -> Vec<CommitId> {
@@ -139,7 +148,7 @@ impl HistoryView {
         tips(&self.opened.snapshot, self.refs.selected(), with_upstream)
     }
 
-    fn load(&mut self, env: &Env<'_>) {
+    fn load(&mut self, change: Change, env: &Env<'_>) {
         let preferences = &env.preferences.history;
         let request = HistoryRequest {
             walk: WalkRequest {
@@ -153,7 +162,8 @@ impl HistoryView {
         };
         let repository = self.opened.repository.clone();
         let range = self.filter.range();
-        self.loader.start(env.spawner, repository, request, range);
+        self.loader
+            .start(env.spawner, repository, request, range, change);
     }
 
     /// The commits whose history stays in the first lanes.
@@ -179,9 +189,11 @@ impl HistoryView {
     /// Take over what the jobs have found.
     fn poll(&mut self, env: &mut Env<'_>) {
         self.refs.poll();
-        let progress = self.loader.poll();
+        let seen = Seen::new(self.loader.history(), self.table.scroll.top());
+        let progress = self.loader.poll(&seen);
         if progress.is_replaced {
             self.search.restart();
+            self.stay_at(&seen);
         }
         if progress.is_replaced || progress.has_grown || progress.end.is_some() {
             self.reach_goal(env);
@@ -203,11 +215,25 @@ impl HistoryView {
         }
     }
 
+    /// Leave what the user sees where it is, now that the list is another one.
+    fn stay_at(&mut self, seen: &Seen) {
+        // The user may have selected something while the list was loaded.
+        let selected = self.selected.map(|selected| Goal::Commit(selected.commit));
+        self.goal = self.goal.or(selected);
+        let top = seen.top_in(self.loader.history());
+        if let Some(top) = top
+            && let Some(Goal::Commit(commit)) = self.goal
+        {
+            self.table.scroll.jump(top);
+            self.goal = Some(Goal::Unseen(commit));
+        }
+    }
+
     /// Select what was wanted, if it has been loaded or never will be.
     fn reach_goal(&mut self, env: &Env<'_>) {
         let commit = match (self.goal, self.refs.selected()) {
             (None, _) => return,
-            (Some(Goal::Commit(commit)), _) => Some(commit),
+            (Some(Goal::Commit(commit) | Goal::Unseen(commit)), _) => Some(commit),
             (Some(Goal::Newest), RowKey::Ref(_)) => self.tips(env).first().copied(),
             (Some(Goal::Newest), _) => None,
         };
@@ -224,9 +250,10 @@ impl HistoryView {
                 .is_none_or(|selected| selected.commit != commit);
             // Another list, which may begin with the commit that was selected before.
             let is_other_list = self.goal == Some(Goal::Newest);
+            let stays = matches!(self.goal, Some(Goal::Unseen(_)));
             self.selected = Some(Selected { commit, row });
             self.goal = None;
-            if is_new || is_other_list {
+            if !stays && (is_new || is_other_list) {
                 self.table
                     .scroll
                     .reveal_row(CommitTable::rows(history), row.0);
@@ -366,7 +393,9 @@ impl HistoryView {
             let (bar, rest) = rect.split_top_bottom_at_y(rect.top() + filter::HEIGHT);
             ui.painter().rect_filled(bar, 0.0, env.theme.surface.pane);
             let margin = vec2(12.0, 6.0);
-            self.filter.show(&mut inside(ui, bar.shrink2(margin)), env);
+            let progress = self.filter_progress();
+            let mut bar = inside(ui, bar.shrink2(margin));
+            self.filter.show(&mut bar, progress, env);
             rect = rest;
         } else if self.filter.is_active() {
             let (bar, rest) = rect.split_top_bottom_at_y(rect.top() + REMINDER_HEIGHT);
@@ -374,9 +403,15 @@ impl HistoryView {
             rect = rest;
         }
         if self.filter.apply(ui, &self.opened, env) {
-            self.reload(env);
+            self.reload(Change::Other, env);
         }
         rect
+    }
+
+    /// What there is to say while a filter is looking for commits.
+    fn filter_progress(&self) -> Option<String> {
+        let is_filtering = self.filter.is_active() && self.loader.is_loading();
+        is_filtering.then(|| format!("Filtering, {} commits examined", self.loader.examined()))
     }
 
     /// Say that the list does not hold every commit.
@@ -385,11 +420,8 @@ impl HistoryView {
             .rect_filled(rect, 0.0, env.theme.surface.selected);
         let mut ui = inside(ui, rect.shrink2(vec2(12.0, 4.0)));
         ui.horizontal(|ui| {
-            let text = if self.loader.is_loading() {
-                format!("Filtering, {} commits examined", self.loader.examined())
-            } else {
-                "A filter leaves out some commits".to_owned()
-            };
+            let text = self.filter_progress();
+            let text = text.unwrap_or_else(|| "A filter leaves out some commits".to_owned());
             ui.label(RichText::new(text).color(env.theme.ink.text));
             self.filter.is_open |= ui.button("Change").clicked();
             if ui.button("Clear").clicked() {

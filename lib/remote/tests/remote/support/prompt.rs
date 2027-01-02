@@ -1,6 +1,6 @@
 use gitgrs_remote::{
-    Credential, HostDecision, HostKeyRequest, PassphraseRequest, PasswordAnswer, PasswordRequest,
-    Prompt, Secret,
+    Credential, HostDecision, HostKeyRequest, PassphraseRequest, PasswordAnswer, PasswordRefusal,
+    PasswordRequest, Prompt, Secret,
 };
 use std::{
     collections::VecDeque,
@@ -72,7 +72,10 @@ impl Prompt for Script {
         };
         state.questions.push(format!(
             "{question} of {user}{}{reach}",
-            again(request.refused),
+            match request.refusal {
+                Some(PasswordRefusal::NotAllowed) => ", who may not do that",
+                refusal => again(refusal.is_some()),
+            },
         ));
         let (user, password) = state.logins.pop_front()?;
         Some(PasswordAnswer {

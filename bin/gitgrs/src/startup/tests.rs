@@ -13,6 +13,7 @@ fn start_in(directory: &Path, arguments: &[&OsStr]) -> Startup {
     let place = Place {
         directory,
         git_dir: None,
+        has_terminal: true,
     };
     prepare(&arguments, &place)
 }
@@ -54,11 +55,61 @@ fn every_repository_gets_one_window() {
 }
 
 #[test]
-fn nothing_is_shown_if_no_repository_can_be() {
+fn a_failure_gets_a_window_of_its_own_only_without_a_terminal() {
+    let [directory, working] = [Fixture::empty_directory(), Fixture::new()];
+    let gone = directory.join("gone");
+    let file = directory.join("file");
+    directory.write("file", "");
+    for (arguments, named) in [
+        (vec![gone.as_path(), Path::new("--commit")], None),
+        (
+            vec![Path::new("--init"), &file, Path::new("--commit")],
+            None,
+        ),
+        (
+            vec![&gone, working.path(), Path::new("--commit")],
+            Some(working.path()),
+        ),
+    ] {
+        for has_terminal in [true, false] {
+            let program = [Path::new("gitgrs")];
+            let place = Place {
+                directory: Path::new("/"),
+                git_dir: None,
+                has_terminal,
+            };
+            let arguments = Arguments::parse_from(program.iter().chain(&arguments));
+            let startup = prepare(&arguments, &place);
+            let expected = (named.is_some() || !has_terminal).then_some(named);
+            assert_eq!(shown(&startup), Vec::from_iter(expected));
+            assert_eq!(startup.failures.len(), 1);
+            let mut windows = startup.windows.iter();
+            assert!(windows.all(|window| window.activity == Some(Activity::Commit)));
+        }
+    }
+}
+
+#[test]
+fn the_first_window_names_every_repository_that_could_not_be_opened() {
     let directory = Fixture::empty_directory();
-    let startup = start_in(Path::new("/"), &[directory.join("gone").as_ref()]);
-    assert_eq!(shown(&startup), [None; 0]);
-    assert_eq!(startup.failures.len(), 1);
+    let [one, two] = ["one", "two"].map(|name| directory.join(name));
+    let problem = |paths: &[&OsStr]| start_in(Path::new("/"), paths).problem();
+    assert_eq!(problem(&[]), None);
+    let first = problem(&[one.as_ref()]).unwrap();
+    assert_eq!(first.title, "A repository could not be opened");
+    assert!(
+        first.text.starts_with(&format!("{}: ", one.display())),
+        "{}",
+        first.text,
+    );
+    let both = problem(&[one.as_ref(), two.as_ref()]).unwrap();
+    assert_eq!(both.title, "Some repositories could not be opened");
+    let lines: Vec<_> = both.text.lines().collect();
+    assert_eq!(lines[0], first.text);
+    assert!(
+        lines[1].starts_with(&format!("{}: ", two.display())),
+        "{lines:?}",
+    );
 }
 
 #[test]
@@ -87,6 +138,7 @@ fn the_variable_stands_for_an_argument() {
     let place = Place {
         directory: Path::new("/"),
         git_dir: Some(named.join(".git").into()),
+        has_terminal: true,
     };
     let none = Arguments::parse_from(["gitgrs"]);
     assert_eq!(shown(&prepare(&none, &place)), [Some(named.path())]);

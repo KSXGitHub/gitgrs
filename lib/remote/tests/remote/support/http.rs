@@ -33,6 +33,10 @@ pub struct HttpServer {
 pub struct Options {
     /// What a request has to send as its user and password.
     pub login: Option<(&'static str, &'static str)>,
+    /// What a push has to send in its place. The other one is refused with status 403.
+    pub push_login: Option<(&'static str, &'static str)>,
+    /// Whether the refs are shown even to a push without the right to it.
+    pub denies_late: bool,
     /// Whether anybody can see the refs without the user and password.
     pub shows_refs: bool,
     /// Whether the server closes a connection without a warning after a request
@@ -181,6 +185,13 @@ impl State {
                  Content-Length: 0\r\n{warning}\r\n",
             );
         }
+        if self.is_denied(request) {
+            return write!(
+                connection,
+                "HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain\r\n\
+                 Content-Length: 9\r\nConnection: close\r\n\r\nread only",
+            );
+        }
         if let Some(target) = request.target.strip_prefix("/moved") {
             return write!(
                 connection,
@@ -205,15 +216,28 @@ impl State {
         self.run_backend(request, &body, connection)
     }
 
+    /// Whether the request is a push by an account that may only fetch.
+    fn is_denied(&self, request: &Request) -> bool {
+        let Some(login) = self.options.push_login else {
+            return false;
+        };
+        let is_early = request.method == "GET" && self.options.denies_late;
+        let is_push = request.target.contains("git-receive-pack") && !is_early;
+        is_push && !request.has_login(login)
+    }
+
     fn is_allowed(&self, request: &Request) -> bool {
-        let Some((user, password)) = *self.login.lock().expect("no panic") else {
+        let Some(login) = *self.login.lock().expect("no panic") else {
             return true;
         };
         if self.options.shows_refs && request.method == "GET" {
             return true;
         }
-        let expected = format!("Basic {}", encode_base64(&format!("{user}:{password}")));
-        request.headers.get("authorization") == Some(&expected)
+        let logins = [Some(login), self.options.push_login];
+        logins
+            .into_iter()
+            .flatten()
+            .any(|login| request.has_login(login))
     }
 
     fn run_backend(
@@ -307,6 +331,11 @@ fn reply(
 }
 
 impl Request {
+    fn has_login(&self, (user, password): (&str, &str)) -> bool {
+        let expected = format!("Basic {}", encode_base64(&format!("{user}:{password}")));
+        self.headers.get("authorization") == Some(&expected)
+    }
+
     fn read(input: &mut impl BufRead) -> io::Result<Option<Self>> {
         let mut first = String::new();
         input.read_line(&mut first)?;

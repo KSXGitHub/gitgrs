@@ -239,3 +239,22 @@ fn a_subject_without_an_end_is_cut() {
     assert!(!stage.shows("Short…"));
     assert!(!stage.shows("Expand all") && !stage.shows("Collapse all"));
 }
+
+#[test]
+fn the_oldest_commit_of_a_shallow_clone_adds_every_file_until_there_are_older_ones() {
+    let source = Fixture::new();
+    source.commit_file("old.txt", "1\n", "Begin");
+    source.commit_file("new.txt", "1\n", "Go on");
+    let clone = Fixture::empty_directory();
+    let address = format!("file://{}", source.path().display());
+    clone.git(["clone", "--quiet", "--depth=1", &address, "."]);
+    let mut stage = Stage::open(&clone);
+    stage.wait_until("the repository to be watched", Stage::is_watching);
+    stage.wait_for("old.txt");
+    assert!(stage.shows("new.txt"));
+    assert!(!stage.shows("could not be read"));
+    clone.git(["fetch", "--quiet", "--unshallow"]);
+    stage.wait_until("the changes", |stage| !stage.shows("old.txt"));
+    stage.wait_for("new.txt");
+    stage.wait_for("Begin");
+}

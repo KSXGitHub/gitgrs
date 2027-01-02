@@ -5,8 +5,8 @@ use crate::{
     env::Env,
     repository::{Opened, local_time},
 };
-use criteria::{Criteria, DateBound, DateKind, Dots};
-use egui::{Align, ComboBox, Id, Key, Layout, RichText, TextEdit, Ui, vec2};
+use criteria::{Criteria, DateBound, DateKind, Dots, OPEN_END};
+use egui::{Align, ComboBox, Id, Key, Label, Layout, RichText, TextEdit, Ui, vec2};
 use gitgrs_git::{CommitId, Range};
 use gitgrs_history::CommitFilter;
 use std::{collections::HashSet, sync::Arc};
@@ -102,7 +102,8 @@ impl FilterBar {
         true
     }
 
-    pub(super) fn show(&mut self, ui: &mut Ui, env: &Env<'_>) {
+    /// Draw the bar. `progress` is what there is to say about the filter at work.
+    pub(super) fn show(&mut self, ui: &mut Ui, progress: Option<String>, env: &Env<'_>) {
         let before = self.criteria.clone();
         ui.spacing_mut().item_spacing.y = 6.0;
         ui.horizontal(|ui| self.show_paths(ui));
@@ -111,7 +112,7 @@ impl FilterBar {
             text(ui, "Author", &mut self.criteria.author, 220.0);
             text(ui, "Committer", &mut self.criteria.committer, 220.0);
         });
-        ui.horizontal(|ui| self.show_range(ui, env));
+        ui.horizontal(|ui| self.show_range(ui, progress, env));
         if self.criteria != before {
             let now = ui.input(|input| input.time);
             let waits = self.criteria.differs_in_text(&before);
@@ -162,9 +163,19 @@ impl FilterBar {
         }
     }
 
-    fn show_range(&mut self, ui: &mut Ui, env: &Env<'_>) {
+    fn show_range(&mut self, ui: &mut Ui, progress: Option<String>, env: &Env<'_>) {
         let criteria = &mut self.criteria;
-        text(ui, "Range", &mut criteria.left, 140.0);
+        let open_end = if criteria.range().is_some() {
+            OPEN_END
+        } else {
+            ""
+        };
+        let label = label_of(ui, "Range");
+        let left = TextEdit::singleline(&mut criteria.left)
+            .id(Id::unique("range start"))
+            .hint_text(open_end)
+            .desired_width(140.0);
+        ui.add(left).labelled_by(label.id);
         let field = ComboBox::from_id_salt("dots").width(KIND_WIDTH);
         field.selected_text(criteria.dots.name()).show_ui(ui, |ui| {
             for choice in Dots::ALL {
@@ -173,13 +184,20 @@ impl FilterBar {
         });
         let right = TextEdit::singleline(&mut criteria.right)
             .id(Id::unique("range end"))
+            .hint_text(open_end)
             .desired_width(140.0);
         ui.add(right);
         let has_ancestor = criteria.dots == Dots::Three;
         ui.add_enabled_ui(has_ancestor, |ui| {
             ui.checkbox(&mut criteria.with_merge_bases, "Show common ancestry");
         });
-        ui.label(RichText::new(&self.problem).color(env.theme.ink.error));
+        let remark = match progress {
+            Some(progress) if self.problem.is_empty() => {
+                RichText::new(progress).color(env.theme.ink.dim)
+            }
+            _ => RichText::new(&self.problem).color(env.theme.ink.error),
+        };
+        ui.add(Label::new(remark).truncate());
     }
 }
 

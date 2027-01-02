@@ -1,6 +1,6 @@
 //! Which windows the command line asks for.
 
-use crate::{arguments::Arguments, file_uri::path_of};
+use crate::{arguments::Arguments, file_uri::path_of, windows::Problem};
 use derive_more::{Display, Error};
 use gitgrs_git::{GitError, GitResult, Repository};
 use gitgrs_ui::Start;
@@ -14,6 +14,8 @@ pub(crate) struct Place<'place> {
     pub(crate) directory: &'place Path,
     /// `GIT_DIR`, which stands for the repository if the command line names none.
     pub(crate) git_dir: Option<OsString>,
+    /// Whether the user can read there what goes wrong.
+    pub(crate) has_terminal: bool,
 }
 
 #[derive(Debug, Default)]
@@ -43,22 +45,22 @@ pub(crate) fn prepare(arguments: &Arguments, place: &Place<'_>) -> Startup {
     for argument in named {
         startup.add(path_of(argument), arguments);
     }
-    if !named.is_empty() {
-        return startup;
-    }
-    if arguments.creates {
+    if named.is_empty() && arguments.creates {
         startup.add(place.directory.to_owned(), arguments);
+    }
+    if !named.is_empty() || arguments.creates {
+        if startup.windows.is_empty() && !place.has_terminal {
+            // Nobody would learn of the failure without a window.
+            startup.windows.push(arguments.start_on(None));
+        }
         return startup;
     }
     // A directory without a repository is where the list of projects is wanted.
     let here = Repository::discover(place.directory)
         .ok()
         .filter(|_| !arguments.ignores_directory);
-    startup.windows.push(Start {
-        repository: here.map(|repository| repository.location().root().to_owned()),
-        activity: arguments.activity(),
-        selection: arguments.selection(),
-    });
+    let here = here.map(|repository| repository.location().root().to_owned());
+    startup.windows.push(arguments.start_on(here));
     startup
 }
 
@@ -72,11 +74,21 @@ impl Startup {
         if windows.any(|window| window.repository.as_ref() == Some(&root)) {
             return;
         }
-        self.windows.push(Start {
-            repository: Some(root),
-            activity: arguments.activity(),
-            selection: arguments.selection(),
-        });
+        self.windows.push(arguments.start_on(Some(root)));
+    }
+
+    /// What the first window says about the failures, if there are any.
+    pub(crate) fn problem(&self) -> Option<Problem> {
+        let title = match self.failures.len() {
+            0 => return None,
+            1 => "A repository could not be opened",
+            _ => "Some repositories could not be opened",
+        };
+        let reasons: Vec<_> = self.failures.iter().map(ToString::to_string).collect();
+        Some(Problem {
+            title: title.to_owned(),
+            text: reasons.join("\n"),
+        })
     }
 
     fn find(&mut self, path: &Path, creates: bool) -> GitResult<Repository> {

@@ -17,7 +17,7 @@ use gitgrs_git::CommitSummary;
 use gitgrs_history::{CommitRow, GraphRow, History};
 use gitgrs_settings::Column;
 use gitgrs_viewport::Rows;
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, ops::Range};
 
 mod columns;
 
@@ -130,7 +130,8 @@ impl CommitTable {
         };
         let ui = &inside(ui, rect);
         let mut graph = GraphWindow::default();
-        list.show(ui, &mut self.scroll, |ui, entry| {
+        let mut labelled = None;
+        let mut action = list.show(ui, &mut self.scroll, |ui, entry| {
             let row = CommitRow(entry.index);
             graph.load(contents.history, row, list.rows_on_screen());
             let Some(commit) = contents.history.commit(row) else {
@@ -139,26 +140,16 @@ impl CommitTable {
             entry.describe(&commit.subject);
             contents.paint_background(ui, entry);
             menu(Target::Commit(commit), &entry.response);
-            for (column, range) in &columns {
-                let left = rect.left() + range.start + PADDING;
-                let right = rect.left() + range.end;
-                let cell = Rect::from_x_y_ranges(left..=right, entry.rect.y_range());
-                if *column == Column::Subject {
-                    let cell = graph.paint(ui, cell, row);
-                    let rest = contents.paint_labels(
-                        ui,
-                        cell,
-                        entry,
-                        labels_of(&self.labels, commit),
-                        &mut menu,
-                    );
-                    contents.paint_subject(ui, rest, entry, commit);
-                } else {
-                    contents.paint_text(ui, cell, entry, *column, commit);
-                }
+            let labels = labels_of(&self.labels, commit);
+            if contents.paint_cells(ui, entry, &columns, &graph, labels, &mut menu) {
+                labelled = Some(entry.index);
             }
-        })
-        .into()
+        });
+        if labelled.is_some() {
+            ui.memory_mut(|memory| memory.request_focus(list.id));
+            action.selected = labelled.filter(|_| labelled != list.selected);
+        }
+        action.into()
     }
 }
 
@@ -188,6 +179,37 @@ impl Contents<'_> {
         ui.painter().rect_filled(entry.rect, 0.0, fill);
     }
 
+    /// Draw the columns of a row. Returns whether one of its labels was clicked.
+    fn paint_cells(
+        &self,
+        ui: &Ui,
+        entry: &Entry,
+        columns: &[(Column, Range<f32>)],
+        graph: &GraphWindow,
+        labels: &[Label],
+        menu: &mut impl FnMut(Target<'_>, &Response),
+    ) -> bool {
+        let row = CommitRow(entry.index);
+        let Some(commit) = self.history.commit(row) else {
+            return false;
+        };
+        let start = entry.rect.left();
+        let mut is_clicked = false;
+        for (column, range) in columns {
+            let across = start + range.start + PADDING..=start + range.end;
+            let cell = Rect::from_x_y_ranges(across, entry.rect.y_range());
+            if *column == Column::Subject {
+                let cell = graph.paint(ui, cell, row);
+                let (rest, is_label) = self.paint_labels(ui, cell, entry, labels, menu);
+                is_clicked |= is_label;
+                self.paint_subject(ui, rest, entry, commit);
+            } else {
+                self.paint_text(ui, cell, entry, *column, commit);
+            }
+        }
+        is_clicked
+    }
+
     fn ink(&self, entry: &Entry, colour: Color32) -> Color32 {
         if entry.is_selected {
             self.theme.ink.on_accent
@@ -196,7 +218,8 @@ impl Contents<'_> {
         }
     }
 
-    /// Draw the labels of a commit. Returns what they leave of the cell.
+    /// Draw the labels of a commit. Returns what they leave of the cell, and whether one of them
+    /// was clicked.
     fn paint_labels(
         &self,
         ui: &Ui,
@@ -204,13 +227,15 @@ impl Contents<'_> {
         entry: &Entry,
         labels: &[Label],
         menu: &mut impl FnMut(Target<'_>, &Response),
-    ) -> Rect {
+    ) -> (Rect, bool) {
         let id = entry.response.id;
         let (left, responses) = show_labels(ui, cell, id, labels, self.theme);
+        let mut is_clicked = false;
         for (label, response) in responses {
+            is_clicked |= response.clicked();
             menu(Target::Label(label), &response);
         }
-        cell.with_min_x(left + 2.0)
+        (cell.with_min_x(left + 2.0), is_clicked)
     }
 
     fn paint_text(

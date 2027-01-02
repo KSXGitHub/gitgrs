@@ -22,12 +22,16 @@ impl<Name: Into<BString>> From<Name> for NameDraft {
 }
 
 impl NameDraft {
+    pub(crate) fn is_changed(&self) -> bool {
+        let filled_in = self.filled_in.to_str_lossy();
+        self.text != filled_in && self.text.trim() != filled_in
+    }
+
     pub(crate) fn name(&self) -> BString {
-        let text = self.text.trim();
-        if text == self.filled_in.to_str_lossy() {
-            self.filled_in.clone()
+        if self.is_changed() {
+            self.text.trim().into()
         } else {
-            text.into()
+            self.filled_in.clone()
         }
     }
 }

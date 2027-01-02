@@ -17,7 +17,10 @@ fn fixture() -> Fixture {
 
 /// The subjects of the commits in a range, in alphabetical order.
 fn subjects(left: &str, right: &str, kind: RangeKind) -> Vec<String> {
-    let fixture = fixture();
+    subjects_in(&fixture(), left, right, kind)
+}
+
+fn subjects_in(fixture: &Fixture, left: &str, right: &str, kind: RangeKind) -> Vec<String> {
     let repository = Repository::open(fixture.path()).expect("open the repository");
     let range = Range {
         left: left.into(),
@@ -81,4 +84,21 @@ fn an_end_that_names_nothing_is_an_error() {
         kind: RangeKind::Difference,
     };
     assert!(repository.range(&range).is_err());
+}
+
+#[test]
+fn the_histories_of_a_shallow_clone_can_part_where_they_end() {
+    let source = fixture();
+    let clone = Fixture::empty_directory();
+    let address = format!("file://{}", source.path().display());
+    let arguments = ["clone", "--quiet", "--no-single-branch", "--depth=2"];
+    clone.git(arguments.into_iter().chain([&*address, "."]));
+    for (with_merge_bases, expected) in [
+        (false, &["on main", "on side"][..]),
+        (true, &["on main", "on side", "second"]),
+    ] {
+        let kind = RangeKind::Symmetric { with_merge_bases };
+        let found = subjects_in(&clone, "main", "origin/side", kind);
+        assert_eq!(found, expected);
+    }
 }

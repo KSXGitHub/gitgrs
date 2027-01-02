@@ -22,11 +22,20 @@ pub struct PasswordRequest {
     pub user: Option<String>,
     /// What an SSH server asks for, if it says so in its own words.
     pub question: Option<String>,
-    /// Whether the server refused what was given to an earlier request.
-    pub refused: bool,
+    /// Why the password that was given before is not enough, if there was one.
+    pub refusal: Option<PasswordRefusal>,
     /// Whether the credential helpers that git is configured with get a password that is
     /// [remembered](PasswordAnswer::is_remembered). They may keep it for good.
     pub has_helper: bool,
+}
+
+/// What a server has against a password.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PasswordRefusal {
+    /// It is not the password of the user.
+    Wrong,
+    /// The server knows it, and does not allow with it what was asked for.
+    NotAllowed,
 }
 
 /// What the user gave for a server.

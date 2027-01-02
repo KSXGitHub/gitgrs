@@ -1,3 +1,4 @@
+use super::seen::Seen;
 use gitgrs_git::{GitError, GitResult, Range, Repository, WalkEnds, WalkRequest};
 use gitgrs_history::{History, HistoryEvent, HistoryRequest, load};
 use gitgrs_worker::{JobFailure, Spawner, Stream};
@@ -13,8 +14,18 @@ pub(crate) struct Loader {
 
 struct Job {
     events: Stream<HistoryEvent, GitError>,
-    /// Whether the commits on screen are from before this job.
-    is_outdated: bool,
+    /// What takes the place of the commits on screen, which are from before this job.
+    fresh: Option<History>,
+    change: Change,
+}
+
+/// What another list is to the one on screen.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Change {
+    /// It is about something else, and is shown as soon as it has a commit.
+    Other,
+    /// It is the same list at a later time, and waits until it has what the user sees.
+    Later,
 }
 
 /// What a [`Loader`] has done since it was last asked.
@@ -45,7 +56,7 @@ fn narrow(
 }
 
 impl Loader {
-    /// Load another list. The commits on screen stay until the first new ones are there.
+    /// Load another list. The commits on screen stay until it can be shown.
     ///
     /// A range takes the place of the tips of the request.
     pub(crate) fn start(
@@ -54,14 +65,22 @@ impl Loader {
         repository: Repository,
         request: HistoryRequest,
         range: Option<Range>,
+        change: Change,
     ) {
         self.examined = 0;
+        let is_replaced_by_other = |job: &Job| job.fresh.is_some() && job.change == Change::Other;
+        let change = match &self.job {
+            // What is on screen is about something else even now.
+            Some(job) if is_replaced_by_other(job) => Change::Other,
+            _ => change,
+        };
         self.job = Some(Job {
             events: spawner.stream(move |cancel, outbox| {
                 let request = narrow(&repository, request, range)?;
                 load(&repository, &request, cancel, |event| outbox.send(event))
             }),
-            is_outdated: true,
+            fresh: Some(History::default()),
+            change,
         });
     }
 
@@ -77,7 +96,8 @@ impl Loader {
         self.examined
     }
 
-    pub(crate) fn poll(&mut self) -> Progress {
+    /// Take over what the job has found. `seen` is what the user has on screen.
+    pub(crate) fn poll(&mut self, seen: &Seen) -> Progress {
         let mut progress = Progress::default();
         let Some(job) = &mut self.job else {
             return progress;
@@ -85,24 +105,24 @@ impl Loader {
         for event in job.events.drain() {
             match event {
                 HistoryEvent::Chunk(chunk) => {
-                    if job.is_outdated {
-                        self.shown = History::default();
-                        progress.is_replaced = true;
-                    }
-                    job.is_outdated = false;
-                    self.shown.push(chunk);
+                    job.fresh.as_mut().unwrap_or(&mut self.shown).push(chunk);
                     progress.has_grown = true;
                 }
                 HistoryEvent::Examined(count) => self.examined = count,
-                HistoryEvent::Restarted => job.is_outdated = true,
+                HistoryEvent::Restarted => job.fresh = Some(History::default()),
             }
         }
         progress.end = job.events.poll_end();
+        let is_ready = |fresh: &mut History| {
+            let has_enough = job.change == Change::Other || seen.fits_in(fresh);
+            progress.end.is_some() || (fresh.row_count() > 0 && has_enough)
+        };
+        if let Some(fresh) = job.fresh.take_if(is_ready) {
+            self.shown = fresh;
+            progress.is_replaced = true;
+        }
+        progress.has_grown &= job.fresh.is_none();
         if progress.end.is_some() {
-            if job.is_outdated {
-                self.shown = History::default();
-                progress.is_replaced = true;
-            }
             self.job = None;
         }
         progress

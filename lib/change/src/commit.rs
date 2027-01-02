@@ -1,5 +1,5 @@
 pub(crate) use initial_message::message_of;
-pub use initial_message::{InitialMessage, initial_message};
+pub use initial_message::{InitialMessage, TemplateFailure, initial_message};
 
 use crate::{
     ChangeError, ChangeResult, HookCall, HookName, HookOutcome, Unfinished,

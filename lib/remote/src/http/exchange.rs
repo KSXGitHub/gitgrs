@@ -135,15 +135,13 @@ impl Exchange {
     }
 
     /// A request whose body is too long to be kept, and so can be sent once. An
-    /// empty message goes ahead of it to find out which password the server takes.
+    /// empty message goes ahead of it to find out which password the server takes for it.
     pub(super) fn streaming_post(
         &mut self,
         url: &str,
         headers: &Headers,
     ) -> RemoteResult<StreamingPost> {
-        if !self.login.as_ref().is_some_and(|login| login.is_accepted) {
-            self.post(url, headers, EMPTY_MESSAGE)?;
-        }
+        self.post(url, headers, EMPTY_MESSAGE)?;
         Ok(StreamingPost {
             agent: self.agent.clone(),
             failures: self.failures.clone(),
@@ -189,10 +187,11 @@ impl Exchange {
             let request = self.prepare(method, url, headers)?;
             let outcome = self.agent.run(request.map(|()| body));
             let response = outcome.map_err(|error| explain(&self.failures, url, error))?;
-            if response.status() != StatusCode::UNAUTHORIZED {
-                return Ok(response);
+            match response.status() {
+                StatusCode::UNAUTHORIZED => self.next_offer()?,
+                StatusCode::FORBIDDEN if self.ask_for_another()? => {}
+                _ => return Ok(response),
             }
-            self.next_offer()?;
         }
     }
 
@@ -204,6 +203,23 @@ impl Exchange {
             login.accept(&self.session)?;
         }
         Ok(answer)
+    }
+
+    /// Ask the user for another password if the server does not allow the account of this one
+    /// to do what is asked of it. Returns whether there is one.
+    ///
+    /// The old password stays where it is kept, because it may be right for everything else.
+    fn ask_for_another(&mut self) -> RemoteResult<bool> {
+        let Some(login) = &mut self.login else {
+            return Ok(false);
+        };
+        let another = login.passwords.after_denial(&self.session, &login.offer)?;
+        let is_another = another.is_some();
+        if let Some(offer) = another {
+            login.offer = offer;
+            login.is_accepted = false;
+        }
+        Ok(is_another)
     }
 
     fn next_offer(&mut self) -> RemoteResult<()> {
