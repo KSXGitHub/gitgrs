@@ -96,6 +96,21 @@ fn a_changed_line_ending_is_told() {
     assert_eq!(remarks.len(), 1, "{:?}", stage.texts());
 }
 
+/// The lines themselves look the same.
+#[test]
+fn a_difference_that_cannot_be_seen_is_told() {
+    let fixture = Fixture::new();
+    fixture.commit_file("file", "one two\nend\n", "Begin");
+    fixture.commit_file("file", "one\u{a0}two\nend \n", "Change");
+    let mut stage = Stage::open(&fixture);
+    stage.wait_for("end");
+    let count = |remark| stage.find_all(remark).len();
+    assert_eq!(count("no-break space"), 1, "{:?}", stage.texts());
+    // One in the old version of the first line, and one in the new version of the second.
+    let spaces = stage.texts().into_iter().filter(|text| *text == "space");
+    assert_eq!(spaces.count(), 2, "{:?}", stage.texts());
+}
+
 /// How many pixels of a colour are above the first and the second word of a line.
 fn count_above(stage: &Stage, line: &str, colour: Color32) -> [usize; 2] {
     let above = stage.find(line).translate(vec2(0.0, -8.0));

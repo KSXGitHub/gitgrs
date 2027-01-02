@@ -8,6 +8,7 @@ use crate::{
 use egui::{Align2, Color32, Painter, Rect, Stroke, Vec2, pos2};
 use gitgrs_diff::{Arrangement, Ending, Folding, Layout, Line, Row, Version, changed_part};
 use gitgrs_highlight::Span;
+use gitgrs_text::hidden_difference;
 use std::{borrow::Cow, sync::Arc};
 
 /// The rows of one column of a diff.
@@ -24,6 +25,14 @@ pub(crate) enum Side {
     Both,
     /// One of two columns.
     Only(Version),
+}
+
+/// A line before and after a change.
+struct Replaced<'rows> {
+    /// Which of them a row shows.
+    version: Version,
+    old: Cow<'rows, str>,
+    new: Cow<'rows, str>,
 }
 
 /// The first row of some unchanged lines that can be hidden.
@@ -148,8 +157,8 @@ impl DiffRows {
         count.to_string().len().max(3)
     }
 
-    /// The bytes of a changed line that differ from the line it took the place of.
-    fn part(&self, row: RowIndex) -> Option<std::ops::Range<usize>> {
+    /// What a changed line says, and the line in the other version that it took the place of.
+    fn counterparts(&self, row: RowIndex) -> Option<Replaced<'_>> {
         let (version, line) = self.line_in(row, self.side)?;
         let Row::Changed { block, .. } = self.layout.row(row.0)? else {
             return None;
@@ -164,13 +173,30 @@ impl DiffRows {
             Version::Old => line.0.checked_sub(block.old.start.0)?,
             Version::New => line.0.checked_sub(block.new.start.0)?,
         };
-        let old = of(Version::Old, block.old.at(offset))?;
-        let new = of(Version::New, block.new.at(offset))?;
+        Some(Replaced {
+            version,
+            old: of(Version::Old, block.old.at(offset))?,
+            new: of(Version::New, block.new.at(offset))?,
+        })
+    }
+
+    /// The bytes of a changed line that differ from the line it took the place of.
+    fn part(&self, row: RowIndex) -> Option<std::ops::Range<usize>> {
+        let Replaced { version, old, new } = self.counterparts(row)?;
         let (old, new) = changed_part(&old, &new)?;
         Some(match version {
             Version::Old => old,
             Version::New => new,
         })
+    }
+
+    /// What is different about a changed line that looks like the one it took the place of.
+    fn hidden_difference(&self, row: RowIndex) -> Option<String> {
+        let Replaced { version, old, new } = self.counterparts(row)?;
+        match version {
+            Version::Old => hidden_difference(&old, &new),
+            Version::New => hidden_difference(&new, &old),
+        }
     }
 }
 
@@ -265,7 +291,7 @@ impl DiffStyle<'_> {
         match ending {
             Ending::Missing => Some("no newline at the end".into()),
             Ending::CrLf if is_changed => Some("CRLF".into()),
-            Ending::CrLf | Ending::Lf => None,
+            Ending::CrLf | Ending::Lf => self.rows.hidden_difference(row).map(Cow::Owned),
         }
     }
 }

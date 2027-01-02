@@ -30,10 +30,13 @@ fn what_would_hide_something_is_shown() {
     let expected = [
         ("a", 0, Kind::Letters),
         ("\u{202e}", 1, Kind::Control),
-        ("b", 2, Kind::Letters),
-        ("\u{1b}", 3, Kind::Control),
+        ("b", 3, Kind::Letters),
+        ("\u{1b}", 4, Kind::Control),
+        ("\u{200b}", 5, Kind::Control),
+        ("\u{feff}", 7, Kind::Control),
+        ("c", 9, Kind::Letters),
     ];
-    assert_eq!(outline("a\u{202e}b\u{1b}"), expected);
+    assert_eq!(outline("a\u{202e}b\u{1b}\u{200b}\u{feff}c"), expected);
 }
 
 /// A tab is as wide as the columns say, and not as the font says.
@@ -56,9 +59,9 @@ fn a_word_that_is_read_from_right_to_left_is_drawn_as_a_whole() {
     let expected = [
         ("a (", 0, Kind::Letters, None),
         ("עב", 3, Kind::Letters, Some(2)),
-        ("\u{202e}", 5, Kind::Control, Some(1)),
-        ("שלום", 7, Kind::Letters, Some(4)),
-        (") b", 11, Kind::Letters, None),
+        ("\u{202e}", 5, Kind::Control, Some(2)),
+        ("שלום", 8, Kind::Letters, Some(4)),
+        (") b", 12, Kind::Letters, None),
     ];
     assert_eq!(runs.collect::<Vec<_>>(), expected);
 }

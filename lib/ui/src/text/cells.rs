@@ -1,4 +1,5 @@
 use gitgrs_settings::TabWidth;
+use gitgrs_text::is_hidden;
 use std::ops::Range;
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
@@ -30,6 +31,14 @@ impl Cell {
     }
 }
 
+/// What is drawn for a character that shows as nothing or moves others, so that nobody can hide
+/// something behind it.
+pub(super) fn code_of(grapheme: &str) -> Option<String> {
+    let first = grapheme.chars().next()?;
+    let is_hidden = first != '\t' && is_hidden(first);
+    is_hidden.then(|| format!("{:X}", u32::from(first)))
+}
+
 fn is_plain(byte: u8) -> bool {
     matches!(byte, b' '..=b'~')
 }
@@ -58,7 +67,11 @@ fn cells_from(
                 let over = column.0.checked_rem(tab).unwrap_or_default();
                 tab.saturating_sub(over).max(1)
             }
-            _ => grapheme.width().max(1),
+            _ => match code_of(grapheme) {
+                // Its digits are half as wide as letters.
+                Some(code) => code.len().div_ceil(2),
+                None => grapheme.width().max(1),
+            },
         };
         let cell = Cell {
             start,

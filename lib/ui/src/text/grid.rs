@@ -1,9 +1,9 @@
 use super::{
-    cells::{Cell, Column, cells_in},
+    cells::{Cell, Column, cells_in, code_of},
     legible::legible,
     order::Order,
 };
-use crate::bidi::{has_rtl, is_control, mirrored};
+use crate::bidi::{has_rtl, mirrored};
 use egui::{
     Color32, FontId, Painter, Pos2, Vec2,
     text::{LayoutJob, TextFormat, TextWrapping},
@@ -58,8 +58,7 @@ enum Kind {
     /// A letter that is two columns wide. Each is drawn on its own, because the font it
     /// comes from may make it wider or narrower.
     Wide,
-    /// A letter that moves others or draws nothing. It is drawn as a sign, so that nobody
-    /// can hide something behind it.
+    /// A letter that is drawn as its code.
     Control,
     Blank,
 }
@@ -69,7 +68,7 @@ impl Kind {
         let rest = text.get(cell.start..).unwrap_or_default();
         match rest.chars().next() {
             Some('\t' | ' ') | None => Self::Blank,
-            Some(letter) if letter.is_control() || is_control(letter) => Self::Control,
+            Some(_) if code_of(rest).is_some() => Self::Control,
             Some(_) if cell.width > 1 => Self::Wide,
             Some(_) => Self::Letters,
         }
@@ -223,7 +222,7 @@ impl Grid {
     /// What is drawn for a run.
     fn job(&self, run: &Run, part: &str, colouring: Colouring<'_>) -> LayoutJob {
         if run.kind == Kind::Control {
-            let sign = format!("{:X}", part.chars().next().map(u32::from).unwrap_or(0));
+            let sign = code_of(part).unwrap_or_default();
             let font = FontId::monospace(self.font.size * 0.5);
             return LayoutJob::simple_singleline(sign, font, Color32::from_rgb(230, 97, 0));
         }
