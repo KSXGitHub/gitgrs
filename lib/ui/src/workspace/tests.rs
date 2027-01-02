@@ -5,7 +5,7 @@ use gitgrs_fixture::Fixture;
 use gitgrs_git::{RefName, Repository};
 use gitgrs_settings::{Activity, DefaultSelection};
 use pretty_assertions::assert_eq;
-use std::{thread, time::Duration};
+use std::{fs, thread, time::Duration};
 
 #[test]
 fn what_another_program_does_is_shown() {
@@ -135,8 +135,13 @@ fn a_reload_leaves_the_original_of_a_copied_worktree_alone() {
     stage.key(Modifiers::COMMAND, Key::D);
     stage.wait_for("Discard");
     stage.click_last("Discard");
+    // For a moment there is no file at the path of one that is replaced.
+    let holds = |path: &str, text: &str| {
+        let content = fs::read_to_string(fixture.join(path));
+        content.is_ok_and(|content| content == text)
+    };
     stage.wait_until("the discarded change", |_| {
-        fixture.read("copy/a.txt") == b"one\n" || fixture.read("original/a.txt") != b"precious\n"
+        holds("copy/a.txt", "one\n") || holds("original/a.txt", "one\n")
     });
     assert_eq!(fixture.read("original/a.txt"), b"precious\n");
     let address = stage.app.repository();
