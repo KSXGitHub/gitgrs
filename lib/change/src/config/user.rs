@@ -1,6 +1,7 @@
 use super::{edit, lock_error};
 use crate::ChangeResult;
-use bstr::{BStr, BString};
+use bstr::{BStr, BString, ByteSlice, ByteVec};
+use gitgrs_host::{EnvVar, Host};
 use gix::{
     config::{
         File, Source,
@@ -66,6 +67,37 @@ impl UserConfig {
         Ok(values)
     }
 
+    /// Whether an author or a committer would have no name or no e-mail address outside of a
+    /// repository.
+    pub fn lacks_identity(&self) -> ChangeResult<bool> {
+        self.lacks_identity_on::<Host>()
+    }
+
+    fn lacks_identity_on<Sys: EnvVar>(&self) -> ChangeResult<bool> {
+        let [name, email] = self.values(["user.name", "user.email"])?;
+        let email = email.or_else(|| variable::<Sys>("EMAIL"));
+        let own = self.values([
+            "author.name",
+            "committer.name",
+            "author.email",
+            "committer.email",
+        ])?;
+        let variables = [
+            "GIT_AUTHOR_NAME",
+            "GIT_COMMITTER_NAME",
+            "GIT_AUTHOR_EMAIL",
+            "GIT_COMMITTER_EMAIL",
+        ]
+        .map(variable::<Sys>);
+        let shared = [&name, &name, &email, &email];
+        let mut parts = variables.iter().zip(&own).zip(shared);
+        // A blank value is not passed over. Git refuses it as a name.
+        Ok(parts.any(|((variable, own), shared)| {
+            let part = variable.as_ref().or(own.as_ref()).or(shared.as_ref());
+            part.map(|part| part.trim()).is_none_or(<[u8]>::is_empty)
+        }))
+    }
+
     /// Set some keys, or delete those whose value is blank. Either all of them change or none.
     pub fn set(&self, values: &[(&str, &BStr)]) -> ChangeResult<()> {
         let file_error = |source: io::Error| crate::ChangeError::File {
@@ -97,6 +129,11 @@ impl UserConfig {
         lock.commit().map_err(|error| file_error(error.error))?;
         Ok(())
     }
+}
+
+fn variable<Sys: EnvVar>(name: &str) -> Option<BString> {
+    let value = Vec::from_os_string(Sys::var_os(name)?).ok()?;
+    Some(value.into())
 }
 
 /// Read a file and those that it includes.

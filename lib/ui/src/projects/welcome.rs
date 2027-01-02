@@ -29,10 +29,8 @@ impl Welcome {
     fn poll(&mut self, env: &Env<'_>) {
         if self.job.is_none() && self.lacks_identity.is_none() {
             let user = Arc::clone(env.user);
-            self.job = Some(env.spawner.spawn(move |_, _| {
-                let values = user.config()?.values(["user.name", "user.email"])?;
-                Ok(values.iter().any(Option::is_none))
-            }));
+            let job = move |_: &_, _: &_| user.config()?.lacks_identity();
+            self.job = Some(env.spawner.spawn(job));
         }
         if let Some(result) = self.job.as_mut().and_then(Task::poll) {
             self.job = None;

@@ -2,8 +2,10 @@ use super::UserConfig;
 use crate::ChangeError;
 use bstr::ByteSlice;
 use gitgrs_fixture::Fixture;
+use gitgrs_host::EnvVar;
 use pretty_assertions::assert_eq;
 use std::{
+    ffi::OsString,
     fs,
     os::unix::fs::{PermissionsExt, symlink},
 };
@@ -108,4 +110,116 @@ fn a_file_that_cannot_be_changed_is_left_alone() {
         matches!(&outcome, Err(ChangeError::ConfigLocked(path)) if path.ends_with("config.lock")),
         "{outcome:?}",
     );
+}
+
+/// The value of a variable in an environment that has no others.
+fn find(variables: &[(&str, &str)], name: &str) -> Option<OsString> {
+    let found = variables.iter().find(|(variable, _)| *variable == name);
+    found.map(|(_, value)| value.into())
+}
+
+fn lacks_identity<Sys: EnvVar>(text: &str) -> bool {
+    let home = Fixture::empty_directory();
+    home.write("config", text);
+    let config = UserConfig::at(home.join("config"));
+    config.lacks_identity_on::<Sys>().unwrap()
+}
+
+const USER: &str = "[user]\n\tname = A\n\temail = a@example.com\n";
+
+#[test]
+fn both_roles_need_a_name_and_an_address() {
+    struct Empty;
+    impl EnvVar for Empty {
+        fn var_os(_: &str) -> Option<OsString> {
+            None
+        }
+    }
+    for (text, is_lacking) in [
+        ("", true),
+        ("[user]\n\tname = A\n", true),
+        ("[user]\n\tname =\n\temail = a@example.com\n", true),
+        ("[author]\n\tname = A\n\temail = a@example.com\n", true),
+        (
+            "[user]\n\temail = a@b\n[author]\n\tname = A\n[committer]\n\tname = C\n",
+            false,
+        ),
+        (USER, false),
+    ] {
+        assert_eq!(lacks_identity::<Empty>(text), is_lacking, "{text}");
+    }
+}
+
+#[test]
+fn the_environment_can_name_the_user() {
+    struct Names;
+    impl EnvVar for Names {
+        fn var_os(name: &str) -> Option<OsString> {
+            find(
+                &[("GIT_AUTHOR_NAME", "A"), ("GIT_COMMITTER_NAME", "C")],
+                name,
+            )
+        }
+    }
+    struct NamesAndAddress;
+    impl EnvVar for NamesAndAddress {
+        fn var_os(name: &str) -> Option<OsString> {
+            find(
+                &[
+                    ("GIT_AUTHOR_NAME", "A"),
+                    ("GIT_COMMITTER_NAME", "C"),
+                    ("EMAIL", "a@example.com"),
+                ],
+                name,
+            )
+        }
+    }
+    assert!(lacks_identity::<Names>(""));
+    assert!(!lacks_identity::<Names>("[user]\n\temail = a@b\n"));
+    assert!(!lacks_identity::<NamesAndAddress>(""));
+}
+
+#[test]
+fn an_author_of_the_environment_is_no_committer() {
+    struct Author;
+    impl EnvVar for Author {
+        fn var_os(name: &str) -> Option<OsString> {
+            find(
+                &[
+                    ("GIT_AUTHOR_NAME", "A"),
+                    ("GIT_AUTHOR_EMAIL", "a@example.com"),
+                ],
+                name,
+            )
+        }
+    }
+    struct Everything;
+    impl EnvVar for Everything {
+        fn var_os(name: &str) -> Option<OsString> {
+            find(
+                &[
+                    ("GIT_AUTHOR_NAME", "A"),
+                    ("GIT_AUTHOR_EMAIL", "a@example.com"),
+                    ("GIT_COMMITTER_NAME", "C"),
+                    ("GIT_COMMITTER_EMAIL", "c@example.com"),
+                ],
+                name,
+            )
+        }
+    }
+    assert!(lacks_identity::<Author>(""));
+    assert!(!lacks_identity::<Author>(USER));
+    assert!(!lacks_identity::<Everything>(""));
+}
+
+/// As for git, which refuses to commit with it.
+#[test]
+fn a_blank_name_of_the_environment_goes_before_the_configured_one() {
+    struct Blank;
+    impl EnvVar for Blank {
+        fn var_os(name: &str) -> Option<OsString> {
+            find(&[("GIT_COMMITTER_NAME", " ")], name)
+        }
+    }
+    assert!(lacks_identity::<Blank>(USER));
 }
