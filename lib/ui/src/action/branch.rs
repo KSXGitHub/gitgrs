@@ -1,4 +1,4 @@
-use super::{because, checkout::checkout, job::in_form};
+use super::{because, checkout::checkout, job::in_form, menu::show_lines};
 use crate::{
     dialog::{FIRST_FIELD, Form, FormDialog, NameDraft, Question, Readiness, text_field},
     env::{Effect, Env},
@@ -204,16 +204,19 @@ pub(super) fn ref_field(
     ui.label(label);
     let field = ComboBox::from_id_salt(label)
         .width(ui.available_width())
-        .height(320.0)
+        // The list inside scrolls by itself.
+        .height(f32::INFINITY)
         .selected_text(name(chosen));
     field.show_ui(ui, |ui| {
         if let Some(none) = none {
             ui.selectable_value(chosen, None, none);
         }
-        for choice in choices {
-            let label = choice.short().to_string();
-            ui.selectable_value(chosen, Some(choice.clone()), label);
-        }
+        show_lines(ui, choices, RefName::short, |ui, label, choice| {
+            let is_chosen = chosen.as_ref() == Some(choice);
+            if ui.selectable_label(is_chosen, label).clicked() {
+                *chosen = Some(choice.clone());
+            }
+        });
     });
 }
 

@@ -100,3 +100,52 @@ fn the_arrow_keys_go_through_a_long_menu() {
     stage.key(Modifiers::NONE, Key::Enter);
     stage.wait_for("“feature” already has all of “v001”.");
 }
+
+/// A fixture with many branches of a remote on the first commit, and the window with the list of
+/// them for the upstream of `feature`.
+fn with_open_field() -> (Fixture, Stage) {
+    let fixture = fixture();
+    let commit = fixture.git(["rev-parse", "main~"]);
+    let lines = (0..TAGS).map(|number| format!("{commit} refs/remotes/origin/topic{number:03}\n"));
+    let header = "# pack-refs with: peeled fully-peeled sorted \n";
+    fixture.write(
+        ".git/packed-refs",
+        format!("{header}{}", lines.collect::<String>()),
+    );
+    let refspec = "+refs/heads/*:refs/remotes/origin/*";
+    fixture.git(["config", "remote.origin.fetch", refspec]);
+    fixture.git(["config", "remote.origin.url", "/nowhere"]);
+    let mut stage = opened(&fixture);
+    choose_in_sidebar(&mut stage, "feature", "Set upstream branch…");
+    stage.wait_for("Remote branch");
+    // The dialog has its place now.
+    stage.frame();
+    let label = stage.find("Remote branch").left_bottom();
+    stage.click_at(label + egui::vec2(60.0, 20.0));
+    stage.wait_for("origin/topic005");
+    (fixture, stage)
+}
+
+#[test]
+fn a_field_lays_out_only_the_refs_on_screen() {
+    let (_fixture, stage) = with_open_field();
+    stage.picture("upstream-field");
+    assert_few_widgets(&stage);
+}
+
+#[test]
+fn a_field_scrolls_to_its_last_ref() {
+    let (fixture, mut stage) = with_open_field();
+    let inside = stage.find("origin/topic005").center();
+    stage.send(Event::PointerMoved(inside));
+    stage.scroll_at(inside, -1e6);
+    stage.wait_for("origin/topic999");
+    stage.click("origin/topic999");
+    stage.frame();
+    assert!(!stage.shows("origin/topic998"));
+    stage.click("Set upstream");
+    stage.wait_until("the upstream", |_| {
+        let upstream = ["for-each-ref", "--format=%(upstream)", "refs/heads/feature"];
+        fixture.git(upstream) == "refs/remotes/origin/topic999"
+    });
+}
