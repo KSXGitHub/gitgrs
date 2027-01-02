@@ -73,6 +73,26 @@ fn an_included_file_is_read() {
     assert_eq!(values(&config), [Some("A".to_owned()), None]);
 }
 
+/// Somebody with a name in the XDG directory can have a file in the home directory as well.
+#[test]
+fn a_value_of_an_earlier_file_counts_until_the_last_one_has_another() {
+    let home = Fixture::empty_directory();
+    home.write("xdg", "[user]\n\tname = X\n\temail = x@example.com\n");
+    home.write(
+        "last",
+        "[safe]\n\tdirectory = *\n[user]\n\temail = y@example.com\n",
+    );
+    let config = UserConfig {
+        file: home.join("last"),
+        before: vec![home.join("missing"), home.join("xdg")],
+    };
+    let both = |name: &str, email: &str| [name, email].map(|value| Some(value.to_owned()));
+    assert_eq!(values(&config), both("X", "y@example.com"));
+    set(&config, "Z", "").unwrap();
+    assert_eq!(values(&config), both("Z", "x@example.com"));
+    assert!(home.read("xdg").contains_str("name = X"));
+}
+
 #[test]
 fn a_file_that_cannot_be_changed_is_left_alone() {
     let home = Fixture::empty_directory();
