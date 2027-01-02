@@ -26,6 +26,7 @@ use presenter::Presenter;
 use rustix::event::{PollFd, PollFlags};
 use std::{
     collections::VecDeque,
+    sync::Arc,
     time::{Duration, Instant},
 };
 use surface::Surface;
@@ -76,7 +77,7 @@ impl<'display> X11Window<'display> {
         watch_keyboard(display)?;
         watch_scrolling(display, window)?;
         let refresh_rate = watch_refresh_rate(display)?;
-        let layouts = Box::new(keyboard_layouts(display));
+        let layouts = Arc::new(keyboard_layouts(display));
         let input_method = options.environment.input_method.clone();
         Ok(Self {
             display,

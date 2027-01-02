@@ -1,0 +1,136 @@
+//! The devices of a user.
+
+use super::{
+    State,
+    keyboard::Keyboard,
+    outputs::GlobalName,
+    pointer::{Cursor, Pointer},
+    serial::Serial,
+};
+use crate::window_system::{InputEvent, WindowEvent};
+use wayland_client::{
+    Connection, Dispatch, Proxy, QueueHandle, WEnum,
+    protocol::{
+        wl_registry::WlRegistry,
+        wl_seat::{self, Capability, WlSeat},
+    },
+};
+
+/// The newest version that is made use of.
+const VERSION: u32 = 9;
+
+/// The devices of the first user. A computer with two users who share a screen has more.
+#[derive(Default)]
+pub(super) struct Seat {
+    seat: Option<(GlobalName, WlSeat)>,
+    pub(super) pointer: Option<Pointer>,
+    pub(super) keyboard: Option<Keyboard>,
+    /// The last press of a button, which lets the compositor take over a drag.
+    last_press: Option<Serial>,
+}
+
+impl Seat {
+    pub(super) fn add(
+        &mut self,
+        registry: &WlRegistry,
+        name: GlobalName,
+        version: u32,
+        queue: &QueueHandle<State>,
+    ) {
+        self.seat
+            .get_or_insert_with(|| (name, registry.bind(name.0, version.min(VERSION), queue, ())));
+    }
+
+    pub(super) fn is(&self, name: GlobalName) -> bool {
+        self.seat.as_ref().is_some_and(|(seat, _)| *seat == name)
+    }
+
+    /// What a request needs that hands a drag over. `None` before the first press.
+    pub(super) fn drag(&self) -> Option<(&WlSeat, Serial)> {
+        let (_, seat) = self.seat.as_ref()?;
+        Some((seat, self.last_press?))
+    }
+
+    pub(super) fn note_press(&mut self, serial: Serial) {
+        self.last_press = Some(serial);
+    }
+}
+
+impl State {
+    /// Forget the devices of a user who is gone.
+    pub(super) fn remove_seat(&mut self) {
+        self.remove_pointer();
+        self.remove_keyboard();
+        if let Some((_, seat)) = std::mem::take(&mut self.seat).seat
+            && seat.version() >= 5
+        {
+            seat.release();
+        }
+    }
+
+    fn remove_pointer(&mut self) {
+        if let Some(mut pointer) = self.seat.pointer.take() {
+            self.events.extend(pointer.leave().map(WindowEvent::Input));
+            pointer.release();
+        }
+    }
+
+    fn remove_keyboard(&mut self) {
+        if let Some(keyboard) = self.seat.keyboard.take() {
+            keyboard.release();
+            self.update_focus();
+        }
+    }
+
+    pub(super) fn push_input(&mut self, event: InputEvent) {
+        self.events.push_back(WindowEvent::Input(event));
+    }
+
+    /// Follow the focus, which the compositor tells in two ways. Without a keyboard, the
+    /// window that looks active has it.
+    pub(super) fn update_focus(&mut self) {
+        let is_focused = match &self.seat.keyboard {
+            Some(keyboard) => keyboard.is_focused(),
+            None => self.surface.states().is_active,
+        };
+        if is_focused != self.is_focused {
+            self.is_focused = is_focused;
+            self.events.push_back(WindowEvent::FocusChanged(is_focused));
+        }
+    }
+}
+
+impl Dispatch<WlSeat, ()> for State {
+    fn event(
+        state: &mut Self,
+        seat: &WlSeat,
+        event: wl_seat::Event,
+        (): &(),
+        _: &Connection,
+        queue: &QueueHandle<Self>,
+    ) {
+        let wl_seat::Event::Capabilities {
+            capabilities: WEnum::Value(capabilities),
+        } = event
+        else {
+            return;
+        };
+        match capabilities.contains(Capability::Pointer) {
+            true if state.seat.pointer.is_none() => {
+                let pointer = seat.get_pointer(queue, ());
+                let cursor = Cursor::new(state.globals.cursors.as_ref(), &pointer, queue);
+                state.seat.pointer = Some(Pointer::new(pointer, cursor));
+            }
+            true => {}
+            false => state.remove_pointer(),
+        }
+        match capabilities.contains(Capability::Keyboard) {
+            true if state.seat.keyboard.is_none() => {
+                state.seat.keyboard = Some(Keyboard::new(seat.get_keyboard(queue, ())));
+                state.update_focus();
+            }
+            true => {}
+            false => state.remove_keyboard(),
+        }
+    }
+}

@@ -66,7 +66,7 @@ impl Input {
     /// Returns what the user wants to paste, if anything.
     pub(crate) fn handle(&mut self, event: InputEvent) -> Option<Paste> {
         match event {
-            InputEvent::LayoutsChanged(layouts) => self.keyboard.set_layouts(*layouts),
+            InputEvent::LayoutsChanged(layouts) => self.keyboard.set_layouts(layouts),
             InputEvent::ModifiersChanged(modifiers) => self.hold_modifiers(modifiers),
             InputEvent::KeyPressed(state) => return self.key_pressed(state),
             InputEvent::KeyReleased(state) => self.key_released(state),

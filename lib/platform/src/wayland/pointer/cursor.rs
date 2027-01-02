@@ -1,0 +1,106 @@
+use crate::wayland::{State, serial::Serial};
+use egui::CursorIcon;
+use wayland_client::{QueueHandle, delegate_noop, protocol::wl_pointer::WlPointer};
+use wayland_protocols::wp::cursor_shape::v1::client::{
+    wp_cursor_shape_device_v1::{Shape, WpCursorShapeDeviceV1},
+    wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
+};
+
+/// The shape of the pointer over the window.
+pub(crate) struct Cursor {
+    /// `None` where the compositor does not draw the shapes itself.
+    device: Option<WpCursorShapeDeviceV1>,
+    icon: CursorIcon,
+    /// The event with which the pointer came into the window. `None` while it is outside.
+    entered: Option<Serial>,
+}
+
+impl Cursor {
+    pub(in crate::wayland) fn new(
+        manager: Option<&WpCursorShapeManagerV1>,
+        pointer: &WlPointer,
+        queue: &QueueHandle<State>,
+    ) -> Self {
+        Self {
+            device: manager.map(|manager| manager.get_pointer(pointer, queue, ())),
+            icon: CursorIcon::Default,
+            entered: None,
+        }
+    }
+
+    pub(super) fn release(&self) {
+        self.device.iter().for_each(WpCursorShapeDeviceV1::destroy);
+    }
+
+    /// The pointer has no shape until the window gives it one.
+    pub(super) fn entered(&mut self, serial: Serial, pointer: &WlPointer) {
+        self.entered = Some(serial);
+        self.draw(pointer);
+    }
+
+    pub(super) fn left(&mut self) {
+        self.entered = None;
+    }
+
+    pub(super) fn show(&mut self, icon: CursorIcon, pointer: &WlPointer) {
+        if icon != self.icon {
+            self.icon = icon;
+            self.draw(pointer);
+        }
+    }
+
+    fn draw(&self, pointer: &WlPointer) {
+        let Some(Serial(serial)) = self.entered else {
+            return;
+        };
+        match (shape(self.icon), &self.device) {
+            (None, _) => pointer.set_cursor(serial, None, 0, 0),
+            (Some(shape), Some(device)) => device.set_shape(serial, shape),
+            (Some(_), None) => {}
+        }
+    }
+}
+
+/// `None` for no cursor at all.
+fn shape(icon: CursorIcon) -> Option<Shape> {
+    Some(match icon {
+        CursorIcon::None => return None,
+        CursorIcon::Default => Shape::Default,
+        CursorIcon::ContextMenu => Shape::ContextMenu,
+        CursorIcon::Help => Shape::Help,
+        CursorIcon::PointingHand => Shape::Pointer,
+        CursorIcon::Progress => Shape::Progress,
+        CursorIcon::Wait => Shape::Wait,
+        CursorIcon::Cell => Shape::Cell,
+        CursorIcon::Crosshair => Shape::Crosshair,
+        CursorIcon::Text => Shape::Text,
+        CursorIcon::VerticalText => Shape::VerticalText,
+        CursorIcon::Alias => Shape::Alias,
+        CursorIcon::Copy => Shape::Copy,
+        CursorIcon::Move => Shape::Move,
+        CursorIcon::NoDrop => Shape::NoDrop,
+        CursorIcon::NotAllowed => Shape::NotAllowed,
+        CursorIcon::Grab => Shape::Grab,
+        CursorIcon::Grabbing => Shape::Grabbing,
+        CursorIcon::AllScroll => Shape::AllScroll,
+        CursorIcon::ResizeHorizontal => Shape::EwResize,
+        CursorIcon::ResizeVertical => Shape::NsResize,
+        CursorIcon::ResizeNeSw => Shape::NeswResize,
+        CursorIcon::ResizeNwSe => Shape::NwseResize,
+        CursorIcon::ResizeEast => Shape::EResize,
+        CursorIcon::ResizeSouthEast => Shape::SeResize,
+        CursorIcon::ResizeSouth => Shape::SResize,
+        CursorIcon::ResizeSouthWest => Shape::SwResize,
+        CursorIcon::ResizeWest => Shape::WResize,
+        CursorIcon::ResizeNorthWest => Shape::NwResize,
+        CursorIcon::ResizeNorth => Shape::NResize,
+        CursorIcon::ResizeNorthEast => Shape::NeResize,
+        CursorIcon::ResizeColumn => Shape::ColResize,
+        CursorIcon::ResizeRow => Shape::RowResize,
+        CursorIcon::ZoomIn => Shape::ZoomIn,
+        CursorIcon::ZoomOut => Shape::ZoomOut,
+    })
+}
+
+delegate_noop!(State: WpCursorShapeManagerV1);
+delegate_noop!(State: WpCursorShapeDeviceV1);

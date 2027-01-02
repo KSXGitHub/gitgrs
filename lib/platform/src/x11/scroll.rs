@@ -1,11 +1,8 @@
 use crate::window_system::ScrollDelta;
-use egui::{Vec2, vec2};
+use egui::Vec2;
 
 #[cfg(test)]
 mod tests;
-
-/// What a whole step of the wheel scrolls when a touchpad makes it in parts.
-const POINTS_PER_STEP: f32 = 40.0;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Direction {
@@ -51,15 +48,7 @@ impl SmoothScroll {
                 }
             }
         }
-        if steps == Vec2::ZERO {
-            return None;
-        }
-        Some(match steps == steps.round() {
-            true => ScrollDelta::Steps(steps),
-            false => {
-                ScrollDelta::Points(vec2(steps.x * POINTS_PER_STEP, steps.y * POINTS_PER_STEP))
-            }
-        })
+        ScrollDelta::of_steps(steps)
     }
 }
 

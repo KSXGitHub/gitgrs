@@ -14,6 +14,7 @@ pub use window::{ResizeEdge, Window, WindowRequest, WindowState};
 
 mod app;
 mod appearance;
+mod choice;
 mod clipboard;
 mod dbus;
 mod error;
@@ -30,6 +31,7 @@ mod shared_picture;
 mod stale;
 mod take;
 mod units;
+mod wayland;
 mod window;
 mod window_system;
 mod x11;

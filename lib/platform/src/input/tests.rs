@@ -11,6 +11,7 @@ use egui::{
 };
 use kbvm::ModifierMask;
 use pretty_assertions::assert_eq;
+use std::sync::Arc;
 
 const COMMAND: Modifiers = Modifiers {
     command: true,
@@ -19,7 +20,7 @@ const COMMAND: Modifiers = Modifiers {
 
 fn input() -> Input {
     let mut input = Input::new(Scale::new(2.0).unwrap());
-    input.handle(InputEvent::LayoutsChanged(Box::new(layouts())));
+    input.handle(InputEvent::LayoutsChanged(Arc::new(layouts())));
     input
 }
 

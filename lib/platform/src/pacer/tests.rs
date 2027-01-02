@@ -85,3 +85,14 @@ fn an_extreme_rate_is_brought_into_range() {
         Some(RefreshRate(24.0)),
     );
 }
+
+#[test]
+fn a_compositor_names_the_rate_in_thousandths() {
+    assert_eq!(
+        RefreshRate::from_millihertz(59_940),
+        Some(RefreshRate(59.94)),
+    );
+    for nonsense in [0, -60_000] {
+        assert_eq!(RefreshRate::from_millihertz(nonsense), None);
+    }
+}

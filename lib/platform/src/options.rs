@@ -1,6 +1,10 @@
 use crate::scale::Scale;
 use egui::{ColorImage, Vec2, vec2};
-use std::{env, time::Duration};
+use std::{
+    env,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 #[cfg(test)]
 mod tests;
@@ -61,17 +65,22 @@ impl WindowOptions {
     }
 }
 
-/// What a window learns from environment variables.
+/// What a window learns from environment variables, and which window system the user
+/// prefers.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Environment {
     /// `DISPLAY`: the X server to show the window on.
     pub display: Option<String>,
+    /// `WAYLAND_DISPLAY`: the socket of the compositor to show the window on.
+    pub wayland_socket: Option<PathBuf>,
     /// The input method that `XMODIFIERS` names, such as `ibus` or `fcitx`.
     pub input_method: Option<String>,
     /// `GITGRS_SCALE`: how many pixels a point takes.
     pub scale: Option<Scale>,
     /// `DBUS_SESSION_BUS_ADDRESS`: where the desktop portal is found.
     pub session_bus: Option<String>,
+    /// Use Wayland where the desktop offers X11 as well.
+    pub prefers_wayland: bool,
 }
 
 impl Environment {
@@ -84,13 +93,25 @@ impl Environment {
         let runtime_directory = variable("XDG_RUNTIME_DIR");
         Self {
             display: variable("DISPLAY"),
+            wayland_socket: variable("WAYLAND_DISPLAY")
+                .and_then(|name| wayland_socket(name, runtime_directory.as_deref())),
             input_method: variable("XMODIFIERS").and_then(|modifiers| input_method(&modifiers)),
             scale: variable("GITGRS_SCALE")
                 .map(|scale| scale.parse())
                 .and_then(Result::ok),
             session_bus: variable("DBUS_SESSION_BUS_ADDRESS")
                 .or_else(|| Some(format!("unix:path={}/bus", runtime_directory?))),
+            prefers_wayland: false,
         }
+    }
+}
+
+/// A name is that of a socket in the runtime directory, unless it is a whole path.
+fn wayland_socket(name: String, runtime_directory: Option<&str>) -> Option<PathBuf> {
+    let name = PathBuf::from(name);
+    match name.is_absolute() {
+        true => Some(name),
+        false => Some(Path::new(runtime_directory?).join(name)),
     }
 }
 

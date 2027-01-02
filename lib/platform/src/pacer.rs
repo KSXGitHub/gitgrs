@@ -16,7 +16,15 @@ impl RefreshRate {
     /// Work out the rate from the timings of a video mode. `None` for a mode that
     /// does not tell, as those of a virtual screen do not.
     pub(crate) fn from_timings(dot_clock: u32, width: u16, height: u16) -> Option<Self> {
-        let rate = f64::from(dot_clock) / (f64::from(width) * f64::from(height));
+        Self::from_hertz(f64::from(dot_clock) / (f64::from(width) * f64::from(height)))
+    }
+
+    /// Take the rate that a Wayland compositor names. `None` for a monitor without one.
+    pub(crate) fn from_millihertz(rate: i32) -> Option<Self> {
+        Self::from_hertz(f64::from(rate) / 1000.0)
+    }
+
+    fn from_hertz(rate: f64) -> Option<Self> {
         (rate.is_finite() && rate >= 1.0).then(|| Self(rate.clamp(24.0, 240.0)))
     }
 

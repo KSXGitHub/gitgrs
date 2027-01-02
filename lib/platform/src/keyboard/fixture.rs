@@ -9,7 +9,7 @@ use kbvm::{
 
 /// An English and a Russian layout. In the first, the key of the digit 2 writes `é`, and
 /// the key that is labelled B elsewhere writes `x`.
-const LAYOUTS: &str = r#"
+pub(crate) const LAYOUTS: &str = r#"
 xkb_keymap {
   xkb_keycodes { <AE02> = 11; <AD03> = 26; <RTRN> = 36; <AC01> = 38; <AB03> = 54; <AB04> = 55; <AB05> = 56; <KPAD> = 86; <DELE> = 119; };
   xkb_types {

@@ -11,7 +11,7 @@ use crate::{
     units::PixelPosition,
     window::ResizeEdge,
 };
-use egui::{CursorIcon, ImeEvent, Modifiers, PointerButton, Pos2, Rect, Vec2};
+use egui::{CursorIcon, ImeEvent, Modifiers, PointerButton, Pos2, Rect, Vec2, vec2};
 use gitgrs_raster::{Canvas, PixelRect, PixelSize};
 use kbvm::lookup::LookupTable;
 use rustix::{
@@ -20,8 +20,12 @@ use rustix::{
 };
 use std::{
     io,
+    sync::Arc,
     time::{Duration, Instant},
 };
+
+/// What a whole step of the wheel scrolls when a touchpad or a wheel makes it in parts.
+const POINTS_PER_STEP: f32 = 40.0;
 
 /// What happened to a window.
 #[derive(Debug)]
@@ -40,7 +44,7 @@ pub(crate) enum WindowEvent {
 /// What the user does in a window.
 #[derive(Debug)]
 pub(crate) enum InputEvent {
-    LayoutsChanged(Box<LookupTable>),
+    LayoutsChanged(Arc<LookupTable>),
     ModifiersChanged(Modifiers),
     KeyPressed(KeyState),
     KeyReleased(KeyState),
@@ -59,6 +63,19 @@ pub(crate) enum ScrollDelta {
     /// Whole steps of a wheel.
     Steps(Vec2),
     Points(Vec2),
+}
+
+impl ScrollDelta {
+    /// Take steps of a wheel, whole ones or parts. `None` without any.
+    pub(crate) fn of_steps(steps: Vec2) -> Option<Self> {
+        if steps == Vec2::ZERO {
+            return None;
+        }
+        Some(match steps == steps.round() {
+            true => Self::Steps(steps),
+            false => Self::Points(vec2(steps.x * POINTS_PER_STEP, steps.y * POINTS_PER_STEP)),
+        })
+    }
 }
 
 /// A window and its connection to a window system.

@@ -3,7 +3,8 @@ use super::{
     probe::{Beginning, TestWindow, options},
 };
 use egui::{
-    CentralPanel, Color32, Context, Id, RawInput, Rect, Ui, Vec2, pos2, util::IdTypeMap, vec2,
+    CentralPanel, Color32, Context, Id, RawInput, Rect, Ui, Vec2, ViewportId, ViewportInfo, pos2,
+    util::IdTypeMap, vec2,
 };
 use gitgrs_fixture::XServer;
 use gitgrs_raster::{Frame, PixelSize, Rasterizer};
@@ -12,13 +13,13 @@ use x11rb::protocol::xproto::{
 };
 
 /// What the scene looks like depends on a number that a test can change.
-fn step() -> Id {
+pub(super) fn step() -> Id {
     Id::unique("step")
 }
 
 /// Text, edges and colours, without anything that moves by itself or that needs a font of
 /// the system.
-fn draw_scene(ui: &mut Ui) {
+pub(super) fn draw_scene(ui: &mut Ui) {
     let step: u8 = ui.data(|data| data.get_temp(step())).unwrap_or_default();
     ui.heading(format!("Step {step}"));
     ui.colored_label(Color32::from_rgb(200, 60, 30), "Merge the branches");
@@ -32,12 +33,17 @@ fn draw_scene(ui: &mut Ui) {
     );
 }
 
-/// The picture that the window has to show, painted without a window.
-fn expected_picture(size: Vec2, number: u8) -> Vec<[u8; 3]> {
+/// The picture of so many pixels that the window has to show, painted without a window.
+pub(super) fn expected_picture(size: Vec2, number: u8, scale: f32) -> Vec<[u8; 3]> {
     let context = Context::default();
     context.data_mut(|data| data.insert_temp(step(), number));
+    let viewport = ViewportInfo {
+        native_pixels_per_point: Some(scale),
+        ..ViewportInfo::default()
+    };
     let input = RawInput {
-        screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), size)),
+        viewports: [(ViewportId::ROOT, viewport)].into_iter().collect(),
+        screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), size / scale)),
         max_texture_side: Some(4096),
         ..RawInput::default()
     };
@@ -53,8 +59,8 @@ fn expected_picture(size: Vec2, number: u8) -> Vec<[u8; 3]> {
     let mut rasterizer = Rasterizer::new(size);
     rasterizer.paint(Frame {
         textures: output.textures_delta,
-        primitives: &context.tessellate(output.shapes, 1.0),
-        pixels_per_point: 1.0,
+        primitives: &context.tessellate(output.shapes, scale),
+        pixels_per_point: scale,
         background: context.global_style().visuals.panel_fill,
     });
     let (pixels, _) = rasterizer.canvas().bytes().as_chunks();
@@ -66,7 +72,7 @@ fn expected_picture(size: Vec2, number: u8) -> Vec<[u8; 3]> {
 
 /// A frame is reported before its pixels reach the server, so the picture may be late.
 fn check_picture(observer: &Observer, window: &TestWindow, size: Vec2, number: u8) {
-    let expected = expected_picture(size, number);
+    let expected = expected_picture(size, number, 1.0);
     eventually(&format!("step {number} at size {size}"), || {
         (observer.picture(window.id) == expected).then_some(())
     });

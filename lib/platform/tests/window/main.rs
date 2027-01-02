@@ -16,3 +16,4 @@ mod lifecycle;
 mod observer;
 mod presentation;
 mod probe;
+mod wayland;

@@ -498,106 +498,112 @@ home = "https://github.com/RustCrypto/traits"
 texts = [62]
 
 [[groups.parts]]
+name = "downcast-rs 1.2.1"
+licence = "MIT"
+home = "https://github.com/marcianx/downcast-rs"
+texts = [63]
+
+[[groups.parts]]
 name = "dua-core 6.1.0"
 licence = "MIT"
 home = "https://github.com/Byron/dua-cli"
-texts = [63]
+texts = [64]
 
 [[groups.parts]]
 name = "ecdsa 0.17.1"
 licence = "MIT"
 home = "https://github.com/RustCrypto/signatures"
-texts = [64]
+texts = [65]
 
 [[groups.parts]]
 name = "ecolor 0.38.1"
 licence = "MIT"
 home = "https://github.com/emilk/egui"
-texts = [3, 65]
+texts = [3, 66]
 
 [[groups.parts]]
 name = "ed25519 3.0.0"
 licence = "MIT"
 home = "https://github.com/RustCrypto/signatures"
-texts = [64]
+texts = [65]
 
 [[groups.parts]]
 name = "ed25519-dalek 3.0.0"
 licence = "BSD-3-Clause"
 home = "https://github.com/dalek-cryptography/curve25519-dalek/tree/main/ed25519-dalek"
-texts = [66]
+texts = [67]
 
 [[groups.parts]]
 name = "egui 0.38.1"
 licence = "MIT"
 home = "https://github.com/emilk/egui"
-texts = [3, 67]
+texts = [3, 68]
 
 [[groups.parts]]
 name = "either 1.19.0"
 licence = "MIT"
 home = "https://github.com/rayon-rs/either"
-texts = [68]
+texts = [69]
 
 [[groups.parts]]
 name = "elliptic-curve 0.14.3"
 licence = "MIT"
 home = "https://github.com/RustCrypto/traits"
-texts = [69]
+texts = [70]
 
 [[groups.parts]]
 name = "emath 0.38.1"
 licence = "MIT"
 home = "https://github.com/emilk/egui/tree/main/crates/emath"
-texts = [3, 67]
+texts = [3, 68]
 
 [[groups.parts]]
 name = "encoding_rs 0.8.44"
 licence = "BSD-3-Clause and MIT"
 home = "https://github.com/hsivonen/encoding_rs"
-texts = [70, 71, 72]
+texts = [71, 72, 73]
 
 [[groups.parts]]
 name = "epaint 0.38.1"
 licence = "MIT"
 home = "https://github.com/emilk/egui/tree/main/crates/epaint"
-texts = [3, 67]
+texts = [3, 68]
 
 [[groups.parts]]
 name = "epaint_default_fonts 0.38.1"
 licence = "MIT and OFL-1.1 and Ubuntu-font-1.0"
 home = "https://github.com/emilk/egui/tree/main/crates/epaint_default_fonts"
-texts = [3, 67]
+texts = [3, 68]
 
 [[groups.parts]]
 name = "equivalent 1.0.3"
 licence = "MIT"
 home = "https://github.com/indexmap-rs/equivalent"
-texts = [73]
+texts = [74]
 
 [[groups.parts]]
 name = "errno 0.3.15"
 licence = "MIT"
 home = "https://github.com/lambda-fairy/rust-errno"
-texts = [74]
+texts = [75]
 
 [[groups.parts]]
 name = "euclid 0.22.14"
 licence = "MIT"
 home = "https://github.com/servo/euclid"
-texts = [75, 76]
+texts = [76, 77]
 
 [[groups.parts]]
 name = "fancy-regex 0.16.2"
 licence = "MIT"
 home = "https://github.com/fancy-regex/fancy-regex"
-texts = [77]
+texts = [78]
 
 [[groups.parts]]
 name = "faster-hex 2.2.0"
 licence = "MIT"
 home = "https://github.com/nervosnetwork/faster-hex"
-texts = [78, 79, 80, 81, 82]
+texts = [79, 80, 81, 82, 83]
 
 [[groups.parts]]
 name = "fastrand 2.5.0"
@@ -609,19 +615,19 @@ texts = [5]
 name = "fdeflate 0.3.7"
 licence = "MIT"
 home = "https://github.com/image-rs/fdeflate"
-texts = [83]
+texts = [84]
 
 [[groups.parts]]
 name = "fearless_simd 1.4.0"
 licence = "MIT"
 home = "https://github.com/linebender/fearless_simd"
-texts = [84]
+texts = [85]
 
 [[groups.parts]]
 name = "ff 0.14.0"
 licence = "MIT"
 home = "https://github.com/zkcrypto/ff"
-texts = [85]
+texts = [86]
 
 [[groups.parts]]
 name = "filetime 0.2.29"
@@ -633,133 +639,133 @@ texts = [34]
 name = "filtra 0.1.1"
 licence = "MIT"
 home = "https://github.com/LaurenzV/filtra"
-texts = [86]
+texts = [87]
 
 [[groups.parts]]
 name = "filtra_core 0.1.1"
 licence = "MIT"
 home = "https://github.com/LaurenzV/filtra"
-texts = [86]
+texts = [87]
 
 [[groups.parts]]
 name = "filtra_kernels 0.1.1"
 licence = "MIT"
 home = "https://github.com/LaurenzV/filtra"
-texts = [86]
+texts = [87]
 
 [[groups.parts]]
 name = "filtra_types 0.1.1"
 licence = "MIT"
 home = "https://github.com/LaurenzV/filtra"
-texts = [86]
+texts = [87]
 
 [[groups.parts]]
 name = "flate2 1.2.0"
 licence = "MIT"
 home = "https://github.com/rust-lang/flate2-rs"
-texts = [87]
+texts = [88]
 
 [[groups.parts]]
 name = "float-cmp 0.9.0"
 licence = "MIT"
 home = "https://github.com/mikedilger/float-cmp"
-texts = [88]
+texts = [89]
 
 [[groups.parts]]
 name = "fnv 1.0.7"
 licence = "MIT"
 home = "https://github.com/servo/rust-fnv"
-texts = [89]
+texts = [90]
 
 [[groups.parts]]
 name = "foldhash 0.2.0"
 licence = "Zlib"
 home = "https://github.com/orlp/foldhash"
-texts = [90]
+texts = [91]
 
 [[groups.parts]]
 name = "font-types 0.12.7"
 licence = "MIT"
 home = "https://github.com/googlefonts/fontations"
-texts = [91]
+texts = [92]
 
 [[groups.parts]]
 name = "fontconfig-parser 0.5.9"
 licence = "MIT"
 home = "https://github.com/Riey/fontconfig-parser"
-texts = [92]
+texts = [93]
 
 [[groups.parts]]
 name = "fontdb 0.24.0"
 licence = "MIT"
 home = "https://github.com/RazrFalcon/fontdb"
-texts = [93]
+texts = [94]
 
 [[groups.parts]]
 name = "futures 0.3.34"
 licence = "MIT"
 home = "https://github.com/rust-lang/futures-rs"
-texts = [94]
+texts = [95]
 
 [[groups.parts]]
 name = "futures-channel 0.3.34"
 licence = "MIT"
 home = "https://github.com/rust-lang/futures-rs"
-texts = [94]
+texts = [95]
 
 [[groups.parts]]
 name = "futures-core 0.3.34"
 licence = "MIT"
 home = "https://github.com/rust-lang/futures-rs"
-texts = [94]
+texts = [95]
 
 [[groups.parts]]
 name = "futures-executor 0.3.34"
 licence = "MIT"
 home = "https://github.com/rust-lang/futures-rs"
-texts = [94]
+texts = [95]
 
 [[groups.parts]]
 name = "futures-io 0.3.34"
 licence = "MIT"
 home = "https://github.com/rust-lang/futures-rs"
-texts = [94]
+texts = [95]
 
 [[groups.parts]]
 name = "futures-sink 0.3.34"
 licence = "MIT"
 home = "https://github.com/rust-lang/futures-rs"
-texts = [94]
+texts = [95]
 
 [[groups.parts]]
 name = "futures-task 0.3.34"
 licence = "MIT"
 home = "https://github.com/rust-lang/futures-rs"
-texts = [94]
+texts = [95]
 
 [[groups.parts]]
 name = "futures-util 0.3.34"
 licence = "MIT"
 home = "https://github.com/rust-lang/futures-rs"
-texts = [94]
+texts = [95]
 
 [[groups.parts]]
 name = "gethostname 1.1.0"
 licence = "Apache-2.0"
 home = "https://codeberg.org/swsnr/gethostname.rs.git"
-texts = [95]
+texts = [96]
 
 [[groups.parts]]
 name = "getrandom 0.2.17"
 licence = "MIT"
 home = "https://github.com/rust-random/getrandom"
-texts = [96]
+texts = [97]
 
 [[groups.parts]]
 name = "getrandom 0.4.4"
 licence = "MIT"
 home = "https://github.com/rust-random/getrandom"
-texts = [97]
+texts = [98]
 
 [[groups.parts]]
 name = "ghash 0.6.0"
@@ -771,397 +777,397 @@ texts = [9]
 name = "gif 0.14.2"
 licence = "MIT"
 home = "https://github.com/image-rs/image-gif"
-texts = [98]
+texts = [99]
 
 [[groups.parts]]
 name = "gix 0.91.0"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-actor 0.45.0"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-archive 0.40.0"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-attributes 0.38.0"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-bitmap 0.6.2"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-blame 0.21.0"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-chunk 0.10.2"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-command 0.12.2"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-commitgraph 0.43.0"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-config 0.63.0"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-config-value 0.21.2"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-credentials 0.43.0"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-date 0.19.0"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-diff 0.71.0"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-dir 0.33.0"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-discover 0.58.0"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-encoding 0.1.0"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-error 0.5.3"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-filter 0.37.0"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-fs 1.0.0"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-glob 0.30.0"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-hash 0.29.0"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-hashtable 0.19.0"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-ignore 0.25.0"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-imara-diff 0.3.4"
 licence = "Apache-2.0"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [95]
+texts = [96]
 
 [[groups.parts]]
 name = "gix-index 0.59.0"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-lock 27.0.0"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-mailmap 0.36.2"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-merge 0.24.0"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-negotiate 0.39.0"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-note 0.4.0"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-object 0.67.0"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-odb 0.88.0"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-pack 0.78.0"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-packetline 0.24.2"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-parallel 0.50.2"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-path 0.14.2"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-pathspec 0.23.0"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-prompt 0.19.2"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-protocol 0.69.0"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-quote 0.10.2"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-ref 0.70.0"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-refspec 0.48.0"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-revision 0.53.0"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-revwalk 0.39.0"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-sec 0.17.0"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-shallow 0.16.0"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-status 0.38.0"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-submodule 0.37.0"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-tempfile 27.0.0"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-trace 0.3.2"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99, 100]
+texts = [100, 101]
 
 [[groups.parts]]
 name = "gix-transport 0.63.0"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-traverse 0.65.0"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-url 0.41.0"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-utils 0.5.3"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-validate 0.13.2"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-worktree 0.60.0"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-worktree-state 0.38.0"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-worktree-stream 0.40.0"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "gix-zlib 0.4.1"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/gitoxide"
-texts = [99]
+texts = [100]
 
 [[groups.parts]]
 name = "glifo 0.5.0"
 licence = "MIT"
 home = "https://github.com/linebender/vello"
-texts = [101]
+texts = [102]
 
 [[groups.parts]]
 name = "group 0.14.0"
 licence = "MIT"
 home = "https://github.com/zkcrypto/group"
-texts = [102, 5]
+texts = [103, 5]
 
 [[groups.parts]]
 name = "guillotiere 0.7.0"
 licence = "MIT"
 home = "https://github.com/nical/guillotiere"
-texts = [103]
+texts = [104]
 
 [[groups.parts]]
 name = "harfrust 0.15.0"
 licence = "MIT"
 home = "https://github.com/harfbuzz/harfrust"
-texts = [104]
+texts = [105]
 
 [[groups.parts]]
 name = "harfrust 0.16.2"
 licence = "MIT"
 home = "https://github.com/harfbuzz/harfrust"
-texts = [104, 105]
+texts = [105, 106]
 
 [[groups.parts]]
 name = "hashbrown 0.14.5"
@@ -1185,37 +1191,37 @@ texts = [43]
 name = "hex 0.4.3"
 licence = "MIT"
 home = "https://github.com/KokaKiwi/rust-hex"
-texts = [106]
+texts = [107]
 
 [[groups.parts]]
 name = "hex-literal 1.1.0"
 licence = "MIT"
 home = "https://github.com/RustCrypto/utils"
-texts = [107]
+texts = [108]
 
 [[groups.parts]]
 name = "hkdf 0.13.0"
 licence = "MIT"
 home = "https://github.com/RustCrypto/KDFs/"
-texts = [108]
+texts = [109]
 
 [[groups.parts]]
 name = "hmac 0.13.0"
 licence = "MIT"
 home = "https://github.com/RustCrypto/MACs"
-texts = [109]
+texts = [110]
 
 [[groups.parts]]
 name = "http 1.6.0"
 licence = "MIT"
 home = "https://github.com/hyperium/http"
-texts = [110]
+texts = [111]
 
 [[groups.parts]]
 name = "httparse 1.10.1"
 licence = "MIT"
 home = "https://github.com/seanmonstar/httparse"
-texts = [111]
+texts = [112]
 
 [[groups.parts]]
 name = "hybrid-array 0.4.16"
@@ -1227,49 +1233,49 @@ texts = [38]
 name = "image 0.25.10"
 licence = "MIT"
 home = "https://github.com/image-rs/image"
-texts = [83]
+texts = [84]
 
 [[groups.parts]]
 name = "image-webp 0.2.5"
 licence = "MIT"
 home = "https://github.com/image-rs/image-webp"
-texts = [83]
+texts = [84]
 
 [[groups.parts]]
 name = "imagesize 0.15.0"
 licence = "MIT"
 home = "https://github.com/Roughsketch/imagesize"
-texts = [112]
+texts = [113]
 
 [[groups.parts]]
 name = "indexmap 2.15.0"
 licence = "MIT"
 home = "https://github.com/indexmap-rs/indexmap"
-texts = [113]
+texts = [114]
 
 [[groups.parts]]
 name = "inotify 0.11.5"
 licence = "ISC"
 home = "https://github.com/hannobraun/inotify-rs"
-texts = [114]
+texts = [115]
 
 [[groups.parts]]
 name = "inotify-sys 0.1.9"
 licence = "ISC"
 home = "https://github.com/hannobraun/inotify-sys"
-texts = [114]
+texts = [115]
 
 [[groups.parts]]
 name = "inout 0.2.6"
 licence = "MIT"
 home = "https://github.com/RustCrypto/utils"
-texts = [115]
+texts = [116]
 
 [[groups.parts]]
 name = "io-close 0.3.7"
 licence = "MIT"
 home = "https://gitlab.com/wufz/io-close"
-texts = [116, 83]
+texts = [117, 84]
 
 [[groups.parts]]
 name = "is_terminal_polyfill 1.70.2"
@@ -1281,13 +1287,13 @@ texts = [13]
 name = "isnt 0.2.0"
 licence = "MIT"
 home = "https://github.com/mahkoh/isnt"
-texts = [3, 117]
+texts = [3, 118]
 
 [[groups.parts]]
 name = "itertools 0.15.0"
 licence = "MIT"
 home = "https://github.com/rust-itertools/itertools"
-texts = [68]
+texts = [69]
 
 [[groups.parts]]
 name = "itoa 1.0.19"
@@ -1311,13 +1317,13 @@ texts = [11, 12]
 name = "kbvm 0.2.0"
 licence = "MIT"
 home = "https://github.com/mahkoh/kbvm"
-texts = [3, 118]
+texts = [3, 119]
 
 [[groups.parts]]
 name = "keccak 0.2.4"
 licence = "MIT"
 home = "https://github.com/RustCrypto/sponges"
-texts = [119]
+texts = [120]
 
 [[groups.parts]]
 name = "kem 0.3.0"
@@ -1329,31 +1335,31 @@ texts = [49]
 name = "kurbo 0.13.2"
 licence = "MIT"
 home = "https://github.com/linebender/kurbo"
-texts = [84]
+texts = [85]
 
 [[groups.parts]]
 name = "libc 0.2.192"
 licence = "MIT"
 home = "https://github.com/rust-lang/libc"
-texts = [120]
+texts = [121]
 
 [[groups.parts]]
 name = "libm 0.2.16"
 licence = "MIT"
 home = "https://github.com/rust-lang/compiler-builtins"
-texts = [121]
+texts = [122]
 
 [[groups.parts]]
 name = "libmimalloc-sys 0.1.49"
 licence = "MIT"
 home = "https://github.com/purpleprotocol/mimalloc_rust/tree/master/libmimalloc-sys"
-texts = [122, 123]
+texts = [123, 124]
 
 [[groups.parts]]
 name = "linearize 0.1.8"
 licence = "MIT"
 home = "https://github.com/mahkoh/linearize"
-texts = [3, 124]
+texts = [3, 125]
 
 [[groups.parts]]
 name = "linebender_resource_handle 0.1.1"
@@ -1365,19 +1371,19 @@ texts = [39]
 name = "linux-raw-sys 0.12.1"
 licence = "MIT"
 home = "https://github.com/sunfishcode/linux-raw-sys"
-texts = [125, 5]
+texts = [126, 5]
 
 [[groups.parts]]
 name = "lock_api 0.4.14"
 licence = "MIT"
 home = "https://github.com/Amanieu/parking_lot"
-texts = [126]
+texts = [127]
 
 [[groups.parts]]
 name = "lock_api 0.5.0"
 licence = "MIT"
 home = "https://github.com/Amanieu/parking_lot"
-texts = [126]
+texts = [127]
 
 [[groups.parts]]
 name = "log 0.4.35"
@@ -1389,7 +1395,7 @@ texts = [24]
 name = "md5 0.8.1"
 licence = "MIT"
 home = "https://github.com/stainless-steel/md5"
-texts = [127]
+texts = [128]
 
 [[groups.parts]]
 name = "memchr 2.8.4"
@@ -1401,85 +1407,85 @@ texts = [11, 12]
 name = "memmap2 0.9.12"
 licence = "MIT"
 home = "https://github.com/RazrFalcon/memmap2-rs"
-texts = [128]
+texts = [129]
 
 [[groups.parts]]
 name = "mimalloc 0.1.52"
 licence = "MIT"
 home = "https://github.com/purpleprotocol/mimalloc_rust"
-texts = [122]
+texts = [123]
 
 [[groups.parts]]
 name = "miniz_oxide 0.8.9"
 licence = "MIT"
 home = "https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide"
-texts = [129, 130]
+texts = [130, 131]
 
 [[groups.parts]]
 name = "miniz_oxide 0.9.1"
 licence = "MIT"
 home = "https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide"
-texts = [129, 130]
+texts = [130, 131]
 
 [[groups.parts]]
 name = "mio 1.2.6"
 licence = "MIT"
 home = "https://github.com/tokio-rs/mio"
-texts = [131]
+texts = [132]
 
 [[groups.parts]]
 name = "ml-dsa 0.1.3"
 licence = "MIT"
 home = "https://github.com/RustCrypto/signatures"
-texts = [132]
+texts = [133]
 
 [[groups.parts]]
 name = "ml-kem 0.3.8"
 licence = "MIT"
 home = "https://github.com/RustCrypto/KEMs"
-texts = [133]
+texts = [134]
 
 [[groups.parts]]
 name = "module-lattice 0.2.7"
 licence = "MIT"
 home = "https://github.com/RustCrypto/KEMs"
-texts = [133]
+texts = [134]
 
 [[groups.parts]]
 name = "moxcms 0.8.2"
 licence = "BSD-3-Clause"
 home = "https://github.com/awxkee/moxcms.git"
-texts = [134]
+texts = [135]
 
 [[groups.parts]]
 name = "nix 0.31.4"
 licence = "MIT"
 home = "https://github.com/nix-rust/nix"
-texts = [135]
+texts = [136]
 
 [[groups.parts]]
 name = "nohash-hasher 0.2.0"
 licence = "MIT"
 home = "https://github.com/paritytech/nohash-hasher"
-texts = [136]
+texts = [137]
 
 [[groups.parts]]
 name = "nonempty 0.12.0"
 licence = "MIT"
 home = "https://github.com/cloudhead/nonempty"
-texts = [137]
+texts = [138]
 
 [[groups.parts]]
 name = "notify 9.0.1"
 licence = "CC0-1.0"
 home = "https://github.com/notify-rs/notify.git"
-texts = [138]
+texts = [139]
 
 [[groups.parts]]
 name = "notify-types 2.3.1"
 licence = "MIT"
 home = "https://github.com/notify-rs/notify.git"
-texts = [139]
+texts = [140]
 
 [[groups.parts]]
 name = "num-bigint 0.5.1"
@@ -1515,67 +1521,67 @@ texts = [34]
 name = "p256 0.14.0"
 licence = "MIT"
 home = "https://github.com/RustCrypto/elliptic-curves"
-texts = [69]
+texts = [70]
 
 [[groups.parts]]
 name = "p384 0.14.0"
 licence = "MIT"
 home = "https://github.com/RustCrypto/elliptic-curves"
-texts = [140]
+texts = [141]
 
 [[groups.parts]]
 name = "p521 0.14.1"
 licence = "MIT"
 home = "https://github.com/RustCrypto/elliptic-curves"
-texts = [69]
+texts = [70]
 
 [[groups.parts]]
 name = "parking_lot 0.12.5"
 licence = "MIT"
 home = "https://github.com/Amanieu/parking_lot"
-texts = [126]
+texts = [127]
 
 [[groups.parts]]
 name = "parking_lot 0.13.0"
 licence = "MIT"
 home = "https://github.com/Amanieu/parking_lot"
-texts = [126]
+texts = [127]
 
 [[groups.parts]]
 name = "parking_lot_core 0.10.0"
 licence = "MIT"
 home = "https://github.com/Amanieu/parking_lot"
-texts = [126]
+texts = [127]
 
 [[groups.parts]]
 name = "parking_lot_core 0.9.12"
 licence = "MIT"
 home = "https://github.com/Amanieu/parking_lot"
-texts = [126]
+texts = [127]
 
 [[groups.parts]]
 name = "password-hash 0.6.1"
 licence = "MIT"
 home = "https://github.com/RustCrypto/traits"
-texts = [69]
+texts = [70]
 
 [[groups.parts]]
 name = "pbkdf2 0.13.0"
 licence = "MIT"
 home = "https://github.com/RustCrypto/password-hashes"
-texts = [141]
+texts = [142]
 
 [[groups.parts]]
 name = "pem-rfc7468 1.0.0"
 licence = "MIT"
 home = "https://github.com/RustCrypto/formats"
-texts = [142]
+texts = [143]
 
 [[groups.parts]]
 name = "peniko 0.6.1"
 licence = "MIT"
 home = "https://github.com/linebender/peniko"
-texts = [84]
+texts = [85]
 
 [[groups.parts]]
 name = "percent-encoding 2.3.2"
@@ -1593,19 +1599,19 @@ texts = [15]
 name = "phf 0.14.0"
 licence = "MIT"
 home = "https://github.com/rust-phf/rust-phf"
-texts = [143]
+texts = [144]
 
 [[groups.parts]]
 name = "phf_shared 0.14.0"
 licence = "MIT"
 home = "https://github.com/rust-phf/rust-phf"
-texts = [143]
+texts = [144]
 
 [[groups.parts]]
 name = "pico-args 0.5.0"
 licence = "MIT"
 home = "https://github.com/RazrFalcon/pico-args"
-texts = [144]
+texts = [145]
 
 [[groups.parts]]
 name = "pin-project-lite 0.2.19"
@@ -1641,19 +1647,19 @@ texts = [42]
 name = "png 0.18.1"
 licence = "MIT"
 home = "https://github.com/image-rs/image-png"
-texts = [145]
+texts = [146]
 
 [[groups.parts]]
 name = "poly1305 0.9.1"
 licence = "MIT"
 home = "https://github.com/RustCrypto/universal-hashes"
-texts = [146]
+texts = [147]
 
 [[groups.parts]]
 name = "polycool 0.4.0"
 licence = "MIT"
 home = "https://github.com/linebender/kurbo"
-texts = [84]
+texts = [85]
 
 [[groups.parts]]
 name = "polyval 0.7.3"
@@ -1665,61 +1671,61 @@ texts = [9]
 name = "primefield 0.14.0"
 licence = "MIT"
 home = "https://github.com/RustCrypto/elliptic-curves"
-texts = [132]
+texts = [133]
 
 [[groups.parts]]
 name = "primeorder 0.14.0"
 licence = "MIT"
 home = "https://github.com/RustCrypto/elliptic-curves"
-texts = [147]
+texts = [148]
 
 [[groups.parts]]
 name = "prodash 31.0.1"
 licence = "MIT"
 home = "https://github.com/GitoxideLabs/prodash"
-texts = [148]
+texts = [149]
 
 [[groups.parts]]
 name = "profiling 1.0.18"
 licence = "MIT"
 home = "https://github.com/aclysma/profiling"
-texts = [3, 149]
+texts = [3, 150]
 
 [[groups.parts]]
 name = "pxfm 0.2.5"
 licence = "BSD-3-Clause"
 home = "https://github.com/awxkee/pxfm"
-texts = [134]
+texts = [135]
 
 [[groups.parts]]
 name = "quick-error 2.0.1"
 licence = "MIT"
 home = "http://github.com/tailhook/quick-error"
-texts = [150]
+texts = [151]
 
 [[groups.parts]]
 name = "rand 0.10.5"
 licence = "MIT"
 home = "https://github.com/rust-random/rand"
-texts = [151, 152]
+texts = [152, 153]
 
 [[groups.parts]]
 name = "rand_core 0.10.1"
 licence = "MIT"
 home = "https://github.com/rust-random/rand_core"
-texts = [153, 154]
+texts = [154, 155]
 
 [[groups.parts]]
 name = "read-fonts 0.46.0"
 licence = "MIT"
 home = "https://github.com/googlefonts/fontations"
-texts = [91]
+texts = [92]
 
 [[groups.parts]]
 name = "read-fonts 0.47.0"
 licence = "MIT"
 home = "https://github.com/googlefonts/fontations"
-texts = [91]
+texts = [92]
 
 [[groups.parts]]
 name = "regex 1.13.2"
@@ -1737,37 +1743,37 @@ texts = [24]
 name = "regex-syntax 0.8.12"
 licence = "MIT"
 home = "https://github.com/rust-lang/regex"
-texts = [24, 155]
+texts = [24, 156]
 
 [[groups.parts]]
 name = "resvg 0.51.0"
 licence = "MIT"
 home = "https://github.com/linebender/resvg"
-texts = [156]
+texts = [157]
 
 [[groups.parts]]
 name = "rfc6979 0.6.0"
 licence = "MIT"
 home = "https://github.com/RustCrypto/signatures"
-texts = [64]
+texts = [65]
 
 [[groups.parts]]
 name = "rgb 0.8.53"
 licence = "MIT"
 home = "https://github.com/kornelski/rust-rgb"
-texts = [157]
+texts = [158]
 
 [[groups.parts]]
 name = "ring 0.17.14"
 licence = "Apache-2.0 and ISC"
 home = "https://github.com/briansmith/ring"
-texts = [158, 159, 160, 95, 161, 162]
+texts = [159, 160, 161, 96, 162, 163]
 
 [[groups.parts]]
 name = "roxmltree 0.21.3"
 licence = "MIT"
 home = "https://github.com/RazrFalcon/roxmltree"
-texts = [163]
+texts = [164]
 
 [[groups.parts]]
 name = "rsa 0.10.0"
@@ -1779,67 +1785,67 @@ texts = [5]
 name = "russh 0.67.1"
 licence = "Apache-2.0"
 home = "https://github.com/warp-tech/russh"
-texts = [3, 95]
+texts = [3, 96]
 
 [[groups.parts]]
 name = "russh-cryptovec 0.66.2"
 licence = "Apache-2.0"
 home = "https://github.com/warp-tech/russh"
-texts = [3, 95]
+texts = [3, 96]
 
 [[groups.parts]]
 name = "russh-util 0.66.0"
 licence = "Apache-2.0"
 home = "https://github.com/warp-tech/russh"
-texts = [3, 95]
+texts = [3, 96]
 
 [[groups.parts]]
 name = "rustix 1.1.7"
 licence = "MIT"
 home = "https://github.com/bytecodealliance/rustix"
-texts = [164, 5]
+texts = [165, 5]
 
 [[groups.parts]]
 name = "rustls 0.23.49"
 licence = "MIT"
 home = "https://github.com/rustls/rustls"
-texts = [165]
+texts = [166]
 
 [[groups.parts]]
 name = "rustls-native-certs 0.8.5"
 licence = "MIT"
 home = "https://github.com/rustls/rustls-native-certs"
-texts = [166, 165]
+texts = [167, 166]
 
 [[groups.parts]]
 name = "rustls-pki-types 1.16.0"
 licence = "MIT"
 home = "https://github.com/rustls/pki-types"
-texts = [167]
+texts = [168]
 
 [[groups.parts]]
 name = "rustls-webpki 0.103.17"
 licence = "ISC"
 home = "https://github.com/rustls/webpki"
-texts = [168]
+texts = [169]
 
 [[groups.parts]]
 name = "salsa20 0.11.0"
 licence = "MIT"
 home = "https://github.com/RustCrypto/stream-ciphers"
-texts = [169]
+texts = [170]
 
 [[groups.parts]]
 name = "same-file 1.0.6"
 licence = "MIT"
 home = "https://github.com/BurntSushi/same-file"
-texts = [11, 170]
+texts = [11, 171]
 
 [[groups.parts]]
 name = "scopeguard 1.2.0"
 licence = "MIT"
 home = "https://github.com/bluss/scopeguard"
-texts = [171]
+texts = [172]
 
 [[groups.parts]]
 name = "scrypt 0.12.0"
@@ -1857,13 +1863,13 @@ texts = [15]
 name = "secure-execution 0.1.0"
 licence = "MIT"
 home = "https://github.com/mahkoh/secure-execution"
-texts = [3, 172]
+texts = [3, 173]
 
 [[groups.parts]]
 name = "self_cell 1.3.0"
 licence = "Apache-2.0"
 home = "https://github.com/Voultapher/self_cell"
-texts = [173]
+texts = [174]
 
 [[groups.parts]]
 name = "serde 1.0.230"
@@ -1887,61 +1893,61 @@ texts = [13]
 name = "serdect 0.4.3"
 licence = "MIT"
 home = "https://github.com/RustCrypto/formats"
-texts = [174]
+texts = [175]
 
 [[groups.parts]]
 name = "sha1 0.11.0"
 licence = "MIT"
 home = "https://github.com/RustCrypto/hashes"
-texts = [175]
+texts = [176]
 
 [[groups.parts]]
 name = "sha1dc 0.1.5"
 licence = "MIT"
 home = "https://github.com/srijs/sha1dc"
-texts = [176]
+texts = [177]
 
 [[groups.parts]]
 name = "sha2 0.11.3"
 licence = "MIT"
 home = "https://github.com/RustCrypto/hashes"
-texts = [175]
+texts = [176]
 
 [[groups.parts]]
 name = "sha3 0.12.0"
 licence = "MIT"
 home = "https://github.com/RustCrypto/hashes"
-texts = [177]
+texts = [178]
 
 [[groups.parts]]
 name = "shake 0.1.0"
 licence = "MIT"
 home = "https://github.com/RustCrypto/XOFs"
-texts = [178]
+texts = [179]
 
 [[groups.parts]]
 name = "signal-hook 0.4.7"
 licence = "MIT"
 home = "https://github.com/vorner/signal-hook"
-texts = [179]
+texts = [180]
 
 [[groups.parts]]
 name = "signal-hook-registry 1.4.9"
 licence = "MIT"
 home = "https://github.com/vorner/signal-hook"
-texts = [179]
+texts = [180]
 
 [[groups.parts]]
 name = "signature 3.0.0"
 licence = "MIT"
 home = "https://github.com/RustCrypto/traits"
-texts = [64]
+texts = [65]
 
 [[groups.parts]]
 name = "simd-adler32 0.3.10"
 licence = "MIT"
 home = "https://github.com/mcountryman/simd-adler32"
-texts = [180]
+texts = [181]
 
 [[groups.parts]]
 name = "simdutf8 0.1.5"
@@ -1953,49 +1959,49 @@ texts = [39]
 name = "simplecss 0.2.2"
 licence = "MIT"
 home = "https://github.com/linebender/simplecss"
-texts = [181]
+texts = [182]
 
 [[groups.parts]]
 name = "siphasher 1.0.6"
 licence = "MIT"
 home = "https://github.com/jedisct1/rust-siphash"
-texts = [182, 99]
+texts = [183, 100]
 
 [[groups.parts]]
 name = "sirocco 0.4.3"
 licence = "MIT"
 home = "https://github.com/srijs/sirocco"
-texts = [183]
+texts = [184]
 
 [[groups.parts]]
 name = "skrifa 0.49.0"
 licence = "MIT"
 home = "https://github.com/googlefonts/fontations"
-texts = [91]
+texts = [92]
 
 [[groups.parts]]
 name = "skrifa 0.50.0"
 licence = "MIT"
 home = "https://github.com/googlefonts/fontations"
-texts = [91]
+texts = [92]
 
 [[groups.parts]]
 name = "slab 0.4.12"
 licence = "MIT"
 home = "https://github.com/tokio-rs/slab"
-texts = [184]
+texts = [185]
 
 [[groups.parts]]
 name = "slotmap 1.1.1"
 licence = "Zlib"
 home = "https://github.com/orlp/slotmap"
-texts = [185]
+texts = [186]
 
 [[groups.parts]]
 name = "smallvec 1.16.8"
 licence = "MIT"
 home = "https://github.com/smallvec/smallvec"
-texts = [186]
+texts = [187]
 
 [[groups.parts]]
 name = "socket2 0.6.7"
@@ -2007,7 +2013,7 @@ texts = [34]
 name = "spellbook 0.4.2"
 licence = "MPL-2.0"
 home = "https://github.com/helix-editor/spellbook"
-texts = [187]
+texts = [188]
 
 [[groups.parts]]
 name = "spki 0.8.1"
@@ -2019,7 +2025,7 @@ texts = [15]
 name = "sponge-cursor 0.1.0"
 licence = "MIT"
 home = "https://github.com/RustCrypto/utils"
-texts = [178]
+texts = [179]
 
 [[groups.parts]]
 name = "ssh-cipher 0.4.0"
@@ -2043,43 +2049,43 @@ texts = [15]
 name = "stable_deref_trait 1.2.1"
 licence = "MIT"
 home = "https://github.com/storyyeller/stable_deref_trait"
-texts = [188]
+texts = [189]
 
 [[groups.parts]]
 name = "strict-num 0.1.1"
 licence = "MIT"
 home = "https://github.com/RazrFalcon/strict-num"
-texts = [189]
+texts = [190]
 
 [[groups.parts]]
 name = "strsim 0.11.1"
 licence = "MIT"
 home = "https://github.com/rapidfuzz/strsim-rs"
-texts = [190]
+texts = [191]
 
 [[groups.parts]]
 name = "subtle 2.6.1"
 licence = "BSD-3-Clause"
 home = "https://github.com/dalek-cryptography/subtle"
-texts = [191]
+texts = [192]
 
 [[groups.parts]]
 name = "svgtypes 0.16.2"
 licence = "MIT"
 home = "https://github.com/linebender/svgtypes"
-texts = [192]
+texts = [193]
 
 [[groups.parts]]
 name = "syntect 5.3.0"
 licence = "MIT"
 home = "https://github.com/trishume/syntect"
-texts = [193]
+texts = [194]
 
 [[groups.parts]]
 name = "tempfile 3.27.0"
 licence = "MIT"
 home = "https://github.com/Stebalien/tempfile"
-texts = [194]
+texts = [195]
 
 [[groups.parts]]
 name = "thiserror 2.0.30"
@@ -2091,25 +2097,25 @@ texts = [5]
 name = "tiny-skia 0.12.0"
 licence = "BSD-3-Clause"
 home = "https://github.com/linebender/tiny-skia"
-texts = [195]
+texts = [196]
 
 [[groups.parts]]
 name = "tiny-skia-path 0.12.0"
 licence = "BSD-3-Clause"
 home = "https://github.com/linebender/tiny-skia/tree/master/path"
-texts = [195]
+texts = [196]
 
 [[groups.parts]]
 name = "tinyvec 1.13.3"
 licence = "MIT"
 home = "https://github.com/Lokathor/tinyvec"
-texts = [196]
+texts = [197]
 
 [[groups.parts]]
 name = "tokio 1.55.1"
 licence = "MIT"
 home = "https://github.com/tokio-rs/tokio"
-texts = [197]
+texts = [198]
 
 [[groups.parts]]
 name = "toml 0.9.12+spec-1.1.0"
@@ -2139,109 +2145,109 @@ texts = [13]
 name = "two-face 0.5.3+bat-0.27.0"
 licence = "MIT"
 home = "https://codeberg.org/CosmicHarper/two-face"
-texts = [198]
+texts = [199]
 
 [[groups.parts]]
 name = "typenum 1.20.1"
 licence = "MIT"
 home = "https://github.com/paholg/typenum"
-texts = [199, 200]
+texts = [200, 201]
 
 [[groups.parts]]
 name = "uluru 3.1.0"
 licence = "MPL-2.0"
 home = "https://github.com/servo/uluru"
-texts = [201]
+texts = [202]
 
 [[groups.parts]]
 name = "uncased 0.9.10"
 licence = "MIT"
 home = "https://github.com/SergioBenitez/uncased"
-texts = [202]
+texts = [203]
 
 [[groups.parts]]
 name = "unicode-bidi 0.3.18"
 licence = "MIT"
 home = "https://github.com/servo/unicode-bidi"
-texts = [203, 204]
+texts = [204, 205]
 
 [[groups.parts]]
 name = "unicode-bom 2.0.3"
 licence = "Apache-2.0"
 home = "https://gitlab.com/philbooth/unicode-bom"
-texts = [205]
+texts = [206]
 
 [[groups.parts]]
 name = "unicode-general-category 1.1.0"
 licence = "Apache-2.0"
 home = "https://github.com/yeslogic/unicode-general-category"
-texts = [206]
+texts = [207]
 
 [[groups.parts]]
 name = "unicode-normalization 0.1.26"
 licence = "MIT and Unicode-3.0"
 home = "https://github.com/unicode-rs/unicode-normalization"
-texts = [207, 204, 208]
+texts = [208, 205, 209]
 
 [[groups.parts]]
 name = "unicode-properties 0.1.5"
 licence = "MIT and Unicode-3.0"
 home = "https://github.com/unicode-rs/unicode-properties"
-texts = [207, 204, 105]
+texts = [208, 205, 106]
 
 [[groups.parts]]
 name = "unicode-script 0.5.9"
 licence = "MIT"
 home = "https://github.com/unicode-rs/unicode-script"
-texts = [209]
+texts = [210]
 
 [[groups.parts]]
 name = "unicode-segmentation 1.14.0"
 licence = "MIT"
 home = "https://github.com/unicode-rs/unicode-segmentation"
-texts = [207, 204]
+texts = [208, 205]
 
 [[groups.parts]]
 name = "unicode-vo 0.1.0"
 licence = "MIT"
 home = "https://github.com/RazrFalcon/unicode-vo"
-texts = [181]
+texts = [182]
 
 [[groups.parts]]
 name = "unicode-width 0.2.3"
 licence = "MIT"
 home = "https://github.com/unicode-rs/unicode-width"
-texts = [207, 204]
+texts = [208, 205]
 
 [[groups.parts]]
 name = "universal-hash 0.6.1"
 licence = "MIT"
 home = "https://github.com/RustCrypto/traits"
-texts = [210]
+texts = [211]
 
 [[groups.parts]]
 name = "untrusted 0.9.0"
 licence = "ISC"
 home = "https://github.com/briansmith/untrusted"
-texts = [211]
+texts = [212]
 
 [[groups.parts]]
 name = "ureq 3.6.1"
 licence = "MIT"
 home = "https://github.com/algesten/ureq"
-texts = [212]
+texts = [213]
 
 [[groups.parts]]
 name = "ureq-proto 0.7.3"
 licence = "MIT"
 home = "https://github.com/algesten/ureq-proto"
-texts = [213]
+texts = [214]
 
 [[groups.parts]]
 name = "usvg 0.51.0"
 licence = "MIT"
 home = "https://github.com/linebender/resvg"
-texts = [156]
+texts = [157]
 
 [[groups.parts]]
 name = "utf8-zero 0.8.1"
@@ -2253,25 +2259,25 @@ texts = [5]
 name = "utf8parse 0.2.2"
 licence = "MIT"
 home = "https://github.com/alacritty/vte"
-texts = [214]
+texts = [215]
 
 [[groups.parts]]
 name = "uuid 1.30.1"
 licence = "MIT"
 home = "https://github.com/uuid-rs/uuid"
-texts = [215]
+texts = [216]
 
 [[groups.parts]]
 name = "vello_common 0.4.0"
 licence = "MIT"
 home = "https://github.com/linebender/vello"
-texts = [216]
+texts = [217]
 
 [[groups.parts]]
 name = "vello_cpu 0.4.0"
 licence = "MIT"
 home = "https://github.com/linebender/vello"
-texts = [216]
+texts = [217]
 
 [[groups.parts]]
 name = "walkdir 2.5.1"
@@ -2280,147 +2286,177 @@ home = "https://github.com/BurntSushi/walkdir"
 texts = [11, 12]
 
 [[groups.parts]]
+name = "wayland-backend 0.3.17"
+licence = "MIT"
+home = "https://github.com/smithay/wayland-rs"
+texts = [218]
+
+[[groups.parts]]
+name = "wayland-client 0.31.15"
+licence = "MIT"
+home = "https://github.com/smithay/wayland-rs"
+texts = [218]
+
+[[groups.parts]]
+name = "wayland-protocols 0.32.13"
+licence = "MIT"
+home = "https://github.com/smithay/wayland-rs"
+texts = [218, 219]
+
+[[groups.parts]]
+name = "wayland-server 0.31.14"
+licence = "MIT"
+home = "https://github.com/smithay/wayland-rs"
+texts = [218]
+
+[[groups.parts]]
+name = "wayland-sys 0.31.11"
+licence = "MIT"
+home = "https://github.com/smithay/wayland-rs"
+texts = [218]
+
+[[groups.parts]]
 name = "webpki-roots 1.0.12"
 licence = "CDLA-Permissive-2.0"
 home = "https://github.com/rustls/webpki-roots"
-texts = [217]
+texts = [220]
 
 [[groups.parts]]
 name = "weezl 0.1.12"
 licence = "MIT"
 home = "https://github.com/image-rs/weezl"
-texts = [218]
+texts = [221]
 
 [[groups.parts]]
 name = "winnow 0.7.15"
 licence = "MIT"
 home = "https://github.com/winnow-rs/winnow"
-texts = [219]
+texts = [222]
 
 [[groups.parts]]
 name = "winnow 1.0.5"
 licence = "MIT"
 home = "https://github.com/winnow-rs/winnow"
-texts = [219]
+texts = [222]
 
 [[groups.parts]]
 name = "wnaf 0.14.1"
 licence = "MIT"
 home = "https://github.com/RustCrypto/elliptic-curves"
-texts = [220]
+texts = [223]
 
 [[groups.parts]]
 name = "x11rb 0.14.0"
 licence = "MIT"
 home = "https://github.com/psychon/x11rb"
-texts = [221]
+texts = [224]
 
 [[groups.parts]]
 name = "x11rb-protocol 0.14.0"
 licence = "MIT"
 home = "https://github.com/psychon/x11rb"
-texts = [221]
+texts = [224]
 
 [[groups.parts]]
 name = "xcursor 0.3.12"
 licence = "MIT"
 home = "https://github.com/esposm03/xcursor-rs"
-texts = [222]
+texts = [225]
 
 [[groups.parts]]
 name = "xim 0.6.0"
 licence = "MIT"
 home = "https://github.com/Riey/xim-rs"
-texts = [223]
+texts = [226]
 
 [[groups.parts]]
 name = "xim-ctext 0.5.1"
 licence = "MIT"
 home = "https://github.com/Riey/xim-rs"
-texts = [3, 224]
+texts = [3, 227]
 
 [[groups.parts]]
 name = "xim-parser 0.3.0"
 licence = "MIT"
 home = "https://github.com/Riey/xim-rs"
-texts = [3, 224]
+texts = [3, 227]
 
 [[groups.parts]]
 name = "xmlwriter 0.1.0"
 licence = "MIT"
 home = "https://github.com/RazrFalcon/xmlwriter"
-texts = [225]
+texts = [228]
 
 [[groups.parts]]
 name = "xxhash-rust 0.8.21"
 licence = "BSL-1.0"
 home = "https://github.com/DoumanAsh/xxhash-rust"
-texts = [226]
+texts = [229]
 
 [[groups.parts]]
 name = "yoke 0.8.4"
 licence = "Unicode-3.0"
 home = "https://github.com/unicode-org/icu4x"
-texts = [227]
+texts = [230]
 
 [[groups.parts]]
 name = "zerocopy 0.8.66"
 licence = "MIT"
 home = "https://github.com/google/zerocopy"
-texts = [228, 229]
+texts = [231, 232]
 
 [[groups.parts]]
 name = "zerofrom 0.1.8"
 licence = "Unicode-3.0"
 home = "https://github.com/unicode-org/icu4x"
-texts = [227]
+texts = [230]
 
 [[groups.parts]]
 name = "zeroize 1.9.2"
 licence = "MIT"
 home = "https://github.com/RustCrypto/utils"
-texts = [119]
+texts = [120]
 
 [[groups.parts]]
 name = "zlib-rs 0.6.10"
 licence = "Zlib"
 home = "https://github.com/trifectatechfoundation/zlib-rs"
-texts = [230]
+texts = [233]
 
 [[groups.parts]]
 name = "zune-core 0.5.6"
 licence = "MIT"
 home = "https://github.com/etemesi254/zune-image"
-texts = [231]
+texts = [234]
 
 [[groups.parts]]
 name = "zune-jpeg 0.5.19"
 licence = "MIT"
 home = "https://github.com/etemesi254/zune-image/tree/dev/crates/zune-jpeg"
-texts = [231]
+texts = [234]
 
 [[groups]]
 title = "Fonts"
 
 [[groups.parts]]
 name = "egui icons"
-texts = [232]
-
-[[groups.parts]]
-name = "Emoji icon font"
-texts = [233]
-
-[[groups.parts]]
-name = "Hack"
-texts = [234]
-
-[[groups.parts]]
-name = "Noto Emoji"
 texts = [235]
 
 [[groups.parts]]
-name = "Ubuntu"
+name = "Emoji icon font"
 texts = [236]
+
+[[groups.parts]]
+name = "Hack"
+texts = [237]
+
+[[groups.parts]]
+name = "Noto Emoji"
+texts = [238]
+
+[[groups.parts]]
+name = "Ubuntu"
+texts = [239]
 
 [[groups]]
 title = "Highlighting"
@@ -2428,337 +2464,337 @@ title = "Highlighting"
 [[groups.parts]]
 name = "bat"
 home = "https://github.com/sharkdp/bat"
-texts = [237]
+texts = [240]
 
 [[groups]]
 title = "Syntaxes"
 
 [[groups.parts]]
 name = "Ada"
-texts = [238]
-
-[[groups.parts]]
-name = "Apache"
-texts = [239]
-
-[[groups.parts]]
-name = "AsciiDoc"
-texts = [240]
-
-[[groups.parts]]
-name = "AWK"
 texts = [241]
 
 [[groups.parts]]
-name = "Caddy"
-texts = [173]
-
-[[groups.parts]]
-name = "CFML"
+name = "Apache"
 texts = [242]
 
 [[groups.parts]]
-name = "CMake"
+name = "AsciiDoc"
 texts = [243]
 
 [[groups.parts]]
-name = "cmd-help"
+name = "AWK"
 texts = [244]
 
 [[groups.parts]]
-name = "COBOL"
-texts = [239]
+name = "Caddy"
+texts = [174]
 
 [[groups.parts]]
-name = "CoffeeScript"
+name = "CFML"
 texts = [245]
 
 [[groups.parts]]
-name = "Crontab"
+name = "CMake"
 texts = [246]
 
 [[groups.parts]]
-name = "Crontab / cron descriptor"
+name = "cmd-help"
 texts = [247]
 
 [[groups.parts]]
-name = "Crystal"
+name = "COBOL"
+texts = [242]
+
+[[groups.parts]]
+name = "CoffeeScript"
 texts = [248]
 
 [[groups.parts]]
-name = "CUE"
+name = "Crontab"
 texts = [249]
 
 [[groups.parts]]
-name = "CUE / extension"
-texts = [249]
-
-[[groups.parts]]
-name = "Dart"
+name = "Crontab / cron descriptor"
 texts = [250]
 
 [[groups.parts]]
-name = "Docker"
+name = "Crystal"
 texts = [251]
 
 [[groups.parts]]
-name = "DotENV"
+name = "CUE"
 texts = [252]
 
 [[groups.parts]]
-name = "Elixir"
+name = "CUE / extension"
+texts = [252]
+
+[[groups.parts]]
+name = "Dart"
 texts = [253]
 
 [[groups.parts]]
-name = "Elm"
+name = "Docker"
 texts = [254]
 
 [[groups.parts]]
-name = "Email"
+name = "DotENV"
 texts = [255]
 
 [[groups.parts]]
-name = "Fish"
+name = "Elixir"
 texts = [256]
 
 [[groups.parts]]
-name = "GDScript-sublime"
+name = "Elm"
 texts = [257]
 
 [[groups.parts]]
-name = "gnuplot"
+name = "Email"
 texts = [258]
 
 [[groups.parts]]
-name = "Groff"
+name = "Fish"
 texts = [259]
 
 [[groups.parts]]
-name = "hosts"
+name = "GDScript-sublime"
 texts = [260]
 
 [[groups.parts]]
-name = "HTML (Twig)"
+name = "gnuplot"
 texts = [261]
 
 [[groups.parts]]
-name = "http-request-response"
+name = "Groff"
 texts = [262]
 
 [[groups.parts]]
-name = "Idris2"
-texts = [173]
-
-[[groups.parts]]
-name = "JavaScript (Babel)"
+name = "hosts"
 texts = [263]
 
 [[groups.parts]]
-name = "Jsonnet"
-texts = [206]
-
-[[groups.parts]]
-name = "Julia"
+name = "HTML (Twig)"
 texts = [264]
 
 [[groups.parts]]
-name = "Lean"
+name = "http-request-response"
 texts = [265]
 
 [[groups.parts]]
-name = "Lean / lean4-unicode-input"
-texts = [265]
+name = "Idris2"
+texts = [174]
 
 [[groups.parts]]
-name = "Lean / lean4-unicode-input-component"
-texts = [265]
-
-[[groups.parts]]
-name = "Lean / vscode-lean4"
-texts = [265]
-
-[[groups.parts]]
-name = "LLVM"
+name = "JavaScript (Babel)"
 texts = [266]
 
 [[groups.parts]]
-name = "MediaWiki"
+name = "Jsonnet"
+texts = [207]
+
+[[groups.parts]]
+name = "Julia"
 texts = [267]
 
 [[groups.parts]]
-name = "Nginx"
+name = "Lean"
 texts = [268]
 
 [[groups.parts]]
-name = "Ninja"
+name = "Lean / lean4-unicode-input"
+texts = [268]
+
+[[groups.parts]]
+name = "Lean / lean4-unicode-input-component"
+texts = [268]
+
+[[groups.parts]]
+name = "Lean / vscode-lean4"
+texts = [268]
+
+[[groups.parts]]
+name = "LLVM"
 texts = [269]
 
 [[groups.parts]]
-name = "Nix"
+name = "MediaWiki"
 texts = [270]
 
 [[groups.parts]]
-name = "NSIS"
+name = "Nginx"
 texts = [271]
 
 [[groups.parts]]
-name = "Org mode"
+name = "Ninja"
 texts = [272]
 
 [[groups.parts]]
-name = "PowerShell"
+name = "Nix"
 texts = [273]
 
 [[groups.parts]]
-name = "Protobuf"
+name = "NSIS"
 texts = [274]
 
 [[groups.parts]]
-name = "Puppet"
+name = "Org mode"
 texts = [275]
 
 [[groups.parts]]
-name = "PureScript"
-texts = [276, 277]
+name = "PowerShell"
+texts = [276]
 
 [[groups.parts]]
-name = "QML"
+name = "Protobuf"
+texts = [277]
+
+[[groups.parts]]
+name = "Puppet"
 texts = [278]
 
 [[groups.parts]]
-name = "Robot"
-texts = [279]
+name = "PureScript"
+texts = [279, 280]
 
 [[groups.parts]]
-name = "Rust"
-texts = [280]
-
-[[groups.parts]]
-name = "SCSS Sass"
+name = "QML"
 texts = [281]
 
 [[groups.parts]]
-name = "Slim"
+name = "Robot"
 texts = [282]
 
 [[groups.parts]]
-name = "SLS"
+name = "Rust"
 texts = [283]
 
 [[groups.parts]]
-name = "SmartVHDL"
+name = "SCSS Sass"
 texts = [284]
 
 [[groups.parts]]
-name = "Stylus"
+name = "Slim"
 texts = [285]
 
 [[groups.parts]]
-name = "sublime-odin"
+name = "SLS"
 texts = [286]
 
 [[groups.parts]]
-name = "SublimeEthereum"
+name = "SmartVHDL"
 texts = [287]
 
 [[groups.parts]]
-name = "Svelte"
+name = "Stylus"
 texts = [288]
 
 [[groups.parts]]
-name = "Swift"
+name = "sublime-odin"
 texts = [289]
 
 [[groups.parts]]
-name = "SystemVerilog"
-texts = [284]
-
-[[groups.parts]]
-name = "Terraform"
+name = "SublimeEthereum"
 texts = [290]
 
 [[groups.parts]]
-name = "TOML"
+name = "Svelte"
 texts = [291]
 
 [[groups.parts]]
-name = "TypeScript"
+name = "Swift"
 texts = [292]
 
 [[groups.parts]]
-name = "typst-syntax-highlight"
+name = "SystemVerilog"
+texts = [287]
+
+[[groups.parts]]
+name = "Terraform"
 texts = [293]
 
 [[groups.parts]]
-name = "varlink"
+name = "TOML"
 texts = [294]
 
 [[groups.parts]]
-name = "VimL"
+name = "TypeScript"
 texts = [295]
 
 [[groups.parts]]
-name = "vscode-wgsl"
+name = "typst-syntax-highlight"
 texts = [296]
 
 [[groups.parts]]
-name = "Vue"
+name = "varlink"
 texts = [297]
 
 [[groups.parts]]
-name = "Zig"
+name = "VimL"
 texts = [298]
+
+[[groups.parts]]
+name = "vscode-wgsl"
+texts = [299]
+
+[[groups.parts]]
+name = "Vue"
+texts = [300]
+
+[[groups.parts]]
+name = "Zig"
+texts = [301]
 
 [[groups]]
 title = "Colour schemes"
 
 [[groups.parts]]
 name = "1337-Scheme"
-texts = [299]
-
-[[groups.parts]]
-name = "Catppuccin"
-texts = [300]
-
-[[groups.parts]]
-name = "Coldark"
-texts = [301]
-
-[[groups.parts]]
-name = "dracula-sublime"
 texts = [302]
 
 [[groups.parts]]
-name = "gruvbox"
+name = "Catppuccin"
 texts = [303]
 
 [[groups.parts]]
-name = "Nord-sublime"
+name = "Coldark"
 texts = [304]
 
 [[groups.parts]]
-name = "onehalf"
+name = "dracula-sublime"
 texts = [305]
 
 [[groups.parts]]
-name = "Solarized"
+name = "gruvbox"
 texts = [306]
 
 [[groups.parts]]
-name = "sublime-monokai-extended"
+name = "Nord-sublime"
 texts = [307]
 
 [[groups.parts]]
-name = "sublime-snazzy"
+name = "onehalf"
 texts = [308]
 
 [[groups.parts]]
-name = "TwoDark"
+name = "Solarized"
 texts = [309]
 
 [[groups.parts]]
-name = "zenburn"
+name = "sublime-monokai-extended"
 texts = [310]
+
+[[groups.parts]]
+name = "sublime-snazzy"
+texts = [311]
+
+[[groups.parts]]
+name = "TwoDark"
+texts = [312]
+
+[[groups.parts]]
+name = "zenburn"
+texts = [313]
 
 [[texts]] # 0
 blocks = [
@@ -4902,6 +4938,36 @@ DEALINGS IN THE SOFTWARE.""" },
 [[texts]] # 63
 blocks = [
   { preformatted = """
+Copyright (c) 2020 Ashish Myles and contributors
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.""" },
+]
+
+[[texts]] # 64
+blocks = [
+  { preformatted = """
 MIT License
 
 Copyright (c) 2019 Sebastian Thiel
@@ -4925,7 +4991,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 64
+[[texts]] # 65
 blocks = [
   { preformatted = """
 Copyright (c) 2018-2026 RustCrypto Developers
@@ -4955,7 +5021,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 65
+[[texts]] # 66
 blocks = [
   { paragraph = [{ text = "Copyright (c) Emil Ernerfeldt <emil.ernerfeldt@gmail.com>, Andreas Reich <reichandreas@gmx.de>" }] },
   { paragraph = [{ text = "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:" }] },
@@ -4963,7 +5029,7 @@ blocks = [
   { paragraph = [{ text = "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE." }] },
 ]
 
-[[texts]] # 66
+[[texts]] # 67
 blocks = [
   { preformatted = """
 Copyright (c) 2017-2019 isis agora lovecruft. All rights reserved.
@@ -4996,7 +5062,7 @@ NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.""" },
 ]
 
-[[texts]] # 67
+[[texts]] # 68
 blocks = [
   { paragraph = [{ text = "Copyright (c) Emil Ernerfeldt <emil.ernerfeldt@gmail.com>" }] },
   { paragraph = [{ text = "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:" }] },
@@ -5004,7 +5070,7 @@ blocks = [
   { paragraph = [{ text = "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE." }] },
 ]
 
-[[texts]] # 68
+[[texts]] # 69
 blocks = [
   { preformatted = """
 Copyright (c) 2015
@@ -5034,7 +5100,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 69
+[[texts]] # 70
 blocks = [
   { preformatted = """
 Copyright (c) 2020-2026 RustCrypto Developers
@@ -5064,7 +5130,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 70
+[[texts]] # 71
 blocks = [
   { preformatted = """
 encoding_rs is copyright Mozilla Foundation.
@@ -5086,7 +5152,7 @@ Test code within encoding_rs is dedicated to the Public Domain when so
 designated (see the individual files for PD/CC0-dedicated sections).""" },
 ]
 
-[[texts]] # 71
+[[texts]] # 72
 blocks = [
   { preformatted = """
 Copyright Mozilla Foundation
@@ -5116,7 +5182,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 72
+[[texts]] # 73
 blocks = [
   { preformatted = """
 Copyright © WHATWG (Apple, Google, Mozilla, Microsoft).
@@ -5147,7 +5213,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.""" },
 ]
 
-[[texts]] # 73
+[[texts]] # 74
 blocks = [
   { preformatted = """
 Copyright (c) 2016--2023
@@ -5177,7 +5243,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 74
+[[texts]] # 75
 blocks = [
   { preformatted = """
 Copyright (c) 2014 Chris Wong
@@ -5207,7 +5273,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 75
+[[texts]] # 76
 blocks = [
   { preformatted = """
 Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
@@ -5217,7 +5283,7 @@ option. All files in the project carrying such notice may not be
 copied, modified, or distributed except according to those terms.""" },
 ]
 
-[[texts]] # 76
+[[texts]] # 77
 blocks = [
   { preformatted = """
 Copyright (c) 2012-2013 Mozilla Foundation
@@ -5247,7 +5313,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 77
+[[texts]] # 78
 blocks = [
   { preformatted = """
 The MIT License
@@ -5273,7 +5339,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.""" },
 ]
 
-[[texts]] # 78
+[[texts]] # 79
 blocks = [
   { preformatted = """
 MIT License
@@ -5321,7 +5387,7 @@ Their copyright and permission notices are included with this distribution:
   See LICENSE-THIRD-PARTY/vsimd.""" },
 ]
 
-[[texts]] # 79
+[[texts]] # 80
 blocks = [
   { preformatted = """
 Copyright (c) 2017 The Rust Project Developers
@@ -5351,7 +5417,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 80
+[[texts]] # 81
 blocks = [
   { preformatted = """
 const-hex 1.19.1
@@ -5386,7 +5452,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 81
+[[texts]] # 82
 blocks = [
   { preformatted = """
 MIT License
@@ -5412,7 +5478,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 82
+[[texts]] # 83
 blocks = [
   { preformatted = """
 vsimd 0.8.0 (ALSW hex decoding)
@@ -5441,40 +5507,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 83
-blocks = [
-  { preformatted = """
-MIT License
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.""" },
-]
-
 [[texts]] # 84
 blocks = [
   { preformatted = """
-Copyright (c) 2018 Raph Levien
+MIT License
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -5504,6 +5540,36 @@ DEALINGS IN THE SOFTWARE.""" },
 [[texts]] # 85
 blocks = [
   { preformatted = """
+Copyright (c) 2018 Raph Levien
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.""" },
+]
+
+[[texts]] # 86
+blocks = [
+  { preformatted = """
 The MIT License (MIT)
 
 Copyright (c) 2017 Sean Bowe
@@ -5527,7 +5593,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.""" },
 ]
 
-[[texts]] # 86
+[[texts]] # 87
 blocks = [
   { preformatted = """
 Copyright 2026 the filtra Authors
@@ -5557,7 +5623,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 87
+[[texts]] # 88
 blocks = [
   { preformatted = """
 Copyright (c) 2014-2026 Alex Crichton
@@ -5587,7 +5653,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 88
+[[texts]] # 89
 blocks = [
   { preformatted = """
 Copyright (c) 2014-2020 Optimal Computing (NZ) Ltd
@@ -5611,7 +5677,7 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
 IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 89
+[[texts]] # 90
 blocks = [
   { preformatted = """
 Copyright (c) 2017 Contributors
@@ -5641,7 +5707,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 90
+[[texts]] # 91
 blocks = [
   { preformatted = """
 Copyright (c) 2024 Orson Peters
@@ -5665,7 +5731,7 @@ the following restrictions:
 3. This notice may not be removed or altered from any source distribution.""" },
 ]
 
-[[texts]] # 91
+[[texts]] # 92
 blocks = [
   { preformatted = """
 Copyright (c) 2019 Fontations Developers
@@ -5695,7 +5761,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 92
+[[texts]] # 93
 blocks = [
   { preformatted = """
 MIT License
@@ -5721,7 +5787,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 93
+[[texts]] # 94
 blocks = [
   { preformatted = """
 The MIT License (MIT)
@@ -5747,7 +5813,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 94
+[[texts]] # 95
 blocks = [
   { preformatted = """
 Copyright (c) 2016 Alex Crichton
@@ -5778,7 +5844,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 95
+[[texts]] # 96
 blocks = [
   { preformatted = """
                               Apache License
@@ -5984,7 +6050,7 @@ See the License for the specific language governing permissions and
 limitations under the License.""" },
 ]
 
-[[texts]] # 96
+[[texts]] # 97
 blocks = [
   { preformatted = """
 Copyright (c) 2018-2024 The rust-random Project Developers
@@ -6015,7 +6081,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 97
+[[texts]] # 98
 blocks = [
   { preformatted = """
 Copyright (c) 2018-2026 The rust-random Project Developers
@@ -6046,7 +6112,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 98
+[[texts]] # 99
 blocks = [
   { preformatted = """
 The MIT License (MIT)
@@ -6072,7 +6138,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 99
+[[texts]] # 100
 blocks = [
   { preformatted = """
 Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -6094,7 +6160,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 100
+[[texts]] # 101
 blocks = [
   { preformatted = """
 The `gix-trace::forest` module is derived from tracing-forest 0.2.0
@@ -6122,7 +6188,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.""" },
 ]
 
-[[texts]] # 101
+[[texts]] # 102
 blocks = [
   { preformatted = """
 Copyright 2025 the Vello Authors
@@ -6152,7 +6218,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 102
+[[texts]] # 103
 blocks = [
   { preformatted = """
 Copyrights in the "group" library are retained by their contributors. No
@@ -6171,7 +6237,7 @@ license, shall be dual licensed as above, without any additional terms or
 conditions.""" },
 ]
 
-[[texts]] # 103
+[[texts]] # 104
 blocks = [
   { preformatted = """
 The MIT License (MIT)
@@ -6196,7 +6262,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 104
+[[texts]] # 105
 blocks = [
   { preformatted = """
 The MIT License (MIT)
@@ -6223,7 +6289,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 105
+[[texts]] # 106
 blocks = [
   { preformatted = """
 UNICODE LICENSE V3
@@ -6267,7 +6333,7 @@ dealings in these Data Files or Software without prior written
 authorization of the copyright holder.""" },
 ]
 
-[[texts]] # 106
+[[texts]] # 107
 blocks = [
   { preformatted = """
 Copyright (c) 2013-2014 The Rust Project Developers.
@@ -6292,7 +6358,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 107
+[[texts]] # 108
 blocks = [
   { preformatted = """
 Copyright (c) 2018-2025 The RustCrypto Project Developers
@@ -6323,7 +6389,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 108
+[[texts]] # 109
 blocks = [
   { preformatted = """
 Copyright (c) 2015-2018 Vlad Filippov
@@ -6354,7 +6420,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 109
+[[texts]] # 110
 blocks = [
   { preformatted = """
 Copyright (c) 2017 Artyom Pavlov
@@ -6384,7 +6450,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 110
+[[texts]] # 111
 blocks = [
   { preformatted = """
 Copyright (c) 2017 http-rs authors
@@ -6414,7 +6480,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 111
+[[texts]] # 112
 blocks = [
   { preformatted = """
 Copyright (c) 2015-2025 Sean McArthur
@@ -6438,7 +6504,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.""" },
 ]
 
-[[texts]] # 112
+[[texts]] # 113
 blocks = [
   { preformatted = """
 MIT License
@@ -6464,7 +6530,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 113
+[[texts]] # 114
 blocks = [
   { preformatted = """
 Copyright (c) 2016--2017
@@ -6494,7 +6560,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 114
+[[texts]] # 115
 blocks = [
   { preformatted = """
 Copyright (c) Hanno Braun and contributors
@@ -6512,7 +6578,7 @@ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.""" },
 ]
 
-[[texts]] # 115
+[[texts]] # 116
 blocks = [
   { preformatted = """
 Copyright (c) 2022-2025 The RustCrypto Project Developers
@@ -6543,14 +6609,14 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 116
+[[texts]] # 117
 blocks = [
   { preformatted = """
 This project is licensed under the MIT license (LICENSE-MIT) or the
 Apache License, Version 2.0 (LICENSE-APACHE), at your option.""" },
 ]
 
-[[texts]] # 117
+[[texts]] # 118
 blocks = [
   { paragraph = [{ text = "Copyright (c) Julian Orth <ju.orth@gmail.com>" }] },
   { paragraph = [{ text = "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:" }] },
@@ -6558,7 +6624,7 @@ blocks = [
   { paragraph = [{ text = "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE." }] },
 ]
 
-[[texts]] # 118
+[[texts]] # 119
 blocks = [
   { paragraph = [{ text = "Copyright (c) the authors of kbvm" }] },
   { paragraph = [{ text = "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:" }] },
@@ -6566,7 +6632,7 @@ blocks = [
   { paragraph = [{ text = "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE." }] },
 ]
 
-[[texts]] # 119
+[[texts]] # 120
 blocks = [
   { preformatted = """
 Copyright (c) 2018-2026 The RustCrypto Project Developers
@@ -6596,7 +6662,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 120
+[[texts]] # 121
 blocks = [
   { preformatted = """
 Copyright (c) The Rust Project Developers
@@ -6626,7 +6692,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 121
+[[texts]] # 122
 blocks = [
   { preformatted = """
 rust-lang/libm as a whole is available for use under the MIT license:
@@ -6889,7 +6955,7 @@ have been licensed under extremely permissive terms.
 Copyright notices are retained in src/* files where relevant.""" },
 ]
 
-[[texts]] # 122
+[[texts]] # 123
 blocks = [
   { preformatted = """
 Copyright 2019 Octavian Oncescu
@@ -6919,7 +6985,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 123
+[[texts]] # 124
 blocks = [
   { preformatted = """
 MIT License
@@ -6945,7 +7011,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 124
+[[texts]] # 125
 blocks = [
   { paragraph = [{ text = "Copyright (c) the authors of linearize" }] },
   { paragraph = [{ text = "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:" }] },
@@ -6953,7 +7019,7 @@ blocks = [
   { paragraph = [{ text = "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE." }] },
 ]
 
-[[texts]] # 125
+[[texts]] # 126
 blocks = [
   { preformatted = """
 Short version for non-lawyers:
@@ -6986,7 +7052,7 @@ is licensed under:
 at your option.""" },
 ]
 
-[[texts]] # 126
+[[texts]] # 127
 blocks = [
   { preformatted = """
 Copyright (c) 2016 The Rust Project Developers
@@ -7016,7 +7082,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 127
+[[texts]] # 128
 blocks = [
   { heading = { level = 1, text = "License" } },
   { paragraph = [{ text = "The project is dual licensed under the terms of the Apache License, Version 2.0, and the MIT License. You may obtain copies of the two licenses at" }] },
@@ -7059,7 +7125,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 128
+[[texts]] # 129
 blocks = [
   { preformatted = """
 Copyright (c) 2020 Yevhenii Reizner
@@ -7090,7 +7156,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 129
+[[texts]] # 130
 blocks = [
   { preformatted = """
 MIT License
@@ -7119,7 +7185,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 130
+[[texts]] # 131
 blocks = [
   { paragraph = [{ text = "MIT License" }] },
   { paragraph = [{ text = "Copyright 2013-2014 RAD Game Tools and Valve Software Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC Copyright (c) 2017 Frommi Copyright (c) 2017-2024 oyvindln" }] },
@@ -7128,7 +7194,7 @@ blocks = [
   { paragraph = [{ text = "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE." }] },
 ]
 
-[[texts]] # 131
+[[texts]] # 132
 blocks = [
   { preformatted = """
 Copyright (c) 2014 Carl Lerche and other MIO contributors
@@ -7152,7 +7218,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.""" },
 ]
 
-[[texts]] # 132
+[[texts]] # 133
 blocks = [
   { preformatted = """
 Copyright (c) 2024-2026 RustCrypto Developers
@@ -7182,7 +7248,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 133
+[[texts]] # 134
 blocks = [
   { preformatted = """
 Copyright (c) 2024-2026 RustCrypto Developers
@@ -7206,7 +7272,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 134
+[[texts]] # 135
 blocks = [
   { paragraph = [{ text = "Copyright (c) Radzivon Bartoshyk. All rights reserved." }] },
   { paragraph = [{ text = "Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:" }] },
@@ -7216,7 +7282,7 @@ blocks = [
   { paragraph = [{ text = "THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE." }] },
 ]
 
-[[texts]] # 135
+[[texts]] # 136
 blocks = [
   { preformatted = """
 The MIT License (MIT)
@@ -7242,7 +7308,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.""" },
 ]
 
-[[texts]] # 136
+[[texts]] # 137
 blocks = [
   { preformatted = """
 Copyright 2018 Parity Technologies (UK) Ltd.
@@ -7265,7 +7331,7 @@ WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 137
+[[texts]] # 138
 blocks = [
   { preformatted = """
 Copyright (c) 2019 Alexis Sellier
@@ -7289,7 +7355,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 138
+[[texts]] # 139
 blocks = [
   { preformatted = """
 Creative Commons CC0 1.0 Universal
@@ -7335,7 +7401,7 @@ For these and/or other purposes and motivations, and without any expectation of 
      d. Affirmer understands and acknowledges that Creative Commons is not a party to this document and has no duty or obligation with respect to this CC0 or use of the Work.""" },
 ]
 
-[[texts]] # 139
+[[texts]] # 140
 blocks = [
   { preformatted = """
 Copyright (c) 2023 Notify Contributors
@@ -7365,7 +7431,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 140
+[[texts]] # 141
 blocks = [
   { preformatted = """
 Copyright (c) 2020-2021 RustCrypto Developers
@@ -7395,7 +7461,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 141
+[[texts]] # 142
 blocks = [
   { preformatted = """
 Copyright (c) 2017 Artyom Pavlov
@@ -7426,7 +7492,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 142
+[[texts]] # 143
 blocks = [
   { preformatted = """
 Copyright (c) 2021-2025 The RustCrypto Project Developers
@@ -7456,7 +7522,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 143
+[[texts]] # 144
 blocks = [
   { preformatted = """
 The MIT License (MIT)
@@ -7481,7 +7547,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 144
+[[texts]] # 145
 blocks = [
   { preformatted = """
 Copyright (c) 2019 Yevhenii Reizner
@@ -7505,7 +7571,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.""" },
 ]
 
-[[texts]] # 145
+[[texts]] # 146
 blocks = [
   { preformatted = """
 Copyright (c) 2015 nwin
@@ -7535,7 +7601,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 146
+[[texts]] # 147
 blocks = [
   { preformatted = """
 Copyright (c) 2015-2026 The RustCrypto Project Developers
@@ -7565,7 +7631,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 147
+[[texts]] # 148
 blocks = [
   { preformatted = """
 Copyright (c) 2020-2023 RustCrypto Developers
@@ -7595,7 +7661,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 148
+[[texts]] # 149
 blocks = [
   { heading = { level = 1, text = "The MIT License (MIT)" } },
   { paragraph = [{ text = "Copyright © " }, { code = "2020" }, { text = " " }, { code = "Sebastian Thiel" }] },
@@ -7604,7 +7670,7 @@ blocks = [
   { paragraph = [{ text = "THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE." }] },
 ]
 
-[[texts]] # 149
+[[texts]] # 150
 blocks = [
   { paragraph = [{ text = "Copyright (c) Philip Degarmo <aclysma@gmail.com>" }] },
   { paragraph = [{ text = "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:" }] },
@@ -7612,7 +7678,7 @@ blocks = [
   { paragraph = [{ text = "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE." }] },
 ]
 
-[[texts]] # 150
+[[texts]] # 151
 blocks = [
   { preformatted = """
 Copyright (c) 2015 The quick-error Developers
@@ -7636,7 +7702,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 151
+[[texts]] # 152
 blocks = [
   { preformatted = """
 Copyrights in the Rand project are retained by their contributors. No
@@ -7653,7 +7719,7 @@ The Rand project includes code from the Rust project
 published under these same licenses.""" },
 ]
 
-[[texts]] # 152
+[[texts]] # 153
 blocks = [
   { preformatted = """
 Copyright 2018 Developers of the Rand project
@@ -7684,7 +7750,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 153
+[[texts]] # 154
 blocks = [
   { preformatted = """
 Copyrights in the Rand project are retained by their contributors. No
@@ -7698,7 +7764,7 @@ licensed under the Apache License, Version 2.0 <LICENSE-APACHE> or
 <LICENSE-MIT> or <http://opensource.org/licenses/MIT>, at your option.""" },
 ]
 
-[[texts]] # 154
+[[texts]] # 155
 blocks = [
   { preformatted = """
 Copyright (c) 2018-2026 The Rand Project Developers
@@ -7728,7 +7794,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 155
+[[texts]] # 156
 blocks = [
   { preformatted = """
 UNICODE, INC. LICENSE AGREEMENT - DATA FILES AND SOFTWARE
@@ -7790,7 +7856,7 @@ use or other dealings in these Data Files or Software without prior
 written authorization of the copyright holder.""" },
 ]
 
-[[texts]] # 156
+[[texts]] # 157
 blocks = [
   { preformatted = """
 Copyright 2017 the Resvg Authors
@@ -7820,7 +7886,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 157
+[[texts]] # 158
 blocks = [
   { preformatted = """
 MIT License
@@ -7846,7 +7912,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 158
+[[texts]] # 159
 blocks = [
   { preformatted = """
 *ring* uses an "ISC" license, like BoringSSL used to use, for new code
@@ -7860,7 +7926,7 @@ See src/polyfill/once_cell/LICENSE-APACHE and src/polyfill/once_cell/LICENSE-MIT
 for the license to code that was sourced from the once_cell project.""" },
 ]
 
-[[texts]] # 159
+[[texts]] # 160
 blocks = [
   { preformatted = """
                                  Apache License
@@ -8134,7 +8200,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.""" },
 ]
 
-[[texts]] # 160
+[[texts]] # 161
 blocks = [
   { preformatted = """
 Copyright 2015-2025 Brian Smith.
@@ -8152,7 +8218,7 @@ OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN
 CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.""" },
 ]
 
-[[texts]] # 161
+[[texts]] # 162
 blocks = [
   { preformatted = """
 Permission is hereby granted, free of charge, to any
@@ -8180,7 +8246,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 162
+[[texts]] # 163
 blocks = [
   { preformatted = """
 The Apache License, Version 2.0 (Apache-2.0)
@@ -8200,7 +8266,7 @@ See the License for the specific language governing permissions and
 limitations under the License.""" },
 ]
 
-[[texts]] # 163
+[[texts]] # 164
 blocks = [
   { preformatted = """
 The MIT License (MIT)
@@ -8226,7 +8292,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 164
+[[texts]] # 165
 blocks = [
   { preformatted = """
 Short version for non-lawyers:
@@ -8259,7 +8325,7 @@ is licensed under:
 at your option.""" },
 ]
 
-[[texts]] # 165
+[[texts]] # 166
 blocks = [
   { preformatted = """
 Copyright (c) 2016 Joseph Birr-Pixton <jpixton@gmail.com>
@@ -8289,7 +8355,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 166
+[[texts]] # 167
 blocks = [
   { preformatted = """
 Rustls is distributed under the following three licenses:
@@ -8303,7 +8369,7 @@ respectively.  You may use this software under the terms of any
 of these licenses, at your option.""" },
 ]
 
-[[texts]] # 167
+[[texts]] # 168
 blocks = [
   { preformatted = """
 Copyright (c) 2023 Dirkjan Ochtman <dirkjan@ochtman.nl>
@@ -8333,7 +8399,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 168
+[[texts]] # 169
 blocks = [
   { preformatted = """
 Except as otherwise noted, this project is licensed under the following
@@ -8357,7 +8423,7 @@ The files under third-party/chromium are licensed as described in
 third-party/chromium/LICENSE.""" },
 ]
 
-[[texts]] # 169
+[[texts]] # 170
 blocks = [
   { preformatted = """
 Copyright (c) 2019-2026 The RustCrypto Project Developers
@@ -8388,7 +8454,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 170
+[[texts]] # 171
 blocks = [
   { preformatted = """
 The MIT License (MIT)
@@ -8414,7 +8480,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.""" },
 ]
 
-[[texts]] # 171
+[[texts]] # 172
 blocks = [
   { preformatted = """
 Copyright (c) 2016-2019 Ulrik Sverdrup "bluss" and scopeguard developers
@@ -8444,7 +8510,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 172
+[[texts]] # 173
 blocks = [
   { paragraph = [{ text = "Copyright (c) the authors of secure-execution" }] },
   { paragraph = [{ text = "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:" }] },
@@ -8452,7 +8518,7 @@ blocks = [
   { paragraph = [{ text = "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE." }] },
 ]
 
-[[texts]] # 173
+[[texts]] # 174
 blocks = [
   { preformatted = """
                                  Apache License
@@ -8658,7 +8724,7 @@ blocks = [
    limitations under the License.""" },
 ]
 
-[[texts]] # 174
+[[texts]] # 175
 blocks = [
   { preformatted = """
 MIT License
@@ -8684,7 +8750,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 175
+[[texts]] # 176
 blocks = [
   { preformatted = """
 Copyright (c) 2016-2026 The RustCrypto Project Developers
@@ -8717,7 +8783,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 176
+[[texts]] # 177
 blocks = [
   { preformatted = """
 Copyright (c) 2017 Marc Stevens (Cryptology Group, Centrum Wiskunde & Informatica)
@@ -8750,7 +8816,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 177
+[[texts]] # 178
 blocks = [
   { preformatted = """
 Copyright (c) 2020-2026 The RustCrypto Project Developers
@@ -8784,7 +8850,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 178
+[[texts]] # 179
 blocks = [
   { preformatted = """
 Copyright (c) 2026 The RustCrypto Project Developers
@@ -8814,7 +8880,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 179
+[[texts]] # 180
 blocks = [
   { preformatted = """
 Copyright (c) 2017 tokio-jsonrpc developers
@@ -8844,7 +8910,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 180
+[[texts]] # 181
 blocks = [
   { paragraph = [{ text = "MIT License" }] },
   { paragraph = [{ text = "Copyright (c) [2021] [Marvin Countryman]" }] },
@@ -8853,7 +8919,7 @@ blocks = [
   { paragraph = [{ text = "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE." }] },
 ]
 
-[[texts]] # 181
+[[texts]] # 182
 blocks = [
   { preformatted = """
 The MIT License (MIT)
@@ -8879,7 +8945,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 182
+[[texts]] # 183
 blocks = [
   { preformatted = """
 Copyright 2012-2016 The Rust Project Developers.
@@ -8891,7 +8957,7 @@ http://www.apache.org/licenses/LICENSE-2.0> or the MIT license
 option.""" },
 ]
 
-[[texts]] # 183
+[[texts]] # 184
 blocks = [
   { preformatted = """
 MIT License
@@ -8922,7 +8988,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 184
+[[texts]] # 185
 blocks = [
   { preformatted = """
 Copyright (c) 2019 Carl Lerche
@@ -8952,7 +9018,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 185
+[[texts]] # 186
 blocks = [
   { preformatted = """
 Copyright (c) 2021 Orson Peters <orsonpeters@gmail.com>
@@ -8976,7 +9042,7 @@ the following restrictions:
  3. This notice may not be removed or altered from any source distribution.""" },
 ]
 
-[[texts]] # 186
+[[texts]] # 187
 blocks = [
   { preformatted = """
 Copyright (c) 2018 The Servo Project Developers
@@ -9006,7 +9072,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 187
+[[texts]] # 188
 blocks = [
   { preformatted = """
 Mozilla Public License Version 2.0
@@ -9384,7 +9450,7 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
   defined by the Mozilla Public License, v. 2.0.""" },
 ]
 
-[[texts]] # 188
+[[texts]] # 189
 blocks = [
   { preformatted = """
 Copyright (c) 2017 Robert Grosse
@@ -9414,7 +9480,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 189
+[[texts]] # 190
 blocks = [
   { preformatted = """
 Copyright (c) 2022 Yevhenii Reizner
@@ -9438,7 +9504,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.""" },
 ]
 
-[[texts]] # 190
+[[texts]] # 191
 blocks = [
   { preformatted = """
 The MIT License (MIT)
@@ -9466,7 +9532,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 191
+[[texts]] # 192
 blocks = [
   { preformatted = """
 Copyright (c) 2016-2017 Isis Agora Lovecruft, Henry de Valence. All rights reserved.
@@ -9500,7 +9566,7 @@ NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.""" },
 ]
 
-[[texts]] # 192
+[[texts]] # 193
 blocks = [
   { preformatted = """
 Copyright (c) 2018 Yevhenii Reizner
@@ -9524,7 +9590,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.""" },
 ]
 
-[[texts]] # 193
+[[texts]] # 194
 blocks = [
   { preformatted = """
 MIT License
@@ -9550,7 +9616,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 194
+[[texts]] # 195
 blocks = [
   { preformatted = """
 Copyright (c) 2015 Steven Allen
@@ -9580,7 +9646,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 195
+[[texts]] # 196
 blocks = [
   { preformatted = """
 Copyright (c) 2011 Google Inc. All rights reserved.
@@ -9615,14 +9681,14 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.""" },
 ]
 
-[[texts]] # 196
+[[texts]] # 197
 blocks = [
   { paragraph = [{ text = "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:" }] },
   { paragraph = [{ text = "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software." }] },
   { paragraph = [{ text = "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE." }] },
 ]
 
-[[texts]] # 197
+[[texts]] # 198
 blocks = [
   { preformatted = """
 MIT License
@@ -9648,7 +9714,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 198
+[[texts]] # 199
 blocks = [
   { preformatted = """
 MIT License
@@ -9674,13 +9740,13 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 199
+[[texts]] # 200
 blocks = [
   { preformatted = """
 MIT OR Apache-2.0""" },
 ]
 
-[[texts]] # 200
+[[texts]] # 201
 blocks = [
   { preformatted = """
 The MIT License (MIT)
@@ -9706,7 +9772,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 201
+[[texts]] # 202
 blocks = [
   { preformatted = """
  Mozilla Public License Version 2.0
@@ -10084,7 +10150,7 @@ This Source Code Form is "Incompatible With Secondary Licenses", as
 defined by the Mozilla Public License, v. 2.0.""" },
 ]
 
-[[texts]] # 202
+[[texts]] # 203
 blocks = [
   { preformatted = """
 The MIT License (MIT)
@@ -10108,7 +10174,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 203
+[[texts]] # 204
 blocks = [
   { preformatted = """
 This project is copyright 2015, The Servo Project Developers (given in the
@@ -10121,7 +10187,7 @@ carrying such notice may not be copied, modified, or distributed except
 according to those terms.""" },
 ]
 
-[[texts]] # 204
+[[texts]] # 205
 blocks = [
   { preformatted = """
 Copyright (c) 2015 The Rust Project Developers
@@ -10151,7 +10217,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 205
+[[texts]] # 206
 blocks = [
   { preformatted = """
 Apache License
@@ -10357,7 +10423,7 @@ Apache License
    limitations under the License.""" },
 ]
 
-[[texts]] # 206
+[[texts]] # 207
 blocks = [
   { preformatted = """
                                  Apache License
@@ -10563,7 +10629,7 @@ blocks = [
    limitations under the License.""" },
 ]
 
-[[texts]] # 207
+[[texts]] # 208
 blocks = [
   { preformatted = """
 Licensed under the Apache License, Version 2.0
@@ -10575,7 +10641,7 @@ notice may not be copied, modified, or distributed except
 according to those terms.""" },
 ]
 
-[[texts]] # 208
+[[texts]] # 209
 blocks = [
   { preformatted = """
 UNICODE LICENSE V3
@@ -10619,7 +10685,7 @@ dealings in these Data Files or Software without prior written
 authorization of the copyright holder.""" },
 ]
 
-[[texts]] # 209
+[[texts]] # 210
 blocks = [
   { preformatted = """
 MIT License
@@ -10651,7 +10717,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 210
+[[texts]] # 211
 blocks = [
   { preformatted = """
 Copyright (c) 2019-2025 RustCrypto Developers
@@ -10681,7 +10747,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 211
+[[texts]] # 212
 blocks = [
   { preformatted = """
 // Copyright 2015-2016 Brian Smith.
@@ -10699,7 +10765,7 @@ blocks = [
 // OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.""" },
 ]
 
-[[texts]] # 212
+[[texts]] # 213
 blocks = [
   { preformatted = """
 MIT License
@@ -10725,7 +10791,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 213
+[[texts]] # 214
 blocks = [
   { preformatted = """
 Copyright 2022 Martin Algesten
@@ -10737,7 +10803,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 214
+[[texts]] # 215
 blocks = [
   { preformatted = """
 Copyright (c) 2016 Joe Wilm
@@ -10767,7 +10833,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 215
+[[texts]] # 216
 blocks = [
   { preformatted = """
 Copyright (c) 2014 The Rust Project Developers
@@ -10798,7 +10864,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 216
+[[texts]] # 217
 blocks = [
   { preformatted = """
 Copyright 2020 the Vello Authors
@@ -10828,7 +10894,69 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 217
+[[texts]] # 218
+blocks = [
+  { preformatted = """
+Copyright (c) 2015 Elinor Berger
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.""" },
+]
+
+[[texts]] # 219
+blocks = [
+  { preformatted = """
+Copyright © 2008-2013 Kristian Høgsberg
+Copyright © 2010-2013 Intel Corporation
+Copyright © 2013      Rafael Antognolli
+Copyright © 2013      Jasper St. Pierre
+Copyright © 2014      Jonas Ådahl
+Copyright © 2014      Jason Ekstrand
+Copyright © 2014-2015 Collabora, Ltd.
+Copyright © 2015      Red Hat Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files (the "Software"),
+to deal in the Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice (including the next
+paragraph) shall be included in all copies or substantial portions of the
+Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL
+THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+---
+
+The above is the version of the MIT "Expat" License used by X.org:
+
+    http://cgit.freedesktop.org/xorg/xserver/tree/COPYING""" },
+]
+
+[[texts]] # 220
 blocks = [
   { heading = { level = 1, text = "Community Data License Agreement - Permissive - Version 2.0" } },
   { paragraph = [{ text = "This is the Community Data License Agreement - Permissive, Version 2.0 (the \"agreement\"). Data Provider(s) and Data Recipient(s) agree as follows:" }] },
@@ -10850,7 +10978,7 @@ blocks = [
   { paragraph = [{ text = "5.4. \"Results\" means any outcome obtained by computational analysis of Data, including for example machine learning models and models' insights." }] },
 ]
 
-[[texts]] # 218
+[[texts]] # 221
 blocks = [
   { preformatted = """
 The MIT License (MIT)
@@ -10876,7 +11004,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 219
+[[texts]] # 222
 blocks = [
   { preformatted = """
 Permission is hereby granted, free of charge, to any person obtaining
@@ -10899,7 +11027,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 220
+[[texts]] # 223
 blocks = [
   { preformatted = """
 Copyright (c) 2026 RustCrypto Developers
@@ -10930,7 +11058,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 221
+[[texts]] # 224
 blocks = [
   { preformatted = """
 Copyright 2019 x11rb Contributers
@@ -10960,7 +11088,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 222
+[[texts]] # 225
 blocks = [
   { preformatted = """
 MIT License
@@ -10986,7 +11114,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 223
+[[texts]] # 226
 blocks = [
   { preformatted = """
 MIT License
@@ -11012,7 +11140,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 224
+[[texts]] # 227
 blocks = [
   { paragraph = [{ text = "Copyright (c) Riey <creeper844@gmail.com>" }] },
   { paragraph = [{ text = "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:" }] },
@@ -11020,7 +11148,7 @@ blocks = [
   { paragraph = [{ text = "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE." }] },
 ]
 
-[[texts]] # 225
+[[texts]] # 228
 blocks = [
   { preformatted = """
 The MIT License (MIT)
@@ -11046,7 +11174,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 226
+[[texts]] # 229
 blocks = [
   { preformatted = """
 Boost Software License - Version 1.0 - August 17th, 2003
@@ -11074,7 +11202,7 @@ ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 227
+[[texts]] # 230
 blocks = [
   { preformatted = """
 UNICODE LICENSE V3
@@ -11125,7 +11253,7 @@ Portions of ICU4X may have been adapted from ICU4C and/or ICU4J.
 ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation and others.""" },
 ]
 
-[[texts]] # 228
+[[texts]] # 231
 blocks = [
   { preformatted = """
 Copyright 2019 The Fuchsia Authors.
@@ -11154,7 +11282,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.""" },
 ]
 
-[[texts]] # 229
+[[texts]] # 232
 blocks = [
   { preformatted = """
 Copyright 2023 The Fuchsia Authors
@@ -11184,7 +11312,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 230
+[[texts]] # 233
 blocks = [
   { preformatted = """
 (C) 2024 Trifecta Tech Foundation
@@ -11208,7 +11336,7 @@ freely, subject to the following restrictions:
 3. This notice may not be removed or altered from any source distribution.""" },
 ]
 
-[[texts]] # 231
+[[texts]] # 234
 blocks = [
   { preformatted = """
 MIT License
@@ -11234,7 +11362,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 232
+[[texts]] # 235
 blocks = [
   { preformatted = """
 egui-icons.ttf
@@ -11262,7 +11390,7 @@ Regenerate with:
 The license is that of emoji-icon-font.ttf: see emoji-icon-font-mit-license.txt.""" },
 ]
 
-[[texts]] # 233
+[[texts]] # 236
 blocks = [
   { preformatted = """
 MIT License
@@ -11276,7 +11404,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 234
+[[texts]] # 237
 blocks = [
   { preformatted = """
 The work in the Hack project is Copyright 2018 Source Foundry Authors and licensed under the MIT License
@@ -11312,7 +11440,7 @@ THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR 
 Except as contained in this notice, the names of Gnome, the Gnome Foundation, and Bitstream Inc., shall not be used in advertising or otherwise to promote the sale, use or other dealings in this Font Software without prior written authorization from the Gnome Foundation or Bitstream Inc., respectively. For further information, contact: fonts at gnome dot org.""" },
 ]
 
-[[texts]] # 235
+[[texts]] # 238
 blocks = [
   { preformatted = """
 This Font Software is licensed under the SIL Open Font License,
@@ -11409,7 +11537,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.""" },
 ]
 
-[[texts]] # 236
+[[texts]] # 239
 blocks = [
   { preformatted = """
 -------------------------------
@@ -11510,12 +11638,12 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM OTHER
 DEALINGS IN THE FONT SOFTWARE.""" },
 ]
 
-[[texts]] # 237
+[[texts]] # 240
 blocks = [
   { paragraph = [{ text = "The collection of syntaxes and colour schemes is that of the bat project." }] },
 ]
 
-[[texts]] # 238
+[[texts]] # 241
 blocks = [
   { preformatted = """
 MIT License
@@ -11541,7 +11669,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 239
+[[texts]] # 242
 blocks = [
   { preformatted = """
 Copyright (c) 2012, Colin T.A. Gray
@@ -11572,7 +11700,7 @@ of the authors and should not be interpreted as representing official policies,
 either expressed or implied, of this project.""" },
 ]
 
-[[texts]] # 240
+[[texts]] # 243
 blocks = [
   { preformatted = """
 The MIT License
@@ -11599,7 +11727,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.""" },
 ]
 
-[[texts]] # 241
+[[texts]] # 244
 blocks = [
   { preformatted = """
 The MIT License (MIT)
@@ -11625,7 +11753,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 242
+[[texts]] # 245
 blocks = [
   { paragraph = [{ text = "The MIT License (MIT)" }] },
   { paragraph = [{ text = "Copyright (c) 2015" }] },
@@ -11634,7 +11762,7 @@ blocks = [
   { paragraph = [{ text = "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE." }] },
 ]
 
-[[texts]] # 243
+[[texts]] # 246
 blocks = [
   { preformatted = """
 MIT License
@@ -11660,7 +11788,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 244
+[[texts]] # 247
 blocks = [
   { preformatted = """
 MIT License
@@ -11686,7 +11814,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 245
+[[texts]] # 248
 blocks = [
   { preformatted = """
 MIT License
@@ -11712,7 +11840,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 246
+[[texts]] # 249
 blocks = [
   { preformatted = """
 MIT License
@@ -11739,7 +11867,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 247
+[[texts]] # 250
 blocks = [
   { preformatted = """
 The MIT License (MIT)
@@ -11765,7 +11893,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 248
+[[texts]] # 251
 blocks = [
   { preformatted = """
 Copyright 2014-2015 Manas Technology Solutions.
@@ -11783,7 +11911,7 @@ See the License for the specific language governing permissions and
 limitations under the License.""" },
 ]
 
-[[texts]] # 249
+[[texts]] # 252
 blocks = [
   { preformatted = """
 MIT License
@@ -11810,7 +11938,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 250
+[[texts]] # 253
 blocks = [
   { preformatted = """
 Copyright (c) 2020
@@ -11834,7 +11962,7 @@ OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE
 OR OTHER DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 251
+[[texts]] # 254
 blocks = [
   { preformatted = """
 The MIT License (MIT)
@@ -11860,7 +11988,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.""" },
 ]
 
-[[texts]] # 252
+[[texts]] # 255
 blocks = [
   { preformatted = """
 The MIT License (MIT)
@@ -11886,7 +12014,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 253
+[[texts]] # 256
 blocks = [
   { preformatted = """
 MIT License
@@ -11912,7 +12040,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 254
+[[texts]] # 257
 blocks = [
   { preformatted = """
 The MIT License (MIT)
@@ -11937,7 +12065,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 255
+[[texts]] # 258
 blocks = [
   { paragraph = [{ text = "The MIT License (MIT)" }] },
   { paragraph = [{ text = "Copyright (c) 2020 Mario Zaizar" }] },
@@ -11946,7 +12074,7 @@ blocks = [
   { paragraph = [{ text = "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE." }] },
 ]
 
-[[texts]] # 256
+[[texts]] # 259
 blocks = [
   { preformatted = """
 MIT License
@@ -11972,7 +12100,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 257
+[[texts]] # 260
 blocks = [
   { preformatted = """
 Copyright (c) 2016 Michael Alexander
@@ -11984,7 +12112,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 258
+[[texts]] # 261
 blocks = [
   { preformatted = """
 The MIT License (MIT)
@@ -12010,7 +12138,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 259
+[[texts]] # 262
 blocks = [
   { preformatted = """
 The MIT License (MIT)
@@ -12035,7 +12163,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 260
+[[texts]] # 263
 blocks = [
   { preformatted = """
 The MIT License (MIT)
@@ -12061,7 +12189,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 261
+[[texts]] # 264
 blocks = [
   { preformatted = """
 Copyright (c) 2014, Andrew Fricke
@@ -12092,7 +12220,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.""" },
 ]
 
-[[texts]] # 262
+[[texts]] # 265
 blocks = [
   { preformatted = """
 MIT License
@@ -12118,7 +12246,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 263
+[[texts]] # 266
 blocks = [
   { preformatted = """
 Copyright (c) 2015 Andres Suarez
@@ -12145,7 +12273,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 264
+[[texts]] # 267
 blocks = [
   { preformatted = """
 MIT License
@@ -12172,7 +12300,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 265
+[[texts]] # 268
 blocks = [
   { preformatted = """
                                  Apache License
@@ -12353,7 +12481,7 @@ blocks = [
    END OF TERMS AND CONDITIONS""" },
 ]
 
-[[texts]] # 266
+[[texts]] # 269
 blocks = [
   { preformatted = """
 Copyright (c) 2013 Peter Zotov  <whitequark@whitequark.org>
@@ -12380,7 +12508,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 267
+[[texts]] # 270
 blocks = [
   { heading = { level = 2, text = "License:" } },
   { paragraph = [{ text = "Copyright (c) 2012 Anton S. Gnidenko (aka tosher)" }] },
@@ -12391,7 +12519,7 @@ blocks = [
   { paragraph = [{ text = "This project uses code from other open source projects which may include licenses of their own." }] },
 ]
 
-[[texts]] # 268
+[[texts]] # 271
 blocks = [
   { heading = { level = 1, text = "The MIT License (MIT)" } },
   { paragraph = [{ text = "The MIT License (MIT)" }] },
@@ -12401,7 +12529,7 @@ blocks = [
   { paragraph = [{ text = "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE." }] },
 ]
 
-[[texts]] # 269
+[[texts]] # 272
 blocks = [
   { preformatted = """
 The MIT License (MIT)
@@ -12427,7 +12555,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 270
+[[texts]] # 273
 blocks = [
   { preformatted = """
 The MIT License (MIT)
@@ -12440,7 +12568,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 271
+[[texts]] # 274
 blocks = [
   { preformatted = """
 Apache License
@@ -12646,7 +12774,7 @@ Apache License
    limitations under the License.""" },
 ]
 
-[[texts]] # 272
+[[texts]] # 275
 blocks = [
   { preformatted = """
 Copyright (c) 2014, Jez Cope
@@ -12674,7 +12802,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.""" },
 ]
 
-[[texts]] # 273
+[[texts]] # 276
 blocks = [
   { preformatted = """
 Copyright (c) Microsoft Corporation
@@ -12702,7 +12830,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 274
+[[texts]] # 277
 blocks = [
   { preformatted = """
 The MIT License (MIT)
@@ -12728,7 +12856,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.""" },
 ]
 
-[[texts]] # 275
+[[texts]] # 278
 blocks = [
   { preformatted = """
 The MIT License (MIT)
@@ -12754,7 +12882,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 276
+[[texts]] # 279
 blocks = [
   { preformatted = """
 MIT License
@@ -12780,7 +12908,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 277
+[[texts]] # 280
 blocks = [
   { preformatted = """
 Copyright (c) 2017 b123400
@@ -12804,7 +12932,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 278
+[[texts]] # 281
 blocks = [
   { preformatted = """
 The MIT License (MIT)
@@ -12829,7 +12957,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 279
+[[texts]] # 282
 blocks = [
   { preformatted = """
 The MIT License (MIT)
@@ -12854,7 +12982,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 280
+[[texts]] # 283
 blocks = [
   { preformatted = """
 Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -12876,7 +13004,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.""" },
 ]
 
-[[texts]] # 281
+[[texts]] # 284
 blocks = [
   { preformatted = """
 MIT License
@@ -12902,7 +13030,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 282
+[[texts]] # 285
 blocks = [
   { preformatted = """
 The MIT License
@@ -12928,7 +13056,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.""" },
 ]
 
-[[texts]] # 283
+[[texts]] # 286
 blocks = [
   { preformatted = """
    Sublime Text - syntax highlighting and snippets
@@ -12948,7 +13076,7 @@ blocks = [
    limitations under the License.""" },
 ]
 
-[[texts]] # 284
+[[texts]] # 287
 blocks = [
   { preformatted = """
 Apache License
@@ -13154,7 +13282,7 @@ Apache License
    limitations under the License.""" },
 ]
 
-[[texts]] # 285
+[[texts]] # 288
 blocks = [
   { preformatted = """
 Stylus Package for Sublime Text
@@ -13185,7 +13313,7 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 OTHER DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 286
+[[texts]] # 289
 blocks = [
   { preformatted = """
 MIT License
@@ -13211,7 +13339,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 287
+[[texts]] # 290
 blocks = [
   { preformatted = """
 MIT License
@@ -13237,7 +13365,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 288
+[[texts]] # 291
 blocks = [
   { preformatted = """
 MIT License
@@ -13263,7 +13391,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 289
+[[texts]] # 292
 blocks = [
   { preformatted = """
 The MIT License (MIT)
@@ -13289,7 +13417,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.""" },
 ]
 
-[[texts]] # 290
+[[texts]] # 293
 blocks = [
   { preformatted = """
 MIT License
@@ -13315,7 +13443,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 291
+[[texts]] # 294
 blocks = [
   { preformatted = """
 MIT License
@@ -13341,7 +13469,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 292
+[[texts]] # 295
 blocks = [
   { preformatted = """
 Apache License
@@ -13547,7 +13675,7 @@ Apache License
    limitations under the License.""" },
 ]
 
-[[texts]] # 293
+[[texts]] # 296
 blocks = [
   { preformatted = """
 MIT License
@@ -13573,7 +13701,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 294
+[[texts]] # 297
 blocks = [
   { preformatted = """
 MIT License
@@ -13599,7 +13727,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 295
+[[texts]] # 298
 blocks = [
   { preformatted = """
 The MIT License (MIT)
@@ -13625,7 +13753,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 296
+[[texts]] # 299
 blocks = [
   { preformatted = """
 MIT License
@@ -13651,7 +13779,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 297
+[[texts]] # 300
 blocks = [
   { preformatted = """
 The MIT License (MIT)
@@ -13677,7 +13805,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.""" },
 ]
 
-[[texts]] # 298
+[[texts]] # 301
 blocks = [
   { preformatted = """
 The MIT License (Expat)
@@ -13703,7 +13831,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.""" },
 ]
 
-[[texts]] # 299
+[[texts]] # 302
 blocks = [
   { preformatted = """
 MIT License
@@ -13729,7 +13857,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 300
+[[texts]] # 303
 blocks = [
   { preformatted = """
 MIT License
@@ -13755,7 +13883,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 301
+[[texts]] # 304
 blocks = [
   { preformatted = """
 MIT License
@@ -13781,7 +13909,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 302
+[[texts]] # 305
 blocks = [
   { preformatted = """
 The MIT License (MIT)
@@ -13807,7 +13935,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 303
+[[texts]] # 306
 blocks = [
   { preformatted = """
 MIT License
@@ -13833,7 +13961,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 304
+[[texts]] # 307
 blocks = [
   { preformatted = """
 MIT License (MIT)
@@ -13859,7 +13987,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 305
+[[texts]] # 308
 blocks = [
   { preformatted = """
 MIT License
@@ -13885,7 +14013,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 306
+[[texts]] # 309
 blocks = [
   { preformatted = """
 The MIT License (MIT)
@@ -13911,7 +14039,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 307
+[[texts]] # 310
 blocks = [
   { preformatted = """
 The MIT License (MIT)
@@ -13937,7 +14065,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.""" },
 ]
 
-[[texts]] # 308
+[[texts]] # 311
 blocks = [
   { preformatted = """
 MIT License
@@ -13963,7 +14091,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.""" },
 ]
 
-[[texts]] # 309
+[[texts]] # 312
 blocks = [
   { preformatted = """
 The MIT License (MIT)
@@ -13988,7 +14116,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.""" },
 ]
 
-[[texts]] # 310
+[[texts]] # 313
 blocks = [
   { preformatted = """
 Copyright (c) 2014, Colin T.A. Gray

@@ -1,12 +1,13 @@
 #[cfg(test)]
 pub(crate) mod fixture;
 
-pub(crate) use compose::load_in_background as load_compose_file_in_background;
+pub(crate) use compose::{IgnoreProblems, load_in_background as load_compose_file_in_background};
 
 use compose::{Composed, Composer};
 use egui::{Key, Modifiers};
 use kbvm::{GroupIndex, Keycode, Keysym, ModifierMask, builder::Builder, lookup::LookupTable};
 use keys::{logical_key, physical_key};
+use std::sync::Arc;
 
 mod compose;
 mod keys;
@@ -54,21 +55,21 @@ pub(crate) struct KeyMeaning {
 
 /// Until it is told the layouts, its keys keep their places alone.
 pub(crate) struct Keyboard {
-    layouts: LookupTable,
+    layouts: Arc<LookupTable>,
     composer: Composer,
 }
 
 impl Default for Keyboard {
     fn default() -> Self {
         Self {
-            layouts: Builder::default().build_lookup_table(),
+            layouts: Arc::new(Builder::default().build_lookup_table()),
             composer: Composer::default(),
         }
     }
 }
 
 impl Keyboard {
-    pub(crate) fn set_layouts(&mut self, layouts: LookupTable) {
+    pub(crate) fn set_layouts(&mut self, layouts: Arc<LookupTable>) {
         self.layouts = layouts;
         self.forget_sequence();
     }

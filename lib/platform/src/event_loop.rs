@@ -3,6 +3,7 @@
 use crate::{
     app::App,
     appearance::PortalSettings,
+    choice::{Offer, offers},
     error::PlatformError,
     fonts::{BackgroundFonts, InstalledFonts},
     handle::WindowHandle,
@@ -13,6 +14,7 @@ use crate::{
     panics::caught,
     portal::SettingsWatch,
     scale::Scale,
+    wayland::WaylandWindow,
     window_system::{WindowSystem, time_until},
     x11::{Display, X11Window},
 };
@@ -39,13 +41,56 @@ where
     Application: App,
     Failure: From<PlatformError>,
 {
-    let display = Display::connect(&options.environment)?;
+    match connect(&options)? {
+        Connected::X11(display) => {
+            let mut window = X11Window::new(&display, &options)?;
+            show(&mut window, options, create)
+        }
+        Connected::Wayland(mut window) => show(&mut *window, options, create),
+    }
+}
+
+/// What it takes to show a window.
+enum Connected {
+    X11(Box<Display>),
+    Wayland(Box<WaylandWindow>),
+}
+
+/// Connect to the first window system that can be reached. An error is that of the one that
+/// comes first.
+fn connect(options: &WindowOptions) -> Result<Connected, PlatformError> {
+    let mut first_failure = None;
+    for offer in offers(&options.environment) {
+        let connected = match offer {
+            Offer::X11 => Display::connect(&options.environment)
+                .map(Box::new)
+                .map(Connected::X11),
+            Offer::Wayland(socket) => WaylandWindow::new(socket, options)
+                .map(Box::new)
+                .map(Connected::Wayland),
+        };
+        match connected {
+            Ok(connected) => return Ok(connected),
+            Err(error) => first_failure.get_or_insert(error),
+        };
+    }
+    Err(first_failure.unwrap_or(PlatformError::NoDisplay))
+}
+
+fn show<Application, Failure>(
+    window: &mut dyn WindowSystem,
+    options: WindowOptions,
+    create: impl FnOnce(&Context, &WindowHandle) -> Result<Application, Failure>,
+) -> Result<(), Failure>
+where
+    Application: App,
+    Failure: From<PlatformError>,
+{
     let handle = WindowHandle::new().map_err(PlatformError::Wait)?;
     let context = Context::default();
     handle.serve_repaint_requests(&context);
     load_compose_file_in_background();
-    let mut window = X11Window::new(&display, &options)?;
-    let mut event_loop = EventLoop::new(&mut window, options, context.clone(), handle.clone());
+    let mut event_loop = EventLoop::new(window, options, context.clone(), handle.clone());
     let mut app = create(&context, &handle)?;
     event_loop.run(&mut app)?;
     Ok(())

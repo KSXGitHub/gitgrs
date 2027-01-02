@@ -48,6 +48,7 @@ struct Probe {
 pub(super) struct TestWindow {
     pub(super) handle: WindowHandle,
     pub(super) context: Context,
+    /// The window on an X server. Zero elsewhere.
     pub(super) id: u32,
     has_field: Arc<AtomicBool>,
     orders: Sender<Order>,
@@ -125,6 +126,15 @@ impl TestWindow {
         beginning: Beginning,
     ) -> Self {
         let title = options.title.clone();
+        let mut window = Self::start(options, beginning);
+        window.id = observer.wait_for_window(&title);
+        observer.focus(window.id);
+        window.wait_for("the focus", |report| report.state.is_focused);
+        window
+    }
+
+    /// Open a window, and do not wait for it to appear.
+    pub(super) fn start(options: WindowOptions, beginning: Beginning) -> Self {
         let (orders, orders_to_follow) = channel();
         let (reports_to_send, reports) = channel();
         let (send_handles, handles) = channel();
@@ -149,19 +159,15 @@ impl TestWindow {
             })
             .unwrap();
         let (context, handle) = handles.recv_timeout(PATIENCE).unwrap();
-        let id = observer.wait_for_window(&title);
-        observer.focus(id);
-        let window = Self {
+        Self {
             handle,
             context,
-            id,
+            id: 0,
             has_field,
             orders,
             reports,
             thread,
-        };
-        window.wait_for("the focus", |report| report.state.is_focused);
-        window
+        }
     }
 
     /// Have the app do something during a frame.
@@ -226,6 +232,11 @@ impl TestWindow {
                 Err(RecvTimeoutError::Disconnected) => panic!("the window closed"),
             }
         }
+    }
+
+    /// Look at the frames that are there.
+    pub(super) fn take_reports(&self, take: impl FnMut(Report)) {
+        self.reports.try_iter().for_each(take);
     }
 
     pub(super) fn has_frame_within(&self, duration: Duration) -> bool {

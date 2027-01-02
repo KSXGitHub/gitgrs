@@ -1,5 +1,5 @@
 use derive_more::{Display, Error, From};
-use std::io;
+use std::{io, path::PathBuf};
 use x11rb::errors::{ConnectError, ConnectionError, ReplyError, ReplyOrIdError};
 
 /// Why a window cannot be shown, or stopped being shown.
@@ -7,8 +7,8 @@ use x11rb::errors::{ConnectError, ConnectionError, ReplyError, ReplyOrIdError};
 #[non_exhaustive]
 pub enum PlatformError {
     #[display(
-        "There is no display to show a window on. The DISPLAY variable is not set, which is so \
-         outside a graphical session and in a Wayland session without XWayland."
+        "There is no display to show a window on. Neither the WAYLAND_DISPLAY variable nor the \
+         DISPLAY variable is set, which is so outside a graphical session."
     )]
     NoDisplay,
     #[display("Cannot connect to the display {display}: {source}")]
@@ -17,6 +17,20 @@ pub enum PlatformError {
         display: String,
         source: Box<ConnectError>,
     },
+    #[display("Cannot connect to the Wayland compositor at {}: {source}", socket.display())]
+    #[from(skip)]
+    ConnectWayland { socket: PathBuf, source: io::Error },
+    #[display("The Wayland compositor does not offer {_0}, which a window needs.")]
+    #[error(ignore)]
+    #[from(skip)]
+    MissingProtocol(&'static str),
+    #[display("The connection to the Wayland compositor was lost: {_0}")]
+    #[from(skip)]
+    WaylandLost(io::Error),
+    /// One side of the connection did not keep to the protocol.
+    #[display("The Wayland compositor ended the connection over {interface}: {reason}")]
+    #[from(skip)]
+    WaylandRefused { interface: String, reason: String },
     #[display("The display does not offer windows with 24-bit colour.")]
     UnsupportedVisual,
     #[display("The connection to the display was lost: {_0}")]

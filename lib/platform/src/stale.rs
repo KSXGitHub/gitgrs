@@ -12,6 +12,10 @@ const MOST_AREAS: usize = 64;
 pub(crate) struct Stale(Vec<PixelRect>);
 
 impl Stale {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
     pub(crate) fn add(&mut self, areas: impl IntoIterator<Item = PixelRect>) {
         let Self(stale) = self;
         stale.extend(areas);

@@ -13,6 +13,7 @@ use crate::{
     window_system::{InputEvent, WindowEvent},
 };
 use kbvm::ModifierMask;
+use std::sync::Arc;
 use x11rb::protocol::{
     Event,
     xproto::{
@@ -88,7 +89,7 @@ impl X11Window<'_> {
                 self.push_input(InputEvent::ModifiersChanged(modifiers(held)));
             }
             Event::XkbMapNotify(_) | Event::XkbNewKeyboardNotify(_) => {
-                let layouts = Box::new(keyboard_layouts(self.display));
+                let layouts = Arc::new(keyboard_layouts(self.display));
                 self.push_input(InputEvent::LayoutsChanged(layouts));
             }
             _ => {}

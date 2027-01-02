@@ -9,10 +9,11 @@ use super::{
 use egui::{Key, Modifiers};
 use kbvm::{GroupIndex, ModifierMask};
 use pretty_assertions::assert_eq;
+use std::sync::Arc;
 
 fn keyboard() -> Keyboard {
     let mut keyboard = Keyboard::default();
-    keyboard.set_layouts(layouts());
+    keyboard.set_layouts(Arc::new(layouts()));
     keyboard
 }
 
