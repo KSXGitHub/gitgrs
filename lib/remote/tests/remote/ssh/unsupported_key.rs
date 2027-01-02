@@ -4,19 +4,19 @@ use gitgrs_remote::RemoteError;
 use pretty_assertions::assert_eq;
 use russh::keys::{Algorithm, PublicKey};
 
-/// Written by `ssh-keygen -t ecdsa -m PEM`.
+/// Written by `openssl ec -des3`.
 const KEY: &str = "\
 -----BEGIN EC PRIVATE KEY-----
 Proc-Type: 4,ENCRYPTED
-DEK-Info: AES-128-CBC,FD53B87F0CB47E52A62B12FDF3C70C8E
+DEK-Info: DES-EDE3-CBC,32A62AE39FEE0947
 
-G8wvWS9MRxV6tfaOGhfUERJHYc9TJMJYR68Zwzk9X6+x0ZsyxyNzSPAISCPAe61O
-QSoQvg40qmbcKVw15yvmNK9X05fM0cumoq5MVHZgYncVgz5vHSMIBPleNm43C007
-DjQqRYln8l9ME5OzCy27ujtmLV+3ExqKKQfatnjs+28=
+yxctZq4dAwvMDrO5J4Z/N3804TMEfW8Ay+cdJjoWoQTM8wjskCkh7YlwrqFxFnS9
+WuH+bs11CJKyhhwCZscXjma0jgk8fSKA6XSsfknNEZjSCTaUBBc+BR03ud9WnsPe
+shbDNWCuDqI08cVzHGTo26fJsLZ2G/LwImvcj2Kawbo=
 -----END EC PRIVATE KEY-----
 ";
 
-const PUBLIC_KEY: &str = "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBB1I5DZXDSokUzNwRa7mtxM46P/7+4wrevayRcFgi/t1/gTW38+pY64vxiCWE3d0sHzJohFiDWw6hngwhvs1uxE=";
+const PUBLIC_KEY: &str = "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBEKWN/3A/v2KzxBDyQlFzVK6UKvFqQHltRVGec/kASLThW2itJeqFV/ZKCW9NbhVS2iHTxbmV1o464Ct+2LTqMU=";
 
 fn public_key() -> PublicKey {
     PublicKey::from_openssh(PUBLIC_KEY).expect("a public key")

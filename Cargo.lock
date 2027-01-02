@@ -1825,8 +1825,10 @@ dependencies = [
 name = "gitgrs-remote"
 version = "0.0.0-rc.1"
 dependencies = [
+ "aes",
  "base64",
  "bstr",
+ "cbc",
  "command-extra",
  "derive_more",
  "gitgrs-fixture",
@@ -1836,6 +1838,7 @@ dependencies = [
  "gix",
  "gix-pack",
  "gix-transport",
+ "md5",
  "percent-encoding",
  "pkcs8",
  "pretty_assertions",

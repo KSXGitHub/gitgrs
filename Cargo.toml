@@ -40,7 +40,9 @@ gitgrs-viewport = { path = "lib/viewport" }
 gitgrs-watch = { path = "lib/watch" }
 gitgrs-worker = { path = "lib/worker" }
 
+aes = "0.9.4"
 base64 = "0.23.1"
+cbc = { version = "0.2.1", features = ["block-padding"] }
 bstr = "1.14.0"
 caseless = "0.2.2"
 clap = { version = "4.6.10", features = ["derive"] }

@@ -8,7 +8,9 @@ publish.workspace = true
 repository.workspace = true
 
 [dependencies]
+aes.workspace = true
 base64.workspace = true
+cbc.workspace = true
 bstr.workspace = true
 command-extra.workspace = true
 derive_more.workspace = true
@@ -19,6 +21,7 @@ gix.workspace = true
 gix-pack.workspace = true
 gix-transport.workspace = true
 ring.workspace = true
+md5.workspace = true
 percent-encoding.workspace = true
 pkcs8.workspace = true
 russh.workspace = true

@@ -1,5 +1,6 @@
 use super::{
     host_key::{HostKeyCheck, library_error},
+    key_cipher,
     keys::{Agent, Identity, KeyFile, PrivateHalf, identities},
     runner::Runner,
     target::Target,
@@ -14,7 +15,6 @@ use russh::{
     keys::{
         Algorithm, HashAlg, PrivateKey, PrivateKeyWithHashAlg, PublicKey,
         agent::{AgentIdentity, client::AgentClient},
-        decode_secret_key,
     },
 };
 use std::{
@@ -236,7 +236,7 @@ impl<'a> Login<'a> {
     fn decrypt(&self, path: &Path, text: &str) -> RemoteResult<PrivateKey> {
         let credentials = &self.session.credentials;
         let name = format!("passphrase of {}", path.display());
-        let decrypt = |passphrase: &Secret| decode_secret_key(text, Some(passphrase.expose())).ok();
+        let decrypt = |passphrase: &Secret| key_cipher::decrypt(text, passphrase.expose());
         let known = credentials.recall(&name);
         if let Some(key) = known.and_then(|known| decrypt(&known.password)) {
             return Ok(key);

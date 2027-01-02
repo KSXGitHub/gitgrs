@@ -2,6 +2,7 @@ mod command;
 mod complaint;
 mod host_key;
 mod password;
+mod traditional_key;
 mod unattended;
 mod unsupported_key;
 
