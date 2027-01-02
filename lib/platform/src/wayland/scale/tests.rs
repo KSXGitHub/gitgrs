@@ -33,6 +33,15 @@ fn a_scale_is_brought_into_the_range_of_the_window() {
     assert_eq!(parts(1).scale(), Scale::new(0.5).unwrap());
     assert_eq!(parts(u32::MAX).scale(), Scale::new(8.0).unwrap());
     assert_eq!(parts(150).scale(), Scale::new(1.25).unwrap());
+    // The pixels of the picture go with the scale that the content is drawn at.
+    assert_eq!(
+        parts(1).pixel_size(size(400, 300)),
+        PixelSize::new(200, 150),
+    );
+    assert_eq!(
+        parts(u32::MAX).pixel_size(size(40, 30)),
+        PixelSize::new(320, 240),
+    );
     for factor in [i32::MIN, -1, 0] {
         assert_eq!(SurfaceScale::from_factor(factor), None);
     }
