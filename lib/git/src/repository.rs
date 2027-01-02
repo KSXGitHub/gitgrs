@@ -1,4 +1,4 @@
-use crate::{GitError, GitResult, TreeId};
+use crate::{GitError, GitResult, TreeId, check_format};
 use bstr::BString;
 use gix::{ThreadSafeRepository, config::Source, create};
 use std::{
@@ -113,6 +113,7 @@ impl Repository {
         // The library keeps the paths it was given, and a program that outlives
         // a change of directory cannot use relative ones.
         let mut local = repository.to_thread_local();
+        check_format(&local)?;
         local.make_paths_absolute()?;
         let is_inside = path.file_name() == Some(DOT_GIT.as_ref());
         let holder = path.parent().filter(|_| is_inside).unwrap_or(path);

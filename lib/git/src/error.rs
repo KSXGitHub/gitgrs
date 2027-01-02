@@ -1,3 +1,4 @@
+use crate::UnsupportedFormat;
 use derive_more::{Display, Error, From};
 use std::{io, path::PathBuf};
 
@@ -9,7 +10,10 @@ pub enum GitError {
     Library(#[error(source)] gix::Error),
     #[display("{}: {source}", path.display())]
     #[from(ignore)]
-    File { path: PathBuf, source: io::Error },
+    File {
+        path: PathBuf,
+        source: io::Error,
+    },
     #[display("{} is not a regular file", _0.display())]
     #[error(ignore)]
     #[from(ignore)]
@@ -18,7 +22,10 @@ pub enum GitError {
     Bare,
     #[display("there is no repository at {} any more", git_dir.display())]
     #[from(ignore)]
-    Gone { git_dir: PathBuf },
+    Gone {
+        git_dir: PathBuf,
+    },
+    Format(UnsupportedFormat),
     #[display("cancelled")]
     Cancelled,
 }

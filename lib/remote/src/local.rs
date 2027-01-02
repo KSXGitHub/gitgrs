@@ -4,6 +4,7 @@ use crate::{
     RemoteError, RemoteResult, RemoteUrl, Session, objects::without_replacements,
     session::FailureSlot, transport::Purpose,
 };
+use gitgrs_git::check_format;
 use gix::{ObjectId, sec::Trust, utils::io::pipe};
 use gix_transport::{
     Protocol,
@@ -52,6 +53,7 @@ pub(crate) fn connect(
     failures: &FailureSlot,
 ) -> RemoteResult<Box<dyn Transport>> {
     let served = open(&url.seen_from(repository, &session.environment)?)?;
+    check_format(&served)?;
     check_owner(&served, purpose)?;
     let served = served.into_sync();
     let server = match purpose {
