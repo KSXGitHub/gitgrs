@@ -10,6 +10,8 @@ pub(crate) struct Loader {
     job: Option<Job>,
     /// How many commits a filter has looked at so far.
     examined: usize,
+    /// Whether the repository has changed since the list was asked for.
+    pub(super) is_outdated: bool,
 }
 
 struct Job {
@@ -68,6 +70,7 @@ impl Loader {
         change: Change,
     ) {
         self.examined = 0;
+        self.is_outdated = false;
         let is_replaced_by_other = |job: &Job| job.fresh.is_some() && job.change == Change::Other;
         let change = match &self.job {
             // What is on screen is about something else even now.

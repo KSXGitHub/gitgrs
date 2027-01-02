@@ -114,7 +114,19 @@ impl HistoryView {
         self.table.labels = labels(&opened.snapshot);
         self.opened = opened;
         self.refs.update(&self.opened, env);
-        self.reload(Change::Later, env);
+        self.loader.is_outdated = true;
+        self.catch_up(env);
+    }
+
+    /// Load the list again if it is about an earlier state of the repository.
+    ///
+    /// A job that is loading goes on while the user reads further down. The list waits for it
+    /// there, and a steady stream of changes would otherwise keep every one from finishing.
+    fn catch_up(&mut self, env: &Env<'_>) {
+        let is_in_the_way = self.loader.is_loading() && self.table.scroll.top() > 0;
+        if self.loader.is_outdated && !is_in_the_way {
+            self.reload(Change::Later, env);
+        }
     }
 
     /// Keep a ref selected when it gets another name.
@@ -213,6 +225,7 @@ impl HistoryView {
         if let Some(row) = found {
             self.select_row(row, env);
         }
+        self.catch_up(env);
     }
 
     /// Leave what the user sees where it is, now that the list is another one.

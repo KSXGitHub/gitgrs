@@ -1,9 +1,15 @@
 //! The list of commits and what is around it.
 
 use super::{fixture, opened, shows_details};
-use crate::testing::Stage;
+use crate::{
+    history::{HistoryView, RowKey},
+    repository::Opened,
+    testing::Stage,
+};
 use egui::{Key, Modifiers, Rect, pos2, vec2};
 use gitgrs_fixture::Fixture;
+use gitgrs_git::Repository;
+use gitgrs_history::CommitRow;
 use gitgrs_settings::Column;
 use pretty_assertions::assert_eq;
 use std::{
@@ -399,4 +405,39 @@ fn a_click_on_a_label_selects_its_commit() {
     });
     stage.secondary_click_at(in_list(&stage));
     stage.wait_for("Rename…");
+}
+
+/// Without that, a list that takes longer than the time between two changes never arrives.
+#[test]
+fn a_change_lets_the_loading_go_on_while_the_user_reads_further_down() {
+    let fixture = Fixture::new();
+    commit_many(&fixture, 100, 400);
+    let mut stage = Stage::open(&fixture);
+    let read = || {
+        let repository = Repository::open(fixture.path()).expect("open the repository");
+        Arc::new(Opened::read(repository).expect("read the repository"))
+    };
+    let mut view = None;
+    stage.act(|env| view = Some(HistoryView::new(read(), RowKey::AllCommits, env)));
+    let mut view = view.expect("it was made");
+    let finish = |stage: &mut Stage, view: &mut HistoryView| {
+        stage.finish_jobs();
+        stage.act(|env| view.poll(env));
+    };
+    finish(&mut stage, &mut view);
+    view.table.scroll.jump(2400);
+    fixture.commit("Commit 401");
+    for number in [402, 403] {
+        fixture.commit(&format!("Commit {number}"));
+        stage.act(|env| view.update(read(), env));
+    }
+    let newest = |view: &HistoryView| {
+        let commit = view.loader.history().commit(CommitRow::FIRST);
+        commit.expect("there is one").subject.to_string()
+    };
+    finish(&mut stage, &mut view);
+    assert_eq!(newest(&view), "Commit 402");
+    finish(&mut stage, &mut view);
+    assert_eq!(newest(&view), "Commit 403");
+    assert!(!view.loader.is_loading());
 }
