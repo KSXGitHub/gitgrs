@@ -71,7 +71,7 @@ impl Welcome {
                     ui,
                     "Git does not know who you are, which it needs for a commit.",
                 );
-                if ui.link("Enter your name and e-mail address").clicked() {
+                if ui.link("Enter your name and email address").clicked() {
                     env.emit(Effect::ShowAuthorDetails);
                 }
             }

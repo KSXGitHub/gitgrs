@@ -214,7 +214,7 @@ fn an_empty_list_leads_to_projects() {
     for name in ["src/a", "src/b", "src/a/nested"] {
         other.git_in(&stage.user_home(), ["init", "--quiet", name]);
     }
-    stage.wait_for("Enter your name and e-mail address");
+    stage.wait_for("Enter your name and email address");
     stage.settled_picture("no-projects");
     stage.click("Scan the home directory for repositories");
     stage.wait_for("2 repositories were found, 2 of them new.");

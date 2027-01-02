@@ -127,9 +127,9 @@ pub struct MissingIdentity {
 pub enum MissingPart {
     #[display("name")]
     Name,
-    #[display("e-mail address")]
+    #[display("email address")]
     Email,
-    #[display("name and no e-mail address")]
+    #[display("name and no email address")]
     Both,
 }
 

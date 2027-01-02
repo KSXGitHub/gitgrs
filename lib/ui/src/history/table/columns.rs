@@ -29,11 +29,11 @@ pub(crate) fn column_title(column: Column) -> &'static str {
         Column::Subject => "Subject",
         Column::Author => "Author",
         Column::AuthorName => "Author name",
-        Column::AuthorEmail => "Author e-mail",
+        Column::AuthorEmail => "Author email",
         Column::AuthorDate => "Author date",
         Column::Committer => "Committer",
         Column::CommitterName => "Committer name",
-        Column::CommitterEmail => "Committer e-mail",
+        Column::CommitterEmail => "Committer email",
         Column::CommitterDate => "Committer date",
     }
 }

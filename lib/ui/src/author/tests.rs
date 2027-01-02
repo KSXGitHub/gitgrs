@@ -17,7 +17,7 @@ fn show(stage: &mut Stage) {
     stage.key(Modifiers::NONE, Key::F10);
     stage.wait_for("Author details");
     stage.click("Author details");
-    stage.wait_for("E-mail address");
+    stage.wait_for("Email address");
 }
 
 fn opened(fixture: &Fixture) -> Stage {
@@ -38,9 +38,9 @@ fn replace(stage: &mut Stage, text: &str) {
 #[test]
 fn the_details_of_the_user_are_kept_for_every_repository() {
     let mut stage = Stage::with_home();
-    stage.wait_for("Enter your name and e-mail address");
-    stage.click("Enter your name and e-mail address");
-    stage.wait_for("E-mail address");
+    stage.wait_for("Enter your name and email address");
+    stage.click("Enter your name and email address");
+    stage.wait_for("Email address");
     stage.write("  Nguyễn A ");
     stage.key(Modifiers::NONE, Key::Tab);
     stage.write("a@example.com");
@@ -61,9 +61,7 @@ fn a_repository_can_have_details_of_its_own() {
     assert!(stage.shows("A U Thor") && stage.shows("author@example.com"));
     replace(&mut stage, "Somebody");
     stage.key(ENTER.0, ENTER.1);
-    stage.wait_until("the dialog to close", |stage| {
-        !stage.shows("E-mail address")
-    });
+    stage.wait_until("the dialog to close", |stage| !stage.shows("Email address"));
     assert_eq!(fixture.git(["config", "user.name"]), "Somebody");
     assert_eq!(fixture.git(["config", "user.email"]), "author@example.com");
     assert_eq!(global(&stage), before);
@@ -79,13 +77,11 @@ fn a_repository_can_give_up_its_own_details() {
     stage.settled_picture("author-override");
     stage.key(ENTER.0, ENTER.1);
     assert!(
-        stage.shows("E-mail address"),
+        stage.shows("Email address"),
         "Enter does not delete anything",
     );
     stage.click("Use global details");
-    stage.wait_until("the dialog to close", |stage| {
-        !stage.shows("E-mail address")
-    });
+    stage.wait_until("the dialog to close", |stage| !stage.shows("Email address"));
     assert!(!String::from_utf8_lossy(&fixture.read(".git/config")).contains("[user]"));
 }
 
@@ -108,7 +104,7 @@ fn a_file_that_cannot_be_written_keeps_the_dialog_open() {
     stage.key(ENTER.0, ENTER.1);
     stage.wait_for("The author details could not be saved");
     stage.settled_picture("author-failed");
-    assert!(stage.shows("E-mail address"));
+    assert!(stage.shows("Email address"));
 }
 
 #[test]
@@ -118,7 +114,7 @@ fn an_address_with_a_bracket_is_refused() {
     stage.write("A <a@example.com>");
     stage.wait_for("can hold < or >");
     stage.key(ENTER.0, ENTER.1);
-    assert!(stage.shows("E-mail address") && global(&stage).is_empty());
+    assert!(stage.shows("Email address") && global(&stage).is_empty());
 }
 
 /// Change the address of somebody whose name is not UTF-8.
@@ -128,9 +124,7 @@ fn change_address(stage: &mut Stage) {
     stage.key(Modifiers::NONE, Key::Tab);
     replace(stage, "andre@example.com");
     stage.key(ENTER.0, ENTER.1);
-    stage.wait_until("the dialog to close", |stage| {
-        !stage.shows("E-mail address")
-    });
+    stage.wait_until("the dialog to close", |stage| !stage.shows("Email address"));
 }
 
 #[test]
@@ -156,9 +150,7 @@ fn details_of_a_repository_keep_the_bytes_that_were_not_changed() {
     show(&mut stage);
     stage.click("Override global details");
     stage.click("Save");
-    stage.wait_until("the dialog to close", |stage| {
-        !stage.shows("E-mail address")
-    });
+    stage.wait_until("the dialog to close", |stage| !stage.shows("Email address"));
     change_address(&mut stage);
     let config = fixture.read(".git/config");
     assert!(config.contains_str(b"\tname = Andr\xE9\n"));

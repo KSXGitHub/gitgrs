@@ -58,7 +58,7 @@ impl AuthorField {
         let is_blank = |text: &str| text.trim().is_empty();
         let is_broken = |text: &str| text.contains(['<', '>', '\n']);
         if is_blank(&self.name.text) || is_blank(&self.email.text) {
-            Some("The author needs a name and an e-mail address")
+            Some("The author needs a name and an email address")
         } else if is_broken(&self.name.text) || is_broken(&self.email.text) {
             Some("The author cannot contain “<” or “>”")
         } else {
@@ -101,7 +101,7 @@ impl AuthorField {
                     Id::unique("author name"),
                 );
                 let id = Id::unique("author e-mail");
-                text_field(right, "Author e-mail", &mut self.email.text, id);
+                text_field(right, "Author email", &mut self.email.text, id);
             });
         }
     }

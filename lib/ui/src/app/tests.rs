@@ -70,7 +70,7 @@ fn the_menu_shows_the_dialogs_as_well() {
     for (item, text) in [
         ("Global actions", "Build"),
         ("Preferences", "Check out a branch after creating it"),
-        ("Author details", "E-mail"),
+        ("Author details", "Email"),
         ("Keyboard shortcuts", "Back to the projects"),
         ("About gitgrs", "Version"),
     ] {

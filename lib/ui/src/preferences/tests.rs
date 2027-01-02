@@ -65,7 +65,7 @@ fn a_column_is_moved_with_the_arrows_beside_it() {
         ],
     );
     assert!(
-        stage.shows("Author e-mail"),
+        stage.shows("Author email"),
         "the hidden ones are listed too",
     );
 }

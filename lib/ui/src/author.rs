@@ -57,7 +57,7 @@ impl Details {
     fn show(&mut self, ui: &mut Ui) -> bool {
         let in_name = text_field(ui, "Name", &mut self.name.text, *FIRST_FIELD);
         let email = Id::unique("author e-mail");
-        let in_email = text_field(ui, "E-mail address", &mut self.email.text, email);
+        let in_email = text_field(ui, "Email address", &mut self.email.text, email);
         in_name || in_email
     }
 
@@ -189,7 +189,7 @@ impl Form for AuthorForm {
             ui.add_enabled_ui(false, |ui| shown.show(ui)).inner
         };
         if self.deletes_local() {
-            let text = "The name and the e-mail address of this repository will be deleted.";
+            let text = "The name and the email address of this repository will be deleted.";
             explain(ui, text, env.theme.ink.warning);
         }
         is_entered
@@ -197,7 +197,7 @@ impl Form for AuthorForm {
 
     fn readiness(&self) -> Readiness {
         if self.edited().is_some_and(Details::holds_a_sign_of_git) {
-            let reason = "Neither a name nor an e-mail address can hold < or >";
+            let reason = "Neither a name nor an email address can hold < or >";
             return Readiness::Invalid(reason.to_owned());
         }
         Readiness::Ready
