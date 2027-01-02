@@ -73,4 +73,6 @@ mod unfinished;
 mod worktree;
 
 #[cfg(test)]
+mod shallow_tests;
+#[cfg(test)]
 mod testing;

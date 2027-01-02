@@ -263,3 +263,45 @@ fn the_divergence_counts_what_only_one_side_has() {
     let cancelled = repository.divergence(ours, theirs, &cancel);
     assert!(matches!(cancelled, Err(GitError::Cancelled)));
 }
+
+/// Compare what the two branches of a clone have for themselves with what git counts.
+fn check_divergence(clone: &Fixture, name: &str) {
+    let commit = |name| id(&clone.git(["rev-parse", name]));
+    let repository = Repository::open(clone.path()).expect("open the clone");
+    let [ours, theirs] = ["origin/main", "origin/theirs"].map(commit);
+    let found = repository.divergence(ours, theirs, &Cancel::default());
+    let Divergence { ahead, behind } = found.expect("count");
+    let range = "origin/main...origin/theirs";
+    let counted = clone.git(["rev-list", "--left-right", "--count", range]);
+    assert_eq!(format!("{ahead}\t{behind}"), counted, "{name}");
+}
+
+#[test]
+fn the_divergence_in_a_shallow_clone_is_that_of_git() {
+    let source = Fixture::new();
+    source.commit("first");
+    source.commit("base");
+    source.commit("ours 1");
+    source.commit("ours 2");
+    source.git(["switch", "--quiet", "--create", "theirs", "HEAD~2"]);
+    source.commit("theirs");
+    let address = format!("file://{}", source.path().display());
+    for depth in ["1", "2", "3", "4"] {
+        let [cut, shortened] = [Fixture::empty_directory(), Fixture::empty_directory()];
+        let depth = format!("--depth={depth}");
+        cut.git([
+            "clone",
+            "--quiet",
+            "--no-single-branch",
+            &depth,
+            &address,
+            ".",
+        ]);
+        // This one still has the commits that are beyond the end of its history.
+        shortened.git(["clone", "--quiet", &address, "."]);
+        shortened.git(["fetch", "--quiet", &depth]);
+        for clone in [cut, shortened] {
+            check_divergence(&clone, &depth);
+        }
+    }
+}

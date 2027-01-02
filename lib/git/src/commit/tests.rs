@@ -113,3 +113,35 @@ fn a_revision_resolves_to_the_commit_it_names() {
     assert!(resolve("absent").is_err());
     assert!(resolve("HEAD^{tree}").is_err());
 }
+
+/// One handle has to notice by itself that the clone is deepened.
+#[test]
+fn the_history_of_a_shallow_clone_ends_where_git_ends_it() {
+    let source = Fixture::new();
+    source.commit("first");
+    source.git(["switch", "--quiet", "--create", "side"]);
+    source.commit("side");
+    source.git(["switch", "--quiet", "main"]);
+    source.commit("main");
+    source.git(["merge", "--quiet", "--no-ff", "-m", "merge", "side"]);
+    source.commit("last");
+    let clone = Fixture::empty_directory();
+    let address = format!("file://{}", source.path().display());
+    clone.git(["clone", "--quiet", "--depth=1", &address, "."]);
+    let repository = open(&clone);
+    for (fetch, count) in [("--depth=1", 1), ("--deepen=1", 2), ("--unshallow", 5)] {
+        clone.git(["fetch", "--quiet", fetch]);
+        let log = clone.git(["log", "--format=%H %P"]);
+        assert_eq!(log.lines().count(), count, "{fetch}");
+        for line in log.lines() {
+            let mut ids = line.split_whitespace().map(id);
+            let commit = repository.commit(ids.next().expect("a commit"));
+            let parents = commit.expect("read the commit").parents;
+            assert_eq!(parents, Vec::from_iter(ids), "{fetch}: {line}");
+        }
+        let boundary = repository.refs().expect("read the refs").boundary;
+        let cut = clone.git(["rev-list", "--max-parents=0", "HEAD"]);
+        let cut = cut.lines().map(id).filter(|_| fetch != "--unshallow");
+        assert_eq!(boundary, cut.collect(), "{fetch}");
+    }
+}

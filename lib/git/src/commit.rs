@@ -7,6 +7,8 @@ use gix::objs::CommitRef;
 pub struct Commit {
     pub id: CommitId,
     pub tree: TreeId,
+    /// None where the history of a shallow clone ends, as for git, although the commit names
+    /// some.
     pub parents: Vec<CommitId>,
     pub author: Signature,
     pub committer: Signature,
@@ -93,7 +95,18 @@ impl CommitReader {
     /// If the commit cannot be read.
     pub fn read(&self, id: CommitId) -> GitResult<Commit> {
         let commit = self.0.find_commit(id.object_id())?;
-        Ok(Commit::read(id, &commit.decode()?))
+        let mut commit = Commit::read(id, &commit.decode()?);
+        if !commit.parents.is_empty() && self.is_cut(id)? {
+            commit.parents.clear();
+        }
+        Ok(commit)
+    }
+
+    /// Whether the history of a shallow clone ends with the commit.
+    fn is_cut(&self, id: CommitId) -> GitResult<bool> {
+        let boundary = self.0.shallow_commits()?;
+        let found = boundary.map(|boundary| boundary.binary_search(&id.object_id()));
+        Ok(found.is_some_and(|found| found.is_ok()))
     }
 }
 

@@ -5,6 +5,7 @@ use crate::{
 use bstr::BStr;
 use gitgrs_worker::Cancel;
 use gix::remote::Direction;
+use std::collections::BTreeSet;
 
 /// The refs of a repository at one moment.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -16,6 +17,8 @@ pub struct RefSnapshot {
     pub stashes: Vec<Stash>,
     /// The configured remotes, in the order of the names.
     pub remotes: Vec<RemoteName>,
+    /// The commits that the history of a shallow clone ends with.
+    pub boundary: BTreeSet<CommitId>,
 }
 
 /// What is checked out.
@@ -103,7 +106,10 @@ impl Repository {
         }
         refs.sort_by(|left, right| left.name.cmp(&right.name));
         let remotes = local.remote_names();
+        let boundary = local.shallow_commits()?;
+        let boundary = boundary.iter().flat_map(|commits| commits.iter());
         Ok(RefSnapshot {
+            boundary: boundary.copied().map(CommitId::from).collect(),
             head: read_head(&local),
             refs,
             stashes: read_stashes(&local),

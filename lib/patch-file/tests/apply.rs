@@ -216,3 +216,19 @@ fn a_change_to_any_text_applies() {
     );
     assert!(!unchanged.contains("---"), "{unchanged}");
 }
+
+#[test]
+fn the_oldest_commit_of_a_shallow_clone_adds_every_file() {
+    let source = Fixture::new();
+    source.commit_file("old", "1\n", "Begin");
+    source.commit_file("new", "1\n", "Go on");
+    let clone = Fixture::empty_directory();
+    let address = format!("file://{}", source.path().display());
+    clone.git(["clone", "--quiet", "--depth=1", &address, "."]);
+    let file = tempfile::NamedTempFile::new().unwrap();
+    fs::write(file.path(), patch(&clone, 3)).unwrap();
+    let empty = Fixture::new();
+    empty.git(["am", file.path().to_str().unwrap()]);
+    let tree = |fixture: &Fixture| fixture.git(["rev-parse", "HEAD^{tree}"]);
+    assert_eq!(tree(&empty), tree(&source));
+}

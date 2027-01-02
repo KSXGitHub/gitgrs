@@ -35,6 +35,9 @@ pub(crate) struct Details {
 struct Wanted {
     commit: CommitId,
     parent: usize,
+    /// Whether the history of a shallow clone ends here. The commit gets parents once the
+    /// clone is deepened.
+    is_cut: bool,
 }
 
 struct Shown {
@@ -80,12 +83,17 @@ fn read(
 impl Details {
     /// Show another commit, as soon as it has been read.
     pub(crate) fn select(&mut self, commit: Option<CommitId>, opened: &Opened, env: &Env<'_>) {
-        if self.wanted.map(|wanted| wanted.commit) != commit {
-            self.want(
-                commit.map(|commit| Wanted { commit, parent: 0 }),
-                opened,
-                env,
-            );
+        let wanted = commit.map(|commit| Wanted {
+            commit,
+            parent: self.wanted.map(|wanted| wanted.parent).unwrap_or_default(),
+            is_cut: opened.snapshot.boundary.contains(&commit),
+        });
+        if self.wanted != wanted {
+            let first = wanted.map(|wanted| Wanted {
+                parent: 0,
+                ..wanted
+            });
+            self.want(first, opened, env);
         }
     }
 
@@ -173,8 +181,11 @@ impl Details {
         let rest = rect.with_min_y(header.response.rect.bottom());
         shown.diff.show(ui, rest, env, &settings);
         if let Some(parent) = header.inner {
-            let commit = shown.wanted.commit;
-            self.want(Some(Wanted { commit, parent }), opened, env);
+            let wanted = Wanted {
+                parent,
+                ..shown.wanted
+            };
+            self.want(Some(wanted), opened, env);
         }
     }
 }
