@@ -81,7 +81,7 @@ fn ask_to_abort(unfinished: Unfinished, opened: &Opened, env: &mut Env<'_>) {
     let run = move |env: &mut Env<'_>| {
         operation::start(title, env, move |cancel, _| {
             match abort(&repository, cancel) {
-                Ok(_) => Ok(Outcome::done("The files are back as they were before.")),
+                Ok(_) => Ok(Outcome::done(format!("The {name} is aborted."))),
                 Err(ChangeError::Cancelled) => Ok(Outcome::default()),
                 Err(error) => Err(Notice::error(format!("Failed to abort the {name}"), &error)),
             }

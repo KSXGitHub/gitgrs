@@ -2,7 +2,7 @@
 
 use crate::{
     ChangeError, ChangeResult, Committed, HookCall, HookName, HookOutcome, Signing,
-    commit::{CommitHooks, message_path},
+    commit::{CommitHooks, read_back, refuse_empty, write_message},
     commit_object::{Draft, is_signing_configured},
     conflict::{Stopped, forget},
     head::{Head, tree_of},
@@ -18,6 +18,7 @@ use gitgrs_git::{BranchName, CommitId, RefName, Repository, Role, Signature, Tre
 use gitgrs_host::Host;
 use gitgrs_worker::Cancel;
 use gix::actor;
+use std::fs;
 
 /// Where a new commit goes.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -196,14 +197,24 @@ impl Addition {
         })
     }
 
+    /// The hooks that run before the commit if it goes to what is checked out. As with git,
+    /// `commit-msg` has no say about a cherry-pick or a revert that nobody edits.
+    fn hooks(&self) -> &'static [HookName] {
+        match self.operation.merged() {
+            Some(_) => &[
+                HookName::PreMergeCommit,
+                HookName::PrepareCommitMsg,
+                HookName::CommitMsg,
+            ],
+            None => &[HookName::PrepareCommitMsg],
+        }
+    }
+
     /// Whether a program of the user takes part, which can take any time, refuse, look at
     /// the files and change them.
     fn waits_for_others(&self, local: &gix::Repository) -> ChangeResult<bool> {
-        let is_merge = self.operation.merged().is_some();
-        let before_merge = is_merge.then_some(HookName::PreMergeCommit);
-        let names = [HookName::PrepareCommitMsg, HookName::CommitMsg];
-        for name in names.into_iter().chain(before_merge) {
-            if is_there(local, name)? {
+        for name in self.hooks() {
+            if is_there(local, *name)? {
                 return Ok(true);
             }
         }
@@ -223,7 +234,12 @@ impl Maker<'_> {
     fn commit_at_once(&self, addition: Addition) -> ChangeResult<CommitId> {
         let local = self.hooks.local;
         let is_merge = addition.operation.merged().is_some();
-        let message = self.hooks.commit_msg(addition.message.clone())?;
+        let message = addition.message.clone();
+        let message = if is_merge {
+            self.hooks.commit_msg(message)?
+        } else {
+            message
+        };
         let (commit, log) = self.store(addition, message)?;
         let advance = Advance {
             to: commit,
@@ -253,8 +269,8 @@ impl Maker<'_> {
                 };
             }
             if operation.merged().is_some() {
-                // The next attempt calls the same hooks, which changed this. If it fails,
-                // the user sees what they made of it.
+                // The hooks may have changed the message. The next commit runs them again, on
+                // the original one. If this fails, it begins with the changed one.
                 let _ = unfinished::write(local, MERGE_MSG, message);
             }
             ChangeError::Uncommitted {
@@ -299,10 +315,16 @@ impl Maker<'_> {
                 return Err(operation.ended_by_others());
             }
             let path = local.current_dir().join(local.git_dir().join(MERGE_MSG));
-            self.hooks.prepared_message(&path, message, "merge")?
+            fs::write(&path, &message.bytes).map_err(ChangeError::file(&path))?;
+            self.hooks.prepare_message(path.clone(), "merge")?;
+            self.hooks.check_message(path.clone())?;
+            let message = read_back(&path, message)?;
+            refuse_empty(&message)?;
+            message
         } else {
-            let path = message_path(local);
-            self.hooks.prepared_message(&path, message, "message")?
+            let path = write_message(local, &message)?;
+            self.hooks.prepare_message(path.clone(), "message")?;
+            read_back(&path, message)?
         };
         let (commit, log) = self.store(addition, message)?;
         check(self.hooks.cancel)?;

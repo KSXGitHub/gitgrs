@@ -1,4 +1,4 @@
-pub(crate) use hooks::{CommitHooks, message_path};
+pub(crate) use hooks::{CommitHooks, read_back, refuse_empty, write_message};
 pub(crate) use initial_message::message_of;
 pub use initial_message::{InitialMessage, TemplateFailure, initial_message};
 
@@ -18,7 +18,6 @@ use bstr::BString;
 use gitgrs_git::{CommitId, RefName, Repository, Role, Signature, TreeId};
 use gitgrs_worker::Cancel;
 use gix::actor;
-use hooks::write_message;
 
 mod hooks;
 mod initial_message;

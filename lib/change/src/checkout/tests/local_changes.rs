@@ -164,6 +164,23 @@ fn a_submodule_takes_over_a_directory_with_files_of_the_user() {
     assert_eq!(fixture.read("module/mine"), b"by the user");
 }
 
+/// With the last ignored file, the directory of the submodule goes as well.
+#[test]
+fn a_file_takes_the_place_of_a_submodule_with_an_ignored_file() {
+    let fixture = two_branches(
+        |fixture| {
+            fixture.write(".gitignore", "ignored\n");
+            fs::create_dir(fixture.join("module")).unwrap();
+            let entry = format!("160000,{},module", "1".repeat(40));
+            fixture.git(["update-index", "--add", "--cacheinfo", &entry]);
+        },
+        |fixture| fixture.write("module", "file"),
+    );
+    fixture.write("module/ignored", "");
+    assert_like_git(&fixture);
+    assert_eq!(fixture.read("module"), b"file");
+}
+
 /// Names that differ in their capitals alone are those of one file only if that file goes.
 #[test]
 fn a_file_of_the_user_is_kept_whatever_its_capitals() {

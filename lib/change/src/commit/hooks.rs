@@ -36,44 +36,25 @@ impl CommitHooks<'_> {
         self.run(self.call(HookName::PreMergeCommit, None))
     }
 
-    /// Let the `commit-msg` hook see the message and change it. What the hook writes is
-    /// cleaned. A message that it leaves alone is not, because a cherry-pick keeps every byte.
+    /// Let the `commit-msg` hook see the message and change it.
     pub(crate) fn commit_msg(&self, message: Encoded) -> ChangeResult<Encoded> {
         let path = write_message(self.local, &message)?;
-        self.pass(&path, message)
+        self.check_message(path.clone())?;
+        let message = read_back(&path, message)?;
+        refuse_empty(&message)?;
+        Ok(message)
     }
 
-    /// Let the hooks see and change the message of an operation that is prepared. `source`
-    /// says where it comes from.
-    pub(crate) fn prepared_message(
-        &self,
-        path: &Path,
-        message: Encoded,
-        source: &str,
-    ) -> ChangeResult<Encoded> {
-        fs::write(path, &message.bytes).map_err(ChangeError::file(path))?;
-        let mut call = self.call(HookName::PrepareCommitMsg, Some(path.to_owned()));
+    /// Run `prepare-commit-msg` for the message in a file. `source` says where it comes from.
+    pub(crate) fn prepare_message(&self, path: PathBuf, source: &str) -> ChangeResult<()> {
+        let mut call = self.call(HookName::PrepareCommitMsg, Some(path));
         call.arguments.push(source.into());
-        self.run(call)?;
-        self.pass(path, message)
+        self.run(call)
     }
 
-    /// Run `commit-msg`, and take what the hooks have made of the message.
-    fn pass(&self, path: &Path, message: Encoded) -> ChangeResult<Encoded> {
-        self.run(self.call(HookName::CommitMsg, Some(path.to_owned())))?;
-        let written = fs::read(path).map_err(ChangeError::file(path))?;
-        let bytes = if message.bytes == written {
-            message.bytes
-        } else {
-            tidy(&written)
-        };
-        if bytes.trim().is_empty() {
-            return Err(ChangeError::EmptyMessage);
-        }
-        Ok(Encoded {
-            bytes,
-            encoding: message.encoding,
-        })
+    /// Run `commit-msg` for the message in a file.
+    pub(crate) fn check_message(&self, path: PathBuf) -> ChangeResult<()> {
+        self.run(self.call(HookName::CommitMsg, Some(path)))
     }
 
     pub(super) fn post_commit(&self) -> HookOutcome {
@@ -104,7 +85,29 @@ impl CommitHooks<'_> {
     }
 }
 
-pub(super) fn write_message(local: &gix::Repository, message: &Encoded) -> ChangeResult<PathBuf> {
+/// Take what the hooks have made of a message, which is cleaned. One that they leave alone is
+/// not, because a cherry-pick keeps every byte.
+pub(crate) fn read_back(path: &Path, message: Encoded) -> ChangeResult<Encoded> {
+    let written = fs::read(path).map_err(ChangeError::file(path))?;
+    let bytes = if message.bytes == written {
+        message.bytes
+    } else {
+        tidy(&written)
+    };
+    Ok(Encoded {
+        bytes,
+        encoding: message.encoding,
+    })
+}
+
+pub(crate) fn refuse_empty(message: &Encoded) -> ChangeResult<()> {
+    if message.bytes.trim().is_empty() {
+        return Err(ChangeError::EmptyMessage);
+    }
+    Ok(())
+}
+
+pub(crate) fn write_message(local: &gix::Repository, message: &Encoded) -> ChangeResult<PathBuf> {
     let path = message_path(local);
     fs::write(&path, &message.bytes).map_err(ChangeError::file(&path))?;
     Ok(path)

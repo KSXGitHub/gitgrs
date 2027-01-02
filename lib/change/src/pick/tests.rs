@@ -1,7 +1,7 @@
 use super::{PickOutcome, cherry_pick, revert};
 use crate::{
     ChangeError, Destination, HookOutcome, Unfinished, checkout_conflicts,
-    testing::{branch, copy, log, new_fixture, open, revision, state},
+    testing::{branch, copy, files, log, new_fixture, open, revision, state},
     unfinished,
 };
 use gitgrs_fixture::Fixture;
@@ -107,7 +107,7 @@ fn the_bytes_of_the_message_and_their_encoding_are_kept() {
     let message = ["--cleanup=verbatim", "--file=message"];
     fixture.git([&["-c", encoding, "commit", "--quiet"], &message[..]].concat());
     fixture.git(["switch", "--quiet", "main"]);
-    fixture.hook("commit-msg", r#"cat "$1" > seen"#);
+    fixture.hook("prepare-commit-msg", r#"cat "$1" > seen"#);
     pick(&fixture, "theirs", &Destination::Head).unwrap();
     let raw = fixture.git(["log", "-1", "--format=%e|%B|"]);
     assert_eq!(raw, "ISO-8859-1|café \n\n\nencore\n|");
@@ -158,10 +158,10 @@ fn a_local_change_in_the_way_stops_a_cherry_pick() {
 }
 
 #[test]
-fn the_message_hook_can_change_a_cherry_pick_and_a_revert() {
+fn prepare_commit_msg_can_change_a_cherry_pick_and_a_revert() {
     let fixture = diverged();
     let script = r#"printf '\nhook: %s \n\n\n' "$(cat "$1")" > "$1""#;
-    fixture.hook("commit-msg", script);
+    fixture.hook("prepare-commit-msg", script);
     pick(&fixture, "theirs", &Destination::Head).unwrap();
     let message = fixture.git(["log", "-1", "--format=%B|"]);
     assert_eq!(message, "hook: Add c\n\nBecause.\n|");
@@ -180,7 +180,6 @@ fn waiting(fixture: &Fixture) -> String {
     format!("{}{files:?}", state(fixture, fixture.path()))
 }
 
-/// The hook that git runs for this is `prepare-commit-msg`.
 #[test]
 fn a_cherry_pick_or_a_revert_that_a_hook_refuses_waits_as_with_git() {
     for operation in ["cherry-pick", "revert"] {
@@ -241,18 +240,90 @@ fn the_message_hooks_see_a_cherry_pick_and_a_revert_as_with_git() {
     }
 }
 
-/// Git runs no `commit-msg` for these. Here it can refuse, and the next commit has the
-/// author and the message all the same.
+/// Nobody edits the message, so the user would have no way to satisfy the hook.
+#[test]
+fn commit_msg_has_no_say_about_a_cherry_pick_or_a_revert_as_with_git() {
+    for (operation, other_hook) in [
+        ("cherry-pick", None),
+        ("cherry-pick", Some("prepare-commit-msg")),
+        ("revert", None),
+        ("revert", Some("prepare-commit-msg")),
+    ] {
+        let fixture = diverged();
+        fixture.hook("commit-msg", "touch .git/asked; exit 1");
+        if let Some(hook) = other_hook {
+            fixture.hook(hook, "exit 0");
+        }
+        let reference = Fixture::empty_directory();
+        copy(&fixture, &reference);
+        let outcome = if operation == "revert" {
+            reference.git(["revert", "--no-edit", "HEAD"]);
+            undo(&fixture, "HEAD")
+        } else {
+            reference.git(["cherry-pick", "theirs"]);
+            pick(&fixture, "theirs", &Destination::Head)
+        };
+        assert!(
+            matches!(outcome, Ok(PickOutcome::Committed(_))),
+            "{outcome:?}",
+        );
+        for fixture in [&fixture, &reference] {
+            assert!(!fixture.join(".git/asked").exists(), "{operation}");
+        }
+        let describe = |fixture: &Fixture| fixture.git(["log", "-1", "--format=%an %T %P %B"]);
+        assert_eq!(describe(&fixture), describe(&reference), "{operation}");
+        assert_eq!(unfinished(&open(&fixture)), None);
+        assert_eq!(files(fixture.path()), files(reference.path()));
+    }
+}
+
+#[test]
+fn commit_msg_has_no_say_about_a_cherry_pick_onto_another_branch_either() {
+    let fixture = diverged();
+    fixture.hook("commit-msg", "exit 1");
+    let outcome = pick(&fixture, "theirs", &Destination::Branch(branch("other")));
+    assert!(
+        matches!(outcome, Ok(PickOutcome::Committed(_))),
+        "{outcome:?}",
+    );
+}
+
+#[test]
+fn a_commit_without_a_message_is_picked_as_with_git() {
+    for hook in [None, Some("exit 0"), Some(r#": > "$1""#)] {
+        let fixture = diverged();
+        fixture.git(["switch", "--quiet", "theirs"]);
+        fixture.git([
+            "commit",
+            "--quiet",
+            "--amend",
+            "--allow-empty-message",
+            "--message=",
+        ]);
+        fixture.git(["switch", "--quiet", "main"]);
+        if let Some(script) = hook {
+            fixture.hook("prepare-commit-msg", script);
+        }
+        let reference = Fixture::empty_directory();
+        copy(&fixture, &reference);
+        reference.git(["cherry-pick", "theirs"]);
+        pick(&fixture, "theirs", &Destination::Head).unwrap();
+        let describe = |fixture: &Fixture| fixture.git(["log", "-1", "--format=%an %T %P[%B]"]);
+        assert_eq!(describe(&fixture), describe(&reference), "{hook:?}");
+    }
+}
+
 #[test]
 fn a_cherry_pick_that_was_refused_keeps_its_author() {
     let fixture = diverged();
-    fixture.hook("commit-msg", "exit 1");
+    fixture.hook("prepare-commit-msg", "exit 1");
     let outcome = pick(&fixture, "theirs", &Destination::Head);
     assert!(
         matches!(outcome, Err(ChangeError::Uncommitted { .. })),
         "{outcome:?}",
     );
-    fixture.git(["commit", "--quiet", "--no-verify", "--no-edit"]);
+    fixture.hook("prepare-commit-msg", "exit 0");
+    fixture.git(["commit", "--quiet", "--no-edit"]);
     let describe = |name: &str| fixture.git(["log", "-1", "--format=%an %ad %B", name]);
     assert_eq!(describe("HEAD"), describe("theirs"));
 }
