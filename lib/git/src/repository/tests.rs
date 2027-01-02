@@ -117,3 +117,96 @@ fn a_failure_is_explained_only_if_the_repository_is_gone() {
     };
     assert_eq!(git_dir, fixture.join(".git"));
 }
+
+/// Check that a repository leads back to itself by its address and when it is read again.
+fn assert_stays(repository: &Repository) {
+    let location = repository.location();
+    let reopened = repository.reopen().expect("read it again");
+    assert_eq!(reopened.location(), location);
+    assert_eq!(reopened.address(), repository.address());
+    let opened = Repository::open(repository.address()).expect("open the address");
+    assert_eq!(opened.location(), location);
+}
+
+fn found(path: PathBuf) -> Repository {
+    Repository::discover(&path).expect("find the repository")
+}
+
+/// The copy and the original share a git directory, which names the original alone.
+#[test]
+fn a_linked_worktree_that_was_copied_or_moved_keeps_its_own_directory() {
+    let fixture = Fixture::new();
+    fixture.commit_file("file", "1", "Begin");
+    fixture.git(["worktree", "add", "--quiet", "original"]);
+    fixture.write("copied/.git", fixture.read("original/.git"));
+    for name in ["copied", "moved"] {
+        if name == "moved" {
+            fs::rename(fixture.join("original"), fixture.join(name)).expect("move it");
+        }
+        fixture.write(format!("{name}/deep/file"), "");
+        for path in ["", "deep"] {
+            let repository = found(fixture.join(name).join(path));
+            assert_eq!(repository.address(), fixture.join(name));
+            assert_eq!(repository.location().work_dir, Some(fixture.join(name)));
+            assert_stays(&repository);
+        }
+    }
+    // The git directory is all that is left to go by.
+    let private = found(fixture.join(".git/worktrees/original"));
+    assert_stays(&private);
+}
+
+#[test]
+fn a_repository_with_its_git_directory_elsewhere_keeps_its_working_directory() {
+    let fixture = Fixture::empty_directory();
+    for name in ["store", "holder/.git"] {
+        let work_dir = fixture.join(name.replace('/', "-"));
+        let git_dir = fixture.join(name);
+        fixture.write(git_dir.with_file_name("other"), "");
+        let option = format!("--separate-git-dir={}", git_dir.display());
+        fixture.git([
+            "init",
+            "--quiet",
+            &option,
+            work_dir.to_str().expect("a path"),
+        ]);
+        let repository = found(work_dir.clone());
+        assert_eq!(repository.location().work_dir, Some(work_dir.clone()));
+        assert_eq!(repository.address(), work_dir);
+        assert_stays(&repository);
+    }
+}
+
+/// The working directory lies in another repository, to which it leads.
+#[test]
+fn a_repository_whose_files_are_elsewhere_is_not_mistaken_for_the_one_around_them() {
+    let outer = Fixture::new();
+    outer.write("files/file", "");
+    let inner = Fixture::new();
+    let files = outer.join("files");
+    inner.git(["config", "core.worktree", files.to_str().expect("a path")]);
+    for path in ["", ".git"] {
+        let repository = found(inner.join(path));
+        let location = repository.location();
+        assert_eq!(location.git_dir, inner.join(".git"));
+        assert_eq!(location.work_dir.as_ref(), Some(&files));
+        assert!(repository.address().starts_with(inner.path()));
+        assert_stays(&repository);
+    }
+}
+
+#[test]
+fn a_repository_that_another_one_has_replaced_is_gone() {
+    let fixture = Fixture::empty_directory();
+    let path = fixture.join("here");
+    let path = path.to_str().expect("a path");
+    let link = |name: &str| {
+        let option = format!("--separate-git-dir={}", fixture.join(name).display());
+        fixture.git(["init", "--quiet", &option, path]);
+    };
+    link("first");
+    let repository = found(path.into());
+    fs::remove_file(fixture.join("here/.git")).expect("unlink the first one");
+    link("second");
+    assert!(matches!(repository.reopen(), Err(GitError::Gone { .. })));
+}

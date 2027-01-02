@@ -2,13 +2,16 @@ use crate::{GitError, GitResult, TreeId};
 use bstr::BString;
 use gix::{ThreadSafeRepository, config::Source, create};
 use std::{
-    fmt, fs,
-    path::{Path, PathBuf},
+    fmt, fs, io,
+    path::{self, Component, Path, PathBuf},
     sync::Arc,
 };
 
 /// How many bytes of recently read objects each thread keeps.
 const OBJECT_CACHE_BYTES: usize = 16 << 20;
+
+/// What leads from a working directory to its repository.
+const DOT_GIT: &str = ".git";
 
 /// An open repository. Cloning it is cheap and every thread takes its own handle
 /// with [`Self::local`].
@@ -16,11 +19,14 @@ const OBJECT_CACHE_BYTES: usize = 16 << 20;
 /// The configuration is the one that was read when it was opened, so a program
 /// that has to see a change calls [`Self::reopen`].
 #[derive(Clone)]
-pub struct Repository(Arc<ThreadSafeRepository>);
+pub struct Repository {
+    shared: Arc<ThreadSafeRepository>,
+    address: Arc<Path>,
+}
 
 impl fmt::Debug for Repository {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "Repository({:?})", self.0.path())
+        write!(formatter, "Repository({:?})", self.shared.path())
     }
 }
 
@@ -56,46 +62,77 @@ impl Repository {
     /// Open the repository that holds `path`, which is its root, its git
     /// directory, or anything below either.
     pub fn discover(path: &Path) -> GitResult<Self> {
-        Self::new(ThreadSafeRepository::discover(path)?)
+        let (found, _) = gix::discover::upwards(&absolute(path)?)?;
+        let (git_dir, work_dir) = found.into_repository_and_work_tree_directories();
+        // A linked worktree that was deleted or moved away is still known to its git directory.
+        let work_dir = work_dir.filter(|work_dir| work_dir.join(DOT_GIT).exists());
+        Self::open(&work_dir.unwrap_or(git_dir))
     }
 
     /// Open the repository at `path` itself.
     pub fn open(path: &Path) -> GitResult<Self> {
-        Self::new(ThreadSafeRepository::open(path)?)
+        let path = absolute(path)?;
+        Self::new(ThreadSafeRepository::open(&*path)?, &path)
     }
 
     /// Create a repository with a working directory at `path`, along with any
     /// parent directory that is missing.
     pub fn init(path: &Path) -> GitResult<Self> {
-        fs::create_dir_all(path).map_err(|source| GitError::File {
-            path: path.to_owned(),
-            source,
-        })?;
-        Self::new(ThreadSafeRepository::init(
-            path,
+        fs::create_dir_all(path).map_err(at(path))?;
+        let path = absolute(path)?;
+        let created = ThreadSafeRepository::init(
+            &*path,
             create::Kind::WithWorktree,
             create::Options::default(),
-        )?)
+        )?;
+        Self::new(created, &path)
     }
 
-    fn new(repository: ThreadSafeRepository) -> GitResult<Self> {
+    fn new(repository: ThreadSafeRepository, path: &Path) -> GitResult<Self> {
         // The library keeps the paths it was given, and a program that outlives
         // a change of directory cannot use relative ones.
         let mut local = repository.to_thread_local();
         local.make_paths_absolute()?;
-        Ok(Self(Arc::new(local.into_sync())))
+        let is_inside = path.file_name() == Some(DOT_GIT.as_ref());
+        let holder = path.parent().filter(|_| is_inside).unwrap_or(path);
+        let address = match local.workdir() {
+            // The path of one place can be spelled in many ways.
+            Some(work_dir) if is_same(work_dir, holder) => work_dir.to_owned(),
+            _ => path.to_owned(),
+        };
+        Ok(Self {
+            shared: Arc::new(local.into_sync()),
+            address: address.into(),
+        })
+    }
+
+    /// The path that leads to this repository with this working directory when it is opened.
+    /// The configuration can put the working directory elsewhere, where nothing leads back to
+    /// the repository, and a git directory does not say which working directory it is for.
+    #[must_use]
+    pub fn address(&self) -> &Path {
+        &self.address
     }
 
     /// Read the same repository again, with its current configuration.
     pub fn reopen(&self) -> GitResult<Self> {
-        Self::open(self.0.path())
+        let reopened = Self::open(&self.address)?;
+        let git_dir = self.shared.path();
+        if is_same(reopened.shared.path(), git_dir) {
+            Ok(reopened)
+        } else {
+            // Another one has taken its place.
+            Err(GitError::Gone {
+                git_dir: git_dir.to_owned(),
+            })
+        }
     }
 
     /// A handle for this thread. Making one is cheap, and one is worth keeping
     /// for the length of a job, because it caches the objects it reads.
     #[must_use]
     pub fn local(&self) -> gix::Repository {
-        let mut local = self.0.to_thread_local();
+        let mut local = self.shared.to_thread_local();
         local.object_cache_size_if_unset(OBJECT_CACHE_BYTES);
         local
     }
@@ -113,7 +150,7 @@ impl Repository {
 
     #[must_use]
     pub fn location(&self) -> Location {
-        let local = self.0.to_thread_local();
+        let local = self.shared.to_thread_local();
         let common_dir = local.common_dir();
         Location {
             git_dir: local.git_dir().to_owned(),
@@ -125,7 +162,10 @@ impl Repository {
 
     /// The working directory, or [`GitError::Bare`].
     pub fn work_dir(&self) -> GitResult<PathBuf> {
-        self.0.work_dir().map(Path::to_owned).ok_or(GitError::Bare)
+        self.shared
+            .work_dir()
+            .map(Path::to_owned)
+            .ok_or(GitError::Bare)
     }
 
     /// The value of a configuration key such as `gitg.mainline`, as bytes.
@@ -153,6 +193,31 @@ impl Repository {
     pub fn empty_tree(&self) -> TreeId {
         self.local().empty_tree().id.into()
     }
+}
+
+/// What failed with the file or the directory at a path.
+fn at(path: &Path) -> impl FnOnce(io::Error) -> GitError {
+    |source| GitError::File {
+        path: path.to_owned(),
+        source,
+    }
+}
+
+/// The path from the root. The library panics over some of those that lead upwards.
+fn absolute(path: &Path) -> GitResult<PathBuf> {
+    let absolute = path::absolute(path).map_err(at(path))?;
+    if absolute
+        .components()
+        .any(|part| part == Component::ParentDir)
+    {
+        return fs::canonicalize(path).map_err(at(path));
+    }
+    Ok(absolute)
+}
+
+fn is_same(one: &Path, other: &Path) -> bool {
+    let both = (fs::canonicalize(one), fs::canonicalize(other));
+    matches!(both, (Ok(one), Ok(other)) if one == other)
 }
 
 #[cfg(test)]

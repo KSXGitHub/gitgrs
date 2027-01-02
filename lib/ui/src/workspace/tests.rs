@@ -1,5 +1,6 @@
 use super::{Reason, StartSelection, Workspace};
 use crate::{Start, env::Effect, history::RowKey, repository::Opened, testing::Stage};
+use egui::{Key, Modifiers};
 use gitgrs_fixture::Fixture;
 use gitgrs_git::{RefName, Repository};
 use gitgrs_settings::{Activity, DefaultSelection};
@@ -107,4 +108,37 @@ fn a_ref_is_found_by_the_names_that_git_takes() {
     assert_eq!(row("gone"), RowKey::AllCommits);
     fixture.git(["switch", "--quiet", "--detach"]);
     assert_eq!(row("HEAD"), RowKey::DetachedHead);
+}
+
+/// The git directory of the copy names the original, in which the same file has other
+/// changes.
+#[test]
+fn a_reload_leaves_the_original_of_a_copied_worktree_alone() {
+    let fixture = Fixture::new();
+    fixture.commit_file("a.txt", "one\n", "First");
+    fixture.git(["worktree", "add", "--quiet", "original"]);
+    fixture.write("copy/.git", fixture.read("original/.git"));
+    fixture.write("original/a.txt", "precious\n");
+    fixture.write("copy/a.txt", "scratch\n");
+    let mut stage = Stage::start(Start {
+        activity: Some(Activity::Commit),
+        ..Start::on(fixture.join("copy"))
+    });
+    stage.wait_for("a.txt");
+    stage.key(Modifiers::NONE, Key::F5);
+    // What is on the screen can be older than what was read, so this waits for that.
+    stage.finish_jobs();
+    stage.frame();
+    stage.finish_jobs();
+    stage.click("a.txt");
+    stage.wait_for("scratch");
+    stage.key(Modifiers::COMMAND, Key::D);
+    stage.wait_for("Discard");
+    stage.click_last("Discard");
+    stage.wait_until("the discarded change", |_| {
+        fixture.read("copy/a.txt") == b"one\n" || fixture.read("original/a.txt") != b"precious\n"
+    });
+    assert_eq!(fixture.read("original/a.txt"), b"precious\n");
+    let address = stage.app.repository();
+    assert_eq!(address, Some(fixture.join("copy")));
 }

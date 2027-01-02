@@ -100,7 +100,10 @@ impl Plan {
         };
         let options = PushOptions {
             atomic: false,
-            hooks: Some(Arc::new(Hooks(cancel.clone()))),
+            hooks: Some(Arc::new(Hooks {
+                repository: self.repository.clone(),
+                cancel: cancel.clone(),
+            })),
         };
         let failure = format!("Failed to push to {}", self.remote);
         let specs = [self.spec.clone()];
