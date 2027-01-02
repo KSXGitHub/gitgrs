@@ -4,8 +4,12 @@ use super::{fixture, opened, shows_details};
 use crate::testing::Stage;
 use egui::{Key, Modifiers, pos2, vec2};
 use gitgrs_fixture::Fixture;
+use gitgrs_settings::Column;
 use pretty_assertions::assert_eq;
-use std::fs;
+use std::{
+    fs,
+    sync::{Arc, Mutex},
+};
 
 /// Where the dot of a commit is, in points from the left of the lanes.
 fn place_of_dot(stage: &Stage, subject: &str) -> usize {
@@ -210,6 +214,51 @@ fn a_name_that_is_cut_is_whole_under_the_pointer() {
     stage.wait_for(&name);
 }
 
+#[test]
+fn the_text_of_every_column_can_be_seen() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    stage.files.preferences.update(|preferences| {
+        // There is room for the first one in any case.
+        preferences.general.columns = vec![Column::AuthorEmail, Column::Subject];
+    });
+    stage.wait_until("the other column", |stage| {
+        stage.find_all("author@example.com").len() > 3
+    });
+    // The first row is selected.
+    for place in &stage.find_all("author@example.com")[..2] {
+        let beside = stage.colour_at(place.left_center() - vec2(3.0, 0.0));
+        let colours = stage.colours_between(place.left_center(), place.right_center());
+        assert!(colours.iter().any(|colour| *colour != beside), "{place}");
+    }
+}
+
+/// Such as one that is five minutes ago, and then six.
+#[test]
+fn a_date_is_written_again_when_it_is_out_of_date() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    for (columns, is_due) in [
+        (vec![Column::Subject], false),
+        (vec![Column::Subject, Column::AuthorDate], true),
+        (vec![Column::Subject, Column::CommitterDate], true),
+    ] {
+        stage.files.preferences.update(move |preferences| {
+            preferences.general.columns.clone_from(&columns);
+        });
+        stage.wait_for_rest();
+        let delays = Arc::new(Mutex::new(Vec::new()));
+        let asked = Arc::clone(&delays);
+        stage.context.set_request_repaint_callback(move |info| {
+            asked.lock().expect("no panic").push(info.delay.as_secs());
+        });
+        stage.frame();
+        let delays = delays.lock().expect("no panic");
+        let is_soon = delays.iter().any(|delay| (1..=60).contains(delay));
+        assert_eq!(is_soon, is_due, "{delays:?}");
+    }
+}
+
 /// The list is drawn row by row, and a line goes through several of them.
 #[test]
 fn a_line_has_no_gap_between_two_rows() {
@@ -222,7 +271,7 @@ fn a_line_has_no_gap_between_two_rows() {
     let (upper, lower) = (stage.find("Go on"), stage.find("Begin"));
     let dot = place_of_dot(&stage, "Begin") as f32 + 4.0;
     let lane = lower.left() - 24.0 + dot;
-    let beside = stage.colour_at(pos2(lane + 20.0, lower.center().y));
+    let beside = stage.colour_at(lower.left_center() - vec2(3.0, 0.0));
     let rows = (0..50_u8).map(|down| upper.center().y + f32::from(down));
     for height in rows.take_while(|height| *height < lower.center().y) {
         let start = pos2(lane, height);
