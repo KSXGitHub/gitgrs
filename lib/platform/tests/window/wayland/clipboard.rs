@@ -171,6 +171,27 @@ fn a_text_that_is_copied_elsewhere_replaces_the_own_one() {
     window.close();
 }
 
+/// The compositor takes a text only with something that the user did.
+#[test]
+fn a_text_that_only_the_window_has_gives_way_to_one_that_is_copied_elsewhere() {
+    let compositor = start();
+    let window = open(&compositor);
+    window.order(|ui, _| ui.ctx().copy_text("own".to_owned()));
+    window.settle();
+    compositor.act(|state| state.press_shortcut(KEY_V));
+    window.wait_for("the own text", |report| report.text == "own");
+    compositor.act(|state| {
+        state.offer_types(Kind::Clipboard, &["UTF8_STRING"]);
+        state.press_shortcut(KEY_A);
+        state.press_shortcut(KEY_V);
+    });
+    let (_, mut pipe) = wait_for_question(&compositor, Kind::Clipboard);
+    pipe.write_all(b"other").unwrap();
+    drop(pipe);
+    window.wait_for("the other text", |report| report.text == "other");
+    window.close();
+}
+
 /// Each side of a pipe holds no more than a small part of such a text.
 #[test]
 fn a_large_text_goes_both_ways_while_the_window_goes_on() {

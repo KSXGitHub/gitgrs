@@ -201,6 +201,15 @@ impl Copied {
 }
 
 impl Shelf {
+    /// Follow what the compositor says that there is to paste. A text that it never took from
+    /// this window is not that any more.
+    fn selected(&mut self, offer: Option<Offer>) {
+        if offer.is_some() {
+            self.copied.take_if(|copied| copied.source.is_none());
+        }
+        self.take_offer(offer);
+    }
+
     fn take_offer(&mut self, offer: Option<Offer>) {
         if let Some(before) = std::mem::replace(&mut self.offer, offer) {
             before.destroy();

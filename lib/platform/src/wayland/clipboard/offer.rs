@@ -182,7 +182,7 @@ impl Dispatch<WlDataDevice, ()> for State {
         match event {
             wl_data_device::Event::Selection { id } => {
                 let shelf = state.clipboard.shelf(Selection::Clipboard);
-                shelf.take_offer(id.map(Offer::Clipboard));
+                shelf.selected(id.map(Offer::Clipboard));
             }
             // Nothing can be dropped on the window.
             wl_data_device::Event::Enter {
@@ -209,7 +209,7 @@ impl Dispatch<ZwpPrimarySelectionDeviceV1, ()> for State {
     ) {
         if let zwp_primary_selection_device_v1::Event::Selection { id } = event {
             let shelf = state.clipboard.shelf(Selection::Primary);
-            shelf.take_offer(id.map(Offer::Primary));
+            shelf.selected(id.map(Offer::Primary));
         }
     }
 
