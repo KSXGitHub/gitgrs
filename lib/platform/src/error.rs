@@ -30,7 +30,7 @@ pub enum PlatformError {
     #[from(skip)]
     WaylandLost(io::Error),
     /// One side of the connection did not keep to the protocol.
-    #[display("The Wayland compositor ended the connection over {interface}: {reason}")]
+    #[display("The connection to the Wayland compositor ended over {interface}: {reason}")]
     #[from(skip)]
     WaylandRefused { interface: String, reason: String },
     #[display("The display does not offer windows with 24-bit colour.")]

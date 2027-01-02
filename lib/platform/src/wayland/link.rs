@@ -153,7 +153,7 @@ fn failed(error: DispatchError) -> PlatformError {
         DispatchError::Backend(error) => lost(error),
         DispatchError::BadMessage { interface, .. } => PlatformError::WaylandRefused {
             interface: interface.to_owned(),
-            reason: "it sent a message that makes no sense".to_owned(),
+            reason: "the compositor sent a message that makes no sense".to_owned(),
         },
     }
 }
