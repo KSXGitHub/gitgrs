@@ -157,14 +157,43 @@ fn proposal(local: &gix::Repository) -> ChangeResult<Proposal> {
     })
 }
 
-/// Leave out the comments of a template, a hook or a merge, and the blank lines around
-/// the rest. A line that is in `committed` is no comment.
+/// Which lines of a prepared message `commit.cleanup` leaves out.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Cleanup {
+    Comments,
+    Nothing,
+    /// Everything from [`SCISSORS`] on.
+    Rest,
+}
+
+impl Cleanup {
+    fn configured(local: &gix::Repository) -> Self {
+        let mode = local.config_snapshot().string("commit.cleanup");
+        match mode.as_ref().map(|mode| mode.as_bytes()) {
+            Some(b"whitespace" | b"verbatim") => Self::Nothing,
+            Some(b"scissors") => Self::Rest,
+            _ => Self::Comments,
+        }
+    }
+}
+
+/// What follows the mark of a comment in the line that git cuts a message at.
+const SCISSORS: &str = " ------------------------ >8 ------------------------";
+
+/// Leave out the comments of a template, a hook or a merge, as far as the configuration asks
+/// for it, and the blank lines around the rest. A line that is in `committed` is no comment.
 fn without_comments(local: &gix::Repository, prepared: &str, committed: &str) -> String {
     let mark = comment_mark(local);
+    let cleanup = Cleanup::configured(local);
     let committed: HashSet<&str> = committed.lines().collect();
+    let is_comment = |line: &str| line.starts_with(&mark) && !committed.contains(line);
+    let is_cut = |line: &str| {
+        cleanup == Cleanup::Rest && is_comment(line) && line.strip_prefix(&mark) == Some(SCISSORS)
+    };
     let kept: Vec<&str> = prepared
         .lines()
-        .filter(|line| !line.starts_with(&mark) || committed.contains(line))
+        .take_while(|line| !is_cut(line))
+        .filter(|line| cleanup != Cleanup::Comments || !is_comment(line))
         .collect();
     let kept = kept.join("\n");
     match kept.trim_matches('\n') {

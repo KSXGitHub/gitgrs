@@ -87,6 +87,39 @@ fn the_comments_of_a_template_and_a_hook_are_not_committed() {
 }
 
 #[test]
+fn the_configuration_decides_about_the_comments_of_a_template() {
+    let cut = "# ------------------------ >8 ------------------------";
+    for mode in ["whitespace", "verbatim", "scissors"] {
+        let fixture = new_fixture();
+        fixture.write("template", format!("# Summary\n\n# Why\n{cut}\nafter\n"));
+        fixture.git(["config", "commit.template", "template"]);
+        fixture.git(["config", "commit.cleanup", mode]);
+        let reference = Fixture::empty_directory();
+        copy(&fixture, &reference);
+        let proposal = text(&fixture, false);
+        // Git cuts only a message that is edited, and adds comments to the others when they are.
+        let edit = if mode == "scissors" {
+            "--edit"
+        } else {
+            "--no-edit"
+        };
+        reference.git(["config", "core.editor", "true"]);
+        reference.git([
+            "commit",
+            "--quiet",
+            "--allow-empty",
+            "--file=template",
+            edit,
+        ]);
+        assert_eq!(
+            proposal.trim_end(),
+            show(&reference, "%B").trim_end(),
+            "{mode}",
+        );
+    }
+}
+
+#[test]
 fn amending_keeps_what_looks_like_a_comment_in_the_old_message() {
     let fixture = new_fixture();
     fixture.commit("first\n\n#4 is fixed");
