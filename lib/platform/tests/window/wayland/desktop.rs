@@ -1,11 +1,23 @@
 use super::{
-    compositor::{Compositor, State, desktop::TokenRequest, memory::Picture, seat::KEY_A},
+    compositor::{
+        Compositor, State,
+        desktop::{EXPORTED, TokenRequest},
+        memory::Picture,
+        seat::KEY_A,
+    },
     open, open_with, start,
 };
-use crate::probe::{Beginning, TestWindow};
-use egui::{Color32, ColorImage};
+use crate::probe::{Beginning, PATIENCE, TestWindow};
+use egui::{Color32, ColorImage, OpenUrl};
 use gitgrs_platform::{Environment, WindowOptions};
 use pretty_assertions::assert_eq;
+use std::{
+    io::{self, BufRead, BufReader, Read, Write},
+    os::unix::net::{UnixListener, UnixStream},
+    sync::mpsc::channel,
+    thread,
+};
+use tempfile::tempdir;
 use wayland_server::{
     Resource,
     protocol::{wl_keyboard::KeyState, wl_surface::WlSurface},
@@ -113,5 +125,111 @@ fn a_window_has_its_icon_in_every_size() {
         assert_eq!(picture.pixels(), vec![[0, 0, 255]; side * side]);
     }
     assert_eq!(icon.len(), 2);
+    window.close();
+}
+
+/// The token of any other window is worth nothing.
+#[test]
+fn the_window_that_had_the_focus_last_is_the_one_that_helps() {
+    let compositor = start();
+    let first = open(&compositor);
+    let second = TestWindow::start(compositor.options("Second"), Beginning::default());
+    let surface = compositor.wait_for("second picture", |state| {
+        let mut shown = state.surfaces.iter().filter(|one| one.shown.count > 0);
+        shown.nth(1).map(|one| one.surface.clone())
+    });
+    let serial = compositor.act(|state| {
+        let serial = state.next_serial();
+        // The keyboard of the window that came last.
+        let keyboard = state.devices.keyboard.as_ref().unwrap();
+        keyboard.enter(serial, &surface, Vec::new());
+        state.key(KEY_A, KeyState::Pressed)
+    });
+    second.wait_for("the key", |report| report.text == "a");
+    let behind = TestWindow::start(compositor.options("Behind"), Beginning::default());
+    compositor.wait_for("third picture", |state| {
+        let shown = state.surfaces.iter().filter(|one| one.shown.count > 0);
+        (shown.count() == 3).then_some(())
+    });
+    behind.handle.raise();
+    wait_for_activation(&compositor);
+    let request = TokenRequest {
+        serial: Some(serial),
+        surface: Some(surface),
+    };
+    assert_eq!(
+        compositor.act(|state| state.desktop.token_requests.clone()),
+        [request],
+    );
+    for window in [behind, second, first] {
+        window.close();
+    }
+}
+
+/// Answer everything that a connection to the session bus asks, with the same text. Returns
+/// once a message has `wanted` in it.
+fn serve_until(mut stream: UnixStream, wanted: &[u8]) -> io::Result<()> {
+    let mut lines = BufReader::new(stream.try_clone()?);
+    loop {
+        let mut line = String::new();
+        lines.read_line(&mut line)?;
+        match line.trim_start_matches('\0').split(' ').next() {
+            Some("AUTH") => stream.write_all(b"OK 0123\r\n")?,
+            Some("NEGOTIATE_UNIX_FD\r\n") => stream.write_all(b"AGREE_UNIX_FD\r\n")?,
+            Some("BEGIN\r\n") => break,
+            line => return Err(io::Error::other(format!("{line:?}"))),
+        }
+    }
+    loop {
+        // The length of the body, the serial and the length of the fields are at the start.
+        let mut start = [0; 16];
+        lines.read_exact(&mut start)?;
+        let (numbers, _) = start.as_chunks::<4>();
+        let [_, body, serial, fields] = [0, 1, 2, 3].map(|at| u32::from_le_bytes(numbers[at]));
+        let length = fields.next_multiple_of(8) + body;
+        let mut message = vec![0; length as usize];
+        lines.read_exact(&mut message)?;
+        if (0..message.len()).any(|at| message[at..].starts_with(wanted)) {
+            return Ok(());
+        }
+        // A reply to the serial with one text, `:1.5`.
+        let mut reply = b"l\x02\x01\x01\x09\0\0\0\x01\0\0\0\x0f\0\0\0\x05\x01u\0".to_vec();
+        reply.extend(serial.to_le_bytes());
+        reply.extend(b"\x08\x01g\0\x01s\0\0\x04\0\0\0:1.5\0");
+        stream.write_all(&reply)?;
+    }
+}
+
+/// The portal shows its questions in front of the window that has this name.
+#[test]
+fn the_portal_is_told_which_window_asks() {
+    let compositor = start();
+    let directory = tempdir().unwrap();
+    let socket = directory.path().join("bus");
+    let bus = UnixListener::bind(&socket).unwrap();
+    let options = compositor.options("Portal");
+    let options = WindowOptions {
+        environment: Environment {
+            session_bus: Some(format!("unix:path={}", socket.display())),
+            ..options.environment
+        },
+        ..options
+    };
+    let (sender, found) = channel();
+    let serve = move |stream: io::Result<UnixStream>| {
+        let sender = sender.clone();
+        let talk = move || {
+            let name = format!("wayland:{EXPORTED}");
+            let is_told = serve_until(stream.unwrap(), name.as_bytes()).is_ok();
+            // The test may be over.
+            let _ = is_told.then(|| sender.send(()));
+        };
+        thread::Builder::new().spawn(talk).unwrap();
+    };
+    let listen = move || bus.incoming().for_each(serve);
+    thread::Builder::new().spawn(listen).unwrap();
+    let window = open_with(&compositor, options, Beginning::default());
+    window.order(|ui, _| ui.open_url(OpenUrl::new_tab("https://example.org/")));
+    found.recv_timeout(PATIENCE).unwrap();
     window.close();
 }
