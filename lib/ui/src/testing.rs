@@ -327,6 +327,14 @@ impl Stage {
         held
     }
 
+    /// Wait for every job that changes files to be over, and for the window to know of it.
+    pub(crate) fn finish_writing(&mut self) {
+        self.act(|env| env.spawner.wait_for_writers());
+        // Only now does the window ask for the job that reads the repository again.
+        self.frame();
+        self.finish_jobs();
+    }
+
     /// Wait for every job that computes to be over, and draw what it found.
     pub(crate) fn finish_jobs(&mut self) {
         let (begin, begun) = mpsc::channel();

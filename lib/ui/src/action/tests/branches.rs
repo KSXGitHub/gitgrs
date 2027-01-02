@@ -182,10 +182,9 @@ fn refs_are_kept_in_the_first_lanes() {
         ("main", ""),
     ] {
         choose_in_sidebar(&mut stage, branch, "Mainline");
-        let mainline = || ask_git(&fixture, &["config", "gitg.mainline"]);
-        stage.wait_until(expected, |_| mainline().unwrap_or_default() == expected);
-        stage.finish_jobs();
-        stage.finish_jobs();
+        stage.finish_writing();
+        let mainline = ask_git(&fixture, &["config", "gitg.mainline"]);
+        assert_eq!(mainline.unwrap_or_default(), expected);
     }
 }
 

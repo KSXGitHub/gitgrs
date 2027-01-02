@@ -210,10 +210,9 @@ fn a_remote_becomes_the_main_one_and_ceases_to_be() {
     // No name is special, so that the user can choose `origin` as well.
     for (remote, expected) in [("mirror", "mirror"), ("mirror", ""), ("origin", "origin")] {
         choose(&mut stage, remote, "Main remote");
-        let main = || ask_git(&fixture, &["config", "gitg.main-remote"]);
-        stage.wait_until("the change", |_| main().unwrap_or_default() == expected);
-        stage.finish_jobs();
-        stage.finish_jobs();
+        stage.finish_writing();
+        let main = ask_git(&fixture, &["config", "gitg.main-remote"]);
+        assert_eq!(main.unwrap_or_default(), expected);
     }
 }
 

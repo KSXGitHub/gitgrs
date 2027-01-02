@@ -285,7 +285,7 @@ fn a_failure_is_forgotten_once_the_same_works() {
     stage.wait_for("This file will be deleted.");
     stage.click("Delete");
     stage.wait_until("the file to go", |_| !fixture.join("d").exists());
-    stage.finish_jobs();
+    stage.finish_writing();
     assert!(stage.shows("Failed to stage"));
     stage.double_click("a");
     stage.wait_until("the message to go", |stage| !stage.shows("Failed to stage"));

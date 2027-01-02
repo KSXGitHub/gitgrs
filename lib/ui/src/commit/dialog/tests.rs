@@ -238,15 +238,16 @@ fn what_goes_wrong_after_cancelling_is_said() {
     // It stands for a program that signs and does not hear of the end.
     fixture.hook(
         "sign",
-        r#"while [ ! -e "${0%/*}/go" ]; do sleep 0.01; done; exit 1"#,
+        r#"touch "${0%/*}/begun"; while [ ! -e "${0%/*}/go" ]; do sleep 0.01; done; exit 1"#,
     );
+    let begun = fixture.join(".git/hooks/begun");
     let program = fixture.join(".git/hooks/sign").display().to_string();
     fixture.git(["config", "gpg.program", &program]);
     let mut stage = dialog(&fixture);
     stage.write("Signed");
     stage.click("Add signature");
     submit(&mut stage);
-    stage.wait_for("Committing…");
+    stage.wait_until("the program that signs", |_| begun.exists());
     stage.key(Modifiers::NONE, Key::Escape);
     stage.frame();
     fixture.write(".git/hooks/go", "");
