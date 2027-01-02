@@ -176,7 +176,7 @@ struct DrawnCursor {
     serial: u32,
     hotspot: [i32; 2],
     /// The size in the unit of the compositor.
-    size: Option<(i32, i32)>,
+    size: [i32; 2],
     byte: u8,
 }
 
@@ -185,21 +185,20 @@ fn wait_for_drawn_cursor(compositor: &Compositor, expected: &DrawnCursor) {
         let (serial, surface, hotspot) = state.devices.drawn_cursor.clone()?;
         let surface = state.surface_of(&surface);
         let [byte, _, _] = *surface.shown.pixels.first()?;
+        let size = [surface.shown.width, surface.shown.height];
         let cursor = DrawnCursor {
             serial,
             hotspot,
-            size: surface.description.destination,
+            size: size.map(|side| i32::try_from(side).unwrap() / surface.description.buffer_scale),
             byte,
         };
         (cursor == *expected).then_some(())
     });
 }
 
-/// Offers no shapes, and what else is named.
-fn start_without_shapes(also_missing: &[&'static str]) -> Compositor {
-    let shapes = ["wp_cursor_shape_manager_v1"];
+fn start_without_shapes() -> Compositor {
     Compositor::start(Behaviour {
-        missing: [&shapes, also_missing].concat(),
+        missing: vec!["wp_cursor_shape_manager_v1"],
         ..Behaviour::default()
     })
 }
@@ -223,20 +222,20 @@ fn open_with_theme(compositor: &Compositor) -> (TempDir, TestWindow) {
 
 #[test]
 fn the_window_draws_the_pointer_if_the_compositor_does_not() {
-    let compositor = start_without_shapes(&[]);
+    let compositor = start_without_shapes();
     let (_directory, window) = open_with_theme(&compositor);
     let serial = compositor.act(|state| state.point(30.0, 40.0));
     let mut expected = DrawnCursor {
         serial,
         hotspot: [9, 6],
-        size: Some((48, 36)),
+        size: [48, 36],
         byte: 1,
     };
     wait_for_drawn_cursor(&compositor, &expected);
     window.order(|ui, _| ui.ctx().set_cursor_icon(CursorIcon::PointingHand));
     expected.byte = 3;
     wait_for_drawn_cursor(&compositor, &expected);
-    // The picture for 36 pixels is as high as the one for 24 on a screen with this scale.
+    // The picture for 36 pixels is enlarged to the 48 that two times 24 take.
     compositor.act(|state| {
         let fraction = state.window().fraction.as_ref().unwrap();
         fraction.preferred_scale(180);
@@ -244,7 +243,7 @@ fn the_window_draws_the_pointer_if_the_compositor_does_not() {
     expected = DrawnCursor {
         serial,
         hotspot: [6, 4],
-        size: Some((32, 24)),
+        size: [32, 24],
         byte: 4,
     };
     wait_for_drawn_cursor(&compositor, &expected);
@@ -254,23 +253,8 @@ fn the_window_draws_the_pointer_if_the_compositor_does_not() {
 }
 
 #[test]
-fn a_pointer_without_viewports_has_its_own_size() {
-    let compositor = start_without_shapes(&["wp_viewporter"]);
-    let (_directory, window) = open_with_theme(&compositor);
-    let serial = compositor.act(|state| state.point(30.0, 40.0));
-    let expected = DrawnCursor {
-        serial,
-        hotspot: [9, 6],
-        size: None,
-        byte: 1,
-    };
-    wait_for_drawn_cursor(&compositor, &expected);
-    window.close();
-}
-
-#[test]
 fn the_drawn_pointer_goes_with_the_device() {
-    let compositor = start_without_shapes(&[]);
+    let compositor = start_without_shapes();
     let (_directory, window) = open_with_theme(&compositor);
     compositor.act(|state| state.point(30.0, 40.0));
     compositor.wait_for("pointer", |state| (state.surfaces.len() == 2).then_some(()));

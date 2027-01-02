@@ -1,5 +1,7 @@
 //! The shapes of the pointer as the themes have them.
 
+pub(crate) use picture::{PointerPicture, resize};
+
 use crate::{
     appearance::PortalSettings,
     panics::caught,
@@ -15,6 +17,8 @@ use xcursor::{
     CursorTheme,
     parser::{Image, parse_xcursor},
 };
+
+mod picture;
 
 #[cfg(test)]
 mod tests;

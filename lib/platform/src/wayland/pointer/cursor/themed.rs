@@ -1,5 +1,5 @@
 use crate::{
-    pointer_theme::PointerTheme,
+    pointer_theme::{PointerPicture, PointerTheme, resize},
     wayland::{
         State,
         memory::{FixedPicture, share},
@@ -17,8 +17,6 @@ use wayland_client::{
         wl_surface::{self, WlSurface},
     },
 };
-use wayland_protocols::wp::viewporter::client::wp_viewport::WpViewport;
-use xcursor::parser::Image;
 
 /// Marks the surface of the pointer, whose monitors and scale are those of the window.
 struct PointerSurface;
@@ -28,8 +26,6 @@ pub(super) struct ThemedCursor {
     queue: QueueHandle<State>,
     memory: WlShm,
     surface: WlSurface,
-    /// `None` where the compositor enlarges every picture itself.
-    viewport: Option<WpViewport>,
     theme: PointerTheme,
     scale: SurfaceScale,
     /// The shapes that were shown, each as the compositor has it. `None` for one that no
@@ -37,11 +33,10 @@ pub(super) struct ThemedCursor {
     loaded: Vec<(CursorIcon, Option<Loaded>)>,
 }
 
-/// A shape, with its lengths in the unit of the compositor.
+/// A shape, and the place in it that points, in the unit of the compositor.
 #[derive(Clone)]
 struct Loaded {
     buffer: WlBuffer,
-    size: [i32; 2],
     hotspot: [i32; 2],
 }
 
@@ -49,11 +44,9 @@ impl ThemedCursor {
     pub(super) fn new(state: &State) -> Self {
         let State { queue, globals, .. } = state;
         let surface = globals.compositor.create_surface(queue, PointerSurface);
-        let viewports = globals.viewports.as_ref();
         Self {
             queue: queue.clone(),
             memory: globals.memory.clone(),
-            viewport: viewports.map(|viewports| viewports.get_viewport(&surface, queue, ())),
             surface,
             theme: state.status.pointer_theme.clone(),
             scale: state.surface.scale(),
@@ -63,7 +56,6 @@ impl ThemedCursor {
 
     pub(super) fn destroy(&mut self) {
         self.forget();
-        self.viewport.iter().for_each(WpViewport::destroy);
         self.surface.destroy();
     }
 
@@ -100,10 +92,8 @@ impl ThemedCursor {
         };
         let [left, top] = loaded.hotspot;
         pointer.set_cursor(serial, Some(&self.surface), left, top);
-        if let Some(viewport) = &self.viewport {
-            let [width, height] = loaded.size;
-            viewport.set_destination(width, height);
-        }
+        // GNOME 46 shows a pointer with a viewport as if it had none.
+        self.surface.set_buffer_scale(self.scale.whole());
         self.surface.attach(Some(&loaded.buffer), 0, 0);
         self.surface.damage_buffer(0, 0, i32::MAX, i32::MAX);
         self.surface.commit();
@@ -114,52 +104,28 @@ impl ThemedCursor {
             return loaded.clone();
         }
         let height = self.theme.height();
-        let pixels = match &self.viewport {
-            Some(_) => self.scale.pixels(height),
-            None => height,
-        };
-        let picture = self.theme.picture(icon, pixels);
-        let loaded = picture.and_then(|picture| self.share(&picture, height));
+        let factor = self.scale.whole().unsigned_abs();
+        let picture = self.theme.picture(icon, height.saturating_mul(factor));
+        let loaded = picture.and_then(|picture| self.share(&resize(&picture, height, factor)?));
         self.loaded.push((icon, loaded.clone()));
         loaded
     }
 
     /// Hand a picture to the compositor.
-    fn share(&self, picture: &Image, height: u32) -> Option<Loaded> {
-        // Whatever their name says, the bytes are as in the file, which begins with blue.
-        let (memory, bytes) = share(&picture.pixels_rgba)?;
+    fn share(&self, picture: &PointerPicture) -> Option<Loaded> {
+        let (memory, bytes) = share(&picture.pixels)?;
         let queue = &self.queue;
         let pool = self.memory.create_pool(memory.as_fd(), bytes, queue, ());
-        let size = [picture.width, picture.height];
-        let [width, rows] = size.map(|side| i32::try_from(side).unwrap_or(1));
+        let [width, height] = picture.size;
         let stride = width.saturating_mul(4);
         let format = Format::Argb8888;
-        let buffer = pool.create_buffer(0, width, rows, stride, format, queue, FixedPicture);
+        let buffer = pool.create_buffer(0, width, height, stride, format, queue, FixedPicture);
         pool.destroy();
-        let (shown, drawn) = match &self.viewport {
-            Some(_) => (height, picture.size),
-            // A pixel takes one unit.
-            None => (1, 1),
-        };
-        let logical = |length| scaled(length, shown, drawn);
         Some(Loaded {
             buffer,
-            size: size.map(|side| logical(side).max(1)),
-            hotspot: [picture.xhot, picture.yhot].map(logical),
+            hotspot: picture.hotspot,
         })
     }
-}
-
-/// Multiply a length by a fraction, and round to the closest number.
-fn scaled(length: u32, numerator: u32, denominator: u32) -> i32 {
-    let parts = length.saturating_mul(numerator);
-    let rounded = parts
-        .saturating_add(denominator / 2)
-        .checked_div(denominator);
-    rounded
-        .map(i32::try_from)
-        .and_then(Result::ok)
-        .unwrap_or(i32::MAX)
 }
 
 impl Dispatch<WlSurface, PointerSurface> for State {
