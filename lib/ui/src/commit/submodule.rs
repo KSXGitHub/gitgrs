@@ -5,7 +5,7 @@ pub(super) use dirty::DirtyView;
 use crate::{
     diff::{DiffSettings, DiffView},
     env::Env,
-    history::{CommitTable, Contents, Loader},
+    history::{Change, CommitTable, Contents, Loader, Seen},
     notice::sentence,
     repository::now,
     split::{Axis, Divider},
@@ -116,7 +116,7 @@ impl MoveView {
                 Err(failure) => self.problem = Some(failure.to_string()),
             }
         }
-        let progress = self.commits.poll();
+        let progress = self.commits.poll(&Seen::default());
         if let Some(Err(failure)) = &progress.end {
             self.problem = Some(sentence(&failure.to_string()));
         }
@@ -156,7 +156,8 @@ impl MoveView {
             mainline: Vec::new(),
             patience: None,
         };
-        self.commits.start(env.spawner, repository, request, None);
+        self.commits
+            .start(env.spawner, repository, request, None, Change::Other);
     }
 
     fn select(&mut self, row: CommitRow, env: &Env<'_>) {
