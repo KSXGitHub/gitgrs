@@ -1,7 +1,7 @@
 use crate::{FileChange, FileVersion, GitError, GitResult, RepoPath, Repository, TreeId};
 use bstr::{BString, ByteVec};
 use gitgrs_worker::Cancel;
-use gix::object::tree::diff::Change;
+use gix::{diff::Rewrites, object::tree::diff::Change};
 use std::ops::ControlFlow;
 
 /// What a directory of a commit holds.
@@ -63,23 +63,42 @@ impl Repository {
         local.object_cache_size_if_unset(OBJECT_CACHE);
         let new = local.find_tree(new.object_id())?;
         let old = local.find_tree(old.object_id())?;
-        let mut changes = Vec::new();
-        let compared = old.changes()?.for_each_to_obtain_tree(&new, |change| {
-            changes.extend(read_change(change));
-            Ok::<_, gix::Error>(if cancel.is_cancelled() {
-                ControlFlow::Break(())
-            } else {
-                ControlFlow::Continue(())
-            })
-        });
+        let compare = |rewrites: Option<Rewrites>| {
+            let mut changes = Vec::new();
+            let mut comparison = old.changes()?;
+            if rewrites.is_some() {
+                comparison.options(|options| {
+                    options.track_rewrites(rewrites);
+                });
+            }
+            comparison.for_each_to_obtain_tree(&new, |change| {
+                changes.extend(read_change(change));
+                Ok::<_, gix::Error>(if cancel.is_cancelled() {
+                    ControlFlow::Break(())
+                } else {
+                    ControlFlow::Continue(())
+                })
+            })?;
+            Ok::<_, GitError>(changes)
+        };
+        // The search for renames reads files, and one that is not there says nothing about the
+        // others. A renamed file that is the same as before is found without being read.
+        let compared = compare(None).or_else(|_| compare(Some(ONLY_IDENTICAL)));
         if cancel.is_cancelled() {
             return Err(GitError::Cancelled);
         }
-        compared?;
+        let mut changes = compared?;
         changes.sort_by(|left, right| left.path().cmp(&right.path()));
         Ok(changes)
     }
 }
+
+const ONLY_IDENTICAL: Rewrites = Rewrites {
+    copies: None,
+    percentage: None,
+    limit: 0,
+    track_empty: false,
+};
 
 /// Enough for the directories of a large project.
 const OBJECT_CACHE: usize = 32 << 20;

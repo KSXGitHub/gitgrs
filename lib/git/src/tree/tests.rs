@@ -131,3 +131,46 @@ fn a_cancelled_comparison_says_so() {
     let result = repository.tree_changes(repository.empty_tree(), new, &cancel);
     assert!(matches!(result, Err(GitError::Cancelled)));
 }
+
+/// Take the only copy of a file away, as a clone without the contents of files does.
+fn forget(fixture: &Fixture, revision: &str) {
+    let id = fixture.git(["rev-parse", revision]);
+    let (directory, name) = id.split_at_checked(2).expect("an id");
+    let object = fixture.join(".git/objects").join(directory).join(name);
+    fs::remove_file(object).expect("remove the object");
+}
+
+#[test]
+fn a_file_that_is_not_there_does_not_hide_the_others() {
+    use ChangeKind::{Added, Deleted, Modified, Renamed};
+    let fixture = Fixture::new();
+    fixture.write("keep", "1\n");
+    fixture.write("lost", "1\n2\n3\n4\n5\n6\n");
+    fixture.write("moved", "the same as before\n");
+    let old = commit_all(&fixture);
+    fixture.write("keep", "2\n");
+    fixture.git(["mv", "lost", "found"]);
+    fixture.write("found", "1\n2\n3\n4\n5\n7\n");
+    fixture.git(["mv", "moved", "there"]);
+    let new = commit_all(&fixture);
+    let expected = |changes: &[(ChangeKind, &str)]| -> Vec<_> {
+        let changes = changes.iter();
+        changes
+            .map(|(kind, path)| (*kind, (*path).to_owned()))
+            .collect()
+    };
+    assert_eq!(
+        summary(&changes(&fixture, old, new)),
+        expected(&[(Renamed, "found"), (Modified, "keep"), (Renamed, "there")]),
+    );
+    forget(&fixture, "HEAD~:lost");
+    assert_eq!(
+        summary(&changes(&fixture, old, new)),
+        expected(&[
+            (Added, "found"),
+            (Modified, "keep"),
+            (Deleted, "lost"),
+            (Renamed, "there"),
+        ]),
+    );
+}
