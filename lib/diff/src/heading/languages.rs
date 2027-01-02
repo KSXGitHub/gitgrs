@@ -9,7 +9,7 @@ pub(super) const LANGUAGES: [(&str, &str); 25] = [
     (
         "bash",
         r"^\s*(function\s+[^\s()]+.*)
-^\s*([^\s()=$]+\s*\(\s*\))",
+^\s*([^\s()=$]+\s*\(\s*\).*)",
     ),
     ("bibtex", r"^\s*(@[A-Za-z]+\s*[{(]\s*[^\s,]+)"),
     (

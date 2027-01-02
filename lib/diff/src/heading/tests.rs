@@ -10,7 +10,8 @@ const SAMPLES: [(&str, &str); 40] = [
         "ada",
         "   function Size (Self : Box) return Integer is\n   begin",
     ),
-    ("bash", "main() {\n\techo 1"),
+    // Versions of git differ on whether a brace on the line of the name is shown.
+    ("bash", "main()\n{\n\techo 1"),
     ("bash", "function main {\n\techo 1"),
     ("bibtex", "@article{knuth,\n  title = {One},"),
     ("cpp", "int Box::size() const\n{"),
