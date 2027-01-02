@@ -151,3 +151,30 @@ fn the_count_leaves_out_what_the_diff_leaves_out() {
     });
     stage.wait_until("the other count", |stage| counts(stage, "2"));
 }
+
+#[test]
+fn a_screen_reader_is_told_which_tab_is_the_current_one() {
+    let fixture = Fixture::new();
+    fixture.commit_file("file", "line\n", "Begin");
+    let mut stage = Stage::open(&fixture);
+    stage.wait_for("Unif");
+    for is_current in [false, true] {
+        stage.click("Split");
+        let told = stage.screen.told.take().expect("something is told");
+        assert_eq!(told.label.as_deref(), Some("Split"));
+        assert_eq!(told.selected, Some(is_current));
+    }
+}
+
+#[test]
+fn an_arrow_is_at_the_left_end() {
+    let fixture = Fixture::new();
+    fixture.commit_file("file", "line\n", "Begin");
+    let mut stage = Stage::open(&fixture);
+    stage.wait_for("Unif");
+    stage.send(egui::Event::PointerMoved(Pos2::ZERO));
+    let path = stage.find("file").left_center();
+    let [start, end] = [-110.0, -88.0].map(|across| path + vec2(across, 0.0));
+    let ink = rgb(Theme::dark().ink.text);
+    assert!(stage.colours_between(start, end).contains(&ink));
+}

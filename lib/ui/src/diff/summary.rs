@@ -105,3 +105,6 @@ fn show_row(ui: &mut Ui, change: &FileChange, extent: Option<Extent>, theme: &Th
     line(ui.painter(), rest, &shown, font, theme.ink.text);
     response.on_hover_text(path);
 }
+
+#[cfg(test)]
+mod tests;

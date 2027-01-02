@@ -135,3 +135,29 @@ fn lines_that_a_program_made_are_selected_as_text() {
     stage.wait_for_rest();
     assert_eq!(fixture.git(["diff", "--cached", "--name-only"]), "");
 }
+
+/// The same column of two files, and the message above them.
+#[test]
+fn a_selection_is_gone_once_something_else_is_selected() {
+    let fixture = Fixture::new();
+    fixture.write("one", "first\n");
+    fixture.write("two", "third\n");
+    fixture.commit("Begin\n\nmessage");
+    let mut stage = Stage::open(&fixture);
+    stage.wait_for("Expand all");
+    stage.click("Expand all");
+    stage.wait_for("first");
+    stage.wait_for("third");
+    let texts = ["message", "first", "third"];
+    let places = texts.map(|text| stage.find(text));
+    let looks = |stage: &Stage| places.map(|place| pixels(stage, place));
+    let before = looks(&stage);
+    for (selected, text) in texts.into_iter().enumerate() {
+        drag_over(&mut stage, text);
+        stage.frame();
+        for (index, look) in looks(&stage).iter().enumerate() {
+            let is_plain = *look == before[index];
+            assert_eq!(is_plain, index != selected, "{} while {text}", texts[index]);
+        }
+    }
+}
