@@ -67,6 +67,8 @@ fn cells_from(
                 let over = column.0.checked_rem(tab).unwrap_or_default();
                 tab.saturating_sub(over).max(1)
             }
+            // Nearly every letter of a long line is one of these.
+            _ if matches!(grapheme.as_bytes(), [byte] if is_plain(*byte)) => 1,
             _ => match code_of(grapheme) {
                 // Its digits are half as wide as letters.
                 Some(code) => code.len().div_ceil(2),
