@@ -10,7 +10,8 @@ use crate::{
 use egui::{Button, Response, Ui};
 use gitgrs_change::CheckoutTarget;
 use gitgrs_git::{
-    BranchName, CommitSummary, Head, OtherRef, OtherTarget, Ref, RefKind, RemoteName, Stash,
+    BranchName, CommitSummary, Head, OtherRef, OtherTarget, Ref, RefKind, RefName, RemoteName,
+    Stash,
 };
 use gitgrs_remote::{PushSource, TagPolicy};
 use gitgrs_settings::Column;
@@ -96,14 +97,7 @@ impl Menu<'_> {
                 context_menu(response, |ui| self.detached_head(ui));
             }
             RowKey::Ref(name) => {
-                let mut refs = snapshot.refs.iter();
-                let found = refs.find(|reference| reference.name == *name);
-                let mut others = snapshot.others.iter();
-                if let Some(found) = found {
-                    context_menu(response, |ui| self.reference(ui, found));
-                } else if let Some(other) = others.find(|other| other.name == *name) {
-                    context_menu(response, |ui| self.other_ref(ui, other));
-                }
+                context_menu(response, |ui| self.named_ref(ui, name));
             }
             RowKey::Stash(commit) => {
                 let mut stashes = snapshot.stashes.iter();
@@ -112,6 +106,20 @@ impl Menu<'_> {
                     context_menu(response, |ui| self.stash(ui, found));
                 }
             }
+        }
+    }
+
+    /// The menu of a ref, which is looked for only here as every visible row can have one.
+    fn named_ref(&mut self, ui: &mut Ui, name: &RefName) {
+        let snapshot = &self.opened.snapshot;
+        let mut refs = snapshot.refs.iter();
+        let mut others = snapshot.others.iter();
+        if let Some(found) = refs.find(|reference| reference.name == *name) {
+            self.reference(ui, found);
+        } else if let Some(other) = others.find(|other| other.name == *name) {
+            self.other_ref(ui, other);
+        } else {
+            ui.close();
         }
     }
 
