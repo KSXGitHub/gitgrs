@@ -14,6 +14,7 @@ mod ime;
 mod input;
 mod lifecycle;
 mod observer;
+mod pointers;
 mod presentation;
 mod probe;
 mod wayland;

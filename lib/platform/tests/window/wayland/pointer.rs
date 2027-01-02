@@ -5,7 +5,10 @@ use super::{
     },
     open, open_with, start,
 };
-use crate::probe::{Beginning, TestWindow};
+use crate::{
+    pointers::{cursor_file, run_with_themes},
+    probe::{Beginning, TestWindow},
+};
 use egui::{CursorIcon, Event, Modifiers, MouseWheelUnit, PointerButton, Pos2, Vec2, pos2, vec2};
 use gitgrs_platform::PointerTheme;
 use pretty_assertions::assert_eq;
@@ -162,23 +165,6 @@ fn the_pointer_has_the_shape_that_the_app_wants() {
     window.close();
 }
 
-/// The file of a pointer with one picture of 48 by 36 pixels for each height, whose bytes are
-/// all the same. The pixel at 9, 6 points.
-fn cursor_file(pictures: [(u32, u8); 2]) -> Vec<u8> {
-    const KIND: u32 = 0xfffd_0002;
-    let mut numbers = vec![16, 0x1_0000, 2];
-    let mut body = Vec::new();
-    for (height, byte) in pictures {
-        let start = u32::try_from(40 + body.len()).unwrap();
-        numbers.extend([KIND, height, start]);
-        let header = [36, KIND, height, 1, 48, 36, 9, 6, 0];
-        body.extend(header.into_iter().flat_map(u32::to_le_bytes));
-        body.extend([byte; 48 * 36 * 4]);
-    }
-    let numbers = numbers.into_iter().flat_map(u32::to_le_bytes);
-    b"Xcur".iter().copied().chain(numbers).chain(body).collect()
-}
-
 /// A pointer as the compositor sees it.
 #[derive(Debug, PartialEq)]
 struct DrawnCursor {
@@ -259,6 +245,33 @@ fn the_window_draws_the_pointer_if_the_compositor_does_not() {
     window.order(|ui, _| ui.ctx().set_cursor_icon(CursorIcon::None));
     wait_for_cursor(&compositor, (serial, None));
     window.close();
+}
+
+#[test]
+#[ignore = "needs the environment that another test gives it"]
+fn the_built_in_arrow_is_drawn() {
+    let compositor = start_without_shapes();
+    let window = open(&compositor);
+    window.without_field();
+    let serial = compositor.act(|state| state.point(30.0, 40.0));
+    let arrow = DrawnCursor {
+        serial,
+        hotspot: [0, 0],
+        size: [11, 16],
+        byte: 0,
+    };
+    wait_for_drawn_cursor(&compositor, &arrow);
+    window.close();
+}
+
+/// The pointer could not be seen over the window otherwise.
+#[test]
+fn there_is_an_arrow_where_no_theme_is_installed() {
+    let nothing = tempdir().unwrap();
+    run_with_themes(
+        "wayland::pointer::the_built_in_arrow_is_drawn",
+        nothing.path(),
+    );
 }
 
 #[test]
