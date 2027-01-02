@@ -8,7 +8,7 @@ use crate::{
 };
 use bstr::{BString, ByteSlice};
 use egui::{Rect, Ui};
-use gitgrs_git::{GitError, Head, RefName, RefSnapshot};
+use gitgrs_git::{GitError, Head, RefName, RefSnapshot, Repository};
 use gitgrs_settings::{Activity, DefaultSelection};
 use gitgrs_watch::{Watch, WatchError};
 use gitgrs_worker::Task;
@@ -126,6 +126,23 @@ fn find_ref(snapshot: &RefSnapshot, short: &BString) -> Option<RowKey> {
     known.next().map(RowKey::Ref)
 }
 
+/// Why the remotes of a repository are missing, along with everything else that its
+/// configuration says.
+fn distrust(repository: &Repository) -> Option<Notice> {
+    if repository.is_trusted() {
+        return None;
+    }
+    let root = repository.location().root().display().to_string();
+    let text = format!(
+        "Its configuration, which names the remotes, and its hooks are not used. If you trust \
+         it, run this in a terminal and open it again: git config --global --add \
+         safe.directory '{}'",
+        root.replace('\'', r"'\''"),
+    );
+    let title = "This repository belongs to another user";
+    Some(Notice::warning(title, &text))
+}
+
 fn is_bare(opened: &Opened) -> bool {
     opened.repository.location().work_dir.is_none()
 }
@@ -161,6 +178,9 @@ impl Workspace {
             ));
         }
         if let Some(notice) = opened.settings.complaint() {
+            env.report(notice);
+        }
+        if let Some(notice) = distrust(&opened.repository) {
             env.report(notice);
         }
         Self {

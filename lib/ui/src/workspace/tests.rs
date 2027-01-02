@@ -5,7 +5,7 @@ use gitgrs_fixture::Fixture;
 use gitgrs_git::{RefName, Repository};
 use gitgrs_settings::{Activity, DefaultSelection};
 use pretty_assertions::assert_eq;
-use std::{fs, thread, time::Duration};
+use std::{fs, os::unix::fs::chown, thread, time::Duration};
 
 #[test]
 fn what_another_program_does_is_shown() {
@@ -167,4 +167,26 @@ fn a_reload_leaves_the_original_of_a_copied_worktree_alone() {
     assert_eq!(fixture.read("original/a.txt"), b"precious\n");
     let address = stage.app.repository();
     assert_eq!(address, Some(fixture.join("copy")));
+}
+
+#[test]
+fn a_repository_of_another_user_says_why_its_remotes_are_missing() {
+    const OTHER_USER: u32 = 1234;
+    let notice = "This repository belongs to another user";
+    let fixture = Fixture::new();
+    fixture.commit_file("file", "1", "Begin");
+    let mut stage = Stage::open(&fixture);
+    stage.wait_for("Begin");
+    stage.wait_for_rest();
+    assert!(!stage.shows(notice));
+    let given = [".git", "."].map(|path| chown(fixture.join(path), Some(OTHER_USER), None));
+    if given.iter().any(Result::is_err) {
+        // Only the administrator can give a file to somebody else.
+        return;
+    }
+    let mut stage = Stage::open(&fixture);
+    stage.wait_for(notice);
+    let path = fixture.path().display();
+    assert!(stage.shows(&format!("safe.directory '{path}'")));
+    stage.picture("another-user");
 }

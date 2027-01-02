@@ -1,6 +1,6 @@
 use crate::{GitError, GitResult, TreeId, check_format};
 use bstr::BString;
-use gix::{ThreadSafeRepository, config::Source, create};
+use gix::{ThreadSafeRepository, config::Source, create, sec::Trust};
 use std::{
     fmt, fs, io,
     path::{self, Component, Path, PathBuf},
@@ -162,6 +162,13 @@ impl Repository {
         let mut local = self.shared.to_thread_local();
         local.object_cache_size_if_unset(OBJECT_CACHE_BYTES);
         local
+    }
+
+    /// Whether this user trusts the repository. The configuration and the hooks of one that
+    /// belongs to somebody else are left out, until `safe.directory` names it.
+    #[must_use]
+    pub fn is_trusted(&self) -> bool {
+        self.shared.to_thread_local().git_dir_trust() == Trust::Full
     }
 
     /// Say so if an operation failed because somebody has removed the repository.
