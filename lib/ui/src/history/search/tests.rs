@@ -6,6 +6,7 @@ use crate::{
 use egui::{Key, Modifiers, pos2, vec2};
 use gitgrs_fixture::Fixture;
 use pretty_assertions::assert_eq;
+use std::fs;
 
 #[test]
 fn a_search_goes_from_match_to_match() {
@@ -153,6 +154,24 @@ fn the_bar_says_how_far_the_search_is() {
     stage.wait_for("No commit matches");
     assert!(!stage.shows("Searching…"));
     stage.wait_for_rest();
+}
+
+#[test]
+fn a_commit_that_cannot_be_read_is_counted_once_the_search_has_ended() {
+    let (fixture, mut stage) = searching("");
+    let lost = ["HEAD~1", "HEAD~2"].map(|revision| fixture.git(["rev-parse", revision]));
+    for (id, said) in lost.iter().zip([
+        "1 of 2, 1 commit could not be read",
+        "1 of 2, 2 commits could not be read",
+    ]) {
+        let (directory, file) = id.split_at_checked(2).expect("an id");
+        let object = fixture.join(".git/objects").join(directory).join(file);
+        fs::remove_file(object).expect("delete a commit");
+        stage.key(Modifiers::COMMAND, Key::A);
+        stage.write("beans");
+        stage.wait_for(said);
+    }
+    stage.picture("search-unreadable");
 }
 
 #[test]

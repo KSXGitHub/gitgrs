@@ -7,6 +7,15 @@ use std::{num::NonZeroUsize, sync::Arc, thread};
 /// Fewer digits than this are more likely to be a word.
 const SHORTEST_ID: usize = 4;
 
+/// What a search finds in one chunk.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Matches {
+    /// The rows that match, which count from the start of the chunk.
+    pub rows: Vec<usize>,
+    /// How many commits could match by a message that cannot be read.
+    pub unreadable: usize,
+}
+
 /// What to look for in commits.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SearchQuery {
@@ -44,39 +53,39 @@ impl SearchQuery {
         Ok(self.needle.is_in(&body))
     }
 
-    /// The rows of a chunk that match.
-    fn rows_in(
+    fn matches_in(
         &self,
         chunk: &Chunk,
         repository: &Repository,
         cancel: &Cancel,
-    ) -> GitResult<Vec<usize>> {
+    ) -> GitResult<Matches> {
         let reader = repository.commit_reader();
-        let mut rows = Vec::new();
+        let mut matches = Matches::default();
         for (row, commit) in chunk.commits().iter().enumerate() {
             if cancel.is_cancelled() {
                 return Err(GitError::Cancelled);
             }
-            if self.is_in_commit(commit, &reader)? {
-                rows.push(row);
+            match self.is_in_commit(commit, &reader) {
+                Ok(true) => matches.rows.push(row),
+                Ok(false) => {}
+                Err(_) => matches.unreadable = matches.unreadable.saturating_add(1),
             }
         }
-        Ok(rows)
+        Ok(matches)
     }
 }
 
-/// Look through `chunks` and send the matching rows of each, in order. A row counts from the
-/// start of its chunk.
+/// Look through `chunks` and send what matches in each, in order.
 ///
 /// # Errors
 ///
-/// If a commit cannot be read or the job is cancelled.
+/// If the job is cancelled.
 pub fn search(
     repository: &Repository,
     chunks: &[Arc<Chunk>],
     query: &SearchQuery,
     cancel: &Cancel,
-    mut emit: impl FnMut(Vec<usize>),
+    mut emit: impl FnMut(Matches),
 ) -> GitResult<()> {
     let threads = thread::available_parallelism()
         .map(NonZeroUsize::get)
@@ -85,8 +94,8 @@ pub fn search(
     while !rest.is_empty() {
         let (group, after) = rest.split_at_checked(threads).unwrap_or((rest, &[]));
         rest = after;
-        for rows in search_group(repository, group, query, cancel) {
-            emit(rows?);
+        for matches in search_group(repository, group, query, cancel) {
+            emit(matches?);
         }
     }
     Ok(())
@@ -98,16 +107,16 @@ fn search_group<'chunks>(
     chunks: &'chunks [Arc<Chunk>],
     query: &SearchQuery,
     cancel: &Cancel,
-) -> Vec<GitResult<Vec<usize>>> {
+) -> Vec<GitResult<Matches>> {
     thread::scope(|scope| {
         let spawn = |chunk: &'chunks Arc<Chunk>| {
-            let job = move || query.rows_in(chunk, repository, cancel);
+            let job = move || query.matches_in(chunk, repository, cancel);
             (chunk, thread::Builder::new().spawn_scoped(scope, job))
         };
         let threads: Vec<_> = chunks.iter().map(spawn).collect();
         let join = |(chunk, thread): (&Arc<Chunk>, Result<thread::ScopedJoinHandle<'_, _>, _>)| {
             let joined = thread.ok().and_then(|thread| thread.join().ok());
-            joined.unwrap_or_else(|| query.rows_in(chunk, repository, cancel))
+            joined.unwrap_or_else(|| query.matches_in(chunk, repository, cancel))
         };
         threads.into_iter().map(join).collect()
     })
