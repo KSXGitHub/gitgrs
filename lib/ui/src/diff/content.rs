@@ -131,6 +131,16 @@ fn bytes(content: Content) -> Option<Vec<u8>> {
     }
 }
 
+/// How many bytes the file has in a version. Nothing if there is none, or if only what a
+/// program has made of it is known.
+fn size(content: &Content) -> Option<u64> {
+    match content {
+        Content::Missing | Content::Converted(_) => None,
+        Content::Text(bytes) => Some(bytes.len() as u64),
+        Content::Binary { size } | Content::TooLarge { size } => Some(*size),
+    }
+}
+
 /// The size of a version that is too large to be looked at.
 fn excessive_size(contents: [&Content; 2]) -> Option<u64> {
     let sizes = contents.into_iter().filter_map(|content| match content {
@@ -181,6 +191,7 @@ pub(crate) fn read(
         .iter()
         .any(|content| matches!(content, Content::Converted(_)));
     let notice = |text: &str| Ok(Comparison::Notice(text.to_owned()));
+    let sizes = [&old, &new].map(size);
     let (Some(old), Some(new)) = (bytes(old), bytes(new)) else {
         return match format_of(change) {
             Some(_) => Ok(Comparison::Picture),
@@ -189,7 +200,7 @@ pub(crate) fn read(
                     let size = megabytes(size);
                     notice(&format!("The file is too large to be compared: {size}"))
                 }
-                None => notice("Binary file"),
+                None => notice(&describe_binary(change, sizes)),
             },
         };
     };
@@ -216,7 +227,7 @@ pub(crate) fn read(
         ..TextDiff::new(old, new, options, &rule)
     };
     if diff.blocks.is_empty() {
-        return notice(&explain(change, &diff));
+        return notice(&explain(change, diff.old != diff.new));
     }
     let changed = LineStat::of(&diff.blocks).total();
     if changed > MOST_LINES && !is_wanted {
@@ -255,8 +266,7 @@ fn heading_rule(reader: &mut ContentReader, change: &FileChange) -> GitResult<He
 }
 
 /// Say what is different about a file whose lines are all the same.
-fn explain(change: &FileChange, diff: &TextDiff) -> String {
-    let only_whitespace = diff.old != diff.new;
+fn explain(change: &FileChange, only_whitespace: bool) -> String {
     let text: Cow<'_, str> = match (change.mode_change(), change.kind()) {
         (Some((old, new)), _) => {
             format!("The mode changed from {} to {}", old.octal(), new.octal()).into()
@@ -268,6 +278,23 @@ fn explain(change: &FileChange, diff: &TextDiff) -> String {
         (None, _) => "Nothing changed".into(),
     };
     text.into_owned()
+}
+
+/// Say what is known about a change of a binary file.
+fn describe_binary(change: &FileChange, sizes: [Option<u64>; 2]) -> String {
+    let [old, new] = [&change.old, &change.new].map(|version| version.as_ref());
+    if old.map(|version| version.source) == new.map(|version| version.source) {
+        return explain(change, false);
+    }
+    match (change.kind(), sizes) {
+        (ChangeKind::Added, [_, Some(new)]) => format!("Binary file, {new} bytes, added"),
+        (ChangeKind::Deleted, [Some(old), _]) => format!("Binary file, {old} bytes, deleted"),
+        (_, [Some(old), Some(new)]) if old == new => {
+            format!("Binary file, {old} bytes before and after")
+        }
+        (_, [Some(old), Some(new)]) => format!("Binary file, {old} -> {new} bytes"),
+        _ => "Binary file".to_owned(),
+    }
 }
 
 #[cfg(test)]

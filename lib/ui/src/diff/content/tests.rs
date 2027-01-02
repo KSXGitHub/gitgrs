@@ -65,7 +65,7 @@ fn a_file_without_lines_says_why() {
     let expected = [
         "An empty file was added",
         "An empty file was deleted",
-        "Binary file",
+        "Binary file, 2 -> 3 bytes",
         "The content is the same as before",
         "The mode changed from 100644 to 100755",
     ];
@@ -113,8 +113,56 @@ fn a_pdf_is_binary_even_if_it_looks_like_text() {
     let fixture = Fixture::new();
     fixture.commit("Begin");
     fixture.commit_file("manual", "%PDF-1.7\ntext\n", "Add a manual");
-    assert_eq!(outline(&fixture, DiffOptions::default()), ["Binary file"]);
+    let expected = "Binary file, 14 bytes, added";
+    assert_eq!(outline(&fixture, DiffOptions::default()), [expected]);
     assert_eq!(extent(&fixture), Extent::Binary);
+}
+
+#[test]
+fn a_binary_file_says_how_large_it_was_and_is() {
+    let fixture = Fixture::new();
+    fixture.write("altered", "\0one");
+    fixture.write("gone", "\0gone");
+    fixture.write("grown", "\0");
+    fixture.write("moved", "\0moved");
+    fixture.write("program", "\0program");
+    fixture.write("text", "one\n");
+    fixture.commit("Begin");
+    fixture.write("altered", "\0two");
+    fixture.write("grown", "\0".repeat(5000));
+    fixture.write("new", "\0new");
+    fixture.write("text", "\0");
+    fixture.git(["rm", "--quiet", "gone"]);
+    fixture.git(["mv", "moved", "to"]);
+    fixture.git(["add", "altered", "grown", "new", "text"]);
+    fixture.git(["update-index", "--chmod=+x", "program"]);
+    fixture.git(["commit", "--quiet", "--message", "Change"]);
+    let mut outline = outline(&fixture, DiffOptions::default());
+    outline.sort();
+    let expected = [
+        "Binary file, 1 -> 5000 bytes",
+        "Binary file, 4 -> 1 bytes",
+        "Binary file, 4 bytes before and after",
+        "Binary file, 4 bytes, added",
+        "Binary file, 5 bytes, deleted",
+        "The content is the same as before",
+        "The mode changed from 100644 to 100755",
+    ];
+    assert_eq!(outline, expected);
+}
+
+/// The size of what the program has written is not that of the file.
+#[test]
+fn a_binary_file_that_only_one_side_converts_has_no_size() {
+    let fixture = Fixture::new();
+    fixture.git(["config", "diff.words.textconv", "echo words #"]);
+    fixture.write(".gitattributes", "*.words diff=words\n");
+    let words = "\0words\n".repeat(50);
+    fixture.commit_file("file.words", &words, "Begin");
+    fixture.git(["mv", "file.words", "file.bin"]);
+    fixture.write("file.bin", format!("{words}!"));
+    fixture.commit("Move");
+    assert_eq!(outline(&fixture, DiffOptions::default()), ["Binary file"]);
 }
 
 #[test]
