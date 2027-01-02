@@ -6,6 +6,9 @@ use std::ops::Range;
 /// Schemes that are safe to open from text that anyone may have written.
 const SCHEMES: &[&str] = &["https://", "http://", "ftp://", "mailto:"];
 
+/// The brackets that can be in an address.
+const BRACKETS: [(char, char); 4] = [('(', ')'), ('[', ']'), ('{', '}'), ('（', '）')];
+
 /// A part of a text that leads somewhere.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Link {
@@ -141,16 +144,32 @@ fn next_start(text: &str, start: usize) -> Option<usize> {
     let (word, _) = take_while(text.get(start..)?, is_part)?;
     let after_first = word.chars().next()?.len_utf8();
     let rest = word.get(after_first..)?;
-    let next = SCHEMES
-        .iter()
-        .filter_map(|scheme| rest.find(scheme))
-        .min()?;
-    start.checked_add(after_first)?.checked_add(next)
+    let schemes = SCHEMES.iter().filter_map(|scheme| rest.find(scheme));
+    let scheme = schemes.min().map(|next| next.saturating_add(after_first));
+    let next = scheme.into_iter().chain(next_email(word)).min()?;
+    start.checked_add(next)
 }
 
-/// Whether a character can be in an address. Brackets and quotes surround one.
+/// Where an e-mail address could begin that the word does not start with.
+fn next_email(word: &str) -> Option<usize> {
+    let mut signs = word.match_indices('@');
+    signs.find_map(|(sign, _)| {
+        let before = word.get(..sign)?;
+        let start = before.trim_end_matches(is_in_name).len();
+        // Behind a slash, it is a part of an address of another kind.
+        let is_apart = start > 0 && start < sign && !before.get(..start)?.ends_with('/');
+        is_apart.then_some(start)
+    })
+}
+
+/// Whether a character can be in an address. Some brackets and quotes only surround one.
 fn is_part(letter: char) -> bool {
-    !letter.is_whitespace() && !matches!(letter, '<' | '>' | '"' | '`' | '“' | '”')
+    !letter.is_whitespace()
+        && !matches!(
+            letter,
+            '<' | '>' | '"' | '`' | '“' | '”' | '„' | '«' | '»' | '‹' | '›',
+        )
+        && !matches!(letter, '、' | '。' | '〈'..='】' | '〔'..='〛')
 }
 
 /// How much of the word is an address, and what it leads to.
@@ -159,46 +178,71 @@ fn take_address(word: &str) -> Option<(usize, String)> {
         word.get(..scheme.len())
             .is_some_and(|start| start.eq_ignore_ascii_case(scheme))
     };
-    let address = trim_end(word);
     if let Some(scheme) = SCHEMES.iter().find(has_scheme) {
+        let address = trim_end(before_bracket(word));
         return (address.len() > scheme.len()).then(|| (address.len(), address.to_owned()));
     }
-    is_email(address).then(|| (address.len(), format!("mailto:{address}")))
+    let address = take_email(word)?;
+    Some((address.len(), format!("mailto:{address}")))
 }
 
-/// Leave out the punctuation of the sentence around an address, and a bracket that it does
-/// not open itself.
-fn trim_end(mut word: &str) -> &str {
-    loop {
-        let trimmed = word.trim_end_matches(['.', ',', ';', ':', '!', '?', '\'', '*', '_']);
-        let is_closed = |open, close| trimmed.ends_with(close) && !trimmed.contains(open);
-        let trimmed = if is_closed('(', ')') || is_closed('[', ']') || is_closed('{', '}') {
-            trimmed.trim_end_matches([')', ']', '}'])
-        } else {
-            trimmed
-        };
-        if trimmed.len() == word.len() {
-            return word;
+/// What comes before the first bracket that closes none of the word.
+fn before_bracket(word: &str) -> &str {
+    let ends = BRACKETS.iter().filter_map(|pair| unopened(word, *pair));
+    let end = ends.min().unwrap_or(word.len());
+    word.get(..end).unwrap_or(word)
+}
+
+/// Where the first closing bracket is that has no opening one.
+fn unopened(word: &str, (opening, closing): (char, char)) -> Option<usize> {
+    let mut open = 0_usize;
+    let mut letters = word.char_indices();
+    letters.find_map(|(at, letter)| {
+        if letter == opening {
+            open = open.saturating_add(1);
+        } else if letter == closing {
+            match open.checked_sub(1) {
+                Some(left) => open = left,
+                None => return Some(at),
+            }
         }
-        word = trimmed;
-    }
+        None
+    })
 }
 
-fn is_email(word: &str) -> bool {
-    let Some((name, host)) = word.split_once('@') else {
+/// Leave out the punctuation of the sentence around an address.
+fn trim_end(word: &str) -> &str {
+    word.trim_end_matches([
+        '.', ',', ';', ':', '!', '?', '\'', '*', '_', '’', '…', '．', '，', '；', '：', '！', '？',
+    ])
+}
+
+fn is_in_name(letter: char) -> bool {
+    letter.is_alphanumeric() || "._%+-".contains(letter)
+}
+
+/// The e-mail address that the word starts with.
+fn take_email(word: &str) -> Option<&str> {
+    let (name, _) = take_while(word, is_in_name)?;
+    let rest = word.strip_prefix(name)?.strip_prefix('@')?;
+    let (host, _) = take_while(rest, |letter| {
+        letter.is_alphanumeric() || matches!(letter, '-' | '.')
+    })?;
+    let host = trim_end(host);
+    let rest = rest.strip_prefix(host)?;
+    // `git@host:path` leads to a repository.
+    let is_end = !rest.starts_with(['@', '/']) && (!rest.starts_with(':') || rest == ":");
+    let length = word.len().checked_sub(rest.len())?;
+    (is_end && is_host(host)).then(|| word.get(..length))?
+}
+
+/// Whether mail can go there. It cannot go to a number, as the one of a version is.
+fn is_host(host: &str) -> bool {
+    let Some((domain, top)) = host.rsplit_once('.') else {
         return false;
     };
-    let is_name = |letter: char| letter.is_alphanumeric() || "._%+-".contains(letter);
-    let is_label = |label: &str| {
-        !label.is_empty()
-            && label
-                .chars()
-                .all(|letter| letter.is_alphanumeric() || letter == '-')
-    };
-    !name.is_empty()
-        && name.chars().all(is_name)
-        && host.contains('.')
-        && host.split('.').all(is_label)
+    let is_top = top.starts_with(char::is_alphabetic) && top.chars().nth(1).is_some();
+    is_top && domain.split('.').all(|label| !label.is_empty())
 }
 
 #[cfg(test)]

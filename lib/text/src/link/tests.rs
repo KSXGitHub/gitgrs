@@ -39,8 +39,49 @@ fn an_address_ends_before_the_punctuation_around_it() {
 #[test]
 fn a_bracket_that_the_address_opens_is_part_of_it() {
     let address = "https://en.wikipedia.org/wiki/Rust_(language)";
-    assert_eq!(addresses(address), [address]);
-    assert_eq!(addresses(&format!("{address}.")), [address]);
+    for text in [
+        address.to_owned(),
+        format!("{address}."),
+        format!("(see {address})"),
+        format!("[Rust]({address}), or"),
+    ] {
+        assert_eq!(addresses(&text), [address], "{text}");
+    }
+    let address = "https://a.example/x";
+    let text = format!("[{address}]({address})");
+    assert_eq!(addresses(&text), [address, address]);
+}
+
+#[test]
+fn the_punctuation_of_other_languages_ends_an_address() {
+    for text in [
+        "見て https://a.example/x。",
+        "https://a.example/x、次",
+        "（https://a.example/x）次",
+        "「https://a.example/x」",
+        "看 https://a.example/x！",
+        "« https://a.example/x »",
+        "«https://a.example/x»",
+        "‘https://a.example/x’",
+    ] {
+        assert_eq!(addresses(text), ["https://a.example/x"], "{text}");
+    }
+}
+
+#[test]
+fn an_email_address_can_be_in_brackets_or_after_a_colon() {
+    for text in [
+        "Reported by Jane (jane@example.com)",
+        "[jane@example.com]",
+        "cc:jane@example.com",
+        "jane@example.com:",
+        "（jane@example.com）",
+        "mail=jane@example.com;",
+    ] {
+        assert_eq!(addresses(text), ["jane@example.com"], "{text}");
+    }
+    let text = "(jane@example.com,joe@example.com)";
+    assert_eq!(addresses(text), ["jane@example.com", "joe@example.com"]);
 }
 
 #[test]
@@ -69,6 +110,13 @@ fn what_only_looks_like_an_address_is_not_one() {
         "@user",
         "a@b",
         "a@.b",
+        "a@b..example",
+        "lodash@4.17.21",
+        "react@18.2.0-next",
+        "(actions/checkout@v4)",
+        "git@host.example:me/it.git",
+        "ssh://git@host.example/it.git",
+        "ssh://git@host.example",
     ] {
         assert_eq!(addresses(text), [""; 0], "{text}");
     }
