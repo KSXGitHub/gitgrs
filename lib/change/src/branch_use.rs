@@ -74,6 +74,14 @@ fn in_use(worktree: &gix::Repository, branch: &BranchName, by: BranchUse) -> Cha
     }
 }
 
+/// Where a rebase keeps the name of its branch, and those of the other branches that it moves with
+/// `rebase.updateRefs`.
+const HOLDING_REBASED: [&str; 3] = [
+    "rebase-merge/head-name",
+    "rebase-merge/update-refs",
+    "rebase-apply/head-name",
+];
+
 /// What an operation that is in progress in a worktree does with the branch.
 fn operation_on(
     worktree: &gix::Repository,
@@ -81,7 +89,7 @@ fn operation_on(
     name: &BStr,
 ) -> ChangeResult<Option<BranchUse>> {
     let git_dir = worktree.git_dir();
-    for file in ["rebase-merge/head-name", "rebase-apply/head-name"] {
+    for file in HOLDING_REBASED {
         if names(&git_dir.join(file), &[name])? {
             return Ok(Some(BranchUse::Rebased));
         }
@@ -90,10 +98,10 @@ fn operation_on(
     Ok(started_at.then_some(BranchUse::Bisected))
 }
 
-/// Whether a file of git holds one of the names.
+/// Whether a file of git holds one of the names on a line of its own.
 fn names(path: &Path, names: &[&BStr]) -> ChangeResult<bool> {
     match fs::read(path) {
-        Ok(content) => Ok(names.contains(&content.trim_end().as_bstr())),
+        Ok(content) => Ok(content.lines().any(|line| names.contains(&line.as_bstr()))),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
         Err(error) => Err(ChangeError::file(path)(error)),
     }

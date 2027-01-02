@@ -110,3 +110,17 @@ fn the_other_branches_are_free_during_a_rebase() {
         "  trunk",
     );
 }
+
+/// A rebase with `--update-refs` moves every branch on its way.
+#[test]
+fn a_branch_that_a_rebase_moves_along_is_left_alone() {
+    let fixture = diverged();
+    fixture.git(["switch", "--quiet", "--create", "above"]);
+    fixture.commit_file("other", "1", "above");
+    let arguments = ["rebase", "--quiet", "--update-refs", "main"];
+    let output = fixture.try_git_in(fixture.path(), arguments);
+    assert!(!output.status.success());
+    let deletion = fixture.try_git_in(fixture.path(), ["branch", "-D", "topic"]);
+    assert!(!deletion.status.success());
+    assert_refused(&open(&fixture), &[rename, delete, pick], BranchUse::Rebased);
+}
