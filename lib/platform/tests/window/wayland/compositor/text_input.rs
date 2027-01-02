@@ -3,9 +3,9 @@
 use super::State;
 use wayland_protocols::wp::text_input::zv3::server::{
     zwp_text_input_manager_v3::{self, ZwpTextInputManagerV3},
-    zwp_text_input_v3::{self, ZwpTextInputV3},
+    zwp_text_input_v3::{self, ContentHint, ContentPurpose, ZwpTextInputV3},
 };
-use wayland_server::{Client, DataInit, Dispatch, DisplayHandle};
+use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, WEnum};
 
 /// What the input method knows of a text field.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -13,6 +13,8 @@ pub(crate) struct Field {
     pub(crate) is_enabled: bool,
     /// Left, top, width and height of the text cursor.
     pub(crate) cursor: Option<[i32; 4]>,
+    /// What the text is, and what the input method may do with it.
+    pub(crate) content: Option<(ContentPurpose, ContentHint)>,
 }
 
 #[derive(Default)]
@@ -80,7 +82,7 @@ impl Dispatch<ZwpTextInputV3, ()> for State {
                 method.starts += 1;
                 method.pending = Field {
                     is_enabled: true,
-                    cursor: None,
+                    ..Field::default()
                 };
             }
             zwp_text_input_v3::Request::Disable => method.pending = Field::default(),
@@ -90,6 +92,10 @@ impl Dispatch<ZwpTextInputV3, ()> for State {
                 width,
                 height,
             } => method.pending.cursor = Some([x, y, width, height]),
+            zwp_text_input_v3::Request::SetContentType {
+                hint: WEnum::Value(hint),
+                purpose: WEnum::Value(purpose),
+            } => method.pending.content = Some((purpose, hint)),
             zwp_text_input_v3::Request::Commit => {
                 method.field = method.pending;
                 method.commits += 1;

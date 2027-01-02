@@ -10,10 +10,11 @@ use crate::{
     scale::Scale,
     units::point_size,
     window::{Window, WindowRequest, WindowState},
+    window_system::TextField,
 };
 use egui::{
-    FullOutput, OutputCommand, PlatformOutput, Pos2, RawInput, Rect, Theme, Vec2, ViewportId,
-    ViewportInfo,
+    FullOutput, IMEPurpose, OutputCommand, PlatformOutput, Pos2, RawInput, Rect, Theme, Vec2,
+    ViewportId, ViewportInfo,
 };
 use gitgrs_raster::{Frame, PixelRect};
 use std::{mem::replace, thread, time::Instant};
@@ -192,9 +193,12 @@ impl EventLoop<'_> {
         {
             self.system.interrupt_composition();
         }
-        let text_cursor = output.ime.map(|ime| ime.cursor_rect);
+        let text_field = output.ime.map(|ime| TextField {
+            cursor: ime.cursor_rect,
+            is_secret: ime.purpose == IMEPurpose::Password,
+        });
         let scale = self.pixels_per_point();
-        self.system.set_text_cursor(text_cursor, scale);
+        self.system.set_text_field(text_field, scale);
         Ok(())
     }
 

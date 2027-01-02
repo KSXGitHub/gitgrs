@@ -85,6 +85,15 @@ impl ScrollDelta {
     }
 }
 
+/// What the input method has to know of the text field that has the focus.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct TextField {
+    /// Where the text cursor is, in points.
+    pub(crate) cursor: Rect,
+    /// Whether the text is a password, which nobody may see or keep.
+    pub(crate) is_secret: bool,
+}
+
 /// A window and its connection to a window system.
 ///
 /// Nothing here waits for another program, except for `wait` and `close`.
@@ -173,9 +182,8 @@ pub(crate) trait WindowSystem {
 
     fn show_cursor(&mut self, icon: CursorIcon) -> Result<(), PlatformError>;
 
-    /// Tell the input method where the text cursor is, in points, or that nothing takes
-    /// text.
-    fn set_text_cursor(&mut self, cursor: Option<Rect>, scale: Scale);
+    /// Tell the input method what takes text. `None` if nothing does.
+    fn set_text_field(&mut self, field: Option<TextField>, scale: Scale);
 
     /// Give up what is being composed, as when the user clicks elsewhere.
     fn interrupt_composition(&mut self);

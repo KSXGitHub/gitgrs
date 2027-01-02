@@ -1,8 +1,12 @@
 use super::{
     compositor::{Compositor, seat::KEY_A, text_input::Field},
-    open, start,
+    open, open_with, start,
 };
-use crate::probe::TestWindow;
+use crate::probe::{Beginning, TestWindow};
+use egui::{Id, TextEdit, Ui};
+use wayland_protocols::wp::text_input::zv3::server::zwp_text_input_v3::{
+    ContentHint, ContentPurpose,
+};
 use wayland_server::protocol::{wl_keyboard::KeyState, wl_pointer::ButtonState};
 
 fn open_and_attend(compositor: &Compositor) -> TestWindow {
@@ -62,6 +66,39 @@ fn the_candidates_appear_at_the_text_cursor() {
     });
     let moved = wait_for_field(&compositor, |field| field.cursor != first.cursor);
     assert!(moved.cursor.unwrap()[0] > left + 20);
+    window.close();
+}
+
+/// Draw a field that holds a password if the window has been told so.
+fn draw_field(ui: &mut Ui) {
+    let is_secret = ui.data(|data| data.get_temp(Id::NULL).unwrap_or(false));
+    let mut text = String::new();
+    let field = TextEdit::singleline(&mut text).password(is_secret);
+    ui.add(field).request_focus();
+}
+
+/// An input method would otherwise show the password, and learn it.
+#[test]
+fn the_input_method_knows_a_password() {
+    let compositor = start();
+    let beginning = Beginning {
+        scene: Some(draw_field),
+        ..Beginning::default()
+    };
+    let window = open_with(&compositor, compositor.options("Password"), beginning);
+    compositor.act(|state| state.attend(true));
+    let secret = ContentHint::HiddenText | ContentHint::SensitiveData;
+    for (is_secret, content) in [
+        (false, (ContentPurpose::Normal, ContentHint::None)),
+        (true, (ContentPurpose::Password, secret)),
+        (false, (ContentPurpose::Normal, ContentHint::None)),
+    ] {
+        window.order(move |ui, _| {
+            ui.data_mut(|data| data.insert_temp(Id::NULL, is_secret));
+        });
+        window.order(|_, _| {});
+        wait_for_field(&compositor, |field| field.content == Some(content));
+    }
     window.close();
 }
 

@@ -8,12 +8,14 @@ use crate::{
     options::WindowOptions,
     scale::Scale,
     window::ResizeEdge,
-    window_system::{HANDOVER_PATIENCE, InputEvent, WindowEvent, WindowSystem, time_until},
+    window_system::{
+        HANDOVER_PATIENCE, InputEvent, TextField, WindowEvent, WindowSystem, time_until,
+    },
 };
 use activation::Beneficiary;
 use buffers::Buffers;
 use clipboard::Clipboard;
-use egui::{CursorIcon, Pos2, Rect, Vec2};
+use egui::{CursorIcon, Pos2, Vec2};
 use gitgrs_raster::{Canvas, PixelRect, PixelSize};
 use globals::Globals;
 use keyboard::Keyboard;
@@ -27,6 +29,7 @@ use std::{
     time::{Duration, Instant},
 };
 use surface::Surface;
+use text_input::LogicalField;
 use wayland_client::{
     Connection, Dispatch, Proxy, QueueHandle,
     globals::{Global, GlobalList, GlobalListContents},
@@ -388,11 +391,14 @@ impl WindowSystem for WaylandWindow {
         Ok(())
     }
 
-    fn set_text_cursor(&mut self, cursor: Option<Rect>, scale: Scale) {
+    fn set_text_field(&mut self, field: Option<TextField>, scale: Scale) {
         let surface_scale = self.state.surface.scale();
-        let cursor = cursor.map(|cursor| surface_scale.logical_rect(cursor, scale));
+        let field = field.map(|TextField { cursor, is_secret }| LogicalField {
+            cursor: surface_scale.logical_rect(cursor, scale),
+            is_secret,
+        });
         if let Some(text_input) = &mut self.state.seat.text_input {
-            text_input.set_cursor(cursor);
+            text_input.set_field(field);
         }
     }
 

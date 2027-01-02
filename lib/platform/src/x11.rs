@@ -11,13 +11,15 @@ use crate::{
     scale::Scale,
     units::pixel_size,
     window::ResizeEdge,
-    window_system::{HANDOVER_PATIENCE, InputEvent, WindowEvent, WindowSystem, sleep, time_until},
+    window_system::{
+        HANDOVER_PATIENCE, InputEvent, TextField, WindowEvent, WindowSystem, sleep, time_until,
+    },
 };
 use clipboard::Clipboard;
 use cursor::Cursors;
 use desktop::Desktop;
 use devices::{keyboard_layouts, pointer_scrolling, watch_keyboard, watch_scrolling};
-use egui::{CursorIcon, Pos2, Rect, Vec2};
+use egui::{CursorIcon, Pos2, Vec2};
 use gitgrs_raster::{Canvas, PixelRect, PixelSize};
 use ime::Ime;
 use monitors::watch_refresh_rate;
@@ -243,8 +245,9 @@ impl WindowSystem for X11Window<'_> {
         Ok(self.cursors.show(self.display, window, icon)?)
     }
 
-    fn set_text_cursor(&mut self, cursor: Option<Rect>, scale: Scale) {
-        let position = cursor.map(|cursor| cursor.left_bottom());
+    /// XIM has no way to say that a text is a password.
+    fn set_text_field(&mut self, field: Option<TextField>, scale: Scale) {
+        let position = field.map(|field| field.cursor.left_bottom());
         self.ime.set_cursor(position, scale);
     }
 

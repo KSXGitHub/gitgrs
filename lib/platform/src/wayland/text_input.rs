@@ -4,21 +4,29 @@ use super::{State, scale::LogicalRect};
 use crate::window_system::InputEvent;
 use composition::Composition;
 use egui::ImeEvent;
+use std::mem::replace;
 use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, delegate_noop};
 use wayland_protocols::wp::text_input::zv3::client::{
     zwp_text_input_manager_v3::ZwpTextInputManagerV3,
-    zwp_text_input_v3::{self, ZwpTextInputV3},
+    zwp_text_input_v3::{self, ContentHint, ContentPurpose, ZwpTextInputV3},
 };
 
 mod composition;
+
+/// A text field, in the unit of length of the compositor.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct LogicalField {
+    pub(super) cursor: LogicalRect,
+    pub(super) is_secret: bool,
+}
 
 /// What the compositor calls the text input of a seat.
 pub(super) struct TextInput {
     input: ZwpTextInputV3,
     /// Whether this window has the focus of the input method.
     is_entered: bool,
-    /// Where the text cursor is. `None` while nothing takes text.
-    cursor: Option<LogicalRect>,
+    /// `None` while nothing takes text.
+    field: Option<LogicalField>,
     /// Whether the input method has been told that something takes text.
     is_enabled: bool,
     composition: Composition,
@@ -29,7 +37,7 @@ impl TextInput {
         Self {
             input,
             is_entered: false,
-            cursor: None,
+            field: None,
             is_enabled: false,
             composition: Composition::default(),
         }
@@ -39,20 +47,25 @@ impl TextInput {
         self.input.destroy();
     }
 
-    /// Tell where the text cursor is, or that nothing takes text.
-    pub(super) fn set_cursor(&mut self, cursor: Option<LogicalRect>) {
-        let has_moved = cursor != self.cursor;
-        self.cursor = cursor;
-        if !self.engage() && self.is_enabled && has_moved {
-            self.send_cursor();
-            self.input.commit();
+    /// Tell what takes text, or that nothing does.
+    pub(super) fn set_field(&mut self, field: Option<LogicalField>) {
+        let before = replace(&mut self.field, field);
+        if self.engage() || !self.is_enabled || before == field {
+            return;
         }
+        let [was_secret, is_secret] =
+            [before, field].map(|field| field.is_some_and(|field| field.is_secret));
+        if was_secret != is_secret {
+            return self.enable();
+        }
+        self.send_cursor();
+        self.input.commit();
     }
 
     /// Tell the input method whether a text field of this window has the focus. Returns
     /// whether that was news.
     fn engage(&mut self) -> bool {
-        let wants_text = self.is_entered && self.cursor.is_some();
+        let wants_text = self.is_entered && self.field.is_some();
         if wants_text == self.is_enabled {
             return false;
         }
@@ -72,12 +85,21 @@ impl TextInput {
 
     fn enable(&self) {
         self.input.enable();
+        let (hint, purpose) = match self.field.is_some_and(|field| field.is_secret) {
+            true => (
+                ContentHint::HiddenText | ContentHint::SensitiveData,
+                ContentPurpose::Password,
+            ),
+            false => (ContentHint::None, ContentPurpose::Normal),
+        };
+        self.input.set_content_type(hint, purpose);
         self.send_cursor();
         self.input.commit();
     }
 
     fn send_cursor(&self) {
-        if let Some(LogicalRect { position, size }) = self.cursor {
+        if let Some(field) = self.field {
+            let LogicalRect { position, size } = field.cursor;
             self.input.set_cursor_rectangle(
                 position.left,
                 position.top,
