@@ -6,6 +6,10 @@ mod tests;
 /// The longest side of a picture, which no theme comes near.
 const LONGEST: u32 = 8192;
 
+/// How many times the height of the pointer a side of a picture may have. Themes leave some
+/// room around a shape, and a small file could ask for a picture that fills the memory.
+const MOST_HEIGHTS: u32 = 4;
+
 /// A shape of the pointer as large as it is shown.
 #[derive(Debug, Eq, PartialEq)]
 pub(crate) struct PointerPicture {
@@ -18,14 +22,15 @@ pub(crate) struct PointerPicture {
 }
 
 /// Bring a picture of a theme to a height in logical pixels, each of which takes `scale`
-/// pixels. `None` if the picture makes no sense.
+/// pixels. `None` if the picture makes no sense or is much larger than its shape.
 pub(crate) fn resize(picture: &Image, height: u32, scale: u32) -> Option<PointerPicture> {
     let wanted = height.checked_mul(scale).filter(|_| picture.size > 0)?;
+    let longest = wanted.saturating_mul(MOST_HEIGHTS).min(LONGEST);
     let shown = |length: u32| length.checked_mul(height)?.checked_div(picture.size);
     let enlarged = |length: u32| {
         let pixels = length.checked_mul(wanted)?.div_ceil(picture.size);
         let side = pixels.checked_next_multiple_of(scale)?;
-        (1..=LONGEST).contains(&side).then_some(side)
+        (1..=longest).contains(&side).then_some(side)
     };
     let hotspot = [shown(picture.xhot)?, shown(picture.yhot)?];
     let size = [enlarged(picture.width)?, enlarged(picture.height)?];

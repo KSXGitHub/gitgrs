@@ -43,6 +43,15 @@ fn a_picture_that_is_too_small_is_enlarged() {
     assert_eq!(bytes(&large), [1, 1, 2, 2, 1, 1, 2, 2]);
 }
 
+/// A few bytes could fill the memory otherwise.
+#[test]
+fn a_picture_that_is_much_larger_than_its_shape_is_left_out() {
+    let usual = resize(&picture(8, 1), 24, 2).unwrap();
+    assert_eq!(usual.size, [192, 24]);
+    assert_eq!(resize(&picture(9, 1), 24, 2), None);
+    assert_eq!(resize(&picture(1, 9), 24, 2), None);
+}
+
 #[test]
 fn a_picture_that_makes_no_sense_is_left_out() {
     assert_eq!(resize(&picture(2, 1), 0, 1), None);
