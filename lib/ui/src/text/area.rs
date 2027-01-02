@@ -4,7 +4,7 @@ use super::{
     selection::{Place, Selection, Unit},
     sheet::{Line, Sheet},
 };
-use crate::{env::Env, scroll::View};
+use crate::{bidi::Base, env::Env, scroll::View};
 use egui::{Color32, CursorIcon, Id, Painter, Pos2, Rect, Response, Sense, Ui, pos2, vec2};
 use gitgrs_highlight::Span;
 use gitgrs_worker::{Cancel, Task};
@@ -73,6 +73,11 @@ pub(crate) struct AreaResponse {
 pub(crate) trait AreaStyle {
     fn row(&self, row: RowIndex) -> RowStyle<'_>;
 
+    /// On which side a row begins.
+    fn base(&self) -> Base {
+        Base::Left
+    }
+
     /// How much room there is at the left for what [`Self::paint_gutter`] draws.
     fn gutter(&self, _grid: &Grid) -> f32 {
         0.0
@@ -118,6 +123,7 @@ pub(crate) struct TextArea {
     selection: Option<Selection>,
     unit: Unit,
     press: Press,
+    base: Base,
 }
 
 impl TextArea {
@@ -131,6 +137,7 @@ impl TextArea {
             selection: None,
             unit: Unit::default(),
             press: Press::default(),
+            base: Base::default(),
         }
     }
 
@@ -171,6 +178,7 @@ impl TextArea {
         area: &Area<'_>,
         style: &impl AreaStyle,
     ) -> AreaResponse {
+        self.base = style.base();
         let visible = area.visible(self.height(area.grid));
         let gutter = area.left + style.gutter(area.grid);
         let text = visible.with_min_x(gutter.min(visible.right()));
@@ -226,7 +234,7 @@ impl TextArea {
                     let gutter = rect.with_max_x(area.left + style.gutter(area.grid));
                     style.paint_gutter(painter, gutter, *row, area.grid);
                 }
-                if let Some(line) = Line::new(&text, part) {
+                if let Some(line) = Line::new(&text, part, area.grid.tab, self.base) {
                     sheet.paint(rect.top(), &line, &row_style, selected.clone());
                 }
             }
@@ -301,11 +309,16 @@ impl TextArea {
         };
         let row = part.row;
         let text = self.rows.text(row);
-        let Some(line) = Line::new(&text, &part) else {
+        let Some(line) = Line::new(&text, &part, area.grid.tab, self.base) else {
             return Default::default();
         };
         let grid = area.grid;
         let column = ((position.x - origin) / grid.cell.x).max(0.0);
+        let column = line
+            .order
+            .as_ref()
+            .map(|order| order.unordered(column))
+            .unwrap_or(column);
         if self.unit == Unit::Row {
             return self.unit.at(&text, row, grid.tab, column);
         }

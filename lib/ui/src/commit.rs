@@ -1,6 +1,7 @@
 //! What there is to commit, and how it gets there.
 
 use crate::{
+    bidi::copyable,
     diff::{DiffSettings, DiffView, Offer, Role},
     env::Env,
     notice::Notice,
@@ -12,8 +13,8 @@ use crate::{
 };
 use bar::{BarAction, BarState};
 use egui::{
-    Align, Align2, Button, FontId, Id, Key, KeyboardShortcut, Label, Layout, Modifiers, Rect,
-    RichText, Ui, UiBuilder, vec2,
+    Align, Align2, Button, FontId, Id, Key, KeyboardShortcut, Layout, Modifiers, Rect, RichText,
+    TextWrapMode, Ui, UiBuilder, vec2,
 };
 use files::{Item, ItemKind, Section};
 use gitgrs_change::{ChangeError, Unfinished, save_stash};
@@ -464,7 +465,7 @@ fn show_problem(
     let shown = ui.scope_builder(builder, |ui| {
         ui.heading(&problem.title);
         let reason = RichText::new(&problem.text).color(env.theme.ink.dim);
-        ui.add(Label::new(reason).selectable(true).wrap());
+        copyable(ui, reason, TextWrapMode::Wrap);
         ui.add_space(8.0);
         let again = Button::new("Try again");
         ui.add_enabled(!is_reading, again).clicked()

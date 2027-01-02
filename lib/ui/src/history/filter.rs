@@ -2,6 +2,7 @@
 
 use crate::{
     action::set_config,
+    bidi::line_field,
     env::Env,
     repository::{Opened, local_time},
 };
@@ -171,22 +172,19 @@ impl FilterBar {
             ""
         };
         let label = label_of(ui, "Range");
-        let left = TextEdit::singleline(&mut criteria.left)
-            .id(Id::unique("range start"))
-            .hint_text(open_end)
-            .desired_width(140.0);
-        ui.add(left).labelled_by(label.id);
+        let left = line_field(ui, &mut criteria.left, Id::unique("range start"), |field| {
+            field.hint_text(open_end).desired_width(140.0)
+        });
+        left.labelled_by(label.id);
         let field = ComboBox::from_id_salt("dots").width(KIND_WIDTH);
         field.selected_text(criteria.dots.name()).show_ui(ui, |ui| {
             for choice in Dots::ALL {
                 ui.selectable_value(&mut criteria.dots, choice, choice.name());
             }
         });
-        let right = TextEdit::singleline(&mut criteria.right)
-            .id(Id::unique("range end"))
-            .hint_text(open_end)
-            .desired_width(140.0);
-        ui.add(right);
+        line_field(ui, &mut criteria.right, Id::unique("range end"), |field| {
+            field.hint_text(open_end).desired_width(140.0)
+        });
         let has_ancestor = criteria.dots == Dots::Three;
         ui.add_enabled_ui(has_ancestor, |ui| {
             ui.checkbox(&mut criteria.with_merge_bases, "Show common ancestry");
@@ -216,8 +214,8 @@ fn label_of(ui: &mut Ui, text: &str) -> egui::Response {
 fn text(ui: &mut Ui, label: &str, text: &mut String, width: f32) -> egui::Response {
     let id = Id::unique(label).with("filter");
     let label = label_of(ui, label);
-    let field = TextEdit::singleline(text).id(id).desired_width(width);
-    ui.add(field).labelled_by(label.id)
+    let field = line_field(ui, text, id, |field| field.desired_width(width));
+    field.labelled_by(label.id)
 }
 
 #[cfg(test)]

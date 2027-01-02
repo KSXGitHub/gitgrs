@@ -1,5 +1,8 @@
-use super::{Colouring, Grid, Kind, runs};
-use crate::text::cells::Column;
+use super::{Colouring, Grid, Kind, ordered_runs, runs};
+use crate::{
+    bidi::Base,
+    text::{cells::Column, order::Order},
+};
 use egui::{Color32, FontId, vec2};
 use gitgrs_highlight::{Colour, Span};
 use gitgrs_settings::TabWidth;
@@ -31,6 +34,33 @@ fn what_would_hide_something_is_shown() {
         ("\u{1b}", 3, Kind::Control),
     ];
     assert_eq!(outline("a\u{202e}b\u{1b}"), expected);
+}
+
+/// A tab is as wide as the columns say, and not as the font says.
+#[test]
+fn what_comes_after_a_tab_is_drawn_in_its_column() {
+    let expected = [("a", 0, Kind::Letters), ("b", 4, Kind::Letters)];
+    assert_eq!(outline("a\tb"), expected);
+}
+
+#[test]
+fn a_word_that_is_read_from_right_to_left_is_drawn_as_a_whole() {
+    let text = "a (שלום \u{202e}עב) b";
+    let order = Order::new(text, 0..text.len(), TabWidth::new(4), Base::Left);
+    let order = order.expect("it is another one");
+    let runs = ordered_runs(text, &order, &(Column(0)..Column(100))).into_iter();
+    let runs = runs.map(|run| {
+        let part = text.get(run.bytes).unwrap();
+        (part, run.column.0, run.kind, run.rtl_width)
+    });
+    let expected = [
+        ("a (", 0, Kind::Letters, None),
+        ("עב", 3, Kind::Letters, Some(2)),
+        ("\u{202e}", 5, Kind::Control, Some(1)),
+        ("שלום", 7, Kind::Letters, Some(4)),
+        (") b", 11, Kind::Letters, None),
+    ];
+    assert_eq!(runs.collect::<Vec<_>>(), expected);
 }
 
 #[test]

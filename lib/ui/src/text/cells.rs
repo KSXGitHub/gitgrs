@@ -71,6 +71,10 @@ fn cells_from(
     })
 }
 
+pub(super) fn all_cells(text: &str, tab: TabWidth) -> impl Iterator<Item = Cell> + '_ {
+    cells_from(text, tab, 0, Column(0))
+}
+
 /// The cells of a line that reach into some columns.
 pub(crate) fn cells_in(
     text: &str,

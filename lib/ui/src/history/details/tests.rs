@@ -216,13 +216,13 @@ fn whoever_committed_for_another_one_is_named() {
     fixture.git(["commit", "--quiet", "-m", "Add two", author]);
     let mut stage = Stage::open(&fixture);
     stage.wait_for("Committed by A U Thor");
-    assert!(stage.shows("Ada <"));
+    assert!(stage.shows("Ada"));
     stage.click("ada@example.com");
     let mail = WindowCommand::OpenUri("mailto:ada@example.com".to_owned());
     assert!(stage.commands.contains(&mail));
     stage.click("Begin");
-    stage.wait_until("the other commit", |stage| !stage.shows("Ada <"));
-    assert!(stage.shows("A U Thor <") && !stage.shows("Committed by"));
+    stage.wait_until("the other commit", |stage| !stage.shows("Ada"));
+    assert!(stage.shows("A U Thor") && !stage.shows("Committed by"));
 }
 
 /// The rest of it is among the lines of the message.

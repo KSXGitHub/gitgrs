@@ -1,13 +1,14 @@
 use super::{open, show_id, show_title};
 use crate::{
     Start,
+    bidi::copyable,
     diff::{DiffSettings, DiffView},
     env::{Env, WindowCommand},
     notice::sentence,
     split::{Axis, Divider},
     widget::inside,
 };
-use egui::{Align, Id, Label, Layout, Rect, RichText, Ui, vec2};
+use egui::{Align, Id, Label, Layout, Rect, RichText, TextWrapMode, Ui, vec2};
 use gitgrs_git::{Commit, GitResult, RepoPath, Repository, Status};
 use gitgrs_settings::Activity;
 use gitgrs_worker::{Cancel, Task};
@@ -96,7 +97,7 @@ impl Shown {
                 ui.add(Label::new(&self.url).selectable(true).truncate());
                 if let Some(commit) = &self.commit {
                     let subject = &commit.message.subject;
-                    ui.add(Label::new(subject).selectable(true).truncate());
+                    copyable(ui, subject, TextWrapMode::Truncate);
                     show_id(ui, &commit.id.to_string(), env);
                 }
                 let advice = "Its files have changes. Open the submodule to commit them.";

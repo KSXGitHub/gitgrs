@@ -1,10 +1,11 @@
 use crate::{
+    bidi::copyable,
     env::{Effect, Env},
     icon::Icon,
     widget::icon_button,
 };
 use derive_more::Display;
-use egui::{Align, Frame, Label, Layout, Margin, RichText, Ui, vec2};
+use egui::{Align, Frame, Layout, Margin, RichText, TextWrapMode, Ui, vec2};
 use gitgrs_change::ChangeError;
 use gitgrs_git::MissingIdentity;
 use std::{any::Any, fmt};
@@ -148,13 +149,13 @@ impl Notice {
 
     fn show_text(&self, ui: &mut Ui) {
         ui.spacing_mut().item_spacing.y = 2.0;
-        ui.add(Label::new(RichText::new(&self.title).strong()).selectable(true));
+        copyable(
+            ui,
+            RichText::new(&self.title).strong(),
+            TextWrapMode::Extend,
+        );
         if !self.text.is_empty() {
-            ui.add(
-                Label::new(RichText::new(&self.text).small())
-                    .selectable(true)
-                    .wrap(),
-            );
+            copyable(ui, RichText::new(&self.text).small(), TextWrapMode::Wrap);
         }
     }
 }

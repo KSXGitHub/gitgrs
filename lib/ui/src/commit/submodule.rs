@@ -3,6 +3,7 @@
 pub(super) use dirty::DirtyView;
 
 use crate::{
+    bidi::copyable,
     diff::{DiffSettings, DiffView},
     env::Env,
     history::{Change, CommitTable, Contents, Loader, Seen},
@@ -12,7 +13,7 @@ use crate::{
     theme::SMALL_TEXT_SIZE,
     widget::inside,
 };
-use egui::{FontId, Id, Label, Rect, RichText, Ui, vec2};
+use egui::{FontId, Id, Label, Rect, RichText, TextWrapMode, Ui, vec2};
 use gitgrs_git::{
     CommitId, FileChange, GitError, GitResult, RepoPath, Repository, Source, WalkRequest,
 };
@@ -250,7 +251,7 @@ impl MoveView {
 
 fn show_title(ui: &mut Ui, path: &RepoPath) {
     let title = RichText::new(path.to_string()).size(TITLE_SIZE).strong();
-    ui.add(Label::new(title).selectable(true).truncate());
+    copyable(ui, title, TextWrapMode::Truncate);
 }
 
 fn show_id(ui: &mut Ui, text: &str, env: &Env<'_>) {

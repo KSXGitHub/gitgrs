@@ -1,6 +1,6 @@
+use crate::bidi::extents;
 use egui::{
-    Color32, Galley, Painter, Pos2, Rect, Shape, Stroke, epaint::text::PlacedRow, pos2,
-    text::CharIndex, vec2,
+    Color32, Galley, Painter, Pos2, Rect, Shape, Stroke, epaint::text::PlacedRow, pos2, vec2,
 };
 use gitgrs_spelling::words;
 use std::ops::Range;
@@ -106,17 +106,16 @@ impl<'output> VisibleRows<'output> {
 
     /// The parts of the rows that a word takes up, which is more than one if it is wrapped.
     fn places(&self, word: &Word) -> impl Iterator<Item = Rect> {
-        self.rows.iter().filter_map(|(start, row)| {
+        self.rows.iter().flat_map(|(start, row)| {
             let length = row.char_count_excluding_newline().0;
             let from = word.characters.start.saturating_sub(*start);
             let to = word.characters.end.saturating_sub(*start).min(length);
-            if from >= to {
-                return None;
-            }
-            let edge = |column| row.pos.x + row.x_offset(CharIndex(column));
-            let size = vec2(edge(to) - edge(from), row.height());
-            let corner = self.origin + vec2(edge(from), row.pos.y);
-            Some(Rect::from_min_size(corner, size))
+            let corner = self.origin + row.pos.to_vec2();
+            let places = extents(row, from..to).into_iter();
+            places.map(move |(left, right)| {
+                let size = vec2(right - left, row.height());
+                Rect::from_min_size(corner + vec2(left, 0.0), size)
+            })
         })
     }
 }

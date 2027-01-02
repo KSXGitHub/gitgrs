@@ -1,12 +1,13 @@
 use super::{branch::judge, job::in_form};
 use crate::{
+    bidi::{copyable, page_field},
     dialog::{Dialog, FIRST_FIELD, Form, FormDialog, Readiness, Step, text_field},
     env::{Effect, Env},
     notice::Notice,
     operation::Outcome,
     repository::Opened,
 };
-use egui::{Grid, Label, RichText, ScrollArea, TextEdit, Ui};
+use egui::{Grid, Id, RichText, ScrollArea, TextWrapMode, Ui};
 use gitgrs_change::create_tag;
 use gitgrs_git::{CommitId, GitError, Repository, Tag, TagName, TagObjectId};
 use gitgrs_text::DateFormat;
@@ -40,11 +41,12 @@ impl Form for CreateTag {
 
     fn show(&mut self, ui: &mut Ui, _: &mut Env<'_>) -> bool {
         let is_entered = text_field(ui, "Tag name", &mut self.name, *FIRST_FIELD);
-        let message = TextEdit::multiline(&mut self.message)
-            .desired_rows(5)
-            .desired_width(f32::INFINITY)
-            .hint_text("With a message the tag is an annotated one");
-        ui.add(message);
+        page_field(ui, &mut self.message, Id::unique("tag message"), |field| {
+            field
+                .desired_rows(5)
+                .desired_width(f32::INFINITY)
+                .hint_text("With a message the tag is an annotated one")
+        });
         is_entered
     }
 
@@ -100,7 +102,7 @@ impl Dialog for TagDialog {
         }
         if !self.problem.is_empty() {
             let text = RichText::new(&self.problem).color(env.theme.ink.error);
-            ui.add(Label::new(text).selectable(true).wrap());
+            copyable(ui, text, TextWrapMode::Wrap);
         }
         if let Some(tag) = &self.tag {
             show_tag(ui, tag, env);
@@ -116,7 +118,7 @@ fn show_tag(ui: &mut Ui, tag: &Tag, env: &Env<'_>) {
     Grid::new("tag").num_columns(2).show(ui, |ui| {
         let mut row = |name: &str, value: String| {
             ui.label(RichText::new(name).color(env.theme.ink.dim));
-            ui.add(Label::new(value).selectable(true));
+            copyable(ui, value, TextWrapMode::Extend);
             ui.end_row();
         };
         if let Some(tagger) = &tag.tagger {
@@ -130,7 +132,7 @@ fn show_tag(ui: &mut Ui, tag: &Tag, env: &Env<'_>) {
     });
     ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
         for text in [&tag.message.subject, &tag.message.body] {
-            ui.add(Label::new(text).selectable(true).wrap());
+            copyable(ui, text, TextWrapMode::Wrap);
         }
     });
 }

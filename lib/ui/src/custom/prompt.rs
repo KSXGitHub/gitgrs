@@ -1,5 +1,6 @@
 use super::{Run, history::Keeper};
 use crate::{
+    bidi::line_field,
     dialog::{Choice, Confirm, Dialog, FIRST_FIELD, Step, focus_once, show_named_buttons},
     env::{Effect, Env},
     icon::Icon,
@@ -7,7 +8,7 @@ use crate::{
     operation::Outcome,
     widget::put_cursor_at_end,
 };
-use egui::{Key, Label, Modifiers, Sense, TextEdit, Ui, vec2};
+use egui::{Key, Label, Modifiers, Sense, Ui, vec2};
 use gitgrs_custom_action::Level;
 use std::sync::Arc;
 
@@ -126,11 +127,11 @@ impl Dialog for InputDialog {
         };
         let prompt = run.action.input.clone();
         let label = ui.label(&prompt.label);
-        let field = TextEdit::singleline(&mut self.text)
-            .id(*FIRST_FIELD)
-            .hint_text(&prompt.placeholder)
-            .desired_width(f32::INFINITY);
-        let field = ui.add(field).labelled_by(label.id);
+        let field = line_field(ui, &mut self.text, *FIRST_FIELD, |field| {
+            let field = field.hint_text(&prompt.placeholder);
+            field.desired_width(f32::INFINITY)
+        });
+        let field = field.labelled_by(label.id);
         if field.changed() {
             self.recalled = None;
         }

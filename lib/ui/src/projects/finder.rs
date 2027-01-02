@@ -1,8 +1,9 @@
 use crate::{
+    bidi::line_field,
     env::Env,
     widget::{inside, put_cursor_at_end, typed_text},
 };
-use egui::{Id, Rect, TextEdit, Ui, vec2};
+use egui::{Id, Rect, Ui, vec2};
 use gitgrs_text::Needle;
 
 pub(super) const HEIGHT: f32 = 46.0;
@@ -78,12 +79,16 @@ impl Finder {
     pub(super) fn show(&mut self, ui: &mut Ui, rect: Rect, env: &Env<'_>) {
         ui.painter().rect_filled(rect, 0.0, env.theme.surface.pane);
         let size = vec2(WIDTH.min(rect.width() - 24.0), rect.height() - 12.0);
-        let field = TextEdit::singleline(&mut self.text)
-            .id(Self::field())
-            .hint_text("Name or path")
-            .desired_width(f32::INFINITY);
         let middle = Rect::from_center_size(rect.center(), size);
-        let field = inside(ui, middle).add(field);
+        let field = line_field(
+            &mut inside(ui, middle),
+            &mut self.text,
+            Self::field(),
+            |field| {
+                let field = field.hint_text("Name or path");
+                field.desired_width(f32::INFINITY)
+            },
+        );
         if std::mem::take(&mut self.wants_focus) {
             field.request_focus();
             put_cursor_at_end(ui, Self::field(), &self.text);

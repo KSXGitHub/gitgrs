@@ -3,6 +3,7 @@
 pub(super) use draft::prepare;
 
 use crate::{
+    bidi::copyable,
     dialog::{Choice, Confirm, Dialog, Exit, Step, show_buttons},
     diff::Summary,
     env::{Effect, Env},
@@ -17,7 +18,9 @@ use author::{AuthorField, OtherAuthor};
 use basis::Basis;
 use draft::{Draft, amendment};
 use editor::Editor;
-use egui::{Checkbox, Frame, Key, Label, Margin, Modifiers, RichText, ScrollArea, Spinner, Ui};
+use egui::{
+    Checkbox, Frame, Key, Margin, Modifiers, RichText, ScrollArea, Spinner, TextWrapMode, Ui,
+};
 use extent::Extent;
 use gitgrs_change::{CommitRequest, Committed, HookOutcome, Position, Signing, tidy_message};
 use gitgrs_git::{CommitId, Repository};
@@ -298,7 +301,7 @@ impl CommitDialog {
                 .auto_shrink([false, true]);
             area.show(ui, |ui| {
                 let text = RichText::new(text).color(theme.ink.text);
-                ui.add(Label::new(text).selectable(true).wrap());
+                copyable(ui, text, TextWrapMode::Wrap);
             });
         });
     }

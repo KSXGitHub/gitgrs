@@ -1,6 +1,7 @@
 //! Underlines the words of the message that no dictionary has.
 
 use crate::{
+    bidi::hit,
     env::Env,
     widget::{open_context_menu, take_focus_back},
 };
@@ -225,7 +226,7 @@ impl Spelling {
         if response.secondary_clicked()
             && let Some(pointer) = pointer
         {
-            let cursor = output.galley.cursor_from_pos(pointer - output.galley_pos);
+            let cursor = hit(&output.galley, pointer - output.galley_pos);
             self.ask(text, cursor.index.0, &personal, env);
         }
         if wants_menu

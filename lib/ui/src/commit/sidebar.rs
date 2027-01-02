@@ -5,6 +5,7 @@ use super::{
     menu::{Request, show_menu},
 };
 use crate::{
+    bidi::line_field,
     icon::Icon,
     keyboard::claim_keys,
     list::{Entry, List},
@@ -14,7 +15,7 @@ use crate::{
 };
 use egui::{
     Align2, Color32, FontId, Id, Key, Modifiers, Popup, Rect, Response, Role, Spinner, Stroke,
-    StrokeKind, TextEdit, Ui, WidgetInfo, pos2, vec2,
+    StrokeKind, Ui, WidgetInfo, pos2, vec2,
 };
 use gitgrs_git::ChangeKind;
 use gitgrs_viewport::Rows;
@@ -116,11 +117,10 @@ impl Sidebar {
         let mut bar = inside(ui, rect.shrink2(vec2(8.0, 8.0)));
         bar.horizontal_centered(|ui| {
             let spinner = if is_reading { 26.0 } else { 0.0 };
-            let field = TextEdit::singleline(&mut self.filter)
-                .id(*FILTER)
-                .hint_text("Filter files")
-                .desired_width(ui.available_width() - spinner);
-            let response = ui.add(field);
+            let width = ui.available_width() - spinner;
+            let response = line_field(ui, &mut self.filter, *FILTER, |field| {
+                field.hint_text("Filter files").desired_width(width)
+            });
             response.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, "Filter files"));
             if is_reading {
                 ui.add(Spinner::new().size(16.0));

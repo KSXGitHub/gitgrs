@@ -1,5 +1,6 @@
 use crate::{
     avatar,
+    bidi::{copyable, has_rtl, prose},
     diff::{DiffSettings, DiffView, show_options},
     env::{Env, WindowCommand},
     icon::Icon,
@@ -9,8 +10,10 @@ use crate::{
     widget::{bold, describe_choice, outline_focus},
 };
 use egui::{
-    Align, FontId, Label, Layout, Margin, Rect, RichText, Sense, TextStyle, TextWrapMode, Ui,
-    UiBuilder, WidgetText, vec2,
+    Align, CursorIcon, FontId, Label, Layout, Margin, Rect, RichText, Sense, TextStyle,
+    TextWrapMode, Ui, UiBuilder, WidgetText,
+    text::{LayoutJob, TextFormat},
+    vec2,
 };
 use gitgrs_git::{Commit, CommitId, FileChange, GitError, Repository, Signature};
 use gitgrs_text::DateFormat;
@@ -240,6 +243,10 @@ impl Shown {
         let subject = &self.commit.message.subject;
         let end = subject.floor_char_boundary(LONGEST_SUBJECT);
         let shown = subject.get(..end).unwrap_or(subject);
+        if has_rtl(shown) {
+            ui.horizontal_wrapped(|ui| show_reordered(ui, env, links, shown));
+            return;
+        }
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
             let mut done = 0;
@@ -313,22 +320,63 @@ impl Shown {
     }
 }
 
+/// Draw a subject whose parts are not beside each other in the order of the text, so that it has
+/// to be drawn as a whole.
+fn show_reordered(ui: &mut Ui, env: &mut Env<'_>, links: &MessageLinks, subject: &str) {
+    let plain = TextFormat::simple(TextStyle::Body.resolve(ui.style()), env.theme.ink.text);
+    let found = links.find(subject);
+    let mut job = LayoutJob::default();
+    job.wrap.max_width = ui.available_width();
+    let mut done = 0;
+    for link in &found {
+        let before = subject.get(done..link.range.start).unwrap_or_default();
+        job.append(before, 0.0, plain.clone());
+        let format = TextFormat {
+            color: links.colour(link).unwrap_or(env.theme.ink.link),
+            ..plain.clone()
+        };
+        job.append(
+            subject.get(link.range.clone()).unwrap_or_default(),
+            0.0,
+            format,
+        );
+        done = link.range.end;
+    }
+    job.append(subject.get(done..).unwrap_or_default(), 0.0, plain);
+    let (response, character) = prose(ui, job);
+    let byte = character.and_then(|character| subject.char_indices().nth(character));
+    let link = byte.and_then(|(byte, _)| {
+        let mut found = found.into_iter();
+        found.find(|link| link.range.contains(&byte))
+    });
+    let Some(link) = link else {
+        return;
+    };
+    let response = response.on_hover_cursor(CursorIcon::PointingHand);
+    if response.on_hover_text(&link.target).clicked() {
+        env.command(WindowCommand::OpenUri(link.target));
+    }
+}
+
 fn show_person(ui: &mut Ui, env: &mut Env<'_>, role: &str, person: &Signature) {
     let identity = &person.identity;
     let email = identity.email.to_string();
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
         ui.style_mut().wrap_mode = Some(TextWrapMode::Truncate);
-        let end = WidgetText::from(">").into_galley(ui, None, f32::INFINITY, TextStyle::Body);
-        ui.set_max_width(ui.available_width() - end.size().x);
-        ui.add(Label::new(format!("{role}{} <", identity.name)).selectable(true));
+        let between = WidgetText::from(" <>").into_galley(ui, None, f32::INFINITY, TextStyle::Body);
+        ui.set_max_width(ui.available_width() - between.size().x);
+        // The signs beside the address stay there, from whichever side the name is read.
+        let name = format!("{role}{}", identity.name);
+        copyable(ui, name, TextWrapMode::Truncate);
+        ui.add(Label::new(" <").extend());
         let local = email.split('@').next().unwrap_or_default();
         if DEAF.contains(&local) {
             ui.add(Label::new(&email).selectable(true));
         } else if ui.link(&email).clicked() {
             env.command(WindowCommand::OpenUri(format!("mailto:{email}")));
         }
-        ui.add(Label::new(end));
+        ui.add(Label::new(">").extend());
     });
     let format = DateFormat::try_from(env.preferences.commit.date_format.clone());
     let format = format.unwrap_or_default();

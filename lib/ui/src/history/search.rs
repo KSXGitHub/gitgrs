@@ -1,9 +1,10 @@
 use crate::{
+    bidi::line_field,
     env::Env,
     icon::Icon,
     widget::{describe, hint, icon_button, put_cursor_at_end},
 };
-use egui::{Align, Id, Key, Layout, Modifiers, RichText, TextEdit, Ui};
+use egui::{Align, Id, Key, Layout, Modifiers, RichText, Ui};
 use gitgrs_git::{GitError, Repository};
 use gitgrs_history::{CommitRow, History, Matches, SearchQuery, search};
 use gitgrs_worker::Stream;
@@ -196,11 +197,10 @@ impl Search {
         ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
             let margin = (ui.available_width() - WIDTH).max(0.0) / 2.0;
             ui.add_space(margin);
-            let field = TextEdit::singleline(&mut self.text)
-                .id(Self::field())
-                .hint_text("Subject, message, author or ID")
-                .desired_width(WIDTH - 210.0);
-            let field = ui.add(field);
+            let field = line_field(ui, &mut self.text, Self::field(), |field| {
+                let field = field.hint_text("Subject, message, author or ID");
+                field.desired_width(WIDTH - 210.0)
+            });
             describe(&field, "Search");
             if self.wants_focus {
                 field.request_focus();

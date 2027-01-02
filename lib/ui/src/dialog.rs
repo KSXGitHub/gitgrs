@@ -4,9 +4,12 @@ pub(crate) use form::{FIRST_FIELD, Form, FormDialog, Readiness, SECRET_FIELD, te
 pub(crate) use name_draft::NameDraft;
 pub(crate) use question::Question;
 
-use crate::{env::Env, notice::Notice, widget::accent_button};
+use crate::{
+    bidi::copyable,
+    {env::Env, notice::Notice, widget::accent_button},
+};
 use egui::{
-    Align, Context, Frame, Id, Label, Layout, Margin, Modal, RichText, Ui,
+    Align, Context, Frame, Id, Layout, Margin, Modal, RichText, TextWrapMode, Ui,
     text_edit::TextEditState, vec2,
 };
 
@@ -150,6 +153,6 @@ pub(crate) fn show_close_button(ui: &mut Ui) -> bool {
 /// Say in a dialog what went wrong.
 pub(crate) fn show_problem(ui: &mut Ui, env: &mut Env<'_>, notice: &Notice) {
     let text = RichText::new(notice.to_string()).color(env.theme.ink.error);
-    ui.add(Label::new(text).selectable(true).wrap());
+    copyable(ui, text, TextWrapMode::Wrap);
     notice.show_remedy(ui, env);
 }

@@ -18,6 +18,7 @@ mod action;
 mod app;
 mod author;
 mod avatar;
+mod bidi;
 mod commit;
 mod credentials;
 mod custom;

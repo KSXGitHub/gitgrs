@@ -1,4 +1,5 @@
 use crate::{
+    bidi::line_field,
     dialog::{FIRST_FIELD, Form, FormDialog, Readiness, text_field},
     directory::DirectoryDialog,
     env::{Effect, Env},
@@ -6,7 +7,7 @@ use crate::{
     operation::{self, Outcome},
     repository::now,
 };
-use egui::{Align, Id, Label, Layout, RichText, TextEdit, Ui};
+use egui::{Align, Id, Label, Layout, RichText, Ui};
 use gitgrs_remote::{
     CloneOptions, CloneReport, RemoteError, RemoteUrl, Session, clone as clone_repository,
     target_directory_name,
@@ -91,10 +92,11 @@ impl Form for CloneForm {
                 if ui.button("Browse…").clicked() {
                     self.browse(env);
                 }
-                let field = TextEdit::singleline(&mut self.folder)
-                    .id(Id::unique("clone folder"))
-                    .desired_width(f32::INFINITY);
-                ui.add(field).labelled_by(label.id);
+                let id = Id::unique("clone folder");
+                let field = line_field(ui, &mut self.folder, id, |field| {
+                    field.desired_width(f32::INFINITY)
+                });
+                field.labelled_by(label.id);
             })
         });
         ui.checkbox(

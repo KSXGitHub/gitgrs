@@ -1,5 +1,6 @@
 use crate::{
     author, avatar,
+    bidi::Reordering,
     credentials::{Questions, credentials},
     dialog::{self, Dialog, Exit},
     env::{Effect, Env, WindowCommand, WindowInfo},
@@ -159,6 +160,7 @@ impl App {
         let waker = Waker::new(move || waker.request_repaint());
         let theme = Theme::dark();
         theme.apply(context, false);
+        context.add_plugin(Reordering::default());
         if let Ok(avatars) = Avatars::of_user() {
             avatar::find_in(context, avatars);
         }

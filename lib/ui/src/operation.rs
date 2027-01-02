@@ -1,4 +1,5 @@
 use crate::{
+    bidi::copyable,
     env::{Effect, Env},
     icon::Icon,
     notice::Notice,
@@ -6,7 +7,7 @@ use crate::{
 };
 use egui::{
     Align, Align2, Area, Context, Frame, Id, Label, Layout, Margin, Order, ProgressBar, RichText,
-    Sense, Spinner, Ui, vec2,
+    Sense, Spinner, TextWrapMode, Ui, vec2,
 };
 use gitgrs_worker::{Cancel, JobFailure, Progress, Task};
 
@@ -242,7 +243,7 @@ impl Operation {
         ui.add(Label::new(RichText::new(title).strong()).wrap());
         if !text.is_empty() {
             let text = RichText::new(text).size(SMALL_TEXT_SIZE);
-            ui.add(Label::new(text).selectable(true).wrap());
+            copyable(ui, text, TextWrapMode::Wrap);
         }
         if let State::Running(task) = &self.state
             && let Some(fraction) = task.progress().fraction()

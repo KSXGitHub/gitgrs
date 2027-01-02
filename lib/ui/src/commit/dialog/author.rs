@@ -1,11 +1,13 @@
 use crate::{
-    avatar, date,
+    avatar,
+    bidi::copyable,
+    date,
     dialog::{NameDraft, text_field},
     env::Env,
     repository::now,
     theme::SMALL_TEXT_SIZE,
 };
-use egui::{Id, Label, RichText, Ui};
+use egui::{Id, RichText, TextWrapMode, Ui};
 use gitgrs_git::{Identity, Signature, Timestamp};
 
 const AVATAR: f32 = 50.0;
@@ -107,7 +109,7 @@ impl AuthorField {
     fn show_details(&mut self, ui: &mut Ui, identity: &Identity, env: &Env<'_>) {
         ui.spacing_mut().item_spacing.y = 4.0;
         ui.horizontal(|ui| {
-            ui.add(Label::new(identity.to_string()).selectable(true).truncate());
+            copyable(ui, identity.to_string(), TextWrapMode::Truncate);
             if !self.is_open && ui.link("Change author").clicked() {
                 self.is_open = true;
             }

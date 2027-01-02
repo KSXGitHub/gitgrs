@@ -1,12 +1,14 @@
 use super::{
     Grid, RowStyle,
     cells::{Column, byte_at, column_of, end_column},
-    grid::Colouring,
+    grid::{Colouring, Content},
     measures::Part,
+    order::Order,
 };
-use crate::theme::Theme;
+use crate::{bidi::Base, theme::Theme};
 use egui::{Align2, Color32, FontId, Painter, Rect, Stroke, pos2, vec2};
 use gitgrs_highlight::Span;
+use gitgrs_settings::TabWidth;
 use std::{borrow::Cow, ops::Range};
 
 /// A line on screen: a row, or a part of one that is broken up.
@@ -16,14 +18,20 @@ pub(super) struct Line<'text> {
     pub(super) start: usize,
     /// Whether the row ends with it.
     is_last: bool,
+    /// Where its cells are, if that is not the order of the text.
+    pub(super) order: Option<Order>,
 }
 
 impl<'text> Line<'text> {
-    pub(super) fn new(row: &'text str, part: &Part) -> Option<Self> {
+    pub(super) fn new(row: &'text str, part: &Part, tab: TabWidth, base: Base) -> Option<Self> {
+        let text = part.of(row)?;
+        let start = part.bytes.as_ref()?.start;
+        let bytes = start..start.saturating_add(text.len());
         Some(Self {
-            text: part.of(row)?,
-            start: part.bytes.as_ref()?.start,
+            text,
+            start,
             is_last: part.is_last(),
+            order: Order::new(row, bytes, tab, base),
         })
     }
 }
@@ -80,16 +88,22 @@ impl Sheet<'_> {
         self.grid.paint(
             &self.painter,
             origin,
-            line.text,
+            Content {
+                text: line.text,
+                order: line.order.as_ref(),
+            },
             self.shown_columns(),
             colouring,
         );
         if !style.underlined.is_empty() {
             let shown = self.shown_bytes(line);
             let underlined = style.underlined.iter();
+            let is_shown = |part: &&Range<usize>| {
+                let is_near = part.start < shown.end && part.end > shown.start;
+                is_near || line.order.is_some()
+            };
             underlined
-                .filter(|part| part.start < shown.end)
-                .filter(|part| part.end > shown.start)
+                .filter(is_shown)
                 .for_each(|part| self.underline(top, line, part, style.ink));
         }
         if let Some(remark) = style.remark.as_ref().filter(|_| line.is_last) {
@@ -121,17 +135,34 @@ impl Sheet<'_> {
 
     /// Put a colour behind some bytes of the row.
     fn mark(&self, top: f32, line: &Line<'_>, bytes: &Range<usize>, colour: Color32) {
-        let part = self.place_of(top, line, bytes);
-        self.painter.rect_filled(part, 0.0, colour);
+        for part in self.places_of(top, line, bytes) {
+            self.painter.rect_filled(part, 0.0, colour);
+        }
     }
 
     fn underline(&self, top: f32, line: &Line<'_>, bytes: &Range<usize>, colour: Color32) {
-        let part = self.place_of(top, line, bytes);
-        if part.width() > 0.0 {
+        let parts = self.places_of(top, line, bytes).into_iter();
+        for part in parts.filter(|part| part.width() > 0.0) {
             let stroke = Stroke::new(1.0, colour.gamma_multiply(0.7));
             self.painter
                 .hline(part.x_range(), part.bottom() - 2.0, stroke);
         }
+    }
+
+    /// Where some bytes of the row are in a line. They are not beside each other if some of
+    /// them are read from right to left and others are not.
+    fn places_of(&self, top: f32, line: &Line<'_>, bytes: &Range<usize>) -> Vec<Rect> {
+        let Some(order) = &line.order else {
+            return vec![self.place_of(top, line, bytes)];
+        };
+        let within = |byte: usize| byte.saturating_sub(line.start).min(line.text.len());
+        let columns = order.columns_of(&(within(bytes.start)..within(bytes.end)));
+        let places = columns.into_iter().map(|columns| {
+            let left = self.left + self.grid.left_of(columns.start);
+            let right = self.left + self.grid.left_of(columns.end);
+            Rect::from_min_max(pos2(left, top), pos2(right, top + self.grid.cell.y))
+        });
+        places.collect()
     }
 
     /// Where some bytes of the row are in a line.

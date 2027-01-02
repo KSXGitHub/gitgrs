@@ -1,4 +1,5 @@
 use crate::{
+    bidi::{Aid, lay_out},
     dialog::focus_once,
     env::Env,
     text::Grid,
@@ -149,13 +150,14 @@ impl Editor {
         let mut last_job = self.last_job.take();
         let mut layouter = |ui: &Ui, text: &dyn TextBuffer, width: f32| {
             let job = look.job(text.as_str(), width, &mut last_job);
-            ui.fonts_mut(|fonts| fonts.layout_job(job))
+            lay_out(ui, job)
         };
         let has_focus = ui.memory(|memory| memory.has_focus(*FIELD));
         if has_focus {
             self.indent(ui);
         }
         let wants_menu = has_focus && is_menu_wanted(ui);
+        let aid = Aid::new(&self.text);
         let area = ScrollArea::vertical()
             .id_salt("message")
             .max_height(height)
@@ -169,7 +171,7 @@ impl Editor {
                 .desired_rows(1)
                 .min_size(vec2(0.0, height))
                 .layouter(&mut layouter);
-            let output = field.show(ui);
+            let output = Aid::show(aid, ui, *FIELD, field);
             if env.preferences.commit.show_markup {
                 self.paint_subject(ui, &output);
                 paint_margin(ui, &output, &grid, env);

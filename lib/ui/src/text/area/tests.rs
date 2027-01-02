@@ -33,6 +33,24 @@ fn a_dragged_over_text_can_be_copied() {
     assert_eq!(stage.copied.as_deref(), Some("two\nthree"));
 }
 
+/// The text is copied in the order in which it is read.
+#[test]
+fn what_is_dragged_over_is_copied_whatever_its_direction() {
+    let line = "ab שלום עולם";
+    let fixture = fixture(line);
+    let mut stage = opened(&fixture, "file.txt", "ab ");
+    // The first of the two words is at the right, five letters from the other one.
+    let (first, second) = (stage.find("שלום"), stage.find("עולם"));
+    let letter = (first.right() - second.right()) / 5.0;
+    let place = |column: f32| pos2(first.right() - column * letter, first.center().y);
+    stage.drag(place(0.1), place(3.9));
+    stage.send(Event::Copy);
+    assert_eq!(stage.copied.take().as_deref(), Some("שלום"));
+    stage.drag(place(11.9), place(-9.0));
+    stage.send(Event::Copy);
+    assert_eq!(stage.copied.as_deref(), Some(line));
+}
+
 #[test]
 fn a_second_click_selects_a_word_and_a_third_a_line() {
     let fixture = fixture("one two\nthree four\n");

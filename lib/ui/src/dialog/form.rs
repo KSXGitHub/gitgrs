@@ -1,5 +1,6 @@
 use super::{Choice, Confirm, Dialog, Step, focus_once, show_buttons, show_problem};
 use crate::{
+    bidi::line_field,
     env::{Effect, Env},
     notice::Notice,
     operation::Outcome,
@@ -156,10 +157,8 @@ impl<Fields: Form> Dialog for FormDialog<Fields> {
 /// it.
 pub(crate) fn text_field(ui: &mut Ui, label: &str, text: &mut String, id: Id) -> bool {
     let label = ui.label(label);
-    let field = TextEdit::singleline(text)
-        .id(id)
-        .desired_width(f32::INFINITY);
-    let response = ui.add(field).labelled_by(label.id);
+    let response = line_field(ui, text, id, |field| field.desired_width(f32::INFINITY));
+    let response = response.labelled_by(label.id);
     let is_pointed_at = ui.input(|input| input.pointer.any_down() || input.pointer.any_released());
     if response.gained_focus() && !is_pointed_at {
         // What is typed takes the place of what was filled in.

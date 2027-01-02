@@ -1,5 +1,5 @@
 use super::{AreaStyle, Grid, RowIndex, RowStyle, TextRows, decode};
-use crate::{repository::links::MessageLinks, syntax::Syntax, theme::Theme};
+use crate::{bidi::Base, repository::links::MessageLinks, syntax::Syntax, theme::Theme};
 use egui::{Align2, Painter, Rect, Stroke, pos2};
 use gitgrs_diff::{Line, Text};
 use gitgrs_highlight::{Colour, Span};
@@ -44,6 +44,10 @@ impl ProseStyle<'_> {
 }
 
 impl AreaStyle for ProseStyle<'_> {
+    fn base(&self) -> Base {
+        Base::FirstLetter
+    }
+
     fn row(&self, row: RowIndex) -> RowStyle<'_> {
         let span = |length: usize, colour: egui::Color32| {
             let [red, green, blue, _] = colour.to_array();

@@ -17,6 +17,7 @@ mod cells;
 mod grid;
 mod legible;
 mod measures;
+mod order;
 mod plain;
 mod row_index;
 mod selection;

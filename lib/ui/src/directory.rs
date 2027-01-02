@@ -2,6 +2,7 @@
 //! dialog for it.
 
 use crate::{
+    bidi::line_field,
     dialog::{Choice, Confirm, Dialog, FIRST_FIELD, Step, focus_once, show_buttons},
     env::{Effect, Env},
     icon::Icon,
@@ -11,7 +12,7 @@ use crate::{
     theme::{SMALL_TEXT_SIZE, TEXT_SIZE},
     widget::{icon_button, inside, line, paint_remark, put_cursor_at_end},
 };
-use egui::{FontId, Id, Key, Modifiers, Rect, RichText, Sense, StrokeKind, TextEdit, Ui, vec2};
+use egui::{FontId, Id, Key, Modifiers, Rect, RichText, Sense, StrokeKind, Ui, vec2};
 use file::{NewFile, Obstacle};
 use gitgrs_viewport::Rows;
 use listing::{Entry, Listing};
@@ -136,11 +137,9 @@ impl DirectoryDialog {
             });
             let home = ui.button("Home").clicked();
             let mut text = self.place.text().to_owned();
-            let field = TextEdit::singleline(&mut text)
-                .id(*FIRST_FIELD)
-                .lock_focus(keeps_tab)
-                .desired_width(f32::INFINITY);
-            let field = ui.add(field);
+            let field = line_field(ui, &mut text, *FIRST_FIELD, |field| {
+                field.lock_focus(keeps_tab).desired_width(f32::INFINITY)
+            });
             if field.changed() {
                 self.place.edit(text, env.user);
                 self.scroll = Scroll::default();
