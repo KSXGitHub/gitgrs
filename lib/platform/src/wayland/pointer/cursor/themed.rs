@@ -18,6 +18,9 @@ use wayland_client::{
     },
 };
 
+#[cfg(test)]
+mod tests;
+
 /// Marks the surface of the pointer, whose monitors and scale are those of the window.
 struct PointerSurface;
 

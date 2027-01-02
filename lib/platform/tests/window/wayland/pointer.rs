@@ -1,5 +1,8 @@
 use super::{
-    compositor::{Behaviour, Compositor, State},
+    compositor::{
+        Behaviour, Compositor, State,
+        seat::{Devices, KEY_A},
+    },
     open, open_with, start,
 };
 use crate::probe::{Beginning, TestWindow};
@@ -9,7 +12,13 @@ use pretty_assertions::assert_eq;
 use std::fs::{create_dir_all, write};
 use tempfile::{TempDir, tempdir};
 use wayland_protocols::wp::cursor_shape::v1::server::wp_cursor_shape_device_v1::Shape;
-use wayland_server::protocol::wl_pointer::{Axis, AxisSource, ButtonState, WlPointer};
+use wayland_server::{
+    Resource,
+    protocol::{
+        wl_keyboard::KeyState,
+        wl_pointer::{Axis, AxisSource, ButtonState, WlPointer},
+    },
+};
 
 fn button(button: PointerButton, pressed: bool, pos: Pos2) -> Event {
     Event::PointerButton {
@@ -261,6 +270,147 @@ fn the_drawn_pointer_goes_with_the_device() {
     compositor.act(|state| state.devices.unplug());
     compositor.wait_for("no pointer", |state| {
         (state.surfaces.len() == 1).then_some(())
+    });
+    window.close();
+}
+
+#[test]
+fn a_motion_arrives() {
+    let compositor = start();
+    let window = open(&compositor);
+    compositor.act(|state| {
+        state.point(30.0, 40.0);
+        let pointer = state.devices.pointer.as_ref().unwrap();
+        pointer.motion(0, 35.0, 45.0);
+        pointer.frame();
+        state.stop_pointing();
+    });
+    let events = window.events_until("the end", |event| *event == Event::PointerGone);
+    let moved = [pos2(30.0, 40.0), pos2(35.0, 45.0)].map(Event::PointerMoved);
+    assert_eq!(events, [&moved[..], &[Event::PointerGone]].concat());
+    window.close();
+}
+
+/// Scroll with a pointer of an old version, and return the first thing that the app is told.
+fn scrolled_with_version(
+    version: u32,
+    scroll: impl Fn(&WlPointer),
+) -> Option<(MouseWheelUnit, Vec2)> {
+    let compositor = start();
+    let window = open(&compositor);
+    compositor.act(|state| {
+        state.unplug_seat();
+        state.plug_old_seat(version);
+    });
+    compositor.wait_for("old pointer", |state| state.devices.pointer.clone());
+    compositor.act(|state| {
+        let serial = state.next_serial();
+        let surface = state.window().surface.clone();
+        let pointer = state.devices.pointer.as_ref().unwrap();
+        pointer.enter(serial, &surface, 30.0, 40.0);
+        scroll(pointer);
+    });
+    let events = window.events_until("the wheel", |event| {
+        matches!(event, Event::MouseWheel { .. })
+    });
+    window.close();
+    events.into_iter().find_map(|event| match event {
+        Event::MouseWheel { unit, delta, .. } => Some((unit, delta)),
+        _ => None,
+    })
+}
+
+/// Before version 5 of the protocol, nothing says which events belong together.
+#[test]
+fn an_old_pointer_scrolls_without_frames() {
+    let scrolled = scrolled_with_version(4, |pointer| {
+        pointer.axis(0, Axis::VerticalScroll, 3.0);
+    });
+    assert_eq!(scrolled, Some((MouseWheelUnit::Point, vec2(0.0, -3.0))));
+    let scrolled = scrolled_with_version(5, |pointer| {
+        pointer.axis(0, Axis::VerticalScroll, 15.0);
+        pointer.axis_discrete(Axis::VerticalScroll, 1);
+        pointer.frame();
+    });
+    assert_eq!(scrolled, Some((MouseWheelUnit::Line, vec2(0.0, -1.0))));
+}
+
+#[test]
+fn nothing_is_asked_of_the_pointer_outside_the_window() {
+    let compositor = start();
+    let window = open(&compositor);
+    window.without_field();
+    let serial = compositor.act(|state| state.point(30.0, 40.0));
+    wait_for_cursor(&compositor, (serial, Some(Shape::Default)));
+    compositor.act(|state| {
+        state.stop_pointing();
+        state.devices.cursor = None;
+    });
+    window.order(|ui, _| ui.ctx().set_cursor_icon(CursorIcon::Help));
+    window.settle();
+    assert_eq!(compositor.act(|state| state.devices.cursor), None);
+    window.close();
+}
+
+/// A finger that is down stays so until the window is told otherwise.
+#[test]
+fn devices_that_are_pulled_out_are_given_back() {
+    let compositor = start();
+    let window = open(&compositor);
+    compositor.act(|state| {
+        state.touch(1, 30.0, 40.0);
+        state.devices.unplug();
+    });
+    let events = window.events_until("the end", |event| *event == Event::PointerGone);
+    let released = button(PointerButton::Primary, false, pos2(30.0, 40.0));
+    assert!(events.contains(&released), "{events:?}");
+    compositor.wait_for("return of the devices", |state| {
+        let Devices { pointer, touch, .. } = &state.devices;
+        let is_pointer_gone = !pointer.as_ref()?.is_alive();
+        (is_pointer_gone && !touch.as_ref()?.is_alive()).then_some(())
+    });
+    window.close();
+}
+
+/// The compositor says it again when the user plugs in a second keyboard, for example.
+#[test]
+fn devices_that_stay_are_not_asked_for_again() {
+    let compositor = start();
+    let window = open(&compositor);
+    let devices = |state: &mut State| {
+        let Devices {
+            pointer,
+            keyboard,
+            touch,
+            ..
+        } = &state.devices;
+        (pointer.clone(), keyboard.clone(), touch.clone())
+    };
+    let before = compositor.act(devices);
+    compositor.act(|state| state.devices.tell_capabilities());
+    window.settle();
+    assert!(compositor.act(devices) == before);
+    compositor.act(|state| {
+        state.key(KEY_A, KeyState::Pressed);
+        state.key(KEY_A, KeyState::Released);
+    });
+    window.wait_for("the letter", |report| report.text == "a");
+    window.close();
+}
+
+#[test]
+fn the_devices_stay_when_a_monitor_goes() {
+    let compositor = start();
+    let window = open(&compositor);
+    compositor.act(State::unplug_output);
+    compositor.wait_for("return of the monitor", |state| {
+        let mut outputs = state.devices.plugged.outputs.iter();
+        (!outputs.any(Resource::is_alive)).then_some(())
+    });
+    window.settle();
+    compositor.act(|state| {
+        let seats = &state.devices.seats;
+        assert!(seats.len() == 1 && seats[0].is_alive());
     });
     window.close();
 }

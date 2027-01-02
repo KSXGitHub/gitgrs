@@ -91,8 +91,13 @@ impl Devices {
     /// Take the devices away.
     pub(crate) fn unplug(&mut self) {
         self.has_any = false;
-        let none = self.capabilities();
-        self.seats.iter().for_each(|seat| seat.capabilities(none));
+        self.tell_capabilities();
+    }
+
+    /// Say which devices there are.
+    pub(crate) fn tell_capabilities(&self) {
+        let all = self.capabilities();
+        self.seats.iter().for_each(|seat| seat.capabilities(all));
     }
 
     fn pointer(&self) -> &WlPointer {
@@ -124,6 +129,11 @@ impl State {
         let size = u32::try_from(keymap.len() + 1).unwrap();
         let keyboard = self.devices.keyboard();
         keyboard.keymap(KeymapFormat::XkbV1, file.as_fd(), size);
+    }
+
+    /// Plug the devices of a user in, as a compositor of an older version has them.
+    pub(crate) fn plug_old_seat(&self, version: u32) {
+        self.handle.create_global::<Self, WlSeat, _>(version, ());
     }
 
     /// Give the window the focus, or take it away.
