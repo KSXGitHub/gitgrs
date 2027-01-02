@@ -1,11 +1,15 @@
 //! A window on a Wayland compositor that the tests play themselves.
 
+mod clipboard;
 mod compositor;
+mod desktop;
+mod ime;
 mod keyboard;
 mod picture;
 mod pointer;
 mod scale;
 mod toplevel;
+mod touch;
 mod trouble;
 
 use super::{

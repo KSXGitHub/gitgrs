@@ -8,9 +8,11 @@ use crate::{
     options::WindowOptions,
     scale::Scale,
     window::ResizeEdge,
-    window_system::{InputEvent, WindowEvent, WindowSystem},
+    window_system::{HANDOVER_PATIENCE, InputEvent, WindowEvent, WindowSystem, time_until},
 };
+use activation::Beneficiary;
 use buffers::Buffers;
+use clipboard::Clipboard;
 use egui::{CursorIcon, Pos2, Rect, Vec2};
 use gitgrs_raster::{Canvas, PixelRect, PixelSize};
 use globals::Globals;
@@ -21,7 +23,7 @@ use pace::{FrameCallback, Pace};
 use seat::Seat;
 use std::{
     collections::VecDeque,
-    path::Path,
+    path::{Path, PathBuf},
     time::{Duration, Instant},
 };
 use surface::Surface;
@@ -31,8 +33,12 @@ use wayland_client::{
     protocol::wl_registry::{self, WlRegistry},
 };
 
+mod activation;
 mod buffers;
+mod clipboard;
+mod export;
 mod globals;
+mod icon;
 mod keyboard;
 mod link;
 mod outputs;
@@ -42,6 +48,8 @@ mod scale;
 mod seat;
 mod serial;
 mod surface;
+mod text_input;
+mod touch;
 
 pub(crate) struct WaylandWindow {
     link: Link,
@@ -57,14 +65,33 @@ struct State {
     pace: Pace,
     outputs: Outputs,
     seat: Seat,
-    is_focused: bool,
+    clipboard: Clipboard,
+    status: Status,
     /// What the event loop has not been told yet.
     events: VecDeque<WindowEvent>,
 }
 
+struct Status {
+    /// What other threads and other windows reach this one by.
+    handle: WindowHandle,
+    /// Where the compositor is.
+    socket: PathBuf,
+    is_focused: bool,
+    /// Whether the compositor has seen everything that the window asked for before it closed.
+    is_goodbye_heard: bool,
+    /// What the desktop portal calls the window. Empty if it has no name.
+    portal_name: String,
+    /// What lets the window come to the front once it has a picture.
+    activation_token: Option<String>,
+}
+
 impl WaylandWindow {
     /// Create the window, which appears with its first picture.
-    pub(crate) fn new(socket: &Path, options: &WindowOptions) -> Result<Self, PlatformError> {
+    pub(crate) fn new(
+        socket: &Path,
+        options: &WindowOptions,
+        handle: WindowHandle,
+    ) -> Result<Self, PlatformError> {
         let (mut link, list) = Link::connect(socket)?;
         let queue = link.queue().handle();
         let globals = Globals::bind(&list, &queue)?;
@@ -77,10 +104,19 @@ impl WaylandWindow {
             pace: Pace::default(),
             outputs: Outputs::default(),
             seat: Seat::default(),
-            is_focused: false,
+            clipboard: Clipboard::new(options.clipboard_patience),
+            status: Status {
+                handle,
+                socket: socket.to_owned(),
+                is_focused: false,
+                is_goodbye_heard: false,
+                portal_name: String::new(),
+                activation_token: options.environment.activation_token.clone(),
+            },
             events: VecDeque::new(),
         };
         state.add_globals(&list);
+        state.export();
         // Most compositors name the size right away, and the first picture has it then.
         link.round_trip(&mut state)?;
         Ok(Self { link, state })
@@ -105,7 +141,7 @@ impl State {
         let name = GlobalName(name);
         match interface.as_str() {
             "wl_output" => self.outputs.add(registry, name, version, &self.queue),
-            "wl_seat" => self.seat.add(registry, name, version, &self.queue),
+            "wl_seat" => self.add_seat(registry, name, version),
             _ => {}
         }
     }
@@ -149,6 +185,9 @@ impl State {
             self.pace.handed_over(Instant::now());
         }
         self.surface.commit();
+        if let Some(token) = self.status.activation_token.take() {
+            self.activate(token);
+        }
     }
 
     /// Queue what happens by itself when time passes.
@@ -167,6 +206,15 @@ impl State {
         if let Some(pointer) = &mut self.seat.pointer {
             pointer.taken();
         }
+        if let Some(touch) = &mut self.seat.touch {
+            touch.taken();
+        }
+    }
+}
+
+impl Drop for State {
+    fn drop(&mut self) {
+        self.forget_focus();
     }
 }
 
@@ -197,7 +245,7 @@ impl WindowSystem for WaylandWindow {
     }
 
     fn portal_name(&self) -> String {
-        String::new()
+        self.state.status.portal_name.clone()
     }
 
     /// The window appears with its first picture.
@@ -205,14 +253,27 @@ impl WindowSystem for WaylandWindow {
         Ok(())
     }
 
+    /// A program that keeps what is copied may still be reading it.
     fn close(&mut self) -> Result<(), PlatformError> {
         self.state.surface.destroy();
-        self.link.finish()
+        self.link.say_goodbye();
+        let deadline = Instant::now().checked_add(HANDOVER_PATIENCE);
+        while !self.state.status.is_goodbye_heard || self.state.clipboard.is_sending() {
+            let Some(patience) = deadline.map(time_until).filter(|left| !left.is_zero()) else {
+                break;
+            };
+            let transfers = self.state.clipboard.sources();
+            self.link.wait(None, transfers, Some(patience))?;
+            self.link.receive(&mut self.state)?;
+            self.state.clipboard.advance();
+        }
+        Ok(())
     }
 
     fn next_event(&mut self) -> Result<Option<WindowEvent>, PlatformError> {
         if self.state.events.is_empty() {
             self.link.receive(&mut self.state)?;
+            self.state.advance_transfers();
         }
         // A key that has gone up meanwhile does not repeat.
         if self.state.events.is_empty() {
@@ -226,16 +287,19 @@ impl WindowSystem for WaylandWindow {
         news: &WindowHandle,
         timeout: Option<Duration>,
     ) -> Result<(), PlatformError> {
-        self.link.wait(news, timeout)
+        let transfers = self.state.clipboard.sources();
+        self.link.wait(Some(news), transfers, timeout)
     }
 
     fn deadline(&self) -> Option<Instant> {
         let keyboard = self.state.seat.keyboard.as_ref();
         let repeat = keyboard.and_then(Keyboard::deadline);
-        repeat.into_iter().chain(self.state.pace.deadline()).min()
+        let others = [self.state.pace.deadline(), self.state.clipboard.deadline()];
+        repeat.into_iter().chain(others.into_iter().flatten()).min()
     }
 
-    fn give_up_stalled(&mut self, _: Instant) -> Result<(), PlatformError> {
+    fn give_up_stalled(&mut self, now: Instant) -> Result<(), PlatformError> {
+        self.state.clipboard.give_up_stalled(now);
         Ok(())
     }
 
@@ -308,7 +372,16 @@ impl WindowSystem for WaylandWindow {
     }
 
     fn raise(&mut self) -> Result<(), PlatformError> {
+        self.state.raise();
         Ok(())
+    }
+
+    fn lend_focus(&mut self, window: WindowHandle) {
+        self.state.ask_for_token(Beneficiary::Other(window));
+    }
+
+    fn activate(&mut self, token: String) {
+        self.state.activate(token);
     }
 
     fn show_cursor(&mut self, icon: CursorIcon) -> Result<(), PlatformError> {
@@ -318,16 +391,40 @@ impl WindowSystem for WaylandWindow {
         Ok(())
     }
 
-    fn set_text_cursor(&mut self, _: Option<Rect>, _: Scale) {}
+    fn set_text_cursor(&mut self, cursor: Option<Rect>, scale: Scale) {
+        let surface_scale = self.state.surface.scale();
+        let cursor = cursor.map(|cursor| surface_scale.logical_rect(cursor, scale));
+        if let Some(text_input) = &mut self.state.seat.text_input {
+            text_input.set_cursor(cursor);
+        }
+    }
 
-    fn interrupt_composition(&mut self) {}
+    fn interrupt_composition(&mut self) {
+        if let Some(text_input) = &mut self.state.seat.text_input {
+            text_input.interrupt();
+        }
+    }
 
-    fn offer(&mut self, _: Selection, _: String) -> Result<(), PlatformError> {
+    fn offer(&mut self, selection: Selection, text: String) -> Result<(), PlatformError> {
+        let State {
+            queue,
+            globals,
+            seat,
+            clipboard,
+            ..
+        } = &mut self.state;
+        clipboard.offer(
+            selection,
+            text,
+            seat.last_input(),
+            &globals.clipboards,
+            queue,
+        );
         Ok(())
     }
 
-    fn ask(&mut self, _: Paste) -> Result<Option<Pasted>, PlatformError> {
-        Ok(None)
+    fn ask(&mut self, paste: Paste) -> Result<Option<Pasted>, PlatformError> {
+        Ok(self.state.clipboard.ask(paste))
     }
 }
 

@@ -1,9 +1,6 @@
-use super::{
-    Clipboard, MOST_TRANSFERS, Offer, PART_BYTES, hidden_window, outgoing::Outgoing,
-    target::TextTarget,
-};
+use super::{Clipboard, Offer, PART_BYTES, hidden_window, outgoing::Outgoing};
 use crate::{
-    clipboard::{Paste, Selection},
+    clipboard::{MOST_TRANSFERS, Paste, Selection, TextTarget},
     options::Environment,
     x11::display::Display,
 };

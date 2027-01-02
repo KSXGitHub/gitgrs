@@ -1,6 +1,17 @@
 //! What the clipboards of every window system have in common.
 
+pub(crate) use target::TextTarget;
+
 use egui::Pos2;
+
+mod target;
+
+/// How many texts are on their way at once in each direction. Without a limit, a program
+/// that asks again and again and takes no answer uses up the memory.
+pub(crate) const MOST_TRANSFERS: usize = 32;
+
+/// The longest text that is pasted. Nobody means to paste a longer one into a field.
+pub(crate) const MOST_BYTES: usize = 64 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Selection {

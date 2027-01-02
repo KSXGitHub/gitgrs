@@ -1,4 +1,4 @@
-use super::State;
+use super::{State, clipboard::Managers};
 use crate::error::PlatformError;
 use wayland_client::{
     Dispatch, Proxy, QueueHandle,
@@ -9,11 +9,15 @@ use wayland_protocols::{
     wp::{
         cursor_shape::v1::client::wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
         fractional_scale::v1::client::wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1,
+        text_input::zv3::client::zwp_text_input_manager_v3::ZwpTextInputManagerV3,
         viewporter::client::wp_viewporter::WpViewporter,
     },
     xdg::{
+        activation::v1::client::xdg_activation_v1::XdgActivationV1,
         decoration::zv1::client::zxdg_decoration_manager_v1::ZxdgDecorationManagerV1,
+        foreign::zv2::client::zxdg_exporter_v2::ZxdgExporterV2,
         shell::client::xdg_wm_base::XdgWmBase,
+        toplevel_icon::v1::client::xdg_toplevel_icon_manager_v1::XdgToplevelIconManagerV1,
     },
 };
 
@@ -26,6 +30,16 @@ pub(super) struct Globals {
     pub(super) scaling: Option<Scaling>,
     pub(super) decorations: Option<ZxdgDecorationManagerV1>,
     pub(super) cursors: Option<WpCursorShapeManagerV1>,
+    pub(super) clipboards: Managers,
+    pub(super) text_inputs: Option<ZwpTextInputManagerV3>,
+    pub(super) desktop: Desktop,
+}
+
+/// How a window takes part in the desktop.
+pub(super) struct Desktop {
+    pub(super) activation: Option<XdgActivationV1>,
+    pub(super) exporter: Option<ZxdgExporterV2>,
+    pub(super) icons: Option<XdgToplevelIconManagerV1>,
 }
 
 /// The two protocols that a scale such as 1.25 takes.
@@ -53,6 +67,16 @@ impl Globals {
             }),
             decorations: optional(list, queue),
             cursors: optional(list, queue),
+            clipboards: Managers {
+                clipboard: list.bind(queue, 1..=3, ()).ok(),
+                primary: optional(list, queue),
+            },
+            text_inputs: optional(list, queue),
+            desktop: Desktop {
+                activation: optional(list, queue),
+                exporter: optional(list, queue),
+                icons: optional(list, queue),
+            },
         })
     }
 }

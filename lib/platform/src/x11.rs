@@ -11,7 +11,7 @@ use crate::{
     scale::Scale,
     units::pixel_size,
     window::ResizeEdge,
-    window_system::{InputEvent, WindowEvent, WindowSystem, sleep, time_until},
+    window_system::{HANDOVER_PATIENCE, InputEvent, WindowEvent, WindowSystem, sleep, time_until},
 };
 use clipboard::Clipboard;
 use cursor::Cursors;
@@ -46,9 +46,6 @@ mod presenter;
 mod scroll;
 mod surface;
 mod xsettings;
-
-/// How long a closing window waits for the clipboard manager to take the copied text.
-const HANDOVER_PATIENCE: Duration = Duration::from_secs(1);
 
 pub(crate) struct X11Window<'display> {
     display: &'display Display,

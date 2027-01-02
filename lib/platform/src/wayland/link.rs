@@ -1,26 +1,26 @@
 //! The connection to the compositor.
 
 use super::State;
-use crate::{
-    error::PlatformError,
-    handle::WindowHandle,
-    window_system::{sleep, time_until},
-};
+use crate::{error::PlatformError, handle::WindowHandle, window_system::sleep};
 use rustix::event::{PollFd, PollFlags};
 use std::{
     io::ErrorKind,
-    os::{fd::AsFd, unix::net::UnixStream},
+    os::{
+        fd::{AsFd, BorrowedFd},
+        unix::net::UnixStream,
+    },
     path::Path,
-    time::{Duration, Instant},
+    time::Duration,
 };
 use wayland_client::{
-    Connection, DispatchError, EventQueue,
+    Connection, Dispatch, DispatchError, EventQueue, QueueHandle,
     backend::{WaylandError, protocol::ProtocolError},
     globals::{GlobalError, GlobalList, registry_queue_init},
+    protocol::wl_callback::{self, WlCallback},
 };
 
-/// How long a window that closes waits for the compositor to take its last requests.
-const PATIENCE: Duration = Duration::from_secs(1);
+/// Marks the callback that answers a window that closes.
+struct Goodbye;
 
 pub(super) struct Link {
     connection: Connection,
@@ -69,6 +69,12 @@ impl Link {
         Ok(())
     }
 
+    /// Ask the compositor to answer once it has seen everything so far.
+    pub(super) fn say_goodbye(&self) {
+        let display = self.connection.display();
+        display.sync(&self.queue.handle(), Goodbye);
+    }
+
     /// Send the requests. Returns whether some are left, because the compositor is slow.
     fn flush(&self) -> Result<bool, PlatformError> {
         match self.connection.flush() {
@@ -78,10 +84,12 @@ impl Link {
         }
     }
 
-    /// Send the requests, and sleep until there are events or news, or until the time is up.
-    pub(super) fn wait(
-        &self,
-        news: &WindowHandle,
+    /// Send the requests, and sleep until there are events or news, until one of the others
+    /// has something, or until the time is up.
+    pub(super) fn wait<'source>(
+        &'source self,
+        news: Option<&'source WindowHandle>,
+        others: impl Iterator<Item = (BorrowedFd<'source>, PollFlags)>,
         timeout: Option<Duration>,
     ) -> Result<(), PlatformError> {
         let wanted = match self.flush()? {
@@ -89,25 +97,14 @@ impl Link {
             false => PollFlags::IN,
         };
         let descriptor = self.connection.as_fd();
-        let mut sources = [
-            PollFd::new(&descriptor, wanted),
-            PollFd::new(news, PollFlags::IN),
-        ];
+        let own = [(descriptor, wanted)].into_iter();
+        let news = news.map(|news| (news.as_fd(), PollFlags::IN));
+        let mut sources: Vec<_> = own
+            .chain(news)
+            .chain(others)
+            .map(|(descriptor, wanted)| PollFd::from_borrowed_fd(descriptor, wanted))
+            .collect();
         sleep(&mut sources, timeout).map_err(PlatformError::Wait)
-    }
-
-    /// Send the last requests.
-    pub(super) fn finish(&self) -> Result<(), PlatformError> {
-        let deadline = Instant::now().checked_add(PATIENCE);
-        while self.flush()? {
-            let Some(patience) = deadline.map(time_until).filter(|left| !left.is_zero()) else {
-                break;
-            };
-            let descriptor = self.connection.as_fd();
-            let mut source = [PollFd::new(&descriptor, PollFlags::OUT)];
-            sleep(&mut source, Some(patience)).map_err(PlatformError::Wait)?;
-        }
-        Ok(())
     }
 }
 
@@ -132,5 +129,20 @@ fn lost(error: WaylandError) -> PlatformError {
             interface: object_interface,
             reason: message,
         },
+    }
+}
+
+impl Dispatch<WlCallback, Goodbye> for State {
+    fn event(
+        state: &mut Self,
+        _: &WlCallback,
+        event: wl_callback::Event,
+        _: &Goodbye,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let wl_callback::Event::Done { .. } = event {
+            state.status.is_goodbye_heard = true;
+        }
     }
 }

@@ -5,9 +5,9 @@
 //! <https://x.org/releases/current/doc/xorg-docs/icccm/icccm.html#Peer_to_Peer_Communication_by_Means_of_Selections>
 
 use crate::{
-    clipboard::{Paste, Pasted, Selection},
+    clipboard::{MOST_TRANSFERS, Paste, Pasted, Selection, TextTarget},
     error::PlatformError,
-    x11::display::{Display, unless_lost},
+    x11::display::{Atoms, Display, unless_lost},
 };
 use incoming::Incoming;
 use outgoing::Outgoing;
@@ -16,7 +16,6 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
-use target::TextTarget;
 use x11rb::{
     COPY_DEPTH_FROM_PARENT, COPY_FROM_PARENT, CURRENT_TIME, NONE,
     connection::{Connection, RequestConnection},
@@ -33,14 +32,9 @@ use x11rb::{
 
 mod incoming;
 mod outgoing;
-mod target;
 
 #[cfg(test)]
 mod tests;
-
-/// How many texts are on their way at once in each direction. Without a limit, a program
-/// that asks again and again and takes no answer uses up the memory.
-const MOST_TRANSFERS: usize = 32;
 
 /// The most bytes of a text that go into one property.
 const PART_BYTES: usize = 256 * 1024;
@@ -317,7 +311,7 @@ impl<'display> Clipboard<'display> {
                 atoms.MULTIPLE,
                 atoms.SAVE_TARGETS,
             ];
-            let texts = TextTarget::BEST_FIRST.map(|target| target.atom(atoms));
+            let texts = TextTarget::BEST_FIRST.map(|target| atom_of(target, atoms));
             return set_numbers(AtomEnum::ATOM, &[&special[..], &texts].concat());
         }
         if target == atoms.TIMESTAMP {
@@ -328,7 +322,7 @@ impl<'display> Clipboard<'display> {
         }
         let text = TextTarget::BEST_FIRST
             .into_iter()
-            .find(|text| text.atom(atoms) == target)
+            .find(|text| atom_of(*text, atoms) == target)
             .map(|text| offer.bytes(text));
         match text {
             Some(bytes) => self.send(request.requestor, property, target, bytes),
@@ -375,7 +369,7 @@ impl<'display> Clipboard<'display> {
         if !has_text || manager.is_none_or(|reply| reply.owner == NONE) {
             return Ok(());
         }
-        let texts = TextTarget::BEST_FIRST.map(|target| target.atom(atoms));
+        let texts = TextTarget::BEST_FIRST.map(|target| atom_of(target, atoms));
         connection.change_property32(
             PropMode::REPLACE,
             self.window,
@@ -427,4 +421,13 @@ fn part_bytes(display: &Display) -> usize {
         .maximum_request_bytes()
         .saturating_sub(REQUEST_HEADER_BYTES)
         .clamp(1, PART_BYTES)
+}
+
+fn atom_of(target: TextTarget, atoms: &Atoms) -> Atom {
+    match target {
+        TextTarget::Utf8String => atoms.UTF8_STRING,
+        TextTarget::PlainTextUtf8 => atoms.PLAIN_TEXT_UTF8,
+        TextTarget::PlainText => atoms.PLAIN_TEXT,
+        TextTarget::Latin1 => AtomEnum::STRING.into(),
+    }
 }

@@ -1,4 +1,4 @@
-use super::State;
+use super::{State, serial::Serial};
 use crate::{
     keyboard::{KeyState, modifiers},
     window_system::InputEvent,
@@ -109,6 +109,48 @@ impl Keyboard {
     }
 }
 
+impl Keyboard {
+    /// Take an event that is about no key. Returns what it means to the event loop.
+    fn take(&mut self, event: wl_keyboard::Event) -> Option<InputEvent> {
+        match event {
+            wl_keyboard::Event::Keymap {
+                format: WEnum::Value(KeymapFormat::XkbV1),
+                fd,
+                size,
+            } => return self.read_layouts(fd, size),
+            wl_keyboard::Event::Modifiers {
+                mods_depressed,
+                mods_latched,
+                mods_locked,
+                group,
+                ..
+            } => {
+                let held = [mods_depressed, mods_latched, mods_locked].map(ModifierMask);
+                return Some(self.hold(held, group));
+            }
+            wl_keyboard::Event::Enter { .. } => self.focus_changed(true),
+            wl_keyboard::Event::Leave { .. } => self.focus_changed(false),
+            wl_keyboard::Event::RepeatInfo { rate, delay } => self.repeat.set_rhythm(rate, delay),
+            _ => {}
+        }
+        None
+    }
+}
+
+impl State {
+    fn key_changed(&mut self, serial: Serial, key: u32, key_state: wl_keyboard::KeyState) {
+        if key_state == wl_keyboard::KeyState::Pressed {
+            self.seat.note_key(serial);
+            if let Some(text_input) = &mut self.seat.text_input {
+                text_input.key_pressed();
+            }
+        }
+        let keyboard = self.seat.keyboard.as_mut();
+        let input = keyboard.and_then(|keyboard| keyboard.key_changed(key, key_state));
+        input.into_iter().for_each(|event| self.push_input(event));
+    }
+}
+
 impl Dispatch<WlKeyboard, ()> for State {
     fn event(
         state: &mut Self,
@@ -118,44 +160,17 @@ impl Dispatch<WlKeyboard, ()> for State {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        let Some(keyboard) = &mut state.seat.keyboard else {
-            return;
-        };
-        let input = match event {
-            wl_keyboard::Event::Keymap {
-                format: WEnum::Value(KeymapFormat::XkbV1),
-                fd,
-                size,
-            } => keyboard.read_layouts(fd, size),
-            wl_keyboard::Event::Enter { .. } => {
-                keyboard.focus_changed(true);
-                None
-            }
-            wl_keyboard::Event::Leave { .. } => {
-                keyboard.focus_changed(false);
-                None
-            }
-            wl_keyboard::Event::Key {
-                key,
-                state: WEnum::Value(key_state),
-                ..
-            } => keyboard.key_changed(key, key_state),
-            wl_keyboard::Event::Modifiers {
-                mods_depressed,
-                mods_latched,
-                mods_locked,
-                group,
-                ..
-            } => {
-                let held = [mods_depressed, mods_latched, mods_locked].map(ModifierMask);
-                Some(keyboard.hold(held, group))
-            }
-            wl_keyboard::Event::RepeatInfo { rate, delay } => {
-                keyboard.repeat.set_rhythm(rate, delay);
-                None
-            }
-            _ => None,
-        };
+        if let wl_keyboard::Event::Key {
+            serial,
+            key,
+            state: WEnum::Value(key_state),
+            ..
+        } = event
+        {
+            return state.key_changed(Serial(serial), key, key_state);
+        }
+        let keyboard = state.seat.keyboard.as_mut();
+        let input = keyboard.and_then(|keyboard| keyboard.take(event));
         input.into_iter().for_each(|event| state.push_input(event));
         state.update_focus();
     }

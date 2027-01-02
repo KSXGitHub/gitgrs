@@ -70,7 +70,7 @@ impl Pointer {
 }
 
 impl State {
-    fn pointer_moved(&mut self, left: f64, top: f64) {
+    pub(super) fn pointer_moved(&mut self, left: f64, top: f64) {
         let position = self.surface.scale().pixel_position(left, top);
         self.push_input(InputEvent::PointerMoved(position));
     }

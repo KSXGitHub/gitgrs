@@ -11,13 +11,14 @@ use wayland_server::{
         wl_keyboard::{self, KeyState, KeymapFormat, WlKeyboard},
         wl_pointer::{self, ButtonState, WlPointer},
         wl_seat::{Capability, WlSeat},
+        wl_touch::{self, WlTouch},
     },
 };
 
 /// An English and a Russian layout, in which a few keys are enough.
 pub(crate) const KEYMAP: &str = r#"
 xkb_keymap {
-  xkb_keycodes { <LFSH> = 50; <AC01> = 38; <AB03> = 54; <RTRN> = 36; };
+  xkb_keycodes { <LFSH> = 50; <AC01> = 38; <AB03> = 54; <AB04> = 55; <RTRN> = 36; };
   xkb_types {
     type "ONE_LEVEL" { modifiers = none; };
     type "ALPHABETIC" { modifiers = Shift+Lock; map[Shift] = 2; map[Lock] = 2; };
@@ -26,6 +27,7 @@ xkb_keymap {
   xkb_symbols {
     key <LFSH> { repeat = No, [ Shift_L ] };
     key <RTRN> { [ Return ] };
+    key <AB04> { [ v, V ] };
     key <AC01> { repeat = Yes, type = "ALPHABETIC",
       symbols[Group1] = [ a, A ], symbols[Group2] = [ Cyrillic_ef, Cyrillic_EF ] };
     key <AB03> { repeat = Yes, type = "ALPHABETIC",
@@ -37,12 +39,18 @@ xkb_keymap {
 /// The keys by the codes that the protocol uses.
 pub(crate) const KEY_A: u32 = 30;
 pub(crate) const KEY_C: u32 = 46;
+pub(crate) const KEY_V: u32 = 47;
 pub(crate) const KEY_SHIFT: u32 = 42;
+
+/// The modifiers by the numbers that the protocol uses.
+pub(crate) const SHIFT: u32 = 1;
+pub(crate) const CONTROL: u32 = 4;
 
 pub(crate) struct Devices {
     pub(crate) seats: Vec<WlSeat>,
     pub(crate) pointer: Option<WlPointer>,
     pub(crate) keyboard: Option<WlKeyboard>,
+    pub(crate) touch: Option<WlTouch>,
     /// What the window wants the pointer to look like, with the serial that it named.
     pub(crate) cursor: Option<(u32, Option<Shape>)>,
     pub(crate) keymap: Vec<u8>,
@@ -57,6 +65,7 @@ impl Default for Devices {
             seats: Vec::new(),
             pointer: None,
             keyboard: None,
+            touch: None,
             cursor: None,
             keymap: KEYMAP.into(),
             rhythm: (0, 0),
@@ -68,7 +77,7 @@ impl Default for Devices {
 impl Devices {
     pub(crate) fn capabilities(&self) -> Capability {
         match self.has_any {
-            true => Capability::Pointer | Capability::Keyboard,
+            true => Capability::Pointer | Capability::Keyboard | Capability::Touch,
             false => Capability::empty(),
         }
     }
@@ -122,9 +131,20 @@ impl State {
         }
     }
 
-    pub(crate) fn key(&mut self, key: u32, state: KeyState) {
+    /// Returns the serial of the change.
+    pub(crate) fn key(&mut self, key: u32, state: KeyState) -> u32 {
         let serial = self.next_serial();
         self.devices.keyboard().key(serial, 0, key, state);
+        serial
+    }
+
+    /// Press a key with Control held down. Returns the serial of the press.
+    pub(crate) fn press_shortcut(&mut self, key: u32) -> u32 {
+        self.hold(CONTROL, 0);
+        let serial = self.key(key, KeyState::Pressed);
+        self.key(key, KeyState::Released);
+        self.hold(0, 0);
+        serial
     }
 
     pub(crate) fn hold(&mut self, modifiers: u32, layout: u32) {
@@ -151,6 +171,16 @@ impl State {
         pointer.frame();
     }
 
+    /// Put a finger on the window. Returns the serial of that.
+    pub(crate) fn touch(&mut self, finger: i32, left: f64, top: f64) -> u32 {
+        let serial = self.next_serial();
+        let surface = self.window().surface.clone();
+        let touch = self.devices.touch.as_ref().unwrap();
+        touch.down(serial, 0, &surface, finger, left, top);
+        touch.frame();
+        serial
+    }
+
     /// Press or release a button by its code. Returns the serial of that.
     pub(crate) fn button(&mut self, button: u32, state: ButtonState) -> u32 {
         let serial = self.next_serial();
@@ -158,6 +188,19 @@ impl State {
         pointer.button(serial, 0, button, state);
         pointer.frame();
         serial
+    }
+}
+
+impl Dispatch<WlTouch, ()> for State {
+    fn request(
+        _: &mut Self,
+        _: &Client,
+        _: &WlTouch,
+        _: wl_touch::Request,
+        (): &(),
+        _: &DisplayHandle,
+        _: &mut DataInit<'_, Self>,
+    ) {
     }
 }
 

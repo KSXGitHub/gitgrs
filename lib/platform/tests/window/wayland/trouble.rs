@@ -40,12 +40,18 @@ fn a_compositor_that_lacks_what_a_window_needs_is_named() {
 fn a_window_does_without_what_it_can_do_without() {
     let compositor = Compositor::start(Behaviour {
         missing: vec![
+            "wl_data_device_manager",
             "wl_output",
             "wl_seat",
             "wp_cursor_shape_manager_v1",
             "wp_fractional_scale_manager_v1",
             "wp_viewporter",
+            "xdg_activation_v1",
+            "xdg_toplevel_icon_manager_v1",
+            "zwp_primary_selection_device_manager_v1",
+            "zwp_text_input_manager_v3",
             "zxdg_decoration_manager_v1",
+            "zxdg_exporter_v2",
         ],
         ..Behaviour::default()
     });
@@ -54,6 +60,8 @@ fn a_window_does_without_what_it_can_do_without() {
         compositor.options("Bare"),
         Beginning::default(),
     );
+    window.handle.raise();
+    window.settle();
     window.close();
 }
 

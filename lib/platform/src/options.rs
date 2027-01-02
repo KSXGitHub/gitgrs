@@ -79,6 +79,9 @@ pub struct Environment {
     pub scale: Option<Scale>,
     /// `DBUS_SESSION_BUS_ADDRESS`: where the desktop portal is found.
     pub session_bus: Option<String>,
+    /// `XDG_ACTIVATION_TOKEN`: lets the window come to the front, from the program that
+    /// started this one.
+    pub activation_token: Option<String>,
     /// Use Wayland where the desktop offers X11 as well.
     pub prefers_wayland: bool,
 }
@@ -101,6 +104,7 @@ impl Environment {
                 .and_then(Result::ok),
             session_bus: variable("DBUS_SESSION_BUS_ADDRESS")
                 .or_else(|| Some(format!("unix:path={}/bus", runtime_directory?))),
+            activation_token: variable("XDG_ACTIVATION_TOKEN"),
             prefers_wayland: false,
         }
     }

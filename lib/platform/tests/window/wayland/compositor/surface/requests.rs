@@ -149,10 +149,14 @@ impl State {
         surface: &WlSurface,
         _: Init<'_, '_>,
     ) {
+        let known = self.surface_of(surface);
         if let xdg_toplevel::Request::Destroy = request {
+            let decoration = known.description.decoration_object.as_ref();
+            if decoration.is_some_and(Resource::is_alive) {
+                self.fault("a window that ends before its decoration");
+            }
             return;
         }
-        let known = self.surface_of(surface);
         let description = &mut known.description;
         let wish = match request {
             xdg_toplevel::Request::SetTitle { title } => return description.title = title,
@@ -212,7 +216,6 @@ impl State {
         }
     }
 
-    #[expect(clippy::unused_self, reason = "the others need it")]
     fn decorations_asked(
         &mut self,
         request: zxdg_decoration_manager_v1::Request,
@@ -221,7 +224,9 @@ impl State {
     ) {
         if let zxdg_decoration_manager_v1::Request::GetToplevelDecoration { id, toplevel } = request
         {
-            init.init(id, toplevel.data::<WlSurface>().unwrap().clone());
+            let surface = toplevel.data::<WlSurface>().unwrap();
+            let decoration = init.init(id, surface.clone());
+            self.surface_of(surface).description.decoration_object = Some(decoration);
         }
     }
 

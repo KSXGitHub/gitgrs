@@ -103,7 +103,8 @@ impl Dispatch<WlShmPool, Pool> for State {
                 if offset + stride * height > room {
                     state.fault("a picture that is larger than its memory");
                 }
-                if format != WEnum::Value(Format::Xrgb8888) {
+                let formats = [Format::Argb8888, Format::Xrgb8888];
+                if !formats.map(WEnum::Value).contains(&format) {
                     state.fault("a picture in a format that not every compositor knows");
                 }
                 let side = |length: i32| usize::try_from(length).unwrap();

@@ -2,7 +2,7 @@ use crate::{
     scale::Scale,
     units::{LONGEST_SIDE, PixelPosition},
 };
-use egui::{Pos2, Vec2};
+use egui::{Pos2, Rect, Vec2};
 use gitgrs_raster::PixelSize;
 
 #[cfg(test)]
@@ -27,6 +27,13 @@ pub(super) struct LogicalSize {
 pub(super) struct LogicalPosition {
     pub(super) left: i32,
     pub(super) top: i32,
+}
+
+/// A part of a window, in the unit of length of the compositor.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct LogicalRect {
+    pub(super) position: LogicalPosition,
+    pub(super) size: LogicalSize,
 }
 
 impl SurfaceScale {
@@ -98,6 +105,13 @@ impl SurfaceScale {
         LogicalSize {
             width: side(points.x),
             height: side(points.y),
+        }
+    }
+
+    pub(super) fn logical_rect(self, points: Rect, scale: Scale) -> LogicalRect {
+        LogicalRect {
+            position: self.logical_position(points.min, scale),
+            size: self.logical_size(points.size(), scale),
         }
     }
 

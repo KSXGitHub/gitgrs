@@ -3,14 +3,20 @@
 //! It composes the areas that a window calls damaged and no others, and notes as a fault what
 //! a real compositor would end the connection for.
 
+pub(super) mod desktop;
+pub(super) mod memory;
 pub(super) mod seat;
+pub(super) mod selection;
 pub(super) mod surface;
+pub(super) mod text_input;
 
 use crate::observer::eventually;
+use desktop::Desktop;
 use gitgrs_platform::{Environment, WindowOptions};
 use memory::Attached;
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use seat::Devices;
+use selection::Selections;
 use std::{
     net::Shutdown,
     os::unix::net::UnixStream,
@@ -24,13 +30,13 @@ use std::{
 };
 use surface::TestSurface;
 use tempfile::{TempDir, tempdir};
+use text_input::InputMethod;
 use wayland_server::{
     Display, DisplayHandle, ListeningSocket,
     backend::{ClientData, ClientId, DisconnectReason},
 };
 
 mod globals;
-mod memory;
 
 /// What the compositor can do and does by itself.
 #[derive(Clone, Debug)]
@@ -65,6 +71,9 @@ pub(super) struct State {
     pub(super) behaviour: Behaviour,
     pub(super) surfaces: Vec<TestSurface>,
     pub(super) devices: Devices,
+    pub(super) selections: Selections,
+    pub(super) input_method: InputMethod,
+    pub(super) desktop: Desktop,
     /// The connections, to end them.
     streams: Vec<UnixStream>,
     serial: u32,
@@ -123,6 +132,9 @@ impl Compositor {
             behaviour,
             surfaces: Vec::new(),
             devices: Devices::default(),
+            selections: Selections::default(),
+            input_method: InputMethod::default(),
+            desktop: Desktop::default(),
             streams: Vec::new(),
             serial: 0,
             faults: Vec::new(),

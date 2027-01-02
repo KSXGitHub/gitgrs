@@ -19,6 +19,7 @@ fn every_variable_is_read() {
         ("GITGRS_SCALE", "1.25"),
         ("DBUS_SESSION_BUS_ADDRESS", "unix:abstract=bus"),
         ("XDG_RUNTIME_DIR", "/run/user/1000"),
+        ("XDG_ACTIVATION_TOKEN", "token"),
     ]);
     let expected = Environment {
         display: Some(":1".to_owned()),
@@ -26,6 +27,7 @@ fn every_variable_is_read() {
         input_method: Some("ibus".to_owned()),
         scale: Scale::new(1.25),
         session_bus: Some("unix:abstract=bus".to_owned()),
+        activation_token: Some("token".to_owned()),
         prefers_wayland: false,
     };
     assert_eq!(environment, expected);

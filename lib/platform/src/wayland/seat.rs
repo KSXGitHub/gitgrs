@@ -6,6 +6,8 @@ use super::{
     outputs::GlobalName,
     pointer::{Cursor, Pointer},
     serial::Serial,
+    text_input::TextInput,
+    touch::Touch,
 };
 use crate::window_system::{InputEvent, WindowEvent};
 use wayland_client::{
@@ -25,22 +27,15 @@ pub(super) struct Seat {
     seat: Option<(GlobalName, WlSeat)>,
     pub(super) pointer: Option<Pointer>,
     pub(super) keyboard: Option<Keyboard>,
+    pub(super) touch: Option<Touch>,
+    pub(super) text_input: Option<TextInput>,
     /// The last press of a button, which lets the compositor take over a drag.
     last_press: Option<Serial>,
+    /// The last press of a button or a key, which lets the window copy a text.
+    last_input: Option<Serial>,
 }
 
 impl Seat {
-    pub(super) fn add(
-        &mut self,
-        registry: &WlRegistry,
-        name: GlobalName,
-        version: u32,
-        queue: &QueueHandle<State>,
-    ) {
-        self.seat
-            .get_or_insert_with(|| (name, registry.bind(name.0, version.min(VERSION), queue, ())));
-    }
-
     pub(super) fn is(&self, name: GlobalName) -> bool {
         self.seat.as_ref().is_some_and(|(seat, _)| *seat == name)
     }
@@ -53,14 +48,48 @@ impl Seat {
 
     pub(super) fn note_press(&mut self, serial: Serial) {
         self.last_press = Some(serial);
+        self.last_input = Some(serial);
+    }
+
+    pub(super) fn note_key(&mut self, serial: Serial) {
+        self.last_input = Some(serial);
+    }
+
+    /// What a request needs that the user caused. `None` before they did anything.
+    pub(super) fn cause(&self) -> Option<(&WlSeat, Serial)> {
+        let (_, seat) = self.seat.as_ref()?;
+        Some((seat, self.last_input?))
+    }
+
+    /// The last thing that the user did in the window.
+    pub(super) fn last_input(&self) -> Option<Serial> {
+        self.last_input
     }
 }
 
 impl State {
+    /// Take the devices of a user, unless there is one already.
+    pub(super) fn add_seat(&mut self, registry: &WlRegistry, name: GlobalName, version: u32) {
+        if self.seat.seat.is_some() {
+            return;
+        }
+        let seat = registry.bind(name.0, version.min(VERSION), &self.queue, ());
+        let [clipboard, primary] = self.globals.clipboards.devices(&seat, &self.queue);
+        self.clipboard.set_devices(clipboard, primary);
+        let text_inputs = self.globals.text_inputs.as_ref();
+        self.seat.text_input = text_inputs
+            .map(|manager| manager.get_text_input(&seat, &self.queue, ()))
+            .map(TextInput::new);
+        self.seat.seat = Some((name, seat));
+    }
+
     /// Forget the devices of a user who is gone.
     pub(super) fn remove_seat(&mut self) {
         self.remove_pointer();
         self.remove_keyboard();
+        self.remove_touch();
+        self.clipboard.set_devices(None, None);
+        self.seat.text_input.iter().for_each(TextInput::destroy);
         if let Some((_, seat)) = std::mem::take(&mut self.seat).seat
             && seat.version() >= 5
         {
@@ -72,6 +101,13 @@ impl State {
         if let Some(mut pointer) = self.seat.pointer.take() {
             self.events.extend(pointer.leave().map(WindowEvent::Input));
             pointer.release();
+        }
+    }
+
+    fn remove_touch(&mut self) {
+        if let Some(mut touch) = self.seat.touch.take() {
+            self.events.extend(touch.lift().map(WindowEvent::Input));
+            touch.release();
         }
     }
 
@@ -93,8 +129,11 @@ impl State {
             Some(keyboard) => keyboard.is_focused(),
             None => self.surface.states().is_active,
         };
-        if is_focused != self.is_focused {
-            self.is_focused = is_focused;
+        if is_focused != self.status.is_focused {
+            self.status.is_focused = is_focused;
+            if is_focused {
+                self.note_focus();
+            }
             self.events.push_back(WindowEvent::FocusChanged(is_focused));
         }
     }
@@ -131,6 +170,13 @@ impl Dispatch<WlSeat, ()> for State {
             }
             true => {}
             false => state.remove_keyboard(),
+        }
+        match capabilities.contains(Capability::Touch) {
+            true if state.seat.touch.is_none() => {
+                state.seat.touch = Some(Touch::new(seat.get_touch(queue, ())));
+            }
+            true => {}
+            false => state.remove_touch(),
         }
     }
 }

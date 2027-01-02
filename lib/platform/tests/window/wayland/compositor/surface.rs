@@ -6,7 +6,7 @@ use std::mem::take;
 use wayland_protocols::{
     wp::fractional_scale::v1::server::wp_fractional_scale_v1::WpFractionalScaleV1,
     xdg::{
-        decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode,
+        decoration::zv1::server::zxdg_toplevel_decoration_v1::{Mode, ZxdgToplevelDecorationV1},
         shell::server::{
             xdg_surface::XdgSurface,
             xdg_toplevel::{ResizeEdge, State as ToplevelState, XdgToplevel},
@@ -57,6 +57,8 @@ pub(crate) struct Description {
     pub(crate) app_id: String,
     pub(crate) min_size: (i32, i32),
     pub(crate) decoration: Option<Mode>,
+    /// What the mode was set on.
+    decoration_object: Option<ZxdgToplevelDecorationV1>,
     pub(crate) buffer_scale: i32,
     /// The size that the picture is shown at.
     pub(crate) destination: Option<(i32, i32)>,

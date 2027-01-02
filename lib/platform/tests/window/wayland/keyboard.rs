@@ -1,7 +1,7 @@
 use super::{
     compositor::{
         Compositor,
-        seat::{KEY_A, KEY_C, KEY_SHIFT},
+        seat::{CONTROL, KEY_A, KEY_C, KEY_SHIFT, SHIFT},
     },
     open, start,
 };
@@ -11,8 +11,6 @@ use pretty_assertions::assert_eq;
 use std::time::Duration;
 use wayland_server::protocol::wl_keyboard::KeyState;
 
-const SHIFT: u32 = 1;
-const CONTROL: u32 = 4;
 const RUSSIAN: u32 = 1;
 
 fn type_key(compositor: &Compositor, key: u32) {

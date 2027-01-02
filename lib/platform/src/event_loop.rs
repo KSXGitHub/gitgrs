@@ -41,12 +41,13 @@ where
     Application: App,
     Failure: From<PlatformError>,
 {
-    match connect(&options)? {
+    let handle = WindowHandle::new().map_err(PlatformError::Wait)?;
+    match connect(&options, &handle)? {
         Connected::X11(display) => {
             let mut window = X11Window::new(&display, &options)?;
-            show(&mut window, options, create)
+            show(&mut window, options, handle, create)
         }
-        Connected::Wayland(mut window) => show(&mut *window, options, create),
+        Connected::Wayland(mut window) => show(&mut *window, options, handle, create),
     }
 }
 
@@ -58,14 +59,14 @@ enum Connected {
 
 /// Connect to the first window system that can be reached. An error is that of the one that
 /// comes first.
-fn connect(options: &WindowOptions) -> Result<Connected, PlatformError> {
+fn connect(options: &WindowOptions, handle: &WindowHandle) -> Result<Connected, PlatformError> {
     let mut first_failure = None;
     for offer in offers(&options.environment) {
         let connected = match offer {
             Offer::X11 => Display::connect(&options.environment)
                 .map(Box::new)
                 .map(Connected::X11),
-            Offer::Wayland(socket) => WaylandWindow::new(socket, options)
+            Offer::Wayland(socket) => WaylandWindow::new(socket, options, handle.clone())
                 .map(Box::new)
                 .map(Connected::Wayland),
         };
@@ -80,13 +81,13 @@ fn connect(options: &WindowOptions) -> Result<Connected, PlatformError> {
 fn show<Application, Failure>(
     window: &mut dyn WindowSystem,
     options: WindowOptions,
+    handle: WindowHandle,
     create: impl FnOnce(&Context, &WindowHandle) -> Result<Application, Failure>,
 ) -> Result<(), Failure>
 where
     Application: App,
     Failure: From<PlatformError>,
 {
-    let handle = WindowHandle::new().map_err(PlatformError::Wait)?;
     let context = Context::default();
     handle.serve_repaint_requests(&context);
     load_compose_file_in_background();
@@ -196,6 +197,12 @@ impl<'window> EventLoop<'window> {
         }
         if news.is_raised {
             self.system.raise()?;
+        }
+        for window in news.token_requests {
+            self.system.lend_focus(window);
+        }
+        if let Some(token) = news.activation_token {
+            self.system.activate(token);
         }
         if news.has_new_fonts {
             // egui forgets which characters no font was found for.

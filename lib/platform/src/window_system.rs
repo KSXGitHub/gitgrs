@@ -24,6 +24,9 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// How long a closing window waits for another program to take the copied text.
+pub(crate) const HANDOVER_PATIENCE: Duration = Duration::from_secs(1);
+
 /// What a whole step of the wheel scrolls when a touchpad or a wheel makes it in parts.
 const POINTS_PER_STEP: f32 = 40.0;
 
@@ -153,6 +156,16 @@ pub(crate) trait WindowSystem {
 
     /// Bring the window to the front and give it the focus.
     fn raise(&mut self) -> Result<(), PlatformError>;
+
+    /// Help another window of this program to come to the front, if it takes that.
+    fn lend_focus(&mut self, window: WindowHandle) {
+        let _ = window;
+    }
+
+    /// Come to the front with what another window or program has lent, if it takes that.
+    fn activate(&mut self, token: String) {
+        let _ = token;
+    }
 
     fn show_cursor(&mut self, icon: CursorIcon) -> Result<(), PlatformError>;
 

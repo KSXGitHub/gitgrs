@@ -3,17 +3,23 @@ use wayland_protocols::{
     wp::{
         cursor_shape::v1::server::wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
         fractional_scale::v1::server::wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1,
+        primary_selection::zv1::server::zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1,
+        text_input::zv3::server::zwp_text_input_manager_v3::ZwpTextInputManagerV3,
         viewporter::server::wp_viewporter::WpViewporter,
     },
     xdg::{
+        activation::v1::server::xdg_activation_v1::XdgActivationV1,
         decoration::zv1::server::zxdg_decoration_manager_v1::ZxdgDecorationManagerV1,
+        foreign::zv2::server::zxdg_exporter_v2::ZxdgExporterV2,
         shell::server::xdg_wm_base::XdgWmBase,
+        toplevel_icon::v1::server::xdg_toplevel_icon_manager_v1::XdgToplevelIconManagerV1,
     },
 };
 use wayland_server::{
     Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource,
     protocol::{
         wl_compositor::WlCompositor,
+        wl_data_device_manager::WlDataDeviceManager,
         wl_output::{self, Mode, WlOutput},
         wl_seat::{self, WlSeat},
         wl_shm::{Format, WlShm},
@@ -42,6 +48,12 @@ pub(super) fn offer(display: &DisplayHandle, behaviour: &Behaviour) {
     offer_one::<WpViewporter>(display, behaviour, 1);
     offer_one::<ZxdgDecorationManagerV1>(display, behaviour, 1);
     offer_one::<WpCursorShapeManagerV1>(display, behaviour, 1);
+    offer_one::<WlDataDeviceManager>(display, behaviour, 3);
+    offer_one::<ZwpPrimarySelectionDeviceManagerV1>(display, behaviour, 1);
+    offer_one::<ZwpTextInputManagerV3>(display, behaviour, 1);
+    offer_one::<XdgActivationV1>(display, behaviour, 1);
+    offer_one::<ZxdgExporterV2>(display, behaviour, 1);
+    offer_one::<XdgToplevelIconManagerV1>(display, behaviour, 1);
 }
 
 /// Binds an interface that says nothing at first.
@@ -64,11 +76,17 @@ macro_rules! bind_quietly {
 
 bind_quietly!(
     WlCompositor,
+    WlDataDeviceManager,
     WpCursorShapeManagerV1,
     WpFractionalScaleManagerV1,
     WpViewporter,
+    XdgActivationV1,
+    XdgToplevelIconManagerV1,
     XdgWmBase,
+    ZwpPrimarySelectionDeviceManagerV1,
+    ZwpTextInputManagerV3,
     ZxdgDecorationManagerV1,
+    ZxdgExporterV2,
 );
 
 impl GlobalDispatch<WlShm, ()> for State {
@@ -141,6 +159,7 @@ impl Dispatch<WlSeat, ()> for State {
         match request {
             wl_seat::Request::GetPointer { id } => state.add_pointer(init.init(id, ())),
             wl_seat::Request::GetKeyboard { id } => state.add_keyboard(init.init(id, ())),
+            wl_seat::Request::GetTouch { id } => state.devices.touch = Some(init.init(id, ())),
             _ => {}
         }
     }

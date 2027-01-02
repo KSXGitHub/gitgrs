@@ -1,6 +1,6 @@
-use super::target::TextTarget;
+use super::atom_of;
 use crate::{
-    clipboard::Paste,
+    clipboard::{MOST_BYTES, Paste, TextTarget},
     x11::display::{Display, unless_lost},
 };
 use std::time::Instant;
@@ -14,9 +14,6 @@ use x11rb::{
         },
     },
 };
-
-/// The longest text that is pasted. Nobody means to paste a longer one into a field.
-const MOST_BYTES: usize = 64 * 1024 * 1024;
 
 enum Stage {
     /// The owner was asked what it offers.
@@ -145,7 +142,7 @@ impl Incoming {
     fn ask_next(&mut self, display: &Display) -> Result<(), ConnectionError> {
         self.stage = match self.remaining.pop() {
             Some(target) => {
-                self.ask(display, target.atom(&display.atoms))?;
+                self.ask(display, atom_of(target, &display.atoms))?;
                 Stage::Text(target)
             }
             None => Stage::Done,
@@ -210,6 +207,6 @@ fn text_targets(display: &Display, offered: Option<&GetPropertyReply>) -> Vec<Te
     TextTarget::BEST_FIRST
         .into_iter()
         .rev()
-        .filter(|target| offered.contains(&target.atom(&display.atoms)))
+        .filter(|target| offered.contains(&atom_of(*target, &display.atoms)))
         .collect()
 }

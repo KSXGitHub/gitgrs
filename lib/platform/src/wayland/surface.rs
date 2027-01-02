@@ -3,6 +3,7 @@
 use super::{
     State,
     globals::{Globals, Scaling},
+    icon,
     scale::{LogicalPosition, LogicalSize, SurfaceScale},
     serial::Serial,
 };
@@ -56,6 +57,8 @@ struct Objects {
     toplevel: XdgToplevel,
     /// `None` where the scale is a whole number.
     viewport: Option<WpViewport>,
+    /// `None` where no bar but that of the app is ever drawn.
+    decoration: Option<ZxdgToplevelDecorationV1>,
 }
 
 /// The size that the compositor asks for, until all of its wishes are complete.
@@ -109,14 +112,16 @@ impl Objects {
             fractions.get_fractional_scale(&surface, queue, ());
             viewports.get_viewport(&surface, queue, ())
         });
-        if let Some(manager) = &globals.decorations {
+        let decoration = globals.decorations.as_ref().map(|manager| {
             let decoration = manager.get_toplevel_decoration(&toplevel, queue, ());
             decoration.set_mode(match options.decorations {
                 Decorations::Client => Mode::ClientSide,
                 Decorations::Server => Mode::ServerSide,
             });
-        }
+            decoration
+        });
         toplevel.set_app_id(options.app_id.clone());
+        icon::show(globals, &toplevel, &options.icons, queue);
         if options.is_maximized {
             toplevel.set_maximized();
         }
@@ -125,6 +130,7 @@ impl Objects {
             shell,
             toplevel,
             viewport,
+            decoration,
         }
     }
 }
@@ -287,8 +293,13 @@ impl Surface {
             surface,
             shell,
             toplevel,
+            decoration,
             ..
         } = &self.objects;
+        // Some compositors end the connection if the parts go in another order.
+        decoration
+            .iter()
+            .for_each(ZxdgToplevelDecorationV1::destroy);
         toplevel.destroy();
         shell.destroy();
         surface.destroy();
