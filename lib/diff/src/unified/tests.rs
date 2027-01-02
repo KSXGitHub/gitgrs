@@ -46,3 +46,16 @@ fn an_open_end_is_marked_on_either_side() {
         assert_eq!(written(old, new, 3), expected(old, new, 3));
     }
 }
+
+/// Git copies it as well, whatever the encoding.
+#[test]
+fn a_heading_keeps_its_bytes() {
+    let text = |content: &[u8]| Text::try_from(content.to_vec()).expect("it is short");
+    let old = text(b"caf\xe9()\n 1\n 2\n 3\n 4\n");
+    let new = text(b"caf\xe9()\n 1\n 2\n 3\n");
+    let blocks = compare(&old, &new, Whitespace::Compare);
+    let hunks = hunks(&old, &blocks, 1);
+    let mut output = Vec::new();
+    write_hunks(&mut output, (&old, &new), &hunks, &blocks).expect("write to memory");
+    assert!(output.starts_with(b"@@ -4,2 +4 @@ caf\xe9()\n"));
+}

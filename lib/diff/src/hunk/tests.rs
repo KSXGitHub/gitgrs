@@ -61,10 +61,7 @@ fn a_file_that_is_added_or_removed_has_an_empty_side() {
 
 #[test]
 fn an_insertion_without_context_names_the_line_before() {
-    assert_eq!(
-        headers(&found("a\nb\n", "a\nx\nb\n", 0)),
-        ["@@ -1,0 +2 @@ a"],
-    );
+    assert_eq!(headers(&found("a\nb\n", "a\nx\nb\n", 0)), ["@@ -1,0 +2 @@"]);
 }
 
 /// The second hunk has no heading between itself and the first, so it repeats that one.
@@ -76,8 +73,11 @@ fn a_heading_is_the_last_line_that_starts_with_a_name() {
         .replace("  20\n", "")
         .replace("  y\n", "");
     let hunks = found(&old, &new, 1);
-    let headings: Vec<_> = hunks.iter().map(|hunk| hunk.heading.as_str()).collect();
-    assert_eq!(headings, ["fn first() {", "fn first() {", "$second"]);
+    let headings: Vec<_> = hunks.iter().map(|hunk| &*hunk.heading).collect();
+    assert_eq!(
+        headings,
+        [&b"fn first() {"[..], b"fn first() {", b"$second"],
+    );
 }
 
 #[test]
@@ -85,5 +85,5 @@ fn a_long_heading_is_cut_between_characters() {
     let old = format!("a{}  \n  1\n  2\n", "é".repeat(100));
     let hunks = found(&old, &old.replace("  2\n", ""), 0);
     let heading = &hunks.first().expect("one hunk").heading;
-    assert_eq!(*heading, format!("a{}", "é".repeat(39)));
+    assert_eq!(*heading, format!("a{}", "é".repeat(39)).into_bytes());
 }

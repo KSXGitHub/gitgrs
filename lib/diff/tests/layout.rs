@@ -109,7 +109,7 @@ fn a_huge_change_takes_no_memory() {
         old: block.old,
         new: block.new,
         blocks: 0..1,
-        heading: String::new(),
+        heading: Vec::new(),
     };
     let layout = Layout::new(&[hunk], &[block], Arrangement::Unified);
     let count = layout.row_count();

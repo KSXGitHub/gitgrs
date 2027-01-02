@@ -2,7 +2,7 @@ use super::content::TextDiff;
 use crate::{
     icon::Icon,
     syntax::Syntax,
-    text::{AreaStyle, Grid, RowIndex, RowStyle, TextRows, decode},
+    text::{AreaStyle, Grid, RowIndex, RowStyle, TextRows},
     theme::Theme,
 };
 use egui::{Align2, Color32, Painter, Rect, Stroke, Vec2, pos2};
@@ -131,13 +131,15 @@ impl DiffRows {
     fn text_in(&self, row: RowIndex, side: Side) -> Cow<'_, str> {
         if let Some(Row::Header(hunk)) = self.layout.row(row.0) {
             let hunk = self.diff.hunks.get(hunk);
-            return hunk.map(ToString::to_string).unwrap_or_default().into();
+            return hunk
+                .map(|hunk| self.diff.header(hunk))
+                .unwrap_or_default()
+                .into();
         }
         let Some((version, line)) = self.line_in(row, side) else {
             return Cow::default();
         };
-        let (bytes, _) = self.diff.text(version).line(line);
-        decode(bytes)
+        self.diff.line_text(version, line)
     }
 
     /// How many digits the longest line number has.
@@ -157,10 +159,7 @@ impl DiffRows {
         if block.old.len() != block.new.len() {
             return None;
         }
-        let of = |version: Version, line: Option<Line>| {
-            let (bytes, _) = self.diff.text(version).line(line?);
-            Some(decode(bytes))
-        };
+        let of = |version, line: Option<Line>| Some(self.diff.line_text(version, line?));
         let offset = match version {
             Version::Old => line.0.checked_sub(block.old.start.0)?,
             Version::New => line.0.checked_sub(block.new.start.0)?,

@@ -1,7 +1,8 @@
-use super::{AreaStyle, Grid, RowIndex, RowStyle, TextRows, decode};
+use super::{AreaStyle, Grid, RowIndex, RowStyle, TextRows};
 use crate::{bidi::Base, repository::links::MessageLinks, syntax::Syntax, theme::Theme};
 use egui::{Align2, Painter, Rect, Stroke, pos2};
 use gitgrs_diff::{Line, Text};
+use gitgrs_git::TextEncoding;
 use gitgrs_highlight::{Colour, Span};
 use gitgrs_text::Link;
 use std::{borrow::Cow, sync::Arc};
@@ -9,22 +10,25 @@ use std::{borrow::Cow, sync::Arc};
 /// How many bytes of a row are searched for links, which happens in every frame.
 const SEARCHED: usize = 4096;
 
-pub(crate) struct PlainRows(pub(crate) Text);
+pub(crate) struct PlainRows {
+    pub(crate) text: Text,
+    encoding: TextEncoding,
+}
 
 impl PlainRows {
     fn bytes(&self, row: RowIndex) -> &[u8] {
         let line = u32::try_from(row.0).map(Line).unwrap_or_default();
-        self.0.line(line).0
+        self.text.line(line).0
     }
 }
 
 impl TextRows for PlainRows {
     fn count(&self) -> usize {
-        Line(self.0.line_count()).index()
+        Line(self.text.line_count()).index()
     }
 
     fn text(&self, row: RowIndex) -> Cow<'_, str> {
-        decode(self.bytes(row))
+        self.encoding.decode(self.bytes(row))
     }
 }
 
@@ -37,9 +41,9 @@ pub(crate) struct ProseStyle<'frame> {
 
 impl ProseStyle<'_> {
     fn links_in(&self, row: RowIndex) -> Vec<Link> {
-        let bytes = self.rows.bytes(row);
-        let searched = bytes.get(..SEARCHED).unwrap_or(bytes);
-        self.links.find(&decode(searched))
+        let text = self.rows.text(row);
+        let searched = text.get(..text.floor_char_boundary(SEARCHED));
+        self.links.find(searched.unwrap_or_default())
     }
 }
 
@@ -119,8 +123,8 @@ impl AreaStyle for CodeStyle<'_> {
     }
 }
 
-pub(crate) fn plain_area(text: Text) -> (Arc<PlainRows>, super::TextArea) {
-    let rows = Arc::new(PlainRows(text));
+pub(crate) fn plain_area(text: Text, encoding: TextEncoding) -> (Arc<PlainRows>, super::TextArea) {
+    let rows = Arc::new(PlainRows { text, encoding });
     let area = super::TextArea::new(Arc::clone(&rows) as Arc<_>);
     (rows, area)
 }

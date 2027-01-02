@@ -198,3 +198,31 @@ fn long_line_numbers_have_room() {
     assert!(old.right() + 4.0 < new.left(), "{old} {new}");
     assert!(new.right() + 4.0 < stage.find_all("line")[0].left());
 }
+
+/// The clipboard would change its bytes, and git would refuse it.
+#[test]
+fn a_patch_that_is_not_utf8_is_not_copied() {
+    let fixture = Fixture::new();
+    fixture.commit_file("file", b"caf\xe9\n", "Begin");
+    fixture.write("file", b"th\xe9\n");
+    let mut stage = opened(&fixture, "thé");
+    stage.click("thé");
+    stage.secondary_click("thé");
+    stage.wait_for("Copy selected lines as patch");
+    stage.click("Copy selected lines as patch");
+    stage.wait_for("The patch was not copied");
+    assert_eq!(stage.copied, None);
+}
+
+/// What is shown is not what is stored.
+#[test]
+fn a_line_that_is_not_utf8_is_staged_as_it_is() {
+    let fixture = Fixture::new();
+    fixture.commit_file("file", b"caf\xe9\n", "Begin");
+    fixture.write("file", b"caf\xe9\nth\xe9\n");
+    let mut stage = opened(&fixture, "thé");
+    stage.click("thé");
+    stage.click("Stage selection");
+    let status = ["status", "--porcelain"];
+    stage.wait_until("the line", |_| fixture.git(status) == "M  file");
+}

@@ -1,5 +1,6 @@
 use crate::{
-    FileChange, FileMode, FileVersion, GitError, GitResult, Repository, Source, error::system_error,
+    FileChange, FileMode, FileVersion, GitError, GitResult, RepoPath, Repository, Source,
+    TextEncoding, encoding::encoding_of, error::system_error,
 };
 use bstr::ByteSlice;
 use gix::diff::blob::{
@@ -96,6 +97,15 @@ impl Repository {
 }
 
 impl ContentReader {
+    /// What [`Repository::text_encoding`] says.
+    ///
+    /// # Errors
+    ///
+    /// If the attributes cannot be read.
+    pub fn text_encoding(&self, path: &RepoPath, bytes: &[u8]) -> GitResult<TextEncoding> {
+        encoding_of(&self.local, path, bytes)
+    }
+
     /// The old and the new content of a file.
     ///
     /// # Errors

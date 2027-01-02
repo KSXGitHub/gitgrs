@@ -13,7 +13,6 @@ use crate::{
     text::RowIndex,
     widget::context_menu,
 };
-use bstr::ByteSlice;
 use egui::{Button, CursorIcon, Response, Ui};
 use gitgrs_diff::{Hunk, Line, Row, Selection, Text, Version};
 use gitgrs_git::{Content, FileChange};
@@ -29,6 +28,9 @@ use std::{
 
 /// How many unchanged lines a patch has around each change, as in git.
 const PATCH_CONTEXT: u32 = 3;
+
+/// Why a patch cannot be copied.
+const NOT_TEXT: &str = "A file in it is not UTF-8, and the clipboard only takes text.";
 
 /// What a file is shown for.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -260,8 +262,7 @@ impl PickedFile {
         let mut text = String::new();
         for (version, line) in lines {
             if self.lines.contains(version, line) {
-                let (line, _) = self.diff.text(version).line(line);
-                text.push_str(&line.to_str_lossy());
+                text.push_str(&self.diff.line_text(version, line));
                 text.push('\n');
             }
         }
@@ -276,7 +277,9 @@ fn copy_patch(files: Vec<PickedFile>, env: &mut Env<'_>) {
             let result = file.write_patch(&mut patch);
             result.map_err(|error| Notice::error("The patch could not be written", &error))?;
         }
-        let text = String::from_utf8_lossy(&patch).into_owned();
+        // With any byte of it changed, git would refuse the patch.
+        let text = String::from_utf8(patch)
+            .map_err(|_| Notice::error("The patch was not copied", &NOT_TEXT))?;
         Ok(Outcome::then(move |env| env.emit(Effect::CopyText(text))))
     });
     env.emit(Effect::Await(job));

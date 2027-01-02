@@ -7,6 +7,7 @@ use super::{
 use crate::{
     env::Env,
     picture::format_of,
+    syntax::Code,
     text::{Area, AreaResponse, Grid, TextArea},
 };
 use egui::{Id, Response, Ui};
@@ -182,15 +183,20 @@ impl TextBody {
         if self.diff.is_converted {
             return;
         }
-        if let Some(file) = &change.old {
-            self.colours
-                .old
-                .update(env, scheme, &file.path, &self.diff.old);
-        }
-        if let Some(file) = &change.new {
-            self.colours
-                .new
-                .update(env, scheme, &file.path, &self.diff.new);
+        let Self { diff, colours, .. } = self;
+        let versions = [
+            (&change.old, Version::Old, &mut colours.old),
+            (&change.new, Version::New, &mut colours.new),
+        ];
+        for (file, version, syntax) in versions {
+            if let Some(file) = file {
+                let code = Code {
+                    path: &file.path,
+                    text: diff.text(version),
+                    encoding: diff.encoding(version),
+                };
+                syntax.update(env, scheme, code);
+            }
         }
     }
 }

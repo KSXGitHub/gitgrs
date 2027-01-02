@@ -4,13 +4,13 @@ use crate::{
     keyboard::outline_area,
     picture::format_of_file,
     scroll::{Scroll, focus_on_touch},
-    syntax::{Syntax, preferred_scheme},
+    syntax::{self, Syntax, preferred_scheme},
     text::{Area, CodeStyle, Grid, TextArea, copy_menu, plain_area},
     widget::{describe_choice, inside, paint_remark},
 };
 use egui::{Button, Event, Id, Rect, Ui, vec2};
 use gitgrs_diff::{Line, Text};
-use gitgrs_git::{FileVersion, GitError, Repository, looks_binary};
+use gitgrs_git::{FileVersion, GitError, Repository, TextEncoding, looks_binary};
 use gitgrs_worker::{JobFailure, Task};
 use std::sync::LazyLock;
 
@@ -40,6 +40,7 @@ enum Content {
 
 struct Code {
     text: Text,
+    encoding: TextEncoding,
     area: TextArea,
     syntax: Syntax,
     /// The picture that the text describes, if it describes one.
@@ -81,11 +82,13 @@ fn read(repository: &Repository, version: &FileVersion) -> Result<Content, GitEr
             bytes.len(),
         )));
     }
+    let encoding = repository.text_encoding(&version.path, &bytes)?;
     Ok(match Text::try_from(bytes) {
         Ok(text) => Content::Text(Box::new(Code {
-            area: plain_area(text.clone()).1,
+            area: plain_area(text.clone(), encoding).1,
             drawing: format.map(|format| Exhibit::Unread(text.clone(), format)),
             text,
+            encoding,
             syntax: Syntax::default(),
         })),
         Err(error) => Content::Notice(error.to_string()),
@@ -157,7 +160,12 @@ impl Viewer {
                     return drawing.show(ui, rect, &mut self.scroll, env);
                 }
                 let scheme = preferred_scheme(env);
-                code.syntax.update(env, scheme, &version.path, &code.text);
+                let source = syntax::Code {
+                    path: &version.path,
+                    text: &code.text,
+                    encoding: code.encoding,
+                };
+                code.syntax.update(env, scheme, source);
                 code.show(ui, rect, &mut self.scroll, env);
             }
         }

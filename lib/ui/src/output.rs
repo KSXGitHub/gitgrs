@@ -16,6 +16,7 @@ use egui::{
     Align, Color32, Event, Id, Key, Label, Layout, Modifiers, Rect, Sense, StrokeKind, Ui, vec2,
 };
 use gitgrs_diff::Text;
+use gitgrs_git::TextEncoding;
 use gitgrs_highlight::{Colour, Span};
 use gitgrs_settings::TabWidth;
 use gitgrs_text::{Link, find_links};
@@ -54,7 +55,7 @@ impl OutputDialog {
         let output = Styled::parse(output);
         // What a program may print is limited to far less than a text can hold.
         let text = Text::try_from(output.text.clone().into_bytes()).unwrap_or_default();
-        let (rows, area) = plain_area(text);
+        let (rows, area) = plain_area(text, TextEncoding::default());
         Self {
             title,
             label,

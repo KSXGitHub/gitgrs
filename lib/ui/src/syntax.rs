@@ -1,7 +1,6 @@
 use crate::env::Env;
-use bstr::ByteSlice;
 use gitgrs_diff::{Line, Text};
-use gitgrs_git::RepoPath;
+use gitgrs_git::{RepoPath, TextEncoding};
 use gitgrs_highlight::{Line as Spans, Scheme, Source, Span, highlight};
 use gitgrs_worker::{Cancel, Outbox, Stream};
 use std::convert::Infallible;
@@ -28,32 +27,40 @@ pub(crate) fn preferred_scheme(env: &Env<'_>) -> Option<Scheme> {
     Scheme::named(name).filter(|_| interface.highlight_syntax)
 }
 
-fn colour(path: &RepoPath, text: &Text, scheme: Scheme, cancel: &Cancel, outbox: &Outbox<Chunk>) {
-    let line = |line: Line| text.line(line).0.to_str_lossy();
+/// A file whose syntax can be coloured.
+#[derive(Clone, Copy)]
+pub(crate) struct Code<'file> {
+    pub(crate) path: &'file RepoPath,
+    pub(crate) text: &'file Text,
+    pub(crate) encoding: TextEncoding,
+}
+
+fn colour(code: Code<'_>, scheme: Scheme, cancel: &Cancel, outbox: &Outbox<Chunk>) {
+    let line = |line: Line| code.encoding.decode(code.text.line(line).0);
     let source = Source {
-        path: path.as_path(),
+        path: code.path.as_path(),
         first_line: &line(Line(0)),
     };
-    let lines = text.all_lines().iter().map(line);
+    let lines = code.text.all_lines().iter().map(line);
     highlight(source, lines, scheme, cancel, |lines| outbox.send(lines));
 }
 
 impl Syntax {
     /// Have the text coloured, and take over what has been so far.
-    pub(crate) fn update(
-        &mut self,
-        env: &Env<'_>,
-        scheme: Option<Scheme>,
-        path: &RepoPath,
-        text: &Text,
-    ) {
+    pub(crate) fn update(&mut self, env: &Env<'_>, scheme: Option<Scheme>, code: Code<'_>) {
         if self.scheme != scheme {
             self.scheme = scheme;
             self.lines = Vec::new();
             self.job = scheme.map(|scheme| {
-                let (path, text) = (path.clone(), text.clone());
+                let (path, text) = (code.path.clone(), code.text.clone());
+                let encoding = code.encoding;
                 let job = move |cancel: &Cancel, outbox: &Outbox<Chunk>| {
-                    colour(&path, &text, scheme, cancel, outbox);
+                    let code = Code {
+                        path: &path,
+                        text: &text,
+                        encoding,
+                    };
+                    colour(code, scheme, cancel, outbox);
                     Ok(())
                 };
                 env.background.stream(job)

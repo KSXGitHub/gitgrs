@@ -18,7 +18,7 @@ use content::{DiffOptions, Extent};
 use egui::{Align2, Button, Event, FontId, Id, Pos2, Rect, Response, TextWrapMode, Ui, pos2, vec2};
 use file::{FileBlock, FileStyle};
 use gitgrs_diff::{Text, Whitespace};
-use gitgrs_git::{FileChange, GitError, Repository};
+use gitgrs_git::{FileChange, GitError, Repository, TextEncoding};
 use gitgrs_settings::{DiffText, TextDiffMode};
 use gitgrs_viewport::block_at;
 use gitgrs_worker::Stream;
@@ -174,7 +174,7 @@ impl DiffView {
     /// Show a text above the files.
     pub(crate) fn set_message(&mut self, text: &str) {
         let text = Text::try_from(text.as_bytes().to_vec()).unwrap_or_default();
-        let (rows, area) = plain_area(text);
+        let (rows, area) = plain_area(text, TextEncoding::default());
         self.message = Some(Message { rows, area });
     }
 

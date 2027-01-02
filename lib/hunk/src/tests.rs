@@ -17,7 +17,7 @@ fn hunk(old: Range<u32>, new: Range<u32>, blocks: Range<usize>) -> Hunk {
         old: LineRange::from(old),
         new: LineRange::from(new),
         blocks,
-        heading: String::new(),
+        heading: Vec::new(),
     }
 }
 

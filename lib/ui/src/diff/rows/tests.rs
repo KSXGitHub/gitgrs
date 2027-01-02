@@ -3,7 +3,7 @@ use crate::{
     diff::content::{Comparison, DiffOptions, TextDiff, read},
     text::{RowIndex, TextRows},
 };
-use gitgrs_diff::Version;
+use gitgrs_diff::{Hunk, Version};
 use gitgrs_fixture::Fixture;
 use gitgrs_git::Repository;
 use gitgrs_worker::Cancel;
@@ -28,7 +28,7 @@ fn diff() -> Arc<TextDiff> {
     compare(OLD, NEW)
 }
 
-fn compare(old: &str, new: &str) -> Arc<TextDiff> {
+fn compare(old: impl AsRef<[u8]>, new: impl AsRef<[u8]>) -> Arc<TextDiff> {
     let fixture = Fixture::new();
     fixture.commit_file("file", old, "Begin");
     fixture.commit_file("file", new, "Change");
@@ -116,4 +116,22 @@ fn the_part_that_differs_is_found_where_lines_match_one_by_one() {
 fn no_part_is_marked_where_two_lines_gave_way_to_one() {
     let rows = DiffRows::new(diff(), Side::Both, None);
     assert!(rows_of(&rows).all(|row| rows.part(row).is_none()));
+}
+
+#[test]
+fn text_that_is_not_utf8_keeps_its_letters() {
+    let diff = compare(b"le caf\xe9 noir\n", b"le caf\xe9 br\xfbl\xe9\n");
+    let heading = b"na\xefve()".to_vec();
+    let hunk = Hunk {
+        heading,
+        ..diff.hunks[0].clone()
+    };
+    assert_eq!(diff.header(&hunk), "@@ -1 +1 @@ naïve()");
+    let rows = DiffRows::new(diff, Side::Both, None);
+    assert_eq!(
+        texts(&rows),
+        ["@@ -1 +1 @@", "le café noir", "le café brûlé"],
+    );
+    let part = rows.part(RowIndex(2)).expect("a part differs");
+    assert_eq!(rows.text(RowIndex(2)).get(part), Some("brûlé"));
 }

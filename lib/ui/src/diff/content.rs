@@ -1,8 +1,11 @@
 use crate::picture::format_of;
 use gitgrs_diff::{
-    Arrangement, Block, Folding, Hunk, Layout, LineStat, Text, Version, Whitespace, compare, hunks,
+    Arrangement, Block, Folding, Hunk, Layout, Line, LineStat, Text, Version, Whitespace, compare,
+    hunks,
 };
-use gitgrs_git::{ChangeKind, Content, ContentReader, FileChange, GitResult};
+use gitgrs_git::{
+    ChangeKind, Content, ContentReader, FileChange, FileVersion, GitResult, TextEncoding,
+};
 use std::borrow::Cow;
 
 /// What a diff takes into account.
@@ -39,11 +42,19 @@ pub(crate) enum Comparison {
     Notice(String),
 }
 
+/// How each version becomes text.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct Encodings {
+    pub(crate) old: TextEncoding,
+    pub(crate) new: TextEncoding,
+}
+
 /// A text before and after, and what differs.
 #[derive(Debug, Default)]
 pub(crate) struct TextDiff {
     pub(crate) old: Text,
     pub(crate) new: Text,
+    pub(crate) encodings: Encodings,
     pub(crate) blocks: Vec<Block>,
     pub(crate) hunks: Vec<Hunk>,
     /// Whether a program of the user made the text from something else.
@@ -58,10 +69,31 @@ impl TextDiff {
         }
     }
 
+    pub(crate) fn encoding(&self, version: Version) -> TextEncoding {
+        match version {
+            Version::Old => self.encodings.old,
+            Version::New => self.encodings.new,
+        }
+    }
+
+    /// What a line says, without its terminator.
+    pub(crate) fn line_text(&self, version: Version, line: Line) -> Cow<'_, str> {
+        self.encoding(version)
+            .decode(self.text(version).line(line).0)
+    }
+
+    /// The header of a hunk.
+    pub(crate) fn header(&self, hunk: &Hunk) -> String {
+        match &*self.encodings.old.decode_cut(&hunk.heading) {
+            "" => hunk.to_string(),
+            heading => format!("{hunk} {heading}"),
+        }
+    }
+
     /// Whether both compare the same texts.
     pub(crate) fn is_like(&self, other: &Self) -> bool {
         let is_same_text = self.old == other.old && self.new == other.new;
-        is_same_text && self.is_converted == other.is_converted
+        is_same_text && self.encodings == other.encodings && self.is_converted == other.is_converted
     }
 
     /// The rows that show it. With `folding`, they are those of the whole file.
@@ -79,6 +111,7 @@ impl TextDiff {
         Self {
             hunks: hunks(&old, &blocks, context),
             is_converted: false,
+            encodings: Encodings::default(),
             old,
             new,
             blocks,
@@ -170,8 +203,18 @@ pub(crate) fn read(
         (Ok(old), Ok(new)) => (old, new),
         (Err(error), _) | (_, Err(error)) => return notice(&error.to_string()),
     };
+    let encoding = |version: Option<&FileVersion>, text: &Text| match version {
+        // The encoding is that of the file, and not of what a program has made of it.
+        Some(version) if !is_converted => reader.text_encoding(&version.path, text.bytes()),
+        _ => Ok(TextEncoding::default()),
+    };
+    let encodings = Encodings {
+        old: encoding(change.old.as_ref(), &old)?,
+        new: encoding(change.new.as_ref(), &new)?,
+    };
     let diff = TextDiff {
         is_converted,
+        encodings,
         ..TextDiff::new(old, new, options)
     };
     if diff.blocks.is_empty() {

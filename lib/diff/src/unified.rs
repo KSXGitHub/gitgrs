@@ -20,7 +20,7 @@ pub fn write_hunks(
         match row {
             Row::Header(hunk) => {
                 if let Some(hunk) = hunks.get(hunk) {
-                    writeln!(output, "{hunk}")?;
+                    write_header(output, hunk)?;
                 }
             }
             Row::Unchanged { new: line, .. } | Row::Fold { new: line, .. } => {
@@ -37,6 +37,15 @@ pub fn write_hunks(
         }
     }
     Ok(())
+}
+
+fn write_header(output: &mut impl Write, hunk: &Hunk) -> Result<()> {
+    write!(output, "{hunk}")?;
+    if !hunk.heading.is_empty() {
+        output.write_all(b" ")?;
+        output.write_all(&hunk.heading)?;
+    }
+    writeln!(output)
 }
 
 fn write_line(output: &mut impl Write, mark: u8, text: &Text, line: Option<Line>) -> Result<()> {

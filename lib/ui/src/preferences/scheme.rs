@@ -1,8 +1,8 @@
 use super::Page;
-use crate::syntax::{Syntax, preferred_scheme};
+use crate::syntax::{Code, Syntax, preferred_scheme};
 use egui::{Color32, FontId, Frame, Margin, TextFormat, text::LayoutJob};
 use gitgrs_diff::Text;
-use gitgrs_git::RepoPath;
+use gitgrs_git::{RepoPath, TextEncoding};
 use gitgrs_highlight::{Colour, Scheme, Span};
 use std::sync::LazyLock;
 
@@ -32,7 +32,12 @@ impl SchemeSample {
             return page.note("There is no scheme of this name.");
         };
         if let Some(text) = &*TEXT {
-            self.syntax.update(page.env, Some(scheme), &PATH, text);
+            let code = Code {
+                path: &PATH,
+                text,
+                encoding: TextEncoding::default(),
+            };
+            self.syntax.update(page.env, Some(scheme), code);
         }
         let size = page.env.preferences.interface.monospace_size.get();
         let mut job = LayoutJob::default();

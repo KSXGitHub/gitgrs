@@ -1,14 +1,11 @@
 use crate::{Hunk, LineRange};
 use std::fmt;
 
+/// The header without the heading, which need not be text.
 impl fmt::Display for Hunk {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let (old, new) = (Extent(self.old), Extent(self.new));
-        write!(formatter, "@@ -{old} +{new} @@")?;
-        if !self.heading.is_empty() {
-            write!(formatter, " {}", self.heading)?;
-        }
-        Ok(())
+        write!(formatter, "@@ -{old} +{new} @@")
     }
 }
 

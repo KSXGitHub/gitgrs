@@ -63,7 +63,7 @@ pub struct Hunk {
     pub blocks: Range<usize>,
     /// The line above it that says which function or section it is in. [`group`] does not
     /// look for it.
-    pub heading: String,
+    pub heading: Vec<u8>,
 }
 
 /// Group `blocks` into hunks with up to `context` unchanged lines around each block, in a
@@ -137,7 +137,7 @@ impl Hunk {
             old: widen(block.old, head, tail),
             new: widen(block.new, head, tail),
             blocks: index..index + 1,
-            heading: "".to_owned(),
+            heading: Vec::new(),
         }
     }
 
