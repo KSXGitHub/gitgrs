@@ -168,22 +168,26 @@ impl RepositorySettings {
     fn read(repository: &Repository) -> Self {
         let value = |key: &str| repository.config_value(key);
         let main_remote = value("gitg.main-remote");
-        let default_branch = || {
-            let name = value("init.defaultBranch")?;
-            Some(BString::from(format!("refs/heads/{name}")))
-        };
-        let mainline = value("gitg.mainline")
-            .or_else(default_branch)
-            .unwrap_or_default();
-        let names = mainline.split_str(",").map(ByteSlice::trim);
         Self {
             main_remote: main_remote.map(RemoteName::new).and_then(Result::ok),
             links: MessageLinks::read(repository),
             actions: CustomActions::read(repository),
             filter: KeptFilter::read(repository),
-            mainline: names.map(RefName::new).filter_map(Result::ok).collect(),
+            mainline: read_mainline(repository),
         }
     }
+}
+
+/// The refs that the configuration keeps in the first lanes.
+pub(crate) fn read_mainline(repository: &Repository) -> Vec<RefName> {
+    let default_branch = || {
+        let name = repository.config_value("init.defaultBranch")?;
+        Some(BString::from(format!("refs/heads/{name}")))
+    };
+    let configured = repository.config_value("gitg.mainline");
+    let mainline = configured.or_else(default_branch).unwrap_or_default();
+    let names = mainline.split_str(",").map(ByteSlice::trim);
+    names.map(RefName::new).filter_map(Result::ok).collect()
 }
 
 #[cfg(test)]

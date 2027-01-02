@@ -190,6 +190,18 @@ fn refs_are_kept_in_the_first_lanes() {
 }
 
 #[test]
+fn a_first_lane_that_the_window_does_not_know_of_stays() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    fixture.git(["config", "gitg.mainline", "refs/heads/main"]);
+    choose_in_sidebar(&mut stage, "feature", "Mainline");
+    stage.wait_until("both refs", |_| {
+        ask_git(&fixture, &["config", "gitg.mainline"]).as_deref()
+            == Some("refs/heads/main,refs/heads/feature")
+    });
+}
+
+#[test]
 fn a_branch_that_has_everything_is_not_merged() {
     let fixture = fixture();
     fixture.git(["branch", "old", "HEAD~1"]);
