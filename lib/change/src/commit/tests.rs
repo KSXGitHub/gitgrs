@@ -11,6 +11,7 @@ use pretty_assertions::assert_eq;
 
 mod hooks;
 mod message;
+mod parents;
 mod seen;
 mod signing;
 

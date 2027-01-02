@@ -34,6 +34,10 @@ pub(crate) struct Draft<'run> {
 
 impl Draft<'_> {
     pub(crate) fn store(self, local: &gix::Repository, signing: Signing) -> ChangeResult<CommitId> {
+        for parent in &self.parents {
+            // Git reads no branch any more that has anything else for a parent.
+            local.find_commit(parent.object_id())?;
+        }
         let message = match self.message.encoding {
             None => mend_utf8(&self.message.bytes).into(),
             Some(_) => self.message.bytes,

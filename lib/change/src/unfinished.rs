@@ -67,16 +67,17 @@ pub(crate) fn read(local: &gix::Repository, name: &str) -> ChangeResult<Option<B
     }
 }
 
-/// The commits that a state file names, one on each line.
+/// The commits that a state file names, one on each line. Git writes the id of an annotated
+/// tag there if the user merges one, and not that of the commit.
 pub(crate) fn read_commits(local: &gix::Repository, name: &str) -> ChangeResult<Vec<CommitId>> {
     let content = read(local, name)?.unwrap_or_default();
     content
         .lines()
         .map(|line| {
-            ObjectId::from_hex(line.trim())
-                .map(CommitId::from)
+            let id = ObjectId::from_hex(line.trim())
                 .map_err(io::Error::other)
-                .map_err(ChangeError::file(path_of(local, name)))
+                .map_err(ChangeError::file(path_of(local, name)))?;
+            Ok(local.find_object(id)?.peel_to_commit()?.id.into())
         })
         .collect()
 }
