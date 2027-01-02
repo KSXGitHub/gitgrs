@@ -1,4 +1,5 @@
 use crate::testing::Stage;
+use bstr::ByteSlice;
 use egui::{Key, Modifiers};
 use gitgrs_fixture::Fixture;
 use pretty_assertions::assert_eq;
@@ -118,4 +119,48 @@ fn an_address_with_a_bracket_is_refused() {
     stage.wait_for("can hold < or >");
     stage.key(ENTER.0, ENTER.1);
     assert!(stage.shows("E-mail address") && global(&stage).is_empty());
+}
+
+/// Change the address of somebody whose name is not UTF-8.
+fn change_address(stage: &mut Stage) {
+    show(stage);
+    assert!(stage.shows("Andr�"));
+    stage.key(Modifiers::NONE, Key::Tab);
+    replace(stage, "andre@example.com");
+    stage.key(ENTER.0, ENTER.1);
+    stage.wait_until("the dialog to close", |stage| {
+        !stage.shows("E-mail address")
+    });
+}
+
+#[test]
+fn a_changed_address_leaves_the_bytes_of_the_name_alone() {
+    let mut stage = Stage::with_home();
+    let file = stage.user_home().join(".gitconfig");
+    fs::write(&file, b"[user]\n\tname = Andr\xE9\n\temail = a\n").expect("write the file");
+    change_address(&mut stage);
+    let expected = b"[user]\n\tname = Andr\xE9\n\temail = andre@example.com\n";
+    let found = fs::read(&file).expect("read the file");
+    assert_eq!(found.as_bstr(), expected.as_bstr());
+}
+
+#[test]
+fn details_of_a_repository_keep_the_bytes_that_were_not_changed() {
+    let fixture = Fixture::new();
+    let mut stage = opened(&fixture);
+    for key in ["user.name", "user.email"] {
+        fixture.git(["config", "--unset", key]);
+    }
+    let text = b"[user]\n\tname = Andr\xE9\n\temail = global\n";
+    fs::write(stage.user_home().join(".gitconfig"), text).expect("write the configuration");
+    show(&mut stage);
+    stage.click("Override global details");
+    stage.click("Save");
+    stage.wait_until("the dialog to close", |stage| {
+        !stage.shows("E-mail address")
+    });
+    change_address(&mut stage);
+    let config = fixture.read(".git/config");
+    assert!(config.contains_str(b"\tname = Andr\xE9\n"));
+    assert!(config.contains_str("\temail = andre@example.com\n"));
 }

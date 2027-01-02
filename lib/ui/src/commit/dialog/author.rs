@@ -1,5 +1,10 @@
-use crate::{avatar, date, dialog::text_field, env::Env, repository::now, theme::SMALL_TEXT_SIZE};
-use bstr::{BString, ByteSlice};
+use crate::{
+    avatar, date,
+    dialog::{NameDraft, text_field},
+    env::Env,
+    repository::now,
+    theme::SMALL_TEXT_SIZE,
+};
 use egui::{Id, Label, RichText, Ui};
 use gitgrs_git::{Identity, Signature, Timestamp};
 
@@ -12,8 +17,8 @@ pub(super) struct AuthorField {
     original: Signature,
     /// Whether the commit keeps the date of an earlier one.
     is_dated: bool,
-    name: String,
-    email: String,
+    name: NameDraft,
+    email: NameDraft,
     is_open: bool,
 }
 
@@ -37,8 +42,8 @@ impl OtherAuthor {
 impl AuthorField {
     pub(super) fn new(original: Signature, is_dated: bool) -> Self {
         Self {
-            name: original.identity.name.to_string(),
-            email: original.identity.email.to_string(),
+            name: original.identity.name.clone().into(),
+            email: original.identity.email.clone().into(),
             original,
             is_dated,
             is_open: false,
@@ -49,9 +54,9 @@ impl AuthorField {
     pub(super) fn problem(&self) -> Option<&'static str> {
         let is_blank = |text: &str| text.trim().is_empty();
         let is_broken = |text: &str| text.contains(['<', '>', '\n']);
-        if is_blank(&self.name) || is_blank(&self.email) {
+        if is_blank(&self.name.text) || is_blank(&self.email.text) {
             Some("The author needs a name and an e-mail address")
-        } else if is_broken(&self.name) || is_broken(&self.email) {
+        } else if is_broken(&self.name.text) || is_broken(&self.email.text) {
             Some("The author cannot contain “<” or “>”")
         } else {
             None
@@ -60,16 +65,11 @@ impl AuthorField {
 
     /// The author, if the user has changed it.
     pub(super) fn changed(&self) -> Option<OtherAuthor> {
-        let Identity { name, email } = &self.original.identity;
-        let is_same = |text: &str, bytes: &BString| *bytes.to_str_lossy() == *text;
-        if is_same(&self.name, name) && is_same(&self.email, email) {
-            // Their bytes may be other ones than those on screen.
-            return None;
-        }
-        Some(OtherAuthor {
+        let is_changed = self.name.is_changed() || self.email.is_changed();
+        is_changed.then(|| OtherAuthor {
             identity: Identity {
-                name: self.name.trim().into(),
-                email: self.email.trim().into(),
+                name: self.name.name(),
+                email: self.email.name(),
             },
             date: self.is_dated.then_some(self.original.timestamp),
         })
@@ -77,8 +77,8 @@ impl AuthorField {
 
     pub(super) fn show(&mut self, ui: &mut Ui, env: &Env<'_>) {
         let identity = Identity {
-            name: self.name.as_str().into(),
-            email: self.email.as_str().into(),
+            name: self.name.text.as_str().into(),
+            email: self.email.text.as_str().into(),
         };
         ui.horizontal(|ui| {
             if self.is_open {
@@ -94,11 +94,11 @@ impl AuthorField {
                 text_field(
                     left,
                     "Author name",
-                    &mut self.name,
+                    &mut self.name.text,
                     Id::unique("author name"),
                 );
                 let id = Id::unique("author e-mail");
-                text_field(right, "Author e-mail", &mut self.email, id);
+                text_field(right, "Author e-mail", &mut self.email.text, id);
             });
         }
     }
