@@ -1,3 +1,4 @@
+use super::details;
 use crate::{
     env::Env,
     split::{Axis, Divider},
@@ -27,7 +28,7 @@ impl Areas {
                 (list, details)
             }
             Orientation::Vertical => {
-                let under_list = divider("list", Axis::Vertical, [120.0, 120.0]);
+                let under_list = divider("list", Axis::Vertical, [120.0, details::LEAST_HEIGHT]);
                 under_list.split(ui, rest, &mut sizes.list, theme)
             }
         };

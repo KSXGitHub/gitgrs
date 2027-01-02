@@ -10,7 +10,7 @@ use crate::{
     widget::{bold, describe_choice, outline_focus},
 };
 use egui::{
-    Align, CursorIcon, FontId, Label, Layout, Margin, Rect, RichText, Sense, TextStyle,
+    Align, CursorIcon, FontId, Label, Layout, Margin, Rect, RichText, ScrollArea, Sense, TextStyle,
     TextWrapMode, Ui, UiBuilder, WidgetText,
     text::{LayoutJob, TextFormat},
     vec2,
@@ -22,6 +22,10 @@ use gitgrs_worker::{Cancel, JobFailure, Stream};
 /// How much of the first line of a message is shown above the rest.
 const LONGEST_SUBJECT: usize = 400;
 const AVATAR: f32 = 50.0;
+/// The height that stays for the files and what is right above them.
+const ROOM_FOR_FILES: f32 = 110.0;
+/// The lowest pane that has room for who made a commit, its subject and a file.
+pub(super) const LEAST_HEIGHT: f32 = 190.0;
 /// The local parts of addresses that nobody reads.
 const DEAF: [&str; 5] = ["noreply", "no-reply", "gnome-sysadmin", "root", "localhost"];
 
@@ -193,7 +197,9 @@ impl Details {
             let margin = Margin::symmetric(12, 10);
             egui::Frame::new()
                 .inner_margin(margin)
-                .show(ui, |ui| shown.show_header(ui, env, &opened.settings.links))
+                .show(ui, |ui| {
+                    shown.show_header(ui, env, &opened.settings.links, most_of_commit(rect))
+                })
                 .inner
         });
         let preferences = &env.preferences.diff;
@@ -217,6 +223,12 @@ impl Details {
     }
 }
 
+/// The height that the author, the message and the parents get at most.
+fn most_of_commit(pane: Rect) -> f32 {
+    let half = pane.height() / 2.0;
+    half.min(pane.height() - ROOM_FOR_FILES).max(0.0)
+}
+
 /// What of the message is under the header.
 fn body(commit: &Commit) -> String {
     let message = &commit.message;
@@ -227,18 +239,41 @@ fn body(commit: &Commit) -> String {
 }
 
 impl Shown {
-    /// Draw who made the commit, and when, and what it is about. Returns the parent to compare
-    /// it with if the user chose another one.
+    /// Draw what is above the files. What the commit says scrolls if it is higher than `most`,
+    /// as with many parents or a long subject. Returns the parent to compare the commit with if
+    /// the user chose another one.
     fn show_header(
         &mut self,
         ui: &mut Ui,
         env: &mut Env<'_>,
         links: &MessageLinks,
+        most: f32,
     ) -> Option<usize> {
+        ui.spacing_mut().item_spacing = vec2(6.0, 3.0);
+        // Otherwise nothing says that there are parents below.
+        ui.spacing_mut().scroll.dormant_handle_opacity = 0.6;
+        let area = ScrollArea::vertical()
+            .id_salt(self.commit.id)
+            .max_height(most)
+            .auto_shrink([false, true]);
+        let chosen = area.show(ui, |ui| self.show_commit(ui, env, links)).inner;
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            self.show_expander(ui, env);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                show_options(ui, env);
+                let id = RichText::new(self.commit.id.to_string()).color(env.theme.ink.dim);
+                ui.add(Label::new(id).selectable(true).truncate());
+            });
+        });
+        chosen
+    }
+
+    /// Draw who made the commit, and when, and what it is about.
+    fn show_commit(&self, ui: &mut Ui, env: &mut Env<'_>, links: &MessageLinks) -> Option<usize> {
         let Commit {
             author, committer, ..
         } = &self.commit;
-        ui.spacing_mut().item_spacing = vec2(6.0, 3.0);
         ui.horizontal_top(|ui| {
             avatar::show(ui, &author.identity, AVATAR, env);
             ui.vertical(|ui| {
@@ -250,17 +285,7 @@ impl Shown {
         });
         ui.add_space(6.0);
         bold(ui, |ui| self.show_subject(ui, env, links));
-        let chosen = self.show_parents(ui);
-        ui.add_space(4.0);
-        ui.horizontal(|ui| {
-            self.show_expander(ui, env);
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                show_options(ui, env);
-                let id = RichText::new(self.commit.id.to_string()).color(env.theme.ink.dim);
-                ui.add(Label::new(id).selectable(true).truncate());
-            });
-        });
-        chosen
+        self.show_parents(ui)
     }
 
     fn show_subject(&self, ui: &mut Ui, env: &mut Env<'_>, links: &MessageLinks) {
@@ -307,7 +332,11 @@ impl Shown {
                 None => format!("{id} (cannot be read)"),
             };
             let is_on = index == self.wanted.parent;
-            if ui.radio(is_on, text).clicked() && !is_on {
+            let response = ui.radio(is_on, text);
+            if response.gained_focus() {
+                response.scroll_to_me(None);
+            }
+            if response.clicked() && !is_on {
                 chosen = Some(index);
             }
         }

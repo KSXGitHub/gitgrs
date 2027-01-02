@@ -1,6 +1,7 @@
 use crate::{env::WindowCommand, testing::Stage};
 use egui::{Key, Modifiers, lerp, pos2, vec2};
 use gitgrs_fixture::Fixture;
+use gitgrs_settings::Orientation;
 use pretty_assertions::assert_eq;
 use std::{
     fs,
@@ -314,4 +315,40 @@ fn nothing_is_shown_about_a_commit_that_cannot_be_read() {
     assert!(!stage.shows("Its reason.") && !stage.shows("last.txt"));
     stage.click("The newest");
     stage.wait_for("Its reason.");
+}
+
+#[test]
+fn the_files_of_a_merge_of_many_branches_can_be_reached() {
+    let fixture = Fixture::new();
+    fixture.commit_file("base", "1\n", "Begin");
+    let branches: Vec<_> = (10..34).map(|number| format!("side{number}")).collect();
+    for branch in &branches {
+        fixture.git(["switch", "--quiet", "--create", branch, "main"]);
+        fixture.commit_file(format!("from-{branch}"), "1\n", &format!("On {branch}"));
+    }
+    fixture.git(["switch", "--quiet", "main"]);
+    fixture.commit_file("from-main", "1\n", "On main");
+    let merge = ["merge", "--quiet", "-m", "Join"].into_iter();
+    fixture.git(merge.chain(branches.iter().map(String::as_str)));
+    let mut stage = Stage::open(&fixture);
+    for (orientation, height) in [
+        (Orientation::Horizontal, 960.0),
+        (Orientation::Horizontal, 400.0),
+        (Orientation::Vertical, 960.0),
+        (Orientation::Vertical, 500.0),
+    ] {
+        stage.screen.size.y = height;
+        let preferences = &stage.files.preferences;
+        preferences.update(move |preferences| preferences.interface.orientation = orientation);
+        stage.wait_for("from-side10");
+        stage.frame();
+        stage.picture(&format!("many-parents-{orientation:?}-{height}"));
+        assert!(stage.shows("A U Thor"), "{orientation:?} {height}");
+        assert!(!stage.shows(": On side33"), "{orientation:?} {height}");
+    }
+    let place = stage.find("author@example.com").center();
+    stage.scroll_at(place, -2000.0);
+    stage.click(": On side33");
+    stage.wait_until("the other files", |stage| !stage.shows("from-side33"));
+    assert!(stage.shows(": On side33"));
 }
