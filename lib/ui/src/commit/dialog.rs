@@ -66,13 +66,22 @@ struct Options {
     sign: bool,
 }
 
-/// What belongs to a new commit while the last one is amended.
+/// The change from a new commit to the last one and back.
 #[derive(Default)]
 struct Amending {
     /// The commit whose message and author the dialog has taken up.
     commit: Option<CommitId>,
     reading: Option<Task<(Draft, Basis), Notice>>,
-    set_aside: Option<(String, AuthorField)>,
+    /// What belongs to the new commit while the last one is amended.
+    set_aside: Option<Written>,
+    /// What belongs to the last commit, and which one that is, while there is to be a new one.
+    amended: Option<(CommitId, Written)>,
+}
+
+/// What the user can write in the dialog.
+struct Written {
+    text: String,
+    author: AuthorField,
 }
 
 impl CommitDialog {
@@ -166,11 +175,26 @@ impl CommitDialog {
     fn start_to_amend(&mut self, draft: Draft, basis: Basis, env: &Env<'_>) {
         self.amending.commit = basis.head;
         self.take_over(basis, env);
-        let text = mem::replace(&mut self.editor.text, draft.message);
-        let amended = AuthorField::new(draft.author, draft.is_dated);
-        let author = mem::replace(&mut self.author, amended);
-        self.amending.set_aside = Some((text, author));
+        let mut written = Written {
+            text: draft.message,
+            author: AuthorField::new(draft.author, draft.is_dated),
+        };
+        match self.amending.amended.take() {
+            Some((commit, known)) if self.amending.commit == Some(commit) => written = known,
+            // Another program has replaced the commit.
+            Some((_, known)) => remember(&known.text, env),
+            None => {}
+        }
+        self.amending.set_aside = Some(self.exchange(written));
         self.problem = draft.problem;
+    }
+
+    /// Show something else, and return what was there.
+    fn exchange(&mut self, written: Written) -> Written {
+        Written {
+            text: mem::replace(&mut self.editor.text, written.text),
+            author: mem::replace(&mut self.author, written.author),
+        }
     }
 
     /// React to the check box for amending.
@@ -186,10 +210,10 @@ impl CommitDialog {
             return;
         }
         self.amending.reading = None;
-        self.amending.commit = None;
-        if let Some((text, author)) = self.amending.set_aside.take() {
-            self.editor.text = text;
-            self.author = author;
+        let commit = self.amending.commit.take();
+        if let Some(written) = self.amending.set_aside.take() {
+            let amended = self.exchange(written);
+            self.amending.amended = commit.map(|commit| (commit, amended));
         }
     }
 
@@ -221,22 +245,6 @@ impl CommitDialog {
             };
             attempt(&repository, &request, cancel)
         }));
-    }
-
-    /// Keep the message for later.
-    fn remember(&self, env: &Env<'_>) {
-        let text = tidy_message(&self.editor.text);
-        if text.is_empty() {
-            return;
-        }
-        let preferences = &env.preferences.commit;
-        let limits = MessageLimits {
-            count: NonZeroU32::new(preferences.message_count.get()),
-            days: preferences.message_days.get(),
-        };
-        let now = now();
-        let messages = &env.files.messages;
-        messages.update(move |messages| messages.remember(&text, now, limits));
     }
 
     fn show_problem(&self, ui: &mut Ui, theme: &Theme) {
@@ -337,9 +345,25 @@ impl CommitDialog {
             committing.cancel();
             return Step::Stay;
         }
-        self.remember(env);
+        remember(&self.editor.text, env);
         Step::Close
     }
+}
+
+/// Keep a message for later.
+fn remember(text: &str, env: &Env<'_>) {
+    let text = tidy_message(text);
+    if text.is_empty() {
+        return;
+    }
+    let preferences = &env.preferences.commit;
+    let limits = MessageLimits {
+        count: NonZeroU32::new(preferences.message_count.get()),
+        days: preferences.message_days.get(),
+    };
+    let now = now();
+    let messages = &env.files.messages;
+    messages.update(move |messages| messages.remember(&text, now, limits));
 }
 
 fn explain(failure: JobFailure<Notice>) -> Notice {
@@ -361,7 +385,7 @@ impl Dialog for CommitDialog {
     fn show(&mut self, ui: &mut Ui, env: &mut Env<'_>) -> Step {
         let message_height = self.extent.begin(ui, env);
         if self.poll(env) {
-            self.remember(env);
+            remember(&self.editor.text, env);
             return Step::Close;
         }
         let shortcut =
@@ -394,7 +418,7 @@ impl Dialog for CommitDialog {
             // It happens by mistake, and would take the message away.
             Exit::ClickBeside => Step::Stay,
             Exit::Window => {
-                self.remember(env);
+                remember(&self.editor.text, env);
                 Step::Close
             }
         }
