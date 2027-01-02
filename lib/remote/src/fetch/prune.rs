@@ -28,8 +28,8 @@ pub(super) fn delete_stale_refs(
     let (kept, stale): (Vec<_>, Vec<_>) = followed
         .into_iter()
         .partition(|(name, _)| alive.contains(name));
-    // A ref in the place of another one, which an interrupted or an older fetch left there, has
-    // to go as well. The fetch brings it again.
+    // Older versions of this program could create a ref below another one. It has to go before
+    // the other one can, and the fetch brings it again.
     let misplaced = kept
         .into_iter()
         .filter(|(name, _)| stale.iter().any(|(above, _)| is_below(name, above)));

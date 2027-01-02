@@ -349,11 +349,18 @@ fn nothing_is_pushed_from_a_repository_without_remotes() {
 }
 
 #[test]
-fn a_fetch_says_why_it_leaves_a_branch_out() {
+fn a_fetch_says_why_it_leaves_a_branch_alone() {
     let (fixture, remote, mut stage) = with_branches();
     fixture.git(["pack-refs", "--all"]);
     remote.git(["branch", "--quiet", "-D", "feature"]);
     remote.git(["branch", "feature/one", "main"]);
     choose(&mut stage, "origin", "Fetch from origin");
     stage.wait_for("origin/feature/one (not created, because refs/remotes/origin/feature exists)");
+    let refspec = "refs/heads/main:refs/heads/main";
+    fixture.git(["config", "remote.origin.fetch", refspec]);
+    commit_elsewhere(&remote, "Work elsewhere");
+    stage.key(Modifiers::NONE, Key::F5);
+    stage.finish_jobs();
+    choose(&mut stage, "origin", "Fetch from origin");
+    stage.wait_for("main (not updated, because it is checked out)");
 }

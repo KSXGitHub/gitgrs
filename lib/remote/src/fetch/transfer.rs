@@ -186,7 +186,12 @@ impl Transfer<'_> {
                     self.move_ref(name, old, new)?;
                     RefUpdateKind::FastForward
                 }
-                _ => RefUpdateKind::Rejected(FetchRejection::LosesCommits),
+                // The library says this of every branch that is checked out, moved or not.
+                Mode::RejectedCurrentlyCheckedOut { .. } if old == new => continue,
+                _ => match rejection(&update.mode) {
+                    Some(reason) => RefUpdateKind::Rejected(reason),
+                    None => continue,
+                },
             };
             updates.push(RefUpdate {
                 name: ref_name(name)?,
@@ -231,6 +236,21 @@ impl Transfer<'_> {
         }
         Ok(())
     }
+}
+
+fn rejection(mode: &Mode) -> Option<FetchRejection> {
+    Some(match mode {
+        Mode::RejectedNonFastForward => FetchRejection::LosesCommits,
+        Mode::RejectedCurrentlyCheckedOut { .. } => FetchRejection::CheckedOut,
+        Mode::RejectedTagUpdate => FetchRejection::TagExists,
+        Mode::RejectedToReplaceWithUnborn => FetchRejection::Unborn,
+        Mode::RejectedSourceObjectNotFound { .. } => FetchRejection::NotSent,
+        Mode::NoChangeNeeded
+        | Mode::FastForward
+        | Mode::Forced
+        | Mode::New
+        | Mode::ImplicitTagNotSentByRemote => return None,
+    })
 }
 
 /// What happened to the refs, which no longer need the keep file of a new pack.

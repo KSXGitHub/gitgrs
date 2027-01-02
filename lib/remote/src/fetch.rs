@@ -98,6 +98,14 @@ pub enum RefUpdateKind {
 pub enum FetchRejection {
     #[display("it would lose commits")]
     LosesCommits,
+    #[display("it is checked out")]
+    CheckedOut,
+    #[display("the tag is another one here")]
+    TagExists,
+    #[display("the branch has no commit there")]
+    Unborn,
+    #[display("the remote did not send it")]
+    NotSent,
     #[display("{_0} exists")]
     InTheWay(RefName),
 }

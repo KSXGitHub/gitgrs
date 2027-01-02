@@ -317,7 +317,7 @@ fn a_moved_tag_is_kept_and_reported_only_when_all_tags_were_asked_for() {
         changes(&pair.fetch(options, &["--tags"])),
         [(
             "refs/tags/v1".to_owned(),
-            RefUpdateKind::Rejected(FetchRejection::LosesCommits)
+            RefUpdateKind::Rejected(FetchRejection::TagExists)
         )],
     );
 }
@@ -475,4 +475,22 @@ fn a_fetch_that_cannot_move_a_ref_leaves_no_keep_file() {
     fetch(&open(&follower), &origin(), options, &session()).expect_err("the ref is locked");
     assert_eq!(refs(&follower), "");
     assert_eq!(kept_packs(&follower.join(".git")), 0);
+}
+
+#[test]
+fn a_branch_that_is_checked_out_stays_and_the_reason_is_told() {
+    let source = Fixture::new();
+    source.commit_file("file", "1", "one");
+    let pair = Pair::of(&source);
+    pair.git(&["reset", "--quiet", "--hard", "origin/main"]);
+    pair.git(&["config", "remote.origin.fetch", "refs/heads/*:refs/heads/*"]);
+    assert_eq!(pair.fetch(FetchOptions::default(), &[]).updates, []);
+    source.commit_file("file", "2", "two");
+    assert_eq!(
+        changes(&pair.fetch(FetchOptions::default(), &[])),
+        [(
+            "refs/heads/main".to_owned(),
+            RefUpdateKind::Rejected(FetchRejection::CheckedOut),
+        )],
+    );
 }
