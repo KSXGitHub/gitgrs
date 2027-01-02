@@ -24,6 +24,8 @@ pub enum PlatformError {
     #[error(ignore)]
     #[from(skip)]
     MissingProtocol(&'static str),
+    #[display("The Wayland compositor does not answer.")]
+    WaylandSilent,
     #[display("The connection to the Wayland compositor was lost: {_0}")]
     #[from(skip)]
     WaylandLost(io::Error),

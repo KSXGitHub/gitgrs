@@ -19,6 +19,24 @@ pub enum Decorations {
     Server,
 }
 
+/// How long other programs may take.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Patience {
+    /// For each step of a copy or a paste, before the text is given up.
+    pub clipboard: Duration,
+    /// For a Wayland compositor to answer a new window, before X11 is tried.
+    pub compositor: Duration,
+}
+
+impl Default for Patience {
+    fn default() -> Self {
+        Self {
+            clipboard: Duration::from_secs(10),
+            compositor: Duration::from_secs(5),
+        }
+    }
+}
+
 /// How a window looks when it opens.
 #[derive(Clone, Debug)]
 pub struct WindowOptions {
@@ -35,9 +53,7 @@ pub struct WindowOptions {
     pub icons: Vec<ColorImage>,
     /// The scale that the user chose. It wins over the environment and the desktop.
     pub scale_override: Option<Scale>,
-    /// How long another program may take for each step of a copy or a paste before the text
-    /// is given up.
-    pub clipboard_patience: Duration,
+    pub patience: Patience,
     pub environment: Environment,
 }
 
@@ -54,7 +70,7 @@ impl WindowOptions {
             decorations: Decorations::default(),
             icons: Vec::new(),
             scale_override: None,
-            clipboard_patience: Duration::from_secs(10),
+            patience: Patience::default(),
             environment: Environment::of_process(),
         }
     }

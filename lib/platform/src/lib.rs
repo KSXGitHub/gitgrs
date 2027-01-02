@@ -7,7 +7,7 @@ pub use appearance::ThemePreference;
 pub use error::PlatformError;
 pub use event_loop::run;
 pub use handle::WindowHandle;
-pub use options::{Decorations, Environment, WindowOptions};
+pub use options::{Decorations, Environment, Patience, WindowOptions};
 pub use portal::{Portal, PortalError};
 pub use scale::{InvalidScale, Scale};
 pub use window::{ResizeEdge, Window, WindowRequest, WindowState};

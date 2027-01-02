@@ -5,7 +5,7 @@ use super::{
 };
 use egui::Event;
 use gitgrs_fixture::XServer;
-use gitgrs_platform::WindowOptions;
+use gitgrs_platform::{Patience, WindowOptions};
 use pretty_assertions::assert_eq;
 use std::{thread::sleep, time::Duration};
 use x11rb::{
@@ -382,7 +382,10 @@ fn a_text_that_comes_too_late_is_not_pasted() {
     };
     let observer = Observer::new(&server);
     let options = WindowOptions {
-        clipboard_patience: Duration::from_millis(200),
+        patience: Patience {
+            clipboard: Duration::from_millis(200),
+            ..Patience::default()
+        },
         ..options(&server, "Target")
     };
     let window = TestWindow::open_with(&observer, options, Beginning::default());

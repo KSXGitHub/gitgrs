@@ -84,7 +84,7 @@ impl<'display> X11Window<'display> {
             desktop,
             pointer: Pointer::new(pointer_scrolling(display)?),
             ime: Ime::new(display, window, input_method)?,
-            clipboard: Clipboard::new(display, options.clipboard_patience)?,
+            clipboard: Clipboard::new(display, options.patience.clipboard)?,
             min_size: options.min_size,
             events: VecDeque::from([
                 WindowEvent::RefreshRateChanged(refresh_rate),

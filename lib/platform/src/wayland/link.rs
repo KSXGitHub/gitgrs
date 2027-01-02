@@ -1,35 +1,44 @@
 //! The connection to the compositor.
 
 use super::State;
-use crate::{error::PlatformError, handle::WindowHandle, window_system::sleep};
+use crate::{
+    error::PlatformError,
+    handle::WindowHandle,
+    window_system::{sleep, time_until},
+};
 use rustix::event::{PollFd, PollFlags};
 use std::{
     io::ErrorKind,
+    iter,
     os::{
         fd::{AsFd, BorrowedFd},
         unix::net::UnixStream,
     },
     path::Path,
-    time::Duration,
+    time::{Duration, Instant},
 };
 use wayland_client::{
-    Connection, Dispatch, DispatchError, EventQueue, QueueHandle,
+    Connection, Dispatch, DispatchError, EventQueue, Proxy,
     backend::{WaylandError, protocol::ProtocolError},
+    delegate_noop,
     globals::{GlobalError, GlobalList, registry_queue_init},
-    protocol::wl_callback::{self, WlCallback},
+    protocol::wl_callback::WlCallback,
 };
 
-/// Marks the callback that answers a window that closes.
-struct Goodbye;
+/// Takes the events for a window that there is not yet.
+struct NoWindow;
 
-pub(super) struct Link {
+pub(super) struct Link<Receiver: 'static = State> {
     connection: Connection,
-    queue: EventQueue<State>,
+    queue: EventQueue<Receiver>,
 }
 
 impl Link {
     /// Connect, and learn what the compositor can do.
-    pub(super) fn connect(socket: &Path) -> Result<(Self, GlobalList), PlatformError> {
+    pub(super) fn connect(
+        socket: &Path,
+        patience: Duration,
+    ) -> Result<(Self, GlobalList), PlatformError> {
         let unreachable = |source| PlatformError::ConnectWayland {
             socket: socket.to_owned(),
             source,
@@ -37,6 +46,12 @@ impl Link {
         let stream = UnixStream::connect(socket).map_err(unreachable)?;
         let connection = Connection::from_socket(stream)
             .map_err(|_| unreachable(ErrorKind::Unsupported.into()))?;
+        // What comes after this waits for the compositor without an end.
+        let mut link = Link {
+            queue: connection.new_event_queue(),
+            connection: connection.clone(),
+        };
+        link.round_trip(&mut NoWindow, patience)?;
         let (globals, queue) = registry_queue_init(&connection).map_err(|error| match error {
             GlobalError::Backend(error) => lost(error),
             GlobalError::InvalidId(_) => unreachable(ErrorKind::InvalidData.into()),
@@ -47,16 +62,31 @@ impl Link {
     pub(super) fn queue(&self) -> &EventQueue<State> {
         &self.queue
     }
+}
 
+impl<Receiver: Dispatch<WlCallback, ()>> Link<Receiver> {
     /// Wait until the compositor has seen everything so far, and take its answers.
-    pub(super) fn round_trip(&mut self, state: &mut State) -> Result<(), PlatformError> {
-        self.queue.roundtrip(state).map_err(failed)?;
+    pub(super) fn round_trip(
+        &mut self,
+        receiver: &mut Receiver,
+        patience: Duration,
+    ) -> Result<(), PlatformError> {
+        let question = self.ask();
+        let deadline = Instant::now().checked_add(patience);
+        while question.is_alive() {
+            let left = deadline.map(time_until);
+            if left == Some(Duration::ZERO) {
+                return Err(PlatformError::WaylandSilent);
+            }
+            self.wait(None, iter::empty(), left)?;
+            self.receive(receiver)?;
+        }
         Ok(())
     }
 
     /// Take the events that are there.
-    pub(super) fn receive(&mut self, state: &mut State) -> Result<(), PlatformError> {
-        self.queue.dispatch_pending(state).map_err(failed)?;
+    pub(super) fn receive(&mut self, receiver: &mut Receiver) -> Result<(), PlatformError> {
+        self.queue.dispatch_pending(receiver).map_err(failed)?;
         if let Some(guard) = self.queue.prepare_read() {
             match guard.read() {
                 Err(WaylandError::Io(error)) if error.kind() == ErrorKind::WouldBlock => {}
@@ -64,15 +94,16 @@ impl Link {
                     outcome.map_err(lost)?;
                 }
             }
-            self.queue.dispatch_pending(state).map_err(failed)?;
+            self.queue.dispatch_pending(receiver).map_err(failed)?;
         }
         Ok(())
     }
 
-    /// Ask the compositor to answer once it has seen everything so far.
-    pub(super) fn say_goodbye(&self) {
+    /// Ask the compositor to answer once it has seen everything so far. The question is alive
+    /// until then.
+    pub(super) fn ask(&self) -> WlCallback {
         let display = self.connection.display();
-        display.sync(&self.queue.handle(), Goodbye);
+        display.sync(&self.queue.handle(), ())
     }
 
     /// Send the requests. Returns whether some are left, because the compositor is slow.
@@ -132,17 +163,5 @@ fn lost(error: WaylandError) -> PlatformError {
     }
 }
 
-impl Dispatch<WlCallback, Goodbye> for State {
-    fn event(
-        state: &mut Self,
-        _: &WlCallback,
-        event: wl_callback::Event,
-        _: &Goodbye,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if let wl_callback::Event::Done { .. } = event {
-            state.status.is_goodbye_heard = true;
-        }
-    }
-}
+delegate_noop!(State: ignore WlCallback);
+delegate_noop!(NoWindow: ignore WlCallback);

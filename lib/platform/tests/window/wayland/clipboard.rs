@@ -8,7 +8,7 @@ use super::{
 };
 use crate::probe::{Beginning, TestWindow};
 use egui::{Event, pos2};
-use gitgrs_platform::WindowOptions;
+use gitgrs_platform::{Patience, WindowOptions};
 use pretty_assertions::assert_eq;
 use std::{
     io::{PipeReader, PipeWriter, Read, Write, pipe},
@@ -225,7 +225,10 @@ fn a_large_text_goes_both_ways_while_the_window_goes_on() {
 fn a_program_that_does_not_go_on_is_given_up() {
     let compositor = start();
     let options = WindowOptions {
-        clipboard_patience: Duration::from_millis(200),
+        patience: Patience {
+            clipboard: Duration::from_millis(200),
+            ..Patience::default()
+        },
         ..compositor.options("Patience")
     };
     let window = open_with(&compositor, options, Beginning::default());

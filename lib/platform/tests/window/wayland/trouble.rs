@@ -7,9 +7,10 @@ use crate::{
     probe::{Beginning, TestWindow},
 };
 use gitgrs_fixture::XServer;
-use gitgrs_platform::{Environment, PlatformError, WindowOptions};
+use gitgrs_platform::{Environment, Patience, PlatformError, WindowOptions};
 use pretty_assertions::assert_eq;
-use std::path::PathBuf;
+use std::{os::unix::net::UnixListener, path::PathBuf, time::Duration};
+use tempfile::tempdir;
 use wayland_protocols::xdg::shell::server::xdg_wm_base;
 use wayland_server::Resource;
 
@@ -104,6 +105,27 @@ fn a_socket_that_nobody_listens_on_is_named() {
         ..WindowOptions::new("gitgrs-test", "Nowhere")
     });
     assert!(error.to_string().contains("/nowhere/wayland-0"), "{error}");
+}
+
+/// The socket is there, and nobody takes the connection.
+#[test]
+fn a_compositor_that_does_not_answer_is_given_up() {
+    let directory = tempdir().unwrap();
+    let socket = directory.path().join("socket");
+    let _listener = UnixListener::bind(&socket).unwrap();
+    let options = WindowOptions {
+        environment: Environment {
+            wayland_socket: Some(socket),
+            ..Environment::default()
+        },
+        patience: Patience {
+            compositor: Duration::from_millis(100),
+            ..Patience::default()
+        },
+        ..WindowOptions::new("gitgrs-test", "Silence")
+    };
+    let error = error_of(options);
+    assert!(matches!(error, PlatformError::WaylandSilent), "{error}");
 }
 
 #[test]

@@ -28,7 +28,7 @@ use std::{
 };
 use surface::Surface;
 use wayland_client::{
-    Connection, Dispatch, QueueHandle,
+    Connection, Dispatch, Proxy, QueueHandle,
     globals::{Global, GlobalList, GlobalListContents},
     protocol::wl_registry::{self, WlRegistry},
 };
@@ -77,8 +77,6 @@ struct Status {
     /// Where the compositor is.
     socket: PathBuf,
     is_focused: bool,
-    /// Whether the compositor has seen everything that the window asked for before it closed.
-    is_goodbye_heard: bool,
     /// What the desktop portal calls the window. Empty if it has no name.
     portal_name: String,
     /// What lets the window come to the front once it has a picture.
@@ -92,7 +90,7 @@ impl WaylandWindow {
         options: &WindowOptions,
         handle: WindowHandle,
     ) -> Result<Self, PlatformError> {
-        let (mut link, list) = Link::connect(socket)?;
+        let (mut link, list) = Link::connect(socket, options.patience.compositor)?;
         let queue = link.queue().handle();
         let globals = Globals::bind(&list, &queue)?;
         let surface = Surface::new(&globals, options, &queue);
@@ -104,12 +102,11 @@ impl WaylandWindow {
             pace: Pace::default(),
             outputs: Outputs::default(),
             seat: Seat::default(),
-            clipboard: Clipboard::new(options.clipboard_patience),
+            clipboard: Clipboard::new(options.patience.clipboard),
             status: Status {
                 handle,
                 socket: socket.to_owned(),
                 is_focused: false,
-                is_goodbye_heard: false,
                 portal_name: String::new(),
                 activation_token: options.environment.activation_token.clone(),
             },
@@ -118,7 +115,7 @@ impl WaylandWindow {
         state.add_globals(&list);
         state.export();
         // Most compositors name the size right away, and the first picture has it then.
-        link.round_trip(&mut state)?;
+        link.round_trip(&mut state, options.patience.compositor)?;
         Ok(Self { link, state })
     }
 }
@@ -256,9 +253,9 @@ impl WindowSystem for WaylandWindow {
     /// A program that keeps what is copied may still be reading it.
     fn close(&mut self) -> Result<(), PlatformError> {
         self.state.surface.destroy();
-        self.link.say_goodbye();
+        let goodbye = self.link.ask();
         let deadline = Instant::now().checked_add(HANDOVER_PATIENCE);
-        while !self.state.status.is_goodbye_heard || self.state.clipboard.is_sending() {
+        while goodbye.is_alive() || self.state.clipboard.is_sending() {
             let Some(patience) = deadline.map(time_until).filter(|left| !left.is_zero()) else {
                 break;
             };
