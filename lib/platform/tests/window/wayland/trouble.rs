@@ -194,6 +194,22 @@ fn a_compositor_that_does_not_answer_is_given_up() {
 }
 
 #[test]
+fn a_compositor_that_falls_silent_later_is_given_up() {
+    let compositor = Compositor::start(Behaviour {
+        falls_silent: true,
+        ..Behaviour::default()
+    });
+    let error = error_of(WindowOptions {
+        patience: Patience {
+            compositor: Duration::from_millis(100),
+            ..Patience::default()
+        },
+        ..compositor.options("Silence")
+    });
+    assert!(matches!(error, PlatformError::WaylandSilent), "{error}");
+}
+
+#[test]
 fn without_any_display_both_are_named() {
     let error = error_of(WindowOptions {
         environment: Environment::default(),

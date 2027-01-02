@@ -52,6 +52,8 @@ pub(super) struct Behaviour {
     pub(super) releases: bool,
     /// Whether it says when a picture was shown.
     pub(super) shows: bool,
+    /// Whether it stops for a while once a window has begun to talk to it.
+    pub(super) falls_silent: bool,
     /// Whether it names a size when a window asks for one.
     pub(super) configures: bool,
     /// The room on its monitor.
@@ -67,6 +69,7 @@ impl Default for Behaviour {
             scale: 120,
             releases: true,
             shows: true,
+            falls_silent: false,
             configures: true,
             bounds: (1366, 960),
             refresh_rate: 120_000,

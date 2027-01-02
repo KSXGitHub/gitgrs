@@ -1,5 +1,5 @@
 use super::State;
-use std::collections::VecDeque;
+use std::{collections::VecDeque, thread::sleep, time::Duration};
 use wayland_protocols::{
     wp::{
         cursor_shape::v1::server::wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
@@ -147,6 +147,9 @@ impl GlobalDispatch<XdgWmBase, ()> for State {
         init: &mut DataInit<'_, Self>,
     ) {
         state.connections.shell = Some(init.init(resource, ()));
+        if state.behaviour.falls_silent {
+            sleep(Duration::from_millis(500));
+        }
     }
 }
 

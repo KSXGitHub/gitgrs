@@ -145,6 +145,16 @@ impl State {
         self.replace(kind, None, &types);
     }
 
+    /// Have nothing to paste, as when the program that offered it is gone.
+    pub(crate) fn offer_nothing(&mut self, kind: Kind) {
+        for device in &self.selected(kind).devices {
+            match device {
+                Device::Clipboard(device) => device.selection(None),
+                Device::Primary(device) => device.selection(None),
+            }
+        }
+    }
+
     /// Ask for the text of a window as another program.
     pub(crate) fn ask_window(&mut self, kind: Kind, name: &str, pipe: &OwnedFd) {
         let source = self.selected(kind).source.as_ref();

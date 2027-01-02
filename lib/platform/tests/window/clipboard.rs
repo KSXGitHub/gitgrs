@@ -276,6 +276,8 @@ fn other_programs_read_the_text_in_the_form_that_they_know() {
     let latin1 = b"caf\xe9 ?".to_vec();
     assert_eq!(convert("STRING"), Some((AtomEnum::STRING.into(), latin1)));
     assert_eq!(convert("image/png"), None);
+    let (kind, since) = convert("TIMESTAMP").unwrap();
+    assert_eq!((kind, since.len()), (AtomEnum::INTEGER.into(), 4));
     window.close();
 }
 

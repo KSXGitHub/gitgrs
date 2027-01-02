@@ -12,6 +12,9 @@ use wayland_protocols::wp::cursor_shape::v1::client::{
 
 mod themed;
 
+#[cfg(test)]
+mod tests;
+
 /// The shape of the pointer over the window.
 pub(crate) struct Cursor {
     artist: Artist,

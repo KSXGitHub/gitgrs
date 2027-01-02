@@ -101,3 +101,18 @@ fn another_theme_is_shown_at_once() {
         "it is drawn again",
     );
 }
+
+/// A theme is read from the disk, and its pictures take memory of the compositor.
+#[test]
+fn a_shape_is_loaded_once() {
+    let (ours, _theirs) = UnixStream::pair().unwrap();
+    let connection = Connection::from_socket(ours).unwrap();
+    let mut pointer = pointer(&connection);
+    let device = pointer.pointer.clone();
+    let themed = themed(&mut pointer);
+    for icon in [CursorIcon::Help, CursorIcon::Default, CursorIcon::Help] {
+        themed.draw(icon, 1, &device);
+    }
+    let loaded: Vec<_> = themed.loaded.iter().map(|(icon, _)| *icon).collect();
+    assert_eq!(loaded, [CursorIcon::Default, CursorIcon::Help]);
+}

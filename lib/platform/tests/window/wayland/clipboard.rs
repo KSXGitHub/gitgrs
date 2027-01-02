@@ -65,6 +65,24 @@ fn is_paste(event: &Event) -> bool {
     matches!(event, Event::Paste(_) | Event::MiddleClickPaste { .. })
 }
 
+/// Press the keys that paste, and see that nothing comes of it.
+fn paste_nothing(compositor: &Compositor, window: &TestWindow) {
+    compositor.act(|state| {
+        state.press_shortcut(KEY_V);
+        state.press_shortcut(KEY_A);
+    });
+    let events = window.events_until("the key after", |event| {
+        matches!(
+            event,
+            Event::Key {
+                key: egui::Key::A,
+                ..
+            },
+        )
+    });
+    assert!(!events.iter().any(is_paste), "{events:?}");
+}
+
 #[test]
 fn other_programs_read_a_copied_text_in_the_form_that_they_know() {
     let compositor = start();
@@ -141,18 +159,8 @@ fn what_is_no_text_is_not_asked_for() {
     let window = open(&compositor);
     compositor.act(|state| {
         state.offer_types(Kind::Clipboard, &["image/png"]);
-        state.press_shortcut(KEY_V);
-        state.press_shortcut(KEY_A);
     });
-    window.events_until("the key after", |event| {
-        matches!(
-            event,
-            Event::Key {
-                key: egui::Key::A,
-                ..
-            },
-        )
-    });
+    paste_nothing(&compositor, &window);
     let asked = compositor.act(|state| state.selected(Kind::Clipboard).asked.len());
     assert_eq!(asked, 0);
     window.close();
@@ -191,6 +199,35 @@ fn a_text_that_only_the_window_has_gives_way_to_one_that_is_copied_elsewhere() {
     pipe.write_all(b"other").unwrap();
     drop(pipe);
     window.wait_for("the other text", |report| report.text == "other");
+    window.close();
+}
+
+#[test]
+fn a_text_cannot_be_pasted_once_its_program_is_gone() {
+    let compositor = start();
+    let window = open(&compositor);
+    compositor.act(|state| {
+        state.offer_types(Kind::Clipboard, &["UTF8_STRING"]);
+        state.offer_nothing(Kind::Clipboard);
+    });
+    paste_nothing(&compositor, &window);
+    let asked = compositor.act(|state| state.selected(Kind::Clipboard).asked.len());
+    assert_eq!(asked, 0);
+    window.close();
+}
+
+/// A compositor says that there is nothing to paste each time the window gets the focus.
+#[test]
+fn a_text_that_only_the_window_has_outlasts_an_empty_clipboard() {
+    let compositor = start();
+    let window = open(&compositor);
+    window.order(|ui, _| ui.ctx().copy_text("own".to_owned()));
+    window.settle();
+    compositor.act(|state| {
+        state.offer_nothing(Kind::Clipboard);
+        state.press_shortcut(KEY_V);
+    });
+    window.wait_for("the own text", |report| report.text == "own");
     window.close();
 }
 

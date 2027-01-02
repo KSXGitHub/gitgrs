@@ -242,7 +242,10 @@ fn the_buttons_of_the_title_bar_reach_the_compositor() {
 fn a_drag_is_handed_over_with_its_press() {
     let compositor = start();
     let window = open(&compositor);
-    window.order(|_, window| window.begin_move());
+    window.order(|_, window| {
+        window.begin_move();
+        window.begin_resize(ResizeEdge::East);
+    });
     window.settle();
     assert_eq!(compositor.act(|state| state.window().wishes.clone()), []);
     compositor.act(|state| state.point(20.0, 10.0));
