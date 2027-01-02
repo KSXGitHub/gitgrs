@@ -77,12 +77,44 @@ fn a_window_begins_no_larger_than_the_room_on_the_screen() {
             ..Behaviour::default()
         });
         let window = open(&compositor);
-        compositor.wait_for(&format!("window of {expected:?}"), |state| {
-            let shown = &state.window().shown;
-            ((shown.width, shown.height) == expected).then_some(())
-        });
+        wait_for_size(&compositor, expected);
         window.close();
     }
+}
+
+/// Wait until the window has a size.
+fn wait_for_size(compositor: &Compositor, expected: (usize, usize)) {
+    compositor.wait_for(&format!("window of {expected:?}"), |state| {
+        let shown = &state.window().shown;
+        ((shown.width, shown.height) == expected).then_some(())
+    });
+}
+
+#[test]
+fn the_room_on_the_screen_does_not_change_a_size_later() {
+    let compositor = Compositor::start(Behaviour {
+        bounds: (380, 250),
+        ..Behaviour::default()
+    });
+    let window = open(&compositor);
+    wait_for_size(&compositor, (380, 250));
+    // There is more room now, and the window does not grow by itself.
+    compositor.act(|state| {
+        state.behaviour.bounds = (600, 500);
+        state.configure((0, 0), &[]);
+    });
+    window.settle();
+    wait_for_size(&compositor, (380, 250));
+    // The user makes the window larger than the room, and comes back to that size.
+    for (size, states, expected) in [
+        ((900, 700), &[][..], (900, 700)),
+        ((600, 500), &[ToplevelState::Maximized], (600, 500)),
+        ((0, 0), &[], (900, 700)),
+    ] {
+        compositor.act(|state| state.configure(size, states));
+        wait_for_size(&compositor, expected);
+    }
+    window.close();
 }
 
 /// A size of zero lets the window choose, which takes the size that it had before.

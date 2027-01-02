@@ -233,19 +233,22 @@ impl Surface {
             self.send_min_size();
             if let Some(size) = self.points.size {
                 self.floating_size = self.points.logical_size(size, scale);
-                self.size = self.own_size();
+                self.stay_within_bounds();
+                self.size = self.floating_size;
             }
         }
         is_new
     }
 
-    /// The size that the window has where the compositor does not decide.
-    fn own_size(&self) -> LogicalSize {
-        let Some(bounds) = self.bounds else {
-            return self.floating_size;
-        };
-        let least = self.points.logical_size(self.points.min_size, self.scale);
-        self.floating_size.smaller(bounds).larger(least)
+    /// Make a size that the app chose fit on the screen. One from the compositor is that of
+    /// the user.
+    fn stay_within_bounds(&mut self) {
+        if let Some(bounds) = self.bounds
+            && self.points.size.is_some()
+        {
+            let least = self.points.logical_size(self.points.min_size, self.scale);
+            self.floating_size = self.floating_size.smaller(bounds).larger(least);
+        }
     }
 
     /// Commit what is attached, with the size that the window has now.
@@ -326,7 +329,8 @@ impl Surface {
         if size.is_some() {
             self.points.size = None;
         }
-        self.size = size.unwrap_or_else(|| self.own_size());
+        self.stay_within_bounds();
+        self.size = size.unwrap_or(self.floating_size);
         self.states = states;
         self.unacknowledged = Some(serial);
         self.status.is_configured = true;
