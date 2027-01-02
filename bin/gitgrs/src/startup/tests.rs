@@ -133,6 +133,28 @@ fn a_directory_without_a_repository_leads_to_the_list_of_projects() {
 }
 
 #[test]
+fn a_repository_that_is_not_supported_is_no_place_for_another_one() {
+    let fixture = Fixture::new();
+    fixture.git(["config", "core.repositoryFormatVersion", "1"]);
+    fixture.git(["config", "extensions.refStorage", "files"]);
+    let config = String::from_utf8(fixture.read(".git/config")).unwrap();
+    fixture.write(".git/config", format!("{config}\tsomethingNew = true\n"));
+    fs::create_dir(fixture.join("inner")).unwrap();
+    let inner = fixture.join("inner");
+    for (arguments, windows) in [
+        (&[][..], vec![None]),
+        (&[OsStr::new("--init")], vec![]),
+        (&[OsStr::new("--init"), inner.as_ref()], vec![]),
+    ] {
+        let startup = start_in(&inner, arguments);
+        assert_eq!(shown(&startup), windows);
+        let problem = startup.problem().expect("a reason").text;
+        assert!(problem.contains("the extension somethingnew"), "{problem}");
+        assert!(!inner.join(".git").exists());
+    }
+}
+
+#[test]
 fn the_variable_stands_for_an_argument() {
     let [named, other] = [Fixture::new(), Fixture::new()];
     let place = Place {

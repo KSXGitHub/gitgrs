@@ -59,12 +59,16 @@ pub(crate) fn prepare(arguments: &Arguments, place: &Place<'_>) -> Startup {
         return startup;
     }
     // A directory without a repository is where the list of projects is wanted.
-    let here = Repository::discover(place.directory)
-        .ok()
-        .filter(|_| !arguments.ignores_directory);
+    let here = (!arguments.ignores_directory).then(|| Repository::discover(place.directory));
     match here {
-        Some(here) => startup.add(here.address().to_owned(), work_tree, arguments),
-        None => startup.windows.push(arguments.start_on(None)),
+        Some(Ok(here)) => startup.add(here.address().to_owned(), work_tree, arguments),
+        here => {
+            startup.windows.push(arguments.start_on(None));
+            if let Some(Err(source @ GitError::Format(_))) = here {
+                let path = place.directory.to_owned();
+                startup.failures.push(StartupError { path, source });
+            }
+        }
     }
     startup
 }
@@ -110,7 +114,9 @@ impl Startup {
 
     fn find(&mut self, path: &Path, creates: bool) -> GitResult<Repository> {
         let found = Repository::discover(path);
-        if found.is_ok() || !creates {
+        // There is a repository, even if it is not supported.
+        let is_there = matches!(found, Ok(_) | Err(GitError::Format(_)));
+        if is_there || !creates {
             return found;
         }
         let repository = Repository::init(path)?;
