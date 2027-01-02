@@ -178,9 +178,46 @@ pub fn clean_identities(local: &mut gix::Repository) {
     }
     let mut config = local.config_snapshot_mut();
     for (key, value) in settings {
-        // Without it, what needs the identity fails and says why.
+        // If this fails, writing a commit or a log fails later, and that error is shown.
         let _ = config.set_raw_value(key.as_str(), value.as_bstr());
     }
+}
+
+/// The configured parts of an identity that lacks a name or an address. The library returns
+/// nothing for such an identity.
+fn incomplete(local: &gix::Repository, role: Role) -> Identity {
+    let config = local.config_snapshot();
+    let first = |keys: [String; 3]| {
+        let value = keys.iter().find_map(|key| config.string(key));
+        value.unwrap_or_default()
+    };
+    let name_of = |part: &str| {
+        [
+            format!("{role}.{part}"),
+            format!("user.{part}"),
+            format!("gitoxide.user.{part}Fallback"),
+        ]
+    };
+    Identity {
+        name: first(name_of("name")),
+        email: first(name_of("email")),
+    }
+}
+
+/// The configured identity, which may lack a name or an address. Its timestamp is not the
+/// current one, because the library reads the clock once, when it opens the repository.
+fn configured(local: &gix::Repository, role: Role) -> GitResult<Signature> {
+    let configured = match role {
+        Role::Author => local.author(),
+        Role::Committer => local.committer(),
+    };
+    Ok(match configured.transpose()? {
+        Some(signature) => signature.into(),
+        None => Signature {
+            identity: incomplete(local, role),
+            ..Signature::default()
+        },
+    })
 }
 
 impl Repository {
@@ -194,18 +231,14 @@ impl Repository {
         role: Role,
     ) -> GitResult<Result<Signature, MissingIdentity>> {
         let local = self.local();
-        let (configured, date_variable) = match role {
-            Role::Author => (local.author(), "GIT_AUTHOR_DATE"),
-            Role::Committer => (local.committer(), "GIT_COMMITTER_DATE"),
-        };
-        let signature = configured
-            .transpose()?
-            .map(Signature::from)
-            .unwrap_or_default();
+        let signature = configured(&local, role)?;
         if let Some(part) = MissingPart::of(&signature.identity) {
             return Ok(Err(MissingIdentity { role, part }));
         }
-        // The library reads the clock once, when it opens the repository.
+        let date_variable = match role {
+            Role::Author => "GIT_AUTHOR_DATE",
+            Role::Committer => "GIT_COMMITTER_DATE",
+        };
         let timestamp = if Sys::var_os(date_variable).is_some() {
             signature.timestamp
         } else {

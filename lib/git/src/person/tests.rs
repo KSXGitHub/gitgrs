@@ -1,3 +1,4 @@
+use super::configured;
 use crate::{Identity, MissingIdentity, MissingPart, Repository, Role, Signature, Timestamp};
 use gitgrs_fixture::Fixture;
 use gitgrs_host::{Clock, EnvVar};
@@ -188,6 +189,28 @@ fn a_name_without_anything_else_is_missing() {
         .expect("read the configuration");
     assert_eq!(
         missing.map_err(|missing| missing.part),
-        Err(MissingPart::Name)
+        Err(MissingPart::Name),
     );
+}
+
+/// The library reads only the configuration of the repository here, and not that of whoever
+/// runs the tests.
+#[test]
+fn only_the_part_that_is_missing_is_named() {
+    for (removed, expected) in [
+        (&["user.email"][..], MissingPart::Email),
+        (&["user.name"], MissingPart::Name),
+        (&["user.name", "user.email"], MissingPart::Both),
+    ] {
+        let fixture = Fixture::new();
+        for key in removed {
+            fixture.git(["config", "--unset", key]);
+        }
+        let options = gix::open::Options::isolated();
+        let local = gix::open_opts(fixture.path(), options).expect("open the repository");
+        for role in [Role::Author, Role::Committer] {
+            let signature = configured(&local, role).expect("read the configuration");
+            assert_eq!(MissingPart::of(&signature.identity), Some(expected));
+        }
+    }
 }
