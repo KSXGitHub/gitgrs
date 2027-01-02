@@ -17,7 +17,10 @@ fontdb.workspace = true
 kbvm.workspace = true
 rustix.workspace = true
 skrifa.workspace = true
+wayland-client.workspace = true
+wayland-protocols.workspace = true
 x11rb.workspace = true
+xcursor.workspace = true
 xim.workspace = true
 
 [dev-dependencies]
@@ -25,6 +28,8 @@ command-extra.workspace = true
 gitgrs-fixture.workspace = true
 pretty_assertions.workspace = true
 tempfile.workspace = true
+wayland-protocols = { workspace = true, features = ["server"] }
+wayland-server.workspace = true
 x11rb = { workspace = true, features = ["xfixes", "xtest"] }
 xim = { workspace = true, features = ["x11rb-server"] }
 

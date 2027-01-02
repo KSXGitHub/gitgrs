@@ -18,7 +18,10 @@ fn a_scaled_window_has_more_pixels_than_points() {
         point_size(PixelSize::new(150, 60), scale(1.5)),
         vec2(100.0, 40.0),
     );
-    assert_eq!(point_position((-15, 30), scale(1.5)), pos2(-10.0, 20.0));
+    assert_eq!(
+        point_position((-15, 30).into(), scale(1.5)),
+        pos2(-10.0, 20.0),
+    );
     assert_eq!(pixel_position(pos2(-10.0, 20.0), scale(1.5)), (-15, 30));
 }
 

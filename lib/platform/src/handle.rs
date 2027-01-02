@@ -37,6 +37,10 @@ pub(crate) struct News {
     pub(crate) has_new_fonts: bool,
     pub(crate) portal_settings: Option<PortalSettings>,
     pub(crate) failed_links: Vec<FailedLink>,
+    /// The windows that need the focus of this one to come to the front.
+    pub(crate) token_requests: Vec<WindowHandle>,
+    /// What lets this window come to the front.
+    pub(crate) activation_token: Option<String>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -62,6 +66,11 @@ impl WindowHandle {
         Ok(Self {
             shared: Arc::new(Shared { wake, news }),
         })
+    }
+
+    /// Whether two handles reach the same window.
+    pub(crate) fn is_same(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.shared, &other.shared)
     }
 
     pub(crate) fn want_frame_at(&self, time: Instant) {

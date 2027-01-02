@@ -1,5 +1,6 @@
 use super::{
     observer::{Observer, eventually},
+    pointers::{cursor_file, run_with_themes},
     probe::{Beginning, PATIENCE, TestWindow, options},
 };
 use command_extra::CommandExtra;
@@ -7,11 +8,13 @@ use egui::{CursorIcon, Event, Key, Modifiers, MouseWheelUnit, PointerButton, pos
 use gitgrs_fixture::XServer;
 use pretty_assertions::assert_eq;
 use std::{
+    fs::{create_dir_all, write},
     io::{Write, stderr},
     process::Command,
     thread::sleep,
     time::{Duration, Instant},
 };
+use tempfile::tempdir;
 use x11rb::protocol::{
     xkb::{self, ConnectionExt as _, Group},
     xproto::ModMask,
@@ -241,8 +244,22 @@ fn the_wheel_scrolls_by_steps() {
     window.close();
 }
 
+/// An installed theme may lack a shape, or there may be none.
 #[test]
 fn the_cursor_is_the_one_that_the_app_asks_for() {
+    let themes = tempdir().unwrap();
+    let cursors = themes.path().join("default/cursors");
+    create_dir_all(&cursors).unwrap();
+    for (name, byte) in [("default", 1), ("text", 2), ("pointer", 3)] {
+        let file = cursor_file([(24, byte), (36, byte)]);
+        write(cursors.join(name), file).unwrap();
+    }
+    run_with_themes("input::the_cursor_follows_the_app", themes.path());
+}
+
+#[test]
+#[ignore = "needs the environment that another test gives it"]
+fn the_cursor_follows_the_app() {
     let Some(server) = XServer::start() else {
         return;
     };

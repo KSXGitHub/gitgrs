@@ -128,6 +128,18 @@ fn the_syntax_is_shown_in_the_chosen_scheme() {
 }
 
 #[test]
+fn the_window_system_is_chosen_for_the_next_start() {
+    let mut stage = shown("Interface");
+    stage.scroll(-2000.0);
+    stage.wait_for("This takes effect when gitgrs is restarted.");
+    let choice = "Use Wayland rather than X11 where the desktop offers both";
+    for is_preferred in [true, false] {
+        stage.click(choice);
+        assert_eq!(preferences(&stage).general.prefer_wayland, is_preferred);
+    }
+}
+
+#[test]
 fn every_page_changes_its_preferences() {
     let mut stage = shown("History");
     stage.settled_picture("preferences-history");

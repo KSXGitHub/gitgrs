@@ -1,13 +1,13 @@
 #[cfg(test)]
 pub(crate) mod fixture;
 
-pub(crate) use compose::load_in_background as load_compose_file_in_background;
+pub(crate) use compose::{IgnoreProblems, load_in_background as load_compose_file_in_background};
 
 use compose::{Composed, Composer};
 use egui::{Key, Modifiers};
-use kbvm::{GroupIndex, Keycode, Keysym, ModifierMask, lookup::LookupTable};
-use keys::{logical_key, physical_key};
-use x11rb::protocol::xproto::KeyButMask;
+use kbvm::{GroupIndex, Keycode, Keysym, ModifierMask, builder::Builder, lookup::LookupTable};
+use keys::{logical_key, physical_key, writes_character};
+use std::sync::Arc;
 
 mod compose;
 mod keys;
@@ -21,23 +21,13 @@ const GROUPS: u32 = 4;
 /// A key and the state of the keyboard when it went down or up.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct KeyState {
-    keycode: Keycode,
-    modifiers: ModifierMask,
-    group: GroupIndex,
+    pub(crate) keycode: Keycode,
+    pub(crate) modifiers: ModifierMask,
+    /// The layout that is active.
+    pub(crate) group: GroupIndex,
 }
 
 impl KeyState {
-    /// Read a core event, whose state holds the modifiers in its low byte and, since
-    /// the XKB extension is in use, the layout in bits 13 and 14.
-    pub(crate) fn new(detail: u8, state: KeyButMask) -> Self {
-        let state = u32::from(u16::from(state));
-        Self {
-            keycode: Keycode::from_x11(detail.into()),
-            modifiers: ModifierMask(state & 0xff),
-            group: GroupIndex((state >> 13) & 3),
-        }
-    }
-
     pub(crate) fn modifiers(self) -> Modifiers {
         modifiers(self.modifiers)
     }
@@ -63,20 +53,23 @@ pub(crate) struct KeyMeaning {
     pub(crate) text: String,
 }
 
+/// Until it is told the layouts, its keys keep their places alone.
 pub(crate) struct Keyboard {
-    layouts: LookupTable,
+    layouts: Arc<LookupTable>,
     composer: Composer,
 }
 
-impl Keyboard {
-    pub(crate) fn new(layouts: LookupTable) -> Self {
+impl Default for Keyboard {
+    fn default() -> Self {
         Self {
-            layouts,
+            layouts: Arc::new(Builder::default().build_lookup_table()),
             composer: Composer::default(),
         }
     }
+}
 
-    pub(crate) fn set_layouts(&mut self, layouts: LookupTable) {
+impl Keyboard {
+    pub(crate) fn set_layouts(&mut self, layouts: Arc<LookupTable>) {
         self.layouts = layouts;
         self.forget_sequence();
     }
@@ -99,7 +92,7 @@ impl Keyboard {
             key: self
                 .key(state)
                 .or_else(|| self.key_of_another_layout(state))
-                .or(physical_key),
+                .or_else(|| physical_key.filter(|key| writes_character(*key))),
             physical_key,
             text: String::new(),
         }

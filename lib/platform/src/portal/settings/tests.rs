@@ -30,7 +30,8 @@ fn every_setting_that_matters_is_read() {
         pair("color-scheme", Value::U32(1)),
     ]);
     let interface = Value::Array(vec![
-        pair("cursor-size", Value::OtherNumber),
+        pair("cursor-size", Value::I32(32)),
+        pair("cursor-theme", text("Breeze")),
         pair("enable-animations", Value::Boolean(false)),
         pair("font-name", text("Cantarell 11")),
         pair("monospace-font-name", text("Source Code Pro 10")),
@@ -46,6 +47,8 @@ fn every_setting_that_matters_is_read() {
         enable_animations: Some(false),
         font_name: Some("Cantarell 11".to_owned()),
         monospace_font_name: Some("Source Code Pro 10".to_owned()),
+        cursor_theme: Some("Breeze".to_owned()),
+        cursor_size: Some(32),
     };
     assert_eq!(settings, expected);
 }

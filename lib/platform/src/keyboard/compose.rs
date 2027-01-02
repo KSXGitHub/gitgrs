@@ -37,8 +37,8 @@ fn load() -> Option<ComposeTable> {
         })
 }
 
-/// A compose file with mistakes still has sequences that work.
-struct IgnoreProblems;
+/// A file with mistakes still has sequences or keys that work.
+pub(crate) struct IgnoreProblems;
 
 impl DiagnosticHandler for IgnoreProblems {
     fn filter(&self, _: DiagnosticKind, _: bool) -> bool {

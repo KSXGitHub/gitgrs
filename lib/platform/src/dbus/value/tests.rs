@@ -59,6 +59,12 @@ fn big_endian_numbers_are_read() {
 }
 
 #[test]
+fn numbers_below_zero_are_read() {
+    let minus_two = [0xfe, 0xff, 0xff, 0xff];
+    assert_eq!(read("i", &minus_two).unwrap(), [Value::I32(-2)]);
+}
+
+#[test]
 fn a_variant_is_the_value_in_it() {
     let bytes = [1, b'v', 0, 1, b'u', 0, 0, 0, 9, 0, 0, 0];
     assert_eq!(read("v", &bytes).unwrap(), [Value::U32(9)]);

@@ -1,4 +1,3 @@
-use crate::xsettings::XSettings;
 use derive_more::{Display, Error};
 use std::str::FromStr;
 
@@ -24,7 +23,7 @@ impl Scale {
         self.0
     }
 
-    fn from_dots_per_inch(dots: f32) -> Option<Self> {
+    pub(crate) fn from_dots_per_inch(dots: f32) -> Option<Self> {
         Self::new(dots / 96.0)
     }
 }
@@ -44,21 +43,4 @@ impl FromStr for Scale {
             .and_then(Self::new)
             .ok_or(InvalidScale)
     }
-}
-
-/// Find the scale that the desktop asks for. `resource` is the value of `Xft.dpi`
-/// in the X resources.
-pub(crate) fn scale_of_desktop(settings: &XSettings, resource: Option<&str>) -> Scale {
-    let integer = |name| settings.integer(name).map(|number| number as f32);
-    integer("Xft/DPI")
-        .and_then(|dots| Scale::from_dots_per_inch(dots / 1024.0))
-        .or_else(|| {
-            resource
-                .map(str::trim)
-                .map(str::parse)
-                .and_then(Result::ok)
-                .and_then(Scale::from_dots_per_inch)
-        })
-        .or_else(|| integer("Gdk/WindowScalingFactor").and_then(Scale::new))
-        .unwrap_or(Scale::ONE)
 }

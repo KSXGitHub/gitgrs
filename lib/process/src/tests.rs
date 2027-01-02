@@ -173,6 +173,15 @@ fn a_program_does_not_inherit_another_repository() {
     assert!(matches!(ending, Ending::Exited { output, .. } if output == "[]\n"));
 }
 
+#[test]
+fn a_program_does_not_inherit_what_brought_this_one_to_the_front() {
+    let mut command = shell(r#"echo "[$DESKTOP_STARTUP_ID$XDG_ACTIVATION_TOKEN]""#)
+        .with_env("DESKTOP_STARTUP_ID", "used")
+        .with_env("XDG_ACTIVATION_TOKEN", "used");
+    let ending = run(&mut command, Vec::new(), &Cancel::default()).unwrap();
+    assert!(matches!(ending, Ending::Exited { output, .. } if output == "[]\n"));
+}
+
 /// A reader that leaves after the first line would let the second one end the program.
 #[test]
 fn what_is_left_running_can_print_and_be_waited_for() {

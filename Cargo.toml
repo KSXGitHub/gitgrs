@@ -111,6 +111,9 @@ ureq = { version = "3.6.1", default-features = false, features = [
   "rustls-webpki-roots",
   "socks-proxy",
 ] }
+# Without `system` and `dlopen`, which want `libwayland-client.so`.
+wayland-client = "0.31.15"
+wayland-protocols = { version = "0.32.13", features = ["client", "staging", "unstable"] }
 x11rb = { version = "0.14.0", default-features = false, features = [
   "cursor",
   "randr",
@@ -120,6 +123,7 @@ x11rb = { version = "0.14.0", default-features = false, features = [
   "xinput",
   "xkb",
 ] }
+xcursor = "0.3.12"
 xim = { version = "0.6.0", default-features = false, features = ["x11rb-client"] }
 zeroize = "1.9.2"
 
@@ -131,6 +135,7 @@ proptest = "1.12.0"
 rcgen = { version = "0.14.12", default-features = false, features = ["crypto", "pem", "ring"] }
 tempfile = "3.27.0"
 text-block-macros = "0.2.0"
+wayland-server = "0.31.14"
 
 [workspace.lints.rust]
 missing_docs = "allow"

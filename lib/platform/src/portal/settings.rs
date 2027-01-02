@@ -130,6 +130,10 @@ impl PortalSettings {
             (GNOME_INTERFACE, "enable-animations", Value::Boolean(is_enabled)) => {
                 self.enable_animations = Some(*is_enabled);
             }
+            (GNOME_INTERFACE, "cursor-size", Value::I32(size)) => {
+                self.cursor_size = u32::try_from(*size).ok();
+            }
+            (GNOME_INTERFACE, "cursor-theme", _) => self.cursor_theme = text(),
             (GNOME_INTERFACE, "font-name", _) => self.font_name = text(),
             (GNOME_INTERFACE, "monospace-font-name", _) => self.monospace_font_name = text(),
             _ => return false,

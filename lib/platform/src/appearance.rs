@@ -1,5 +1,3 @@
-use crate::xsettings::XSettings;
-
 #[cfg(test)]
 mod tests;
 
@@ -28,6 +26,17 @@ pub(crate) struct PortalSettings {
     pub(crate) enable_animations: Option<bool>,
     pub(crate) font_name: Option<String>,
     pub(crate) monospace_font_name: Option<String>,
+    pub(crate) cursor_theme: Option<String>,
+    /// The height of the pointer in logical pixels.
+    pub(crate) cursor_size: Option<u32>,
+}
+
+/// What the desktop says in another way than through the portal, which beats it.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct OtherSettings<'text> {
+    pub(crate) theme_name: Option<&'text str>,
+    pub(crate) enable_animations: Option<bool>,
+    pub(crate) font_name: Option<&'text str>,
 }
 
 /// What the desktop says about how windows look.
@@ -40,18 +49,14 @@ pub(crate) struct Appearance {
 }
 
 impl Appearance {
-    pub(crate) fn new(portal: &PortalSettings, settings: &XSettings) -> Self {
-        let animations = portal.enable_animations.or_else(|| {
-            settings
-                .integer("Gtk/EnableAnimations")
-                .map(|number| number != 0)
-        });
+    pub(crate) fn new(portal: &PortalSettings, others: OtherSettings<'_>) -> Self {
+        let animations = portal.enable_animations.or(others.enable_animations);
         let interface_font = portal
             .font_name
             .clone()
-            .or_else(|| settings.text("Gtk/FontName").map(str::to_owned));
+            .or_else(|| others.font_name.map(str::to_owned));
         Self {
-            theme: theme_preference(portal.color_scheme, settings.text("Net/ThemeName")),
+            theme: theme_preference(portal.color_scheme, others.theme_name),
             reduces_motion: !animations.unwrap_or(true),
             interface_font,
             monospace_font: portal.monospace_font_name.clone(),

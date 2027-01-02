@@ -39,7 +39,7 @@ again when you come back to the window, or press `F5`.
 ## Install
 
 Each of the [releases](https://github.com/KSXGitHub/gitgrs/releases) has the same program in
-two forms. It runs on x86-64 Linux, under X11, or under Wayland through XWayland.
+two forms. It runs on x86-64 Linux, under Wayland and under X11.
 
 - **`gitgrs-x86_64-unknown-linux-musl`** is the program itself. Make it executable, and put it
   in a directory on your `PATH`, under the name `gitgrs`.
@@ -66,6 +66,9 @@ gitgrs --all      # start with the history of every branch and tag
 
 `gitgrs --help` lists the rest, and `Ctrl+?` shows the keyboard shortcuts.
 
+Where the desktop offers both Wayland and X11, gitgrs uses X11. The Interface page of the
+preferences has a box to use Wayland instead.
+
 If text is too small or too large, set `GITGRS_SCALE` to the scale that you want, such as
 `1.5`.
 
@@ -77,8 +80,8 @@ keeps in the desktop.
 
 ## What is missing
 
-- A native Wayland window.
 - Translations. The window speaks English only.
+- Drag and drop. Files cannot be dropped on the window.
 
 ## Build it yourself
 

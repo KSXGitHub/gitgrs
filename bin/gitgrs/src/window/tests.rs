@@ -346,6 +346,17 @@ fn a_window_has_icons_and_cannot_become_too_small_to_use() {
     assert!(options.size.x >= options.min_size.x && options.size.y >= options.min_size.y);
 }
 
+#[test]
+fn the_user_chooses_the_window_system() {
+    let directory = tempdir().unwrap();
+    let (files, _) = Files::in_directory(directory.path());
+    assert!(!options(&files).environment.prefers_wayland);
+    files
+        .preferences
+        .update(|preferences| preferences.general.prefer_wayland = true);
+    assert!(options(&files).environment.prefers_wayland);
+}
+
 /// Without that, a desktop shows the window without the name and the icon of its launcher.
 #[test]
 fn the_launcher_names_the_window_that_it_opens() {

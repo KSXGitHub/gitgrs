@@ -23,6 +23,8 @@ pub struct GeneralPreferences {
     pub clone_directory: Option<StoredPath>,
     /// Switch to a branch after creating it.
     pub check_out_created_branch: bool,
+    /// Use Wayland where the desktop offers X11 as well.
+    pub prefer_wayland: bool,
 }
 
 /// A column of the list of commits.
@@ -216,6 +218,7 @@ impl Default for GeneralPreferences {
             show_column_headers: false,
             clone_directory: None,
             check_out_created_branch: true,
+            prefer_wayland: false,
         }
     }
 }

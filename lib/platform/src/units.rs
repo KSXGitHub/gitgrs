@@ -10,6 +10,22 @@ mod tests;
 /// The longest side that X can describe for a window.
 pub(crate) const LONGEST_SIDE: u16 = 32_767;
 
+/// A place in a window, which can be between two pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct PixelPosition {
+    pub(crate) x: f32,
+    pub(crate) y: f32,
+}
+
+impl From<(i16, i16)> for PixelPosition {
+    fn from((x, y): (i16, i16)) -> Self {
+        Self {
+            x: x.into(),
+            y: y.into(),
+        }
+    }
+}
+
 pub(crate) fn pixel_size(points: Vec2, scale: Scale) -> PixelSize {
     let longest = f32::from(LONGEST_SIDE);
     #[expect(
@@ -26,9 +42,9 @@ pub(crate) fn point_size(size: PixelSize, scale: Scale) -> Vec2 {
     vec2(side(size.width), side(size.height))
 }
 
-pub(crate) fn point_position((x, y): (i16, i16), scale: Scale) -> Pos2 {
-    let coordinate = |pixels: i16| f32::from(pixels) / scale.factor();
-    pos2(coordinate(x), coordinate(y))
+pub(crate) fn point_position(position: PixelPosition, scale: Scale) -> Pos2 {
+    let coordinate = |pixels: f32| pixels / scale.factor();
+    pos2(coordinate(position.x), coordinate(position.y))
 }
 
 /// A position that does not fit is brought to the nearest edge.

@@ -1,42 +1,25 @@
-//! Turns the events of X into those of egui.
+//! Turns what the user does into the events of egui.
 
 use crate::{
-    devices::{scroll_axes, valuators},
-    keyboard::{KeyMeaning, KeyState, Keyboard, modifiers},
+    clipboard::{Paste, Pasted},
+    keyboard::{KeyMeaning, KeyState, Keyboard},
     scale::Scale,
-    scroll::{ScrollDelta, SmoothScroll, step_of_button},
-    units::point_position,
+    units::{PixelPosition, point_position},
+    window_system::{InputEvent, ScrollDelta},
 };
 use egui::{
-    Event, ImeEvent, Key, Modifiers, MouseWheelSource, MouseWheelUnit, PointerButton, Pos2,
-    TouchPhase, Vec2,
+    Event, Key, Modifiers, MouseWheelSource, MouseWheelUnit, PointerButton, Pos2, TouchPhase, Vec2,
 };
-use kbvm::{ModifierMask, lookup::LookupTable};
 use std::mem::take;
-use x11rb::protocol::{
-    xinput::{DeviceChangedEvent, MotionEvent},
-    xkb::StateNotifyEvent,
-    xproto::{ButtonPressEvent, KeyPressEvent, Timestamp},
-};
 
 #[cfg(test)]
 mod tests;
 
-/// Where a text that the user wants to paste comes from and goes to.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum Paste {
-    /// The clipboard, into what has the focus.
-    Clipboard,
-    /// The text that is selected anywhere, to where the middle button went down.
-    PrimarySelection(Pos2),
-}
+/// Further than the pointer moves during any click, in points.
+const FAR_AWAY: Vec2 = Vec2::splat(10_000.0);
 
 pub(crate) struct Input {
     keyboard: Keyboard,
-    scroll: SmoothScroll,
-    /// When the pointer last reported scrolling by itself. The server repeats such a
-    /// motion as a press of the buttons 4 to 7 at the same time.
-    last_smooth_scroll: Option<Timestamp>,
     modifiers: Modifiers,
     scale: Scale,
     /// Where the pointer is. `None` while it is outside the window.
@@ -49,11 +32,9 @@ pub(crate) struct Input {
 }
 
 impl Input {
-    pub(crate) fn new(layouts: LookupTable, scroll: SmoothScroll, scale: Scale) -> Self {
+    pub(crate) fn new(scale: Scale) -> Self {
         Self {
-            keyboard: Keyboard::new(layouts),
-            scroll,
-            last_smooth_scroll: None,
+            keyboard: Keyboard::default(),
             modifiers: Modifiers::NONE,
             scale,
             pointer: None,
@@ -85,8 +66,23 @@ impl Input {
         self.scale = scale;
     }
 
-    pub(crate) fn set_layouts(&mut self, layouts: LookupTable) {
-        self.keyboard.set_layouts(layouts);
+    /// Returns what the user wants to paste, if anything.
+    pub(crate) fn handle(&mut self, event: InputEvent) -> Option<Paste> {
+        match event {
+            InputEvent::LayoutsChanged(layouts) => self.keyboard.set_layouts(layouts),
+            InputEvent::ModifiersChanged(modifiers) => self.hold_modifiers(modifiers),
+            InputEvent::KeyPressed(state) => return self.key_pressed(state),
+            InputEvent::KeyReleased(state) => self.key_released(state),
+            InputEvent::Composed(event) => self.events.push(Event::Ime(event)),
+            InputEvent::Pasted(pasted) => self.pasted(pasted),
+            InputEvent::PointerMoved(position) => self.pointer_moved(position),
+            InputEvent::PointerLeft => self.pointer_left(),
+            InputEvent::ButtonPressed(button) => return self.button_pressed(button),
+            InputEvent::ButtonReleased(button) => self.button_released(button),
+            InputEvent::ButtonTaken(button) => self.button_taken(button),
+            InputEvent::Scrolled(delta) => self.scrolled(delta),
+        }
+        None
     }
 
     pub(crate) fn focus_changed(&mut self, is_focused: bool) {
@@ -98,11 +94,6 @@ impl Input {
         }
     }
 
-    pub(crate) fn modifiers_changed(&mut self, event: &StateNotifyEvent) {
-        let mask = ModifierMask(u32::from(u16::from(event.mods)));
-        self.hold_modifiers(modifiers(mask));
-    }
-
     fn hold_modifiers(&mut self, modifiers: Modifiers) {
         if modifiers != self.modifiers {
             self.modifiers = modifiers;
@@ -110,8 +101,7 @@ impl Input {
         }
     }
 
-    pub(crate) fn key_pressed(&mut self, event: &KeyPressEvent) -> Option<Paste> {
-        let state = KeyState::new(event.detail, event.state);
+    fn key_pressed(&mut self, state: KeyState) -> Option<Paste> {
         let meaning = self.keyboard.press(state);
         let modifiers = state.modifiers();
         match meaning.key.and_then(|key| editing_command(key, modifiers)) {
@@ -131,8 +121,7 @@ impl Input {
         None
     }
 
-    pub(crate) fn key_released(&mut self, event: &KeyPressEvent) {
-        let state = KeyState::new(event.detail, event.state);
+    fn key_released(&mut self, state: KeyState) {
         let meaning = self.keyboard.release(state);
         self.push_key(&meaning, state.modifiers(), false);
     }
@@ -149,11 +138,7 @@ impl Input {
         }
     }
 
-    pub(crate) fn composed(&mut self, event: ImeEvent) {
-        self.events.push(Event::Ime(event));
-    }
-
-    pub(crate) fn pasted(&mut self, paste: Paste, text: String) {
+    pub(crate) fn pasted(&mut self, Pasted { paste, text }: Pasted) {
         let text = text.replace("\r\n", "\n");
         if text.is_empty() {
             return;
@@ -164,47 +149,27 @@ impl Input {
         });
     }
 
-    pub(crate) fn pointer_moved(&mut self, pixel: (i16, i16)) {
-        let position = point_position(pixel, self.scale);
+    fn pointer_moved(&mut self, position: PixelPosition) {
+        let position = point_position(position, self.scale);
         if self.pointer != Some(position) {
             self.pointer = Some(position);
             self.events.push(Event::PointerMoved(position));
         }
     }
 
-    /// The pointer came into the window, and may have scrolled elsewhere.
-    pub(crate) fn pointer_entered(&mut self, pixel: (i16, i16), scroll: SmoothScroll) {
-        self.scroll = scroll;
-        self.pointer_moved(pixel);
-    }
-
     /// A drag goes on outside the window until the button goes up.
-    pub(crate) fn pointer_left(&mut self) {
+    fn pointer_left(&mut self) {
         if self.held.is_empty() {
             self.pointer = None;
             self.events.push(Event::PointerGone);
         }
     }
 
-    /// Take a motion of XInput, which tells how far the pointer scrolled.
-    pub(crate) fn pointer_motion(&mut self, event: &MotionEvent) {
-        let pixel = |coordinate: i32| (coordinate >> 16) as i16;
-        self.pointer_moved((pixel(event.event_x), pixel(event.event_y)));
-        if let Some(delta) = self.scroll.scroll(valuators(event)) {
-            self.last_smooth_scroll = Some(event.time);
-            let (unit, delta) = match delta {
-                ScrollDelta::Steps(steps) => (MouseWheelUnit::Line, steps),
-                ScrollDelta::Points(points) => (MouseWheelUnit::Point, points),
-            };
-            self.push_scroll(unit, delta);
-        }
-    }
-
-    pub(crate) fn pointer_replaced(&mut self, event: &DeviceChangedEvent) {
-        self.scroll = SmoothScroll::new(scroll_axes(&event.classes));
-    }
-
-    fn push_scroll(&mut self, unit: MouseWheelUnit, delta: Vec2) {
+    fn scrolled(&mut self, delta: ScrollDelta) {
+        let (unit, delta) = match delta {
+            ScrollDelta::Steps(steps) => (MouseWheelUnit::Line, steps),
+            ScrollDelta::Points(points) => (MouseWheelUnit::Point, points),
+        };
         self.events.push(Event::MouseWheel {
             unit,
             delta,
@@ -214,28 +179,27 @@ impl Input {
         });
     }
 
-    pub(crate) fn button_pressed(&mut self, event: &ButtonPressEvent) -> Option<Paste> {
-        self.pointer_moved((event.event_x, event.event_y));
-        self.hold_modifiers(KeyState::new(event.detail, event.state).modifiers());
-        if let Some(step) = step_of_button(event.detail) {
-            if self.last_smooth_scroll != Some(event.time) {
-                self.push_scroll(MouseWheelUnit::Line, step);
-            }
-            return None;
-        }
-        let button = pointer_button(event.detail)?;
+    fn button_pressed(&mut self, button: PointerButton) -> Option<Paste> {
         self.held.push(button);
         self.push_button(button, true);
         let position = self.pointer.filter(|_| button == PointerButton::Middle)?;
         Some(Paste::PrimarySelection(position))
     }
 
-    pub(crate) fn button_released(&mut self, event: &ButtonPressEvent) {
-        self.pointer_moved((event.event_x, event.event_y));
-        if let Some(button) = pointer_button(event.detail) {
-            self.held.retain(|held| *held != button);
-            self.push_button(button, false);
+    fn button_released(&mut self, button: PointerButton) {
+        self.held.retain(|held| *held != button);
+        self.push_button(button, false);
+    }
+
+    /// To egui, a press that ends near where it began is a click, unless the pointer was
+    /// further away meanwhile. It is back before anything that is dragged follows it.
+    fn button_taken(&mut self, button: PointerButton) {
+        if let Some(position) = self.pointer {
+            let away = position + FAR_AWAY;
+            let detour = [away, position].map(Event::PointerMoved);
+            self.events.extend(detour);
         }
+        self.button_released(button);
     }
 
     /// The window manager took the drag over, and will not say when the button goes up.
@@ -278,15 +242,4 @@ fn editing_command(key: Key, modifiers: Modifiers) -> Option<EditingCommand> {
         Key::Insert if is_shift => Some(EditingCommand::Paste),
         _ => None,
     }
-}
-
-fn pointer_button(button: u8) -> Option<PointerButton> {
-    Some(match button {
-        1 => PointerButton::Primary,
-        2 => PointerButton::Middle,
-        3 => PointerButton::Secondary,
-        8 => PointerButton::Extra1,
-        9 => PointerButton::Extra2,
-        _ => return None,
-    })
 }

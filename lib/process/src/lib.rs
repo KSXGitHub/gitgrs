@@ -51,6 +51,10 @@ const REPOSITORY_VARIABLES: [&str; 8] = [
     "GIT_WORK_TREE",
 ];
 
+/// The variables that let one window come to the front. The one of this program has used them
+/// up.
+const FOCUS_VARIABLES: [&str; 2] = ["DESKTOP_STARTUP_ID", "XDG_ACTIVATION_TOKEN"];
+
 /// Let a program find the repository that its working directory is in.
 pub fn forget_repository(command: &mut Command) {
     for variable in REPOSITORY_VARIABLES {
@@ -80,6 +84,9 @@ pub enum Ending {
 ///
 /// If the program cannot be started or waited for.
 pub fn run(command: &mut Command, input: Vec<u8>, cancel: &Cancel) -> io::Result<Ending> {
+    for variable in FOCUS_VARIABLES {
+        command.env_remove(variable);
+    }
     let (reader, writer) = io::pipe()?;
     let chunks = read_in_background(reader)?;
     let child = command

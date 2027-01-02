@@ -1,15 +1,17 @@
 //! Keyboard layouts for tests, which do not depend on those of the machine.
 
+use super::KeyState;
 use kbvm::{
+    GroupIndex, Keycode, ModifierMask,
     lookup::LookupTable,
     xkb::{Context, diagnostic::WriteToStderr},
 };
 
-/// An English and a Russian layout. In the first, the key of the digit 2 writes `é`, and
-/// the key that is labelled B elsewhere writes `x`.
-const LAYOUTS: &str = r#"
+/// An English and a Russian layout. In the first, the key of the digit 2 writes `é`, the key
+/// that is labelled B elsewhere writes `x`, and the one of Backspace writes `ứ`.
+pub(crate) const LAYOUTS: &str = r#"
 xkb_keymap {
-  xkb_keycodes { <AE02> = 11; <AD03> = 26; <RTRN> = 36; <AC01> = 38; <AB03> = 54; <AB04> = 55; <AB05> = 56; <KPAD> = 86; <DELE> = 119; };
+  xkb_keycodes { <AE02> = 11; <BKSP> = 22; <AD03> = 26; <RTRN> = 36; <AC01> = 38; <AB03> = 54; <AB04> = 55; <AB05> = 56; <KPAD> = 86; <DELE> = 119; };
   xkb_types {
     type "ONE_LEVEL" { modifiers = none; };
     type "ALPHABETIC" { modifiers = Shift+Lock; map[Shift] = 2; map[Lock] = 2; };
@@ -19,6 +21,7 @@ xkb_keymap {
   xkb_compat { };
   xkb_symbols {
     key <AE02> { [ eacute ] };
+    key <BKSP> { [ U1EE9 ] };
     key <AD03> { type = "THREE_LEVEL", [ e, E, EuroSign ] };
     key <RTRN> { [ Return ] };
     key <AC01> {
@@ -44,6 +47,7 @@ xkb_keymap {
 "#;
 
 pub(crate) const KEY_2: u8 = 11;
+pub(crate) const KEY_BACKSPACE: u8 = 22;
 pub(crate) const KEY_E: u8 = 26;
 pub(crate) const KEY_RETURN: u8 = 36;
 pub(crate) const KEY_A: u8 = 38;
@@ -56,7 +60,17 @@ pub(crate) const KEY_DELETE: u8 = 119;
 /// The key right of Return, which the layouts leave out.
 pub(crate) const KEY_UNBOUND: u8 = 40;
 
-pub(crate) const RUSSIAN: u16 = 1 << 13;
+pub(crate) const ENGLISH: GroupIndex = GroupIndex(0);
+pub(crate) const RUSSIAN: GroupIndex = GroupIndex(1);
+
+/// A key in the English layout.
+pub(crate) fn key(code: u8, modifiers: ModifierMask) -> KeyState {
+    KeyState {
+        keycode: Keycode::from_x11(code.into()),
+        modifiers,
+        group: ENGLISH,
+    }
+}
 
 pub(crate) fn layouts() -> LookupTable {
     let layouts = Context::builder()

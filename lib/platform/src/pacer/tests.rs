@@ -41,6 +41,33 @@ fn a_frame_right_after_another_waits_for_the_monitor() {
 }
 
 #[test]
+fn a_picture_that_was_shown_makes_room_for_the_next() {
+    let now = Instant::now();
+    let mut pacer = pacer_after_a_frame(now);
+    pacer.want_frame_at(now);
+    pacer.picture_shown();
+    assert_eq!(pacer.next_start(), Some(now + milliseconds(5)));
+    let late = now + milliseconds(11);
+    pacer.frame_starts(late);
+    pacer.want_frame_at(late);
+    assert_eq!(pacer.next_start(), Some(late + milliseconds(10)));
+}
+
+/// The loop wakes up a little late each time. What counts is the monitor, not the last frame.
+#[test]
+fn late_starts_do_not_add_up() {
+    let begin = Instant::now();
+    let mut pacer = pacer_after_a_frame(begin);
+    for tick in 1..1000 {
+        let tick = begin + milliseconds(10) * tick;
+        pacer.picture_shown();
+        pacer.want_frame_at(tick);
+        assert_eq!(pacer.next_start(), Some(tick));
+        pacer.frame_starts(tick + Duration::from_micros(100));
+    }
+}
+
+#[test]
 fn the_earliest_wish_counts() {
     let now = Instant::now();
     let mut pacer = pacer_after_a_frame(now);
@@ -84,4 +111,15 @@ fn an_extreme_rate_is_brought_into_range() {
         RefreshRate::from_timings(1000, 10, 10),
         Some(RefreshRate(24.0)),
     );
+}
+
+#[test]
+fn a_compositor_names_the_rate_in_thousandths() {
+    assert_eq!(
+        RefreshRate::from_millihertz(59_940),
+        Some(RefreshRate(59.94)),
+    );
+    for nonsense in [0, -60_000] {
+        assert_eq!(RefreshRate::from_millihertz(nonsense), None);
+    }
 }
