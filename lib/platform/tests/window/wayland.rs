@@ -3,6 +3,7 @@
 mod clipboard;
 mod compositor;
 mod desktop;
+mod devices;
 mod ime;
 mod keyboard;
 mod picture;

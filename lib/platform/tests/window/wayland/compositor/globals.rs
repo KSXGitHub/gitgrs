@@ -1,4 +1,4 @@
-use super::{Behaviour, State};
+use super::State;
 use wayland_protocols::{
     wp::{
         cursor_shape::v1::server::wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
@@ -17,6 +17,7 @@ use wayland_protocols::{
 };
 use wayland_server::{
     Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource,
+    backend::GlobalId,
     protocol::{
         wl_compositor::WlCompositor,
         wl_data_device_manager::WlDataDeviceManager,
@@ -26,34 +27,67 @@ use wayland_server::{
     },
 };
 
+/// What can be plugged in and taken away.
+#[derive(Default)]
+pub(crate) struct Plugged {
+    seat: Option<GlobalId>,
+    output: Option<GlobalId>,
+    /// The monitors as the windows know them.
+    pub(crate) outputs: Vec<WlOutput>,
+}
+
 /// The rate of the monitor, in thousandths of a hertz.
 const REFRESH_RATE: i32 = 120_000;
 
-pub(super) fn offer(display: &DisplayHandle, behaviour: &Behaviour) {
-    fn offer_one<Interface>(display: &DisplayHandle, behaviour: &Behaviour, version: u32)
+impl State {
+    pub(super) fn offer_globals(&mut self) {
+        self.offer::<WlCompositor>(6);
+        self.offer::<WlShm>(1);
+        self.plug_output();
+        self.plug_seat();
+        self.offer::<XdgWmBase>(6);
+        self.offer::<WpFractionalScaleManagerV1>(1);
+        self.offer::<WpViewporter>(1);
+        self.offer::<ZxdgDecorationManagerV1>(1);
+        self.offer::<WpCursorShapeManagerV1>(1);
+        self.offer::<WlDataDeviceManager>(3);
+        self.offer::<ZwpPrimarySelectionDeviceManagerV1>(1);
+        self.offer::<ZwpTextInputManagerV3>(1);
+        self.offer::<XdgActivationV1>(1);
+        self.offer::<ZxdgExporterV2>(1);
+        self.offer::<XdgToplevelIconManagerV1>(1);
+    }
+
+    fn offer<Interface>(&self, version: u32) -> Option<GlobalId>
     where
         Interface: Resource + 'static,
-        State: GlobalDispatch<Interface, ()>,
+        Self: GlobalDispatch<Interface, ()>,
     {
-        if !behaviour.missing.contains(&Interface::interface().name) {
-            display.create_global::<State, Interface, _>(version, ());
-        }
+        let is_missing = self
+            .behaviour
+            .missing
+            .contains(&Interface::interface().name);
+        (!is_missing).then(|| self.handle.create_global::<Self, Interface, _>(version, ()))
     }
-    offer_one::<WlCompositor>(display, behaviour, 6);
-    offer_one::<WlShm>(display, behaviour, 1);
-    offer_one::<WlOutput>(display, behaviour, 4);
-    offer_one::<WlSeat>(display, behaviour, 9);
-    offer_one::<XdgWmBase>(display, behaviour, 6);
-    offer_one::<WpFractionalScaleManagerV1>(display, behaviour, 1);
-    offer_one::<WpViewporter>(display, behaviour, 1);
-    offer_one::<ZxdgDecorationManagerV1>(display, behaviour, 1);
-    offer_one::<WpCursorShapeManagerV1>(display, behaviour, 1);
-    offer_one::<WlDataDeviceManager>(display, behaviour, 3);
-    offer_one::<ZwpPrimarySelectionDeviceManagerV1>(display, behaviour, 1);
-    offer_one::<ZwpTextInputManagerV3>(display, behaviour, 1);
-    offer_one::<XdgActivationV1>(display, behaviour, 1);
-    offer_one::<ZxdgExporterV2>(display, behaviour, 1);
-    offer_one::<XdgToplevelIconManagerV1>(display, behaviour, 1);
+
+    /// Plug the devices of a user in.
+    pub(crate) fn plug_seat(&mut self) {
+        self.devices.plugged.seat = self.offer::<WlSeat>(9);
+    }
+
+    pub(crate) fn unplug_seat(&mut self) {
+        let seat = self.devices.plugged.seat.take().unwrap();
+        self.handle.disable_global::<Self>(seat);
+    }
+
+    pub(crate) fn plug_output(&mut self) {
+        self.devices.plugged.output = self.offer::<WlOutput>(4);
+    }
+
+    pub(crate) fn unplug_output(&mut self) {
+        let output = self.devices.plugged.output.take().unwrap();
+        self.handle.disable_global::<Self>(output);
+    }
 }
 
 /// Binds an interface that says nothing at first.
@@ -115,6 +149,7 @@ impl GlobalDispatch<WlOutput, ()> for State {
         output.mode(Mode::Current, 1366, 960, REFRESH_RATE);
         output.scale(i32::try_from(state.behaviour.scale.div_ceil(120)).unwrap());
         output.done();
+        state.devices.plugged.outputs.push(output);
     }
 }
 

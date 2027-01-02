@@ -4,6 +4,7 @@
 //! a real compositor would end the connection for.
 
 pub(super) mod desktop;
+pub(super) mod globals;
 pub(super) mod memory;
 pub(super) mod seat;
 pub(super) mod selection;
@@ -35,8 +36,6 @@ use wayland_server::{
     Display, DisplayHandle, ListeningSocket,
     backend::{ClientData, ClientId, DisconnectReason},
 };
-
-mod globals;
 
 /// What the compositor can do and does by itself.
 #[derive(Clone, Debug)]
@@ -126,8 +125,7 @@ impl Compositor {
         let socket = ListeningSocket::bind_absolute(directory.path().join("socket")).unwrap();
         let display = Display::new().unwrap();
         let handle = display.handle();
-        globals::offer(&handle, &behaviour);
-        let state = Arc::new(Mutex::new(State {
+        let mut state = State {
             handle,
             behaviour,
             surfaces: Vec::new(),
@@ -138,7 +136,9 @@ impl Compositor {
             streams: Vec::new(),
             serial: 0,
             faults: Vec::new(),
-        }));
+        };
+        state.offer_globals();
+        let state = Arc::new(Mutex::new(state));
         let is_over = Arc::new(AtomicBool::new(false));
         let (shared, over) = (Arc::clone(&state), Arc::clone(&is_over));
         let thread = thread::Builder::new()

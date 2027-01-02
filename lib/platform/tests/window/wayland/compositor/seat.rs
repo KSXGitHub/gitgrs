@@ -1,4 +1,4 @@
-use super::{State, surface::TestSurface};
+use super::{State, globals::Plugged, surface::TestSurface};
 use rustix::fs::{MemfdFlags, memfd_create};
 use std::{fs::File, io::Write, os::fd::AsFd};
 use wayland_protocols::wp::cursor_shape::v1::server::{
@@ -59,6 +59,7 @@ pub(crate) struct Devices {
     pub(crate) keymap: Vec<u8>,
     /// The repetitions in a second, and the delay before in milliseconds.
     pub(crate) rhythm: (i32, i32),
+    pub(crate) plugged: Plugged,
     has_any: bool,
 }
 
@@ -73,6 +74,7 @@ impl Default for Devices {
             drawn_cursor: None,
             keymap: KEYMAP.into(),
             rhythm: (0, 0),
+            plugged: Plugged::default(),
             has_any: true,
         }
     }
