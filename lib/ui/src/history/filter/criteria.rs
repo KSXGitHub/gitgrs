@@ -3,6 +3,9 @@ use gitgrs_git::{PathFilter, Range, RangeKind};
 use gitgrs_history::{CommitFilter, PersonPattern};
 use gitgrs_text::{InvalidDate, ZonedDateTime, parse_date};
 
+/// What an empty end of a range stands for, as it does for git.
+pub(crate) const OPEN_END: &str = "HEAD";
+
 /// What the user has entered.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct Criteria {
@@ -120,7 +123,7 @@ impl Criteria {
         }
     }
 
-    /// The range, if both of its ends are there.
+    /// The range, if one of its ends is there. The other one is [`OPEN_END`] if it is empty.
     pub(crate) fn range(&self) -> Option<Range> {
         let kind = match self.dots {
             Dots::None => return None,
@@ -129,13 +132,16 @@ impl Criteria {
                 with_merge_bases: self.with_merge_bases,
             },
         };
-        let (left, right) = (self.left.trim(), self.right.trim());
-        let range = Range {
+        let ends = [self.left.trim(), self.right.trim()];
+        if ends == ["", ""] {
+            return None;
+        }
+        let [left, right] = ends.map(|end| if end.is_empty() { OPEN_END } else { end });
+        Some(Range {
             left: left.into(),
             right: right.into(),
             kind,
-        };
-        (!left.is_empty() && !right.is_empty()).then_some(range)
+        })
     }
 
     /// What has to change in the configuration, given what it was made from.

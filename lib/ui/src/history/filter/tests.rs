@@ -134,21 +134,51 @@ fn a_date_without_a_text_leaves_nothing_out() {
 }
 
 #[test]
-fn a_range_needs_both_ends() {
-    let mut criteria = Criteria {
-        left: "a".to_owned(),
-        dots: Dots::Three,
-        ..Criteria::default()
+fn an_empty_end_of_a_range_is_the_commit_that_is_checked_out() {
+    let range = |left: &str, dots, right: &str| {
+        let criteria = Criteria {
+            left: left.to_owned(),
+            dots,
+            right: right.to_owned(),
+            ..Criteria::default()
+        };
+        let range = criteria.range()?;
+        assert!(criteria.leaves_out());
+        Some((range.left.to_string(), range.kind, range.right.to_string()))
     };
-    assert_eq!(criteria.range(), None);
-    criteria.right = "b".to_owned();
-    let range = criteria.range().expect("both ends are there");
-    let kind = RangeKind::Symmetric {
+    let symmetric = RangeKind::Symmetric {
         with_merge_bases: false,
     };
-    assert_eq!(range.kind, kind);
-    criteria.dots = Dots::None;
-    assert_eq!(criteria.range(), None);
+    for (dots, kind) in [(Dots::Two, RangeKind::Difference), (Dots::Three, symmetric)] {
+        for (ends, expected) in [
+            (["a", "b"], ["a", "b"]),
+            (["a", " "], ["a", "HEAD"]),
+            (["", "b"], ["HEAD", "b"]),
+        ] {
+            let [left, right] = expected.map(str::to_owned);
+            assert_eq!(range(ends[0], dots, ends[1]), Some((left, kind, right)));
+        }
+        assert_eq!(range(" ", dots, ""), None);
+    }
+    assert_eq!(range("a", Dots::None, "b"), None);
+}
+
+#[test]
+fn a_range_with_one_end_says_what_the_other_one_is() {
+    let fixture = fixture();
+    let mut stage = with_filter(&fixture);
+    stage.click("None");
+    stage.wait_for("..");
+    stage.click("..");
+    stage.finish_jobs();
+    assert!(stage.shows("Add the first file"));
+    let labels = stage.find_all("HEAD").len();
+    stage.click_right_of("Range");
+    stage.write("main~1");
+    stage.wait_until("fewer commits", |stage| !stage.shows("Add the second file"));
+    assert!(stage.shows("Extend the first file"));
+    assert_eq!(stage.find_all("HEAD").len(), labels + 1);
+    stage.picture("filter-open-end");
 }
 
 #[test]

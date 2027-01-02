@@ -5,7 +5,7 @@ use crate::{
     env::Env,
     repository::{Opened, local_time},
 };
-use criteria::{Criteria, DateBound, DateKind, Dots};
+use criteria::{Criteria, DateBound, DateKind, Dots, OPEN_END};
 use egui::{Align, ComboBox, Id, Key, Label, Layout, RichText, TextEdit, Ui, vec2};
 use gitgrs_git::{CommitId, Range};
 use gitgrs_history::CommitFilter;
@@ -165,7 +165,17 @@ impl FilterBar {
 
     fn show_range(&mut self, ui: &mut Ui, progress: Option<String>, env: &Env<'_>) {
         let criteria = &mut self.criteria;
-        text(ui, "Range", &mut criteria.left, 140.0);
+        let open_end = if criteria.range().is_some() {
+            OPEN_END
+        } else {
+            ""
+        };
+        let label = label_of(ui, "Range");
+        let left = TextEdit::singleline(&mut criteria.left)
+            .id(Id::unique("range start"))
+            .hint_text(open_end)
+            .desired_width(140.0);
+        ui.add(left).labelled_by(label.id);
         let field = ComboBox::from_id_salt("dots").width(KIND_WIDTH);
         field.selected_text(criteria.dots.name()).show_ui(ui, |ui| {
             for choice in Dots::ALL {
@@ -174,6 +184,7 @@ impl FilterBar {
         });
         let right = TextEdit::singleline(&mut criteria.right)
             .id(Id::unique("range end"))
+            .hint_text(open_end)
             .desired_width(140.0);
         ui.add(right);
         let has_ancestor = criteria.dots == Dots::Three;
