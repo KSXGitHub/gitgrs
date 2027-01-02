@@ -251,3 +251,16 @@ fn a_link_is_not_followed_where_a_file_is_expected() {
         .read(&change);
     assert!(matches!(result, Err(GitError::Irregular(_))), "{result:?}");
 }
+
+/// Git warns about such a file, and refuses only to add it.
+#[test]
+fn a_file_whose_line_endings_would_change_can_be_looked_at() {
+    let fixture = Fixture::new();
+    fixture.commit_file("file", "1\n", "first");
+    for (key, value) in [("core.autocrlf", "true"), ("core.safecrlf", "true")] {
+        fixture.git(["config", key, value]);
+    }
+    fixture.write("file", "1\n2\n");
+    let change = unstaged(&fixture);
+    assert_eq!(read(&fixture, &change), (text("1\n"), text("1\n2\n")));
+}

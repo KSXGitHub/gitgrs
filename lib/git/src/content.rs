@@ -3,10 +3,13 @@ use crate::{
     encoding::encoding_of, error::system_error, regular_file::check_git_files,
 };
 use bstr::ByteSlice;
-use gix::diff::blob::{
-    Platform, ResourceKind,
-    pipeline::{Mode, WorktreeRoots},
-    platform::resource::Data,
+use gix::{
+    diff::blob::{
+        Platform, ResourceKind,
+        pipeline::{Mode, WorktreeRoots},
+        platform::resource::Data,
+    },
+    filter::plumbing::pipeline::CrlfRoundTripCheck,
 };
 use std::path::Path;
 
@@ -50,7 +53,11 @@ impl Repository {
             old_root: None,
             new_root: local.workdir().map(Path::to_owned),
         };
-        let platform = local.diff_resource_cache(Mode::ToGitUnlessBinaryToTextIsPresent, roots)?;
+        let mut platform =
+            local.diff_resource_cache(Mode::ToGitUnlessBinaryToTextIsPresent, roots)?;
+        // `core.safecrlf` can forbid to stage a file, but not to look at it.
+        let filter = platform.filter.worktree_filter.options_mut();
+        filter.crlf_roundtrip_check = CrlfRoundTripCheck::Skip;
         Ok(ContentReader { local, platform })
     }
 
