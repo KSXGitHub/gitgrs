@@ -1,4 +1,5 @@
 use super::State;
+use std::collections::VecDeque;
 use wayland_protocols::{
     wp::{
         cursor_shape::v1::server::wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
@@ -30,7 +31,7 @@ use wayland_server::{
 /// What can be plugged in and taken away.
 #[derive(Default)]
 pub(crate) struct Plugged {
-    seat: Option<GlobalId>,
+    seats: VecDeque<GlobalId>,
     output: Option<GlobalId>,
     /// The monitors as the windows know them.
     pub(crate) outputs: Vec<WlOutput>,
@@ -72,11 +73,15 @@ impl State {
 
     /// Plug the devices of a user in.
     pub(crate) fn plug_seat(&mut self) {
-        self.devices.plugged.seat = self.offer::<WlSeat>(9);
+        let seat = self.offer::<WlSeat>(9);
+        self.devices.plugged.seats.extend(seat);
     }
 
+    /// Take the devices of the user away who came first.
     pub(crate) fn unplug_seat(&mut self) {
-        let seat = self.devices.plugged.seat.take().unwrap();
+        let seat = self.devices.plugged.seats.pop_front().unwrap();
+        self.devices.pointer = None;
+        self.devices.keyboard = None;
         self.handle.disable_global::<Self>(seat);
     }
 

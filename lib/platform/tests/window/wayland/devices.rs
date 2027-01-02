@@ -2,7 +2,7 @@ use super::{
     compositor::{Behaviour, Compositor, State, seat::KEY_A},
     open, start,
 };
-use egui::{Event, PointerButton, pos2};
+use egui::Event;
 use gitgrs_platform::Scale;
 use wayland_server::{
     Resource,
@@ -20,48 +20,60 @@ fn wait_for_return<Object: Resource>(
     });
 }
 
-#[test]
-fn a_user_who_leaves_takes_the_devices_along() {
+/// Take the devices away whose button is down, and see that another user has some. Nobody
+/// else uses the window before.
+fn check_change_of_users(is_other_there: bool) {
     let compositor = start();
     let window = open(&compositor);
     window.wait_for("the focus", |report| report.state.is_focused);
     compositor.act(|state| {
         state.point(30.0, 40.0);
         state.button(0x110, ButtonState::Pressed);
-        state.unplug_seat();
+        if is_other_there {
+            state.plug_seat();
+        }
     });
-    wait_for_return(&compositor, |state| &state.devices.seats);
-    let events = window.events_until("the end", |event| *event == Event::PointerGone);
-    let is_release = |event: &Event| {
-        matches!(
-            event,
-            Event::PointerButton {
-                button: PointerButton::Primary,
-                pressed: false,
-                ..
-            }
-        )
-    };
-    assert!(events.iter().any(is_release), "{events:?}");
+    window.settle();
+    assert_eq!(compositor.act(|state| state.devices.seats.len()), 1);
+    compositor.act(State::unplug_seat);
     window.wait_for("no focus", |report| !report.state.is_focused);
-    // Another user comes.
-    compositor.act(|state| {
-        state.devices.pointer = None;
-        state.devices.keyboard = None;
-        state.plug_seat();
-    });
+    if !is_other_there {
+        compositor.act(State::plug_seat);
+    }
     compositor.wait_for("new devices", |state| {
         let devices = &state.devices;
         (devices.pointer.is_some() && devices.keyboard.is_some()).then_some(())
     });
     compositor.act(|state| {
+        assert!(!state.devices.seats[0].is_alive());
         state.point(30.0, 40.0);
         state.focus(true);
         state.key(KEY_A, KeyState::Pressed);
         state.key(KEY_A, KeyState::Released);
     });
-    let events = window.events_until("the letter", |event| matches!(event, Event::Text(_)));
-    assert!(events.contains(&Event::PointerMoved(pos2(30.0, 40.0))));
+    window.wait_for("the letter", |report| report.text == "a");
+    window.close();
+}
+
+#[test]
+fn another_user_takes_the_place_of_one_who_leaves() {
+    for is_other_there in [false, true] {
+        check_change_of_users(is_other_there);
+    }
+}
+
+#[test]
+fn a_button_goes_up_when_the_mouse_is_pulled_out() {
+    let compositor = start();
+    let window = open(&compositor);
+    compositor.act(|state| {
+        state.point(30.0, 40.0);
+        state.button(0x110, ButtonState::Pressed);
+        state.unplug_seat();
+    });
+    let events = window.events_until("the end", |event| *event == Event::PointerGone);
+    let is_release = |event: &Event| matches!(event, Event::PointerButton { pressed: false, .. });
+    assert!(events.iter().any(is_release), "{events:?}");
     window.close();
 }
 

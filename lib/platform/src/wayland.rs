@@ -156,10 +156,19 @@ impl State {
         }
     }
 
-    fn remove_global(&mut self, name: GlobalName) {
+    fn remove_global(
+        &mut self,
+        registry: &WlRegistry,
+        name: GlobalName,
+        others: &GlobalListContents,
+    ) {
         self.outputs.remove(name);
         if self.seat.is(name) {
             self.remove_seat();
+            let others = others.clone_list().into_iter();
+            others
+                .filter(|global| global.interface == "wl_seat")
+                .for_each(|seat| self.add_global(registry, seat));
         }
     }
 
@@ -454,7 +463,7 @@ impl Dispatch<WlRegistry, GlobalListContents> for State {
         state: &mut Self,
         registry: &WlRegistry,
         event: wl_registry::Event,
-        _: &GlobalListContents,
+        globals: &GlobalListContents,
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
@@ -471,7 +480,9 @@ impl Dispatch<WlRegistry, GlobalListContents> for State {
                     version,
                 },
             ),
-            wl_registry::Event::GlobalRemove { name } => state.remove_global(GlobalName(name)),
+            wl_registry::Event::GlobalRemove { name } => {
+                state.remove_global(registry, GlobalName(name), globals);
+            }
             _ => {}
         }
     }
