@@ -12,7 +12,7 @@
     )
 )]
 
-pub use ancestry::{Commits, Ends, merge_bases};
+pub use ancestry::{Commits, Ends, merge_bases, merged_tree};
 pub use commit::{Commit, CommitReader, Message, find_commit};
 pub use config::ConfigGroup;
 pub use content::{Content, ContentReader, HeadingSource, looks_binary};

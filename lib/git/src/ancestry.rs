@@ -2,13 +2,13 @@
 //! of a shallow clone does, and a signature that git would not write like that is no error.
 
 use crate::{
-    CommitId, Divergence, GitResult,
+    CommitId, Divergence, GitResult, TreeId,
     commit::{repaired, without_parents},
 };
 use gix::{
     ObjectId,
     hash::oid,
-    objs::{Data, Find},
+    objs::{Data, Find, Kind, Write},
     revision::plumbing::{ahead_behind_counts, merge_base, merge_base::Flags},
     revwalk::{Graph, graph::Commit},
     traverse::commit::{Info, Simple, simple, topo},
@@ -117,6 +117,34 @@ pub fn merge_bases(
     })?;
     let bases = bases.into_iter().flatten().map(CommitId::from);
     Ok(bases.collect())
+}
+
+/// The files of several common ancestors, merged into one as git does it.
+///
+/// # Errors
+///
+/// If there is no ancestor, or if something cannot be read or written.
+pub fn merged_tree(local: &gix::Repository, ancestors: &[CommitId]) -> GitResult<TreeId> {
+    let options = local.tree_merge_options()?;
+    let ancestors = ancestors.iter().map(|ancestor| legible(local, *ancestor));
+    let ancestors = ancestors.collect::<GitResult<Vec<_>>>()?;
+    let merged = with_graph(local, |graph| {
+        let merged = local.virtual_merge_base_with_graph(ancestors, graph, options)?;
+        Ok(merged.tree_id.detach())
+    })?;
+    Ok(merged.into())
+}
+
+/// A commit as the library can decode it, which is a copy without a ref if the commit has an odd
+/// signature.
+fn legible(local: &gix::Repository, commit: CommitId) -> GitResult<ObjectId> {
+    let id = commit.object_id();
+    if repaired(&local.find_commit(id)?.data).is_none() {
+        return Ok(id);
+    }
+    let mut buffer = Vec::new();
+    Commits::of(local)?.try_find(&id, &mut buffer)?;
+    Ok(local.objects.write_buf(Kind::Commit, &buffer)?)
 }
 
 /// How many commits each of two branches has that the other lacks.

@@ -253,6 +253,43 @@ fn commits_with_odd_signatures_can_be_merged() {
     assert_eq!(fixture.git(["ls-files"]), "a\nb\nc\nd\ne");
 }
 
+/// Two branches that were merged into each other have two common commits.
+#[test]
+fn branches_with_two_common_commits_of_odd_signatures_can_be_merged() {
+    let odd = "A B <a@b 1700000000 +0700";
+    let fixture = new_fixture();
+    fixture.commit_file("file", "first\n", "first");
+    for name in ["one", "two"] {
+        fixture.git(["switch", "--quiet", "--create", name, "main"]);
+        fixture.commit_file("file", format!("{name}\n"), name);
+        fixture.sign(odd, odd);
+        fixture.git(["branch", &format!("common-{name}")]);
+    }
+    for (name, common) in [("one", "common-two"), ("two", "common-one")] {
+        fixture.git(["switch", "--quiet", name]);
+        fixture.git(["merge", "--quiet", "--no-edit", "--strategy=ours", common]);
+        fixture.commit_file(name, "", "above it");
+    }
+    fixture.git(["config", "merge.conflictStyle", "diff3"]);
+    let expected = fixture.try_git_in(fixture.path(), ["merge-tree", "two", "one"]);
+    let expected = String::from_utf8(expected.stdout).expect("it is text");
+    let (tree, _) = expected.split_once('\n').expect("a tree and its conflicts");
+    let outcome = run(
+        &fixture,
+        "refs/heads/one",
+        &Destination::Head,
+        FastForward::Never,
+    );
+    let Ok(MergeOutcome::Conflicts(conflicts)) = outcome else {
+        panic!("{outcome:?}");
+    };
+    checkout_conflicts(&open(&fixture), &conflicts, &Cancel::default()).expect("accept them");
+    let files = fixture.git(["cat-file", "blob", &format!("{tree}:file")]);
+    let ours = String::from_utf8(fixture.read("file")).expect("it is text");
+    let expected = files.replace("<<<<<<< two", "<<<<<<< HEAD");
+    assert_eq!(ours.trim_end(), expected);
+}
+
 #[test]
 fn nothing_can_be_merged_before_the_first_commit() {
     let fixture = diverged();

@@ -6,12 +6,11 @@ use crate::{
     head::tree_of,
 };
 use bstr::BStr;
-use gitgrs_git::{CommitId, RepoPath, TreeId};
+use gitgrs_git::{CommitId, RepoPath, TreeId, merged_tree};
 use gix::{
     index::{State, entry::Stage},
     merge::{
         blob::builtin_driver::text::Labels,
-        commit,
         tree::{Outcome, TreatAsUnresolved},
     },
 };
@@ -56,25 +55,23 @@ pub(crate) fn merge_commits(
     bases: &[CommitId],
     name: &BStr,
 ) -> ChangeResult<Merged> {
+    let (base, base_name) = match *bases {
+        [base] => {
+            let name = local.find_commit(base.object_id())?.id().shorten_or_id();
+            (tree_of(local, base)?, name.to_string())
+        }
+        _ => (
+            merged_tree(local, bases)?,
+            "merged common ancestors".to_owned(),
+        ),
+    };
     let labels = Labels {
-        // The library merges several bases as git does, and names what comes out of it.
-        ancestor: None,
+        ancestor: Some(base_name.as_str().into()),
         current: Some(OURS.into()),
         other: Some(name),
     };
-    if let [base] = *bases {
-        let base_name = local.find_commit(base.object_id())?.id().shorten_or_id();
-        let base_name = base_name.to_string();
-        let labels = Labels {
-            ancestor: Some(base_name.as_str().into()),
-            ..labels
-        };
-        let [base, ours, theirs] = [base, ours, theirs].map(|commit| tree_of(local, commit));
-        return merge_labelled(local, [base?, ours?, theirs?], labels);
-    }
-    let options = commit::Options::from(local.tree_merge_options()?);
-    let outcome = local.merge_commits(ours.object_id(), theirs.object_id(), labels, options)?;
-    collect(outcome.tree_merge)
+    let trees = [base, tree_of(local, ours)?, tree_of(local, theirs)?];
+    merge_labelled(local, trees, labels)
 }
 
 /// Apply to `ours` what leads from `base` to `theirs`.
