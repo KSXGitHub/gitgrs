@@ -460,8 +460,9 @@ impl HistoryView {
         let (list, switch) = rect.split_top_bottom_at_y(rect.bottom() - SWITCHER_HEIGHT);
         let offers = &mut self.offers;
         let mut chosen = None;
+        let has_groups = env.preferences.history.group_branches;
         let menu = |row: &Row, response: &Response| {
-            if let Some(action) = sidebar_menu(response, row, &self.opened, offers) {
+            if let Some(action) = sidebar_menu(response, row, &self.opened, has_groups, offers) {
                 chosen = Some(action);
             }
         };

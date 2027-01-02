@@ -67,6 +67,7 @@ pub(crate) enum Action {
     PopStash(Stash),
     DropStash(Stash),
     ToggleColumn(Column),
+    ToggleGroups,
     CreatePatch(CommitId),
     /// Run something that the configuration adds to the menus.
     RunCustom(Box<CustomAction>, Subject),
@@ -101,6 +102,10 @@ impl Action {
             Self::PopStash(stash) => stash::pop(opened, stash, env),
             Self::DropStash(stash) => stash::ask_to_drop(opened, stash, env),
             Self::ToggleColumn(column) => toggle_column(column, env),
+            Self::ToggleGroups => {
+                let preferences = &env.files.preferences;
+                preferences.update(|preferences| preferences.history.group_branches ^= true);
+            }
             Self::CreatePatch(commit) => patch::save_commit(opened, commit, env),
             Self::RunCustom(action, subject) => custom::run(*action, subject, opened, env),
             _ => self.perform_on_remote(opened, env),

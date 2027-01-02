@@ -22,6 +22,8 @@ struct Menu<'frame> {
     opened: &'frame Opened,
     /// The visible columns of the list of commits.
     columns: &'frame [Column],
+    /// Whether the sidebar groups branches. Nothing outside it.
+    has_groups: Option<bool>,
     offers: &'frame mut Offers,
     chosen: &'frame mut Option<Action>,
 }
@@ -44,12 +46,14 @@ pub(crate) fn sidebar_menu(
     response: &Response,
     row: &Row,
     opened: &Opened,
+    has_groups: bool,
     offers: &mut Offers,
 ) -> Option<Action> {
     let mut chosen = None;
     let menu = Menu {
         opened,
         columns: &[],
+        has_groups: Some(has_groups),
         offers,
         chosen: &mut chosen,
     };
@@ -69,6 +73,7 @@ pub(crate) fn commit_menu(
     let mut menu = Menu {
         opened,
         columns,
+        has_groups: None,
         offers,
         chosen: &mut chosen,
     };
@@ -87,7 +92,14 @@ impl Menu<'_> {
         match key {
             RowKey::AllCommits => {}
             RowKey::Section(Section::Remotes) => {
-                context_menu(response, |ui| self.remotes(ui));
+                context_menu(response, |ui| {
+                    self.remotes(ui);
+                    ui.separator();
+                    self.groups(ui);
+                });
+            }
+            RowKey::Section(Section::Branches) | RowKey::Group(_) => {
+                context_menu(response, |ui| self.groups(ui));
             }
             RowKey::Section(_) => {}
             RowKey::Remote(remote) => {
@@ -414,6 +426,14 @@ impl Menu<'_> {
             Action::SetMainRemote((!is_main).then(|| remote.clone()))
         });
         item.on_hover_text("Picked for a push, unless the branch has an upstream");
+    }
+
+    /// Offer to group the branches or to list each of them on its own.
+    fn groups(&mut self, ui: &mut Ui) {
+        if let Some(has_groups) = self.has_groups {
+            let label = "Group branches by prefix";
+            self.check(ui, label, has_groups, || Action::ToggleGroups);
+        }
     }
 
     fn stash(&mut self, ui: &mut Ui, stash: &Stash) {

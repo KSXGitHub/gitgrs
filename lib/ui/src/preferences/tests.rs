@@ -274,6 +274,9 @@ const HISTORY: &[(&str, Flag)] = &[
         "Show the upstream of a selected branch along with it",
         |all| all.history.show_upstream,
     ),
+    ("Group branches by prefix, such as “fix/”", |all| {
+        all.history.group_branches
+    }),
     ("Hide refs that are neither a branch nor a tag", |all| {
         all.history.hide_unknown_refs
     }),
