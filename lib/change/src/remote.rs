@@ -3,7 +3,7 @@ use crate::{
     config::{Section, forget_remote, lock_local, replace_remote},
     reflog,
     refs::{delete, edit, target},
-    rename::rename_refs,
+    rename::{references_below, rename_refs},
 };
 use bstr::{BStr, BString, ByteSlice};
 use gitgrs_git::{RefName, RemoteName, Repository};
@@ -154,8 +154,8 @@ fn tracking_refs(local: &gix::Repository, remote: &RemoteName) -> ChangeResult<V
         .filter(|other| other.starts_with(&prefix))
         .collect();
     let mut names = Vec::new();
-    for reference in local.references()?.prefixed(prefix.as_bstr())? {
-        let name = RefName::from(reference?.name());
+    for name in references_below(local, prefix.as_bstr())? {
+        let name = name?;
         if !nested.iter().any(|other| name.as_bstr().starts_with(other)) {
             names.push(name);
         }

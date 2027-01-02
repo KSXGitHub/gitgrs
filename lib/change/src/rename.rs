@@ -4,10 +4,11 @@ use crate::{
     ChangeError, ChangeResult, Unrestored, reflog,
     refs::{delete, edit, target},
 };
-use bstr::ByteSlice;
+use bstr::{BStr, ByteSlice};
 use gitgrs_git::{RefName, mend_symbolic_ref};
 use gix::{
     actor::Signature,
+    path::RelativePath,
     refs::{
         Target,
         transaction::{Change, LogChange, PreviousValue, RefEdit, RefLog},
@@ -183,12 +184,35 @@ pub(crate) fn refuse_obstacles(
     }
     let mut prefix = full.to_owned();
     prefix.push(b'/');
-    for below in local.references()?.prefixed(prefix.as_bstr())? {
-        let Ok(below) = below else { continue };
-        let name = RefName::from(below.name());
-        if !is_leaving(&name) {
-            return Err(refused(name));
-        }
+    let below = references_below(local, prefix.as_bstr())?;
+    let mut existing = below.into_iter().filter_map(Result::ok);
+    match existing.find(|name| !is_leaving(name)) {
+        Some(existing) => Err(refused(existing)),
+        None => Ok(()),
     }
-    Ok(())
+}
+
+/// The references whose names start with `prefix`, which ends in a slash.
+///
+/// The library takes a prefix for a path, and refuses one that is no path on Windows, such as
+/// `refs/heads/aux/`. So it gets the longest part that it takes.
+pub(crate) fn references_below(
+    local: &gix::Repository,
+    prefix: &BStr,
+) -> ChangeResult<Vec<gix::Result<RefName>>> {
+    let accepted = prefix
+        .rfind_iter("/")
+        .filter_map(|slash| prefix.get(..=slash))
+        .map(BStr::new)
+        .find(|directory| <&RelativePath>::try_from(*directory).is_ok())
+        .unwrap_or_default();
+    let references = local.references()?;
+    let references = references.prefixed(accepted)?;
+    Ok(references
+        .map(|reference| reference.map(|reference| RefName::from(reference.name())))
+        .filter(|name| match name {
+            Ok(name) => name.as_bstr().starts_with(prefix),
+            Err(_) => true,
+        })
+        .collect())
 }

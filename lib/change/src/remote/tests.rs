@@ -174,6 +174,20 @@ fn removing_a_remote_leaves_nothing_of_it() {
     assert!(!config.contains_str("origin"), "{}", config.as_bstr());
 }
 
+#[test]
+fn a_remote_can_have_a_name_that_windows_forbids() {
+    let fixture = cloned();
+    let branches = || fixture.git(["for-each-ref", "--format=%(refname)", "refs/remotes"]);
+    let before = branches();
+    rename_remote(&open(&fixture), &remote("origin"), &remote("aux")).unwrap();
+    assert_eq!(branches(), before.replace("/origin/", "/aux/"));
+    rename_remote(&open(&fixture), &remote("aux"), &remote("origin")).unwrap();
+    assert_eq!(branches(), before);
+    fixture.git(["remote", "rename", "origin", "nul"]);
+    remove_remote(&open(&fixture), &remote("nul")).unwrap();
+    assert_eq!(branches(), "");
+}
+
 /// Recent versions of git refuse to add such a remote, but go on with one that is there.
 #[test]
 fn a_remote_whose_name_continues_another_one_is_left_alone() {

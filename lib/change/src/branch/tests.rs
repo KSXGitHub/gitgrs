@@ -89,6 +89,43 @@ fn a_name_that_is_taken_is_refused_even_at_the_same_commit() {
     assert!(matches!(outcome, Err(ChangeError::BranchExists(name)) if name == branch("main")));
 }
 
+/// The library takes them for paths, which Windows would refuse.
+const NOT_FOR_WINDOWS: [&str; 9] = [
+    "fix->it",
+    r#"a"b"#,
+    "a<b",
+    "a|b",
+    "release/v1./x",
+    "aux",
+    "con/x",
+    "nul.txt",
+    "x/com1",
+];
+
+#[test]
+fn a_branch_can_have_a_name_that_windows_forbids() {
+    let fixture = new_fixture();
+    let first = revision_of(&fixture, "first");
+    let repository = open(&fixture);
+    for name in NOT_FOR_WINDOWS {
+        create_branch(&repository, &branch(name), first, None).unwrap();
+        assert_eq!(revision(&fixture, name), first, "{name}");
+        rename_branch(&repository, &branch(name), &branch("usual")).unwrap();
+        rename_branch(&repository, &branch("usual"), &branch(name)).unwrap();
+        assert_eq!(revision(&fixture, name), first, "{name}");
+        let below = format!("{name}/below");
+        let error = create_branch(&repository, &branch(&below), first, None).unwrap_err();
+        assert!(matches!(error, ChangeError::RefInTheWay { .. }), "{error}");
+        delete_branch(&repository, &branch(name)).unwrap();
+        create_branch(&repository, &branch(&below), first, None).unwrap();
+        fixture.git(["pack-refs", "--all"]);
+        let error = create_branch(&repository, &branch(name), first, None).unwrap_err();
+        assert!(matches!(error, ChangeError::RefInTheWay { .. }), "{error}");
+        delete_branch(&repository, &branch(&below)).unwrap();
+    }
+    assert_eq!(refs(&fixture), "refs/heads/main ");
+}
+
 #[test]
 fn a_branch_cannot_be_called_like_the_pointer_to_the_current_one() {
     let fixture = new_fixture();
