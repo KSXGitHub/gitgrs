@@ -81,6 +81,7 @@ keeps in the desktop.
 ## What is missing
 
 - Translations. The window speaks English only.
+- Drag and drop. Files cannot be dropped on the window.
 
 ## Build it yourself
 
