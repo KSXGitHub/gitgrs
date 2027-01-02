@@ -111,7 +111,18 @@ fn a_damaged_font_is_passed_over() {
         ("damaged.ttf", &damaged),
         ("hack.ttf", &font_of_egui("Hack")),
     ]);
-    assert!(ask(&fonts, ONLY_IN_HACK).is_some());
+    let found = ask(&fonts, ONLY_IN_HACK).unwrap();
+    assert!(!found.name.starts_with("bundled"), "{}", found.name);
+}
+
+/// The font of the interface has no arrow, for instance.
+#[test]
+fn a_font_that_comes_with_the_program_stands_in_where_none_is_installed() {
+    let (_directory, fonts) = directory(&[]);
+    for character in ['→', ONLY_IN_HACK] {
+        assert!(ask(&fonts, character).is_some(), "{character}");
+    }
+    assert!(ask(&fonts, IN_NEITHER).is_none());
 }
 
 #[test]

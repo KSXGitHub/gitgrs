@@ -9,7 +9,7 @@ pub(crate) use marks::mark_rasterizer;
 
 use derive_more::{Display, Error};
 use egui::{
-    FontData,
+    FontData, FontDefinitions,
     epaint::text::{FallbackRequest, FontInsert, FontProvider},
 };
 use face::{has_all, pieces_covered, read_face};
@@ -17,7 +17,7 @@ use fontdb::{Database, Family, Query, Weight};
 use marks::StandInSource;
 use rank::{HanRegion, Script, Spacing, rank};
 use std::{
-    collections::{BTreeSet, HashSet},
+    collections::{BTreeMap, BTreeSet, HashSet},
     env, io,
     path::Path,
     sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError},
@@ -35,6 +35,10 @@ mod tests;
 /// Shared by all windows, because reading the font directories takes a while.
 static OF_SYSTEM: LazyLock<Arc<InstalledFonts>> =
     LazyLock::new(|| Arc::new(InstalledFonts::new(Database::load_system_fonts)));
+
+/// The fonts that the program brings along. Not every family has all of them.
+static BUNDLED: LazyLock<BTreeMap<String, Arc<FontData>>> =
+    LazyLock::new(|| FontDefinitions::default().font_data);
 
 /// The fonts in the font directories.
 ///
@@ -57,7 +61,7 @@ struct StandIns {
 #[derive(Default)]
 struct SearchedFaces {
     found: Vec<FontInsert>,
-    /// The pieces of text that no installed font has.
+    /// The pieces of text that no font has.
     absent: HashSet<String>,
 }
 
@@ -198,6 +202,16 @@ impl InstalledFonts {
             let found = FontInsert::new(&name, data, Vec::new());
             self.stand_ins().of_mut(spacing).found.push(found);
             has_found = true;
+        }
+        for (name, font) in &*BUNDLED {
+            let count = wanted.len();
+            wanted.retain(|wanted| !has_all(font, &wanted.text));
+            if wanted.len() < count {
+                let name = format!("bundled {name}");
+                let found = FontInsert::new(&name, font.as_ref().clone(), Vec::new());
+                self.stand_ins().of_mut(spacing).found.push(found);
+                has_found = true;
+            }
         }
         let absent = wanted.into_iter().map(|wanted| wanted.text.clone());
         self.stand_ins().of_mut(spacing).absent.extend(absent);
