@@ -105,6 +105,10 @@ impl Loader {
         let Some(job) = &mut self.job else {
             return progress;
         };
+        let change = job.change;
+        let has_enough = |fresh: &History| {
+            fresh.row_count() > 0 && (change == Change::Other || seen.fits_in(fresh))
+        };
         for event in job.events.drain() {
             match event {
                 HistoryEvent::Chunk(chunk) => {
@@ -112,14 +116,19 @@ impl Loader {
                     progress.has_grown = true;
                 }
                 HistoryEvent::Examined(count) => self.examined = count,
-                HistoryEvent::Restarted => job.fresh = Some(History::default()),
+                HistoryEvent::Restarted => {
+                    // The first rows may have come with this event. They are shown until the
+                    // right ones are there, which can take seconds.
+                    let first = job.fresh.replace(History::default());
+                    if let Some(first) = first.filter(has_enough) {
+                        self.shown = first;
+                        progress.is_replaced = true;
+                    }
+                }
             }
         }
         progress.end = job.events.poll_end();
-        let is_ready = |fresh: &mut History| {
-            let has_enough = job.change == Change::Other || seen.fits_in(fresh);
-            progress.end.is_some() || (fresh.row_count() > 0 && has_enough)
-        };
+        let is_ready = |fresh: &mut History| progress.end.is_some() || has_enough(fresh);
         if let Some(fresh) = job.fresh.take_if(is_ready) {
             self.shown = fresh;
             progress.is_replaced = true;
