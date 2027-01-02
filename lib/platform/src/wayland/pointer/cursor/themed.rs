@@ -1,5 +1,5 @@
 use crate::{
-    pointer_theme::{PointerPicture, PointerTheme, resize},
+    pointer_theme::{PointerPicture, PointerTheme, arrow, resize},
     wayland::{
         State,
         memory::{FixedPicture, share},
@@ -105,7 +105,11 @@ impl ThemedCursor {
         }
         let height = self.theme.height();
         let factor = self.scale.whole().unsigned_abs();
-        let picture = self.theme.picture(icon, height.saturating_mul(factor));
+        let last_resort = || (icon == CursorIcon::Default).then(arrow);
+        let picture = self
+            .theme
+            .picture(icon, height.saturating_mul(factor))
+            .or_else(last_resort);
         let loaded = picture.and_then(|picture| self.share(&resize(&picture, height, factor)?));
         self.loaded.push((icon, loaded.clone()));
         loaded

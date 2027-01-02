@@ -1,5 +1,6 @@
 //! The shapes of the pointer as the themes have them.
 
+pub(crate) use arrow::arrow;
 pub(crate) use picture::{PointerPicture, resize};
 
 use crate::{
@@ -18,6 +19,7 @@ use xcursor::{
     parser::{Image, parse_xcursor},
 };
 
+mod arrow;
 mod picture;
 
 #[cfg(test)]
