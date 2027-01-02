@@ -1,12 +1,15 @@
 use crate::{BranchName, RefName, RemoteName};
-use bstr::BString;
+use bstr::{BString, ByteSlice};
 use derive_more::{Display, Error};
 use gix::{
+    config::file::Metadata,
     refspec::{
         MatchGroup, RefSpec,
         match_group::{Item, SourceRef},
+        parse::Operation,
     },
     remote::Direction,
+    sec::Trust,
 };
 
 #[cfg(test)]
@@ -18,6 +21,40 @@ mod tests;
 pub struct RemoteRef {
     pub remote: RemoteName,
     pub name: RefName,
+}
+
+/// What the configuration says that a branch follows.
+pub(crate) struct Followed {
+    /// A remote, or `.` for this repository.
+    remote: BString,
+    name: RefName,
+}
+
+impl Followed {
+    /// Nothing if it is not a ref of a remote that has a name.
+    pub(crate) fn on_remote(self) -> Option<RemoteRef> {
+        Some(RemoteRef {
+            remote: RemoteName::new(self.remote).ok()?,
+            name: self.name,
+        })
+    }
+}
+
+pub(crate) fn followed(local: &gix::Repository, branch: &BranchName) -> Option<Followed> {
+    let remote = local.branch_remote_name(branch.as_bstr(), Direction::Fetch)?;
+    let branch = branch.ref_name().ok()?;
+    let name = local.branch_remote_ref_name(branch.full_name(), Direction::Fetch)?;
+    Some(Followed {
+        remote: remote.as_bstr().to_owned(),
+        name: name.ok()?.into(),
+    })
+}
+
+/// The configured remotes, in the order of the names.
+pub(crate) fn remote_names(local: &gix::Repository) -> Vec<RemoteName> {
+    let names = local.remote_names();
+    let names = names.into_iter().map(RemoteName::new);
+    names.filter_map(Result::ok).collect()
 }
 
 /// Why it is not known which ref of a remote is fetched to a ref here.
@@ -57,13 +94,25 @@ struct Remote {
 type Origin = Option<RefName>;
 
 impl Remote {
+    /// Read only the refspecs. The library knows no remote with a URL that it cannot read, and git
+    /// reads more of them.
     fn read(local: &gix::Repository, name: RemoteName) -> Self {
-        let remote = local.try_find_remote(name.as_bstr());
-        let remote = remote.and_then(Result::ok);
-        let refspecs = remote.map(|remote| remote.refspecs(Direction::Fetch).to_vec());
+        let config = local.config_snapshot();
+        let is_trusted = |meta: &Metadata| meta.trust == Trust::Full;
+        let refspecs = config.plumbing().raw_values_filter_by(
+            "remote",
+            Some(name.as_bstr()),
+            "fetch",
+            is_trusted,
+        );
+        let refspecs = refspecs.unwrap_or_default();
+        let refspecs = refspecs.iter().filter_map(|refspec| {
+            let refspec = gix::refspec::parse(refspec.as_bstr(), Operation::Fetch);
+            Some(refspec.ok()?.to_owned())
+        });
         Self {
+            refspecs: refspecs.collect(),
             name,
-            refspecs: refspecs.unwrap_or_default(),
         }
     }
 
@@ -86,15 +135,53 @@ impl Remote {
     }
 }
 
+impl Remote {
+    /// Where a ref of the remote is fetched to.
+    fn fetched(&self, name: &RefName) -> Option<RefName> {
+        let item = Item {
+            full_ref_name: name.as_bstr(),
+            target: None,
+            object: None,
+        };
+        let refspecs = self.refspecs.iter().map(RefSpec::to_ref);
+        let matched = MatchGroup::from_fetch_specs(refspecs).match_lhs([item].into_iter());
+        let mut fetched = matched.mappings.into_iter().filter_map(|found| found.rhs);
+        RefName::new(fetched.next()?.into_owned()).ok()
+    }
+}
+
 fn whole_name(name: BString) -> Origin {
     let is_whole = name.starts_with(b"refs/");
     is_whole.then(|| RefName::new(name).ok()).flatten()
 }
 
 impl Tracking {
-    pub(crate) fn read(local: &gix::Repository, remotes: &[RemoteName]) -> Self {
-        let remotes = remotes.iter().cloned();
+    /// What the configuration says.
+    #[must_use]
+    pub fn of(local: &gix::Repository) -> Self {
+        let remotes = remote_names(local).into_iter();
         Self(remotes.map(|name| Remote::read(local, name)).collect())
+    }
+
+    fn remote(&self, name: &RemoteName) -> Option<&Remote> {
+        let Self(remotes) = self;
+        remotes.iter().find(|remote| remote.name == *name)
+    }
+
+    /// The ref here that a ref of a remote is fetched to.
+    fn fetched(&self, origin: &RemoteRef) -> Option<RefName> {
+        self.remote(&origin.remote)?.fetched(&origin.name)
+    }
+
+    /// The ref here that the configuration says a branch follows, which may be another branch and
+    /// need not exist.
+    #[must_use]
+    pub fn upstream(&self, local: &gix::Repository, branch: &BranchName) -> Option<RefName> {
+        let followed = followed(local, branch)?;
+        if followed.remote == "." {
+            return Some(followed.name);
+        }
+        self.fetched(&followed.on_remote()?)
     }
 
     /// The ref of a remote that is fetched to a ref here.
@@ -129,10 +216,7 @@ impl Tracking {
         remote: &RemoteName,
         fetched: impl Iterator<Item = &'name RefName> + Clone,
     ) -> Vec<BranchName> {
-        let Self(remotes) = self;
-        let mut remotes = remotes.iter();
-        let remote = remotes.find(|known| known.name == *remote);
-        let origins = remote.map(|remote| remote.origins(fetched));
+        let origins = self.remote(remote).map(|remote| remote.origins(fetched));
         let origins = origins.into_iter().flatten().flatten();
         origins.filter_map(|name| name.branch()).collect()
     }

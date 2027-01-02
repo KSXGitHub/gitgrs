@@ -8,7 +8,9 @@ use crate::{
     rename::{refuse_obstacles, rename_refs},
 };
 use bstr::BString;
-use gitgrs_git::{BranchName, CommitId, RefKind, RefName, RemoteRef, Repository};
+use gitgrs_git::{
+    BranchName, CommitId, RefKind, RefName, RemoteRef, Repository, Tracking, UnknownOrigin,
+};
 use gix::{
     config::File,
     refs::{FullName, Target},
@@ -105,7 +107,6 @@ impl MergeState {
 /// [`delete_branch`], which does not ask.
 pub fn merge_state(repository: &Repository, branch: &BranchName) -> ChangeResult<MergeState> {
     let local = repository.local();
-    let name = branch.ref_name()?;
     let commit = branch_commit(&local, branch)?.object_id();
     let is_in = |other: gix::ObjectId| -> ChangeResult<bool> {
         Ok(commit == other || local.is_ancestor(commit, other)?)
@@ -114,18 +115,9 @@ pub fn merge_state(repository: &Repository, branch: &BranchName) -> ChangeResult
         Some(head) => is_in(head.detach())?,
         None => false,
     };
-    let fetch = gix::remote::Direction::Fetch;
-    let remote = local.branch_remote_name(branch.as_bstr(), fetch);
-    let upstream = if remote.is_some_and(|remote| remote.as_bstr() == ".") {
-        // The upstream is a local branch.
-        local.branch_remote_ref_name(name.full_name(), fetch)
-    } else {
-        local.branch_remote_tracking_ref_name(name.full_name(), fetch)
-    };
-    let upstream = match upstream {
-        Some(Ok(upstream)) => local.try_find_reference(&upstream)?,
-        _ => None,
-    };
+    let upstream = Tracking::of(&local).upstream(&local, branch);
+    let upstream = upstream.map(|upstream| local.try_find_reference(upstream.full_name()));
+    let upstream = upstream.transpose()?.flatten();
     let into_upstream = match upstream {
         Some(mut upstream) => Some(is_in(upstream.peel_to_commit()?.id)?),
         None => None,
@@ -199,23 +191,19 @@ struct Upstream {
 
 impl Upstream {
     fn find(local: &gix::Repository, upstream: &RefName) -> ChangeResult<Self> {
-        let untracked = || ChangeError::NotTracked(upstream.clone());
         match upstream.kind() {
             RefKind::Branch => Ok(Self {
                 remote: ".".into(),
                 merge: upstream.as_bstr().to_owned(),
             }),
             RefKind::RemoteBranch => {
-                let (merge, remote) = local
-                    .upstream_branch_and_remote_for_tracking_branch(upstream.full_name())?
-                    .ok_or_else(untracked)?;
-                let remote = remote.name().ok_or_else(untracked)?;
+                let RemoteRef { remote, name } = Tracking::of(local).origin(upstream)?;
                 Ok(Self {
                     remote: remote.as_bstr().to_owned(),
-                    merge: merge.as_bstr().to_owned(),
+                    merge: name.as_bstr().to_owned(),
                 })
             }
-            _ => Err(untracked()),
+            _ => Err(UnknownOrigin::Untracked(upstream.clone()).into()),
         }
     }
 

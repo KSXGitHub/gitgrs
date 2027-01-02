@@ -2,7 +2,7 @@ use crate::{BranchUse, HookFailure};
 use derive_more::{Display, Error, From};
 use gitgrs_git::{
     BranchName, CommitId, GitError, InvalidName, MissingIdentity, RefName, RemoteName, RepoPath,
-    TagName,
+    TagName, UnknownOrigin,
 };
 use gitgrs_text::spell_controls;
 use std::{
@@ -105,9 +105,8 @@ pub enum ChangeError {
     #[display("there is no remote {_0}")]
     #[error(ignore)]
     NoSuchRemote(RemoteName),
-    #[display("no remote is configured to fetch {_0}")]
-    #[error(ignore)]
-    NotTracked(RefName),
+    #[from]
+    NotTracked(UnknownOrigin),
     #[display("a remote needs a URL")]
     EmptyUrl,
     #[display("the remote {_0} has several URLs; delete all but one from the configuration first")]

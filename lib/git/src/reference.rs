@@ -1,11 +1,13 @@
 use crate::{
     BlobId, BranchName, CommitId, GitError, GitResult, Message, RefKind, RefName, RemoteName,
-    RemoteRef, Repository, Signature, TagObjectId, Tracking, TreeId, ancestry::divergence,
+    RemoteRef, Repository, Signature, TagObjectId, Tracking, TreeId,
+    ancestry::divergence,
     commit::signature,
+    tracking::{Followed, followed, remote_names},
 };
 use bstr::{BStr, ByteSlice};
 use gitgrs_worker::Cancel;
-use gix::{ObjectId, object::Kind, refs::file::find::ReferenceDecode, remote::Direction};
+use gix::{ObjectId, object::Kind, refs::file::find::ReferenceDecode};
 use std::{collections::BTreeSet, os::unix::ffi::OsStrExt};
 
 /// The refs of a repository at one moment.
@@ -144,9 +146,10 @@ impl Repository {
 
     pub fn refs(&self) -> GitResult<RefSnapshot> {
         let local = self.local();
+        let tracking = Tracking::of(&local);
         let (mut refs, mut others) = (Vec::new(), Vec::new());
         for reference in local.references()?.all()? {
-            match reference.map(|reference| read_ref(&local, reference)) {
+            match reference.map(|reference| read_ref(&local, &tracking, reference)) {
                 Ok(Some(Ok(reference))) => refs.push(reference),
                 Ok(Some(Err(other))) => others.push(other),
                 Ok(None) => {}
@@ -155,11 +158,6 @@ impl Repository {
         }
         refs.sort_by(|left, right| left.name.cmp(&right.name));
         others.sort_by(|left, right| left.name.cmp(&right.name));
-        let remotes = local.remote_names();
-        let remotes: Vec<_> = remotes
-            .iter()
-            .filter_map(|name| RemoteName::new(name.as_ref() as &[u8]).ok())
-            .collect();
         let boundary = local.shallow_commits()?;
         let boundary = boundary.iter().flat_map(|commits| commits.iter());
         Ok(RefSnapshot {
@@ -168,8 +166,8 @@ impl Repository {
             refs,
             others,
             stashes: read_stashes(&local),
-            tracking: Tracking::read(&local, &remotes),
-            remotes,
+            tracking,
+            remotes: remote_names(&local),
         })
     }
 
@@ -218,6 +216,7 @@ impl Repository {
 /// Nothing for a ref that only stands for another ref.
 fn read_ref(
     local: &gix::Repository,
+    tracking: &Tracking,
     mut reference: gix::Reference<'_>,
 ) -> Option<Result<Ref, OtherRef>> {
     let name = RefName::from(reference.name().to_owned());
@@ -225,9 +224,6 @@ fn read_ref(
     if name.kind() == RefKind::Stash {
         return None;
     }
-    let is_branch = name.kind() == RefKind::Branch;
-    let upstream = is_branch.then(|| read_upstream(&reference)).flatten();
-    let follows = is_branch.then(|| read_remote_ref(&reference)).flatten();
     let Ok(commit) = reference.peel_to_commit() else {
         let target = other_target(local, target, name.kind());
         return Some(Err(OtherRef { name, target }));
@@ -243,12 +239,15 @@ fn read_ref(
         Err(_) => (None, None),
     };
     let last_activity = tagged.or_else(|| commit.time().ok());
+    let branch = name.branch();
+    let follows = branch.as_ref().and_then(|branch| followed(local, branch));
+    let follows = follows.and_then(Followed::on_remote);
     Some(Ok(Ref {
         name,
         commit: commit.id.into(),
         tag,
         last_activity: last_activity.map(|time| time.seconds),
-        upstream,
+        upstream: branch.and_then(|branch| tracking.upstream(local, &branch)),
         follows,
     }))
 }
@@ -278,27 +277,6 @@ fn other_target(local: &gix::Repository, target: ObjectId, kind: RefKind) -> Oth
         Kind::Tree if !is_branch => OtherTarget::Directory(object.id.into()),
         other => OtherTarget::Broken(format!("{} is a {other} and no commit", object.id)),
     }
-}
-
-/// What the configuration says that a branch follows, which may be another local branch.
-fn read_upstream(branch: &gix::Reference<'_>) -> Option<RefName> {
-    let remote = branch.remote_name(Direction::Fetch)?;
-    let upstream = if remote.as_bstr() == "." {
-        branch.remote_ref_name(Direction::Fetch)
-    } else {
-        branch.remote_tracking_ref_name(Direction::Fetch)
-    };
-    upstream.and_then(Result::ok).map(RefName::from)
-}
-
-/// What the configuration says that a branch follows on a remote.
-fn read_remote_ref(branch: &gix::Reference<'_>) -> Option<RemoteRef> {
-    let remote = branch.remote_name(Direction::Fetch)?;
-    let name = branch.remote_ref_name(Direction::Fetch)?.ok()?;
-    Some(RemoteRef {
-        remote: RemoteName::new(remote.as_bstr()).ok()?,
-        name: name.into(),
-    })
 }
 
 fn read_head(local: &gix::Repository) -> Head {

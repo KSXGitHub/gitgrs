@@ -95,3 +95,23 @@ fn the_branches_of_a_remote_have_its_own_names() {
     assert_eq!(branches("origin"), ["team/one", "team/two"]);
     assert_eq!(branches("other"), [""; 0]);
 }
+
+/// The library reads none of these addresses, and git reads the first two.
+#[test]
+fn a_remote_has_branches_whatever_its_url() {
+    for url in ["[git@host:22]:/repo", "[git@host:22]:repo", "https://"] {
+        let fixture = Fixture::new();
+        fixture.commit("one");
+        fixture.git(["config", "remote.origin.url", url]);
+        let refspec = "+refs/heads/*:refs/remotes/origin/*";
+        fixture.git(["config", "remote.origin.fetch", refspec]);
+        fixture.git(["update-ref", "refs/remotes/origin/main", "HEAD"]);
+        fixture.git(["branch", "--quiet", "--set-upstream-to=origin/main"]);
+        let repository = Repository::open(fixture.path()).expect("open the repository");
+        let snapshot = repository.refs().expect("read the refs");
+        let upstream = name("refs/remotes/origin/main");
+        assert_eq!(snapshot.refs[0].upstream.as_ref(), Some(&upstream));
+        let origin = origin(&snapshot, "refs/remotes/origin/main");
+        assert_eq!(origin.as_deref(), Ok("refs/heads/main of origin"));
+    }
+}

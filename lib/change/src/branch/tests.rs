@@ -8,7 +8,7 @@ use crate::{
 };
 use bstr::ByteSlice;
 use gitgrs_fixture::Fixture;
-use gitgrs_git::BranchName;
+use gitgrs_git::{BranchName, UnknownOrigin};
 use pretty_assertions::assert_eq;
 use std::{ffi::OsStr, fs, os::unix::ffi::OsStrExt};
 
@@ -76,7 +76,10 @@ fn a_branch_is_not_created_when_its_upstream_is_unusable() {
     for name in ["refs/remotes/gone/topic", "refs/tags/v1"] {
         let upstream = ref_name(name);
         let outcome = create_branch(&open(&fixture), &branch("topic"), commit, Some(&upstream));
-        assert!(matches!(outcome, Err(ChangeError::NotTracked(named)) if named == upstream));
+        assert!(matches!(
+            outcome,
+            Err(ChangeError::NotTracked(UnknownOrigin::Untracked(named))) if named == upstream,
+        ));
     }
     assert_eq!(fixture.git(["branch", "--list", "topic"]), "");
 }
@@ -397,6 +400,22 @@ fn a_new_upstream_replaces_the_old_one() {
         "refs/heads/topic",
     );
     assert!(refs(&clone).contains("refs/remotes/origin/main"));
+}
+
+/// Git reads the address, and the library does not.
+#[test]
+fn a_remote_with_its_port_in_brackets_has_upstreams() {
+    let (_origin, clone) = cloned();
+    clone.git(["remote", "add", "other", "[git@host:22]:/repo"]);
+    clone.git(["update-ref", "refs/remotes/other/topic", "HEAD"]);
+    for remote in ["origin", "other"] {
+        let topic = ref_name(&format!("refs/remotes/{remote}/topic"));
+        set_upstream(&open(&clone), &branch("main"), &topic).unwrap();
+        let upstream = clone.git(["for-each-ref", "--format=%(upstream)", "refs/heads/main"]);
+        assert_eq!(upstream, topic.to_string());
+        let state = merge_state(&open(&clone), &branch("main")).unwrap();
+        assert_eq!(state.into_upstream, Some(true));
+    }
 }
 
 /// Git does not know the file `junk`, which keeps the directory `old` from making
