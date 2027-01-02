@@ -334,7 +334,9 @@ impl HistoryView {
             env.report(problem);
         }
         let commit = self.selected.map(|selected| selected.commit);
-        self.inspector.show(ui, details, commit, &self.opened, env);
+        let query = self.search.query();
+        self.inspector
+            .show(ui, details, commit, &self.opened, query, env);
     }
 
     /// What the actions of the configuration can be about.

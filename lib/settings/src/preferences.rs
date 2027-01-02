@@ -185,6 +185,8 @@ pub struct DiffPreferences {
     pub mark_within_lines: bool,
     /// Show the lines between the changes as well.
     pub show_whole_file: bool,
+    /// Show every line of a long message.
+    pub show_whole_message: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]

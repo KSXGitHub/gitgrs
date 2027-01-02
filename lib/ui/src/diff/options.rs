@@ -46,6 +46,8 @@ fn choose(ui: &mut Ui, options: &mut DiffPreferences) {
     choose_text(ui, &mut options.text);
     ui.separator();
     ui.checkbox(&mut options.show_whole_file, "Show the whole file");
+    let label = "Show the whole message";
+    ui.checkbox(&mut options.show_whole_message, label);
     ui.checkbox(&mut options.ignore_whitespace, "Ignore whitespace");
     let label = "Mark what changed within a line";
     ui.checkbox(&mut options.mark_within_lines, label);

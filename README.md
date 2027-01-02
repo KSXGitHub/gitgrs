@@ -17,7 +17,8 @@ A graphical git repository viewer for Linux, inspired by GNOME's
 **History.** Browse branches, remotes, tags and stashes with their graph. Branches with
 the same prefix, such as `fix/`, are grouped. Search by message, author or commit id, and
 limit the history to some paths. See the changes of a commit, or every file of the
-repository as it was at that commit.
+repository as it was at that commit. Only the first lines of a long message are above the
+changes until you ask for the rest.
 
 **Changes.** Side by side or in one column, with the syntax highlighted. Pictures can be
 compared side by side, with a slider, blended, or by their difference.

@@ -1,6 +1,9 @@
 use memchr::memchr2_iter;
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
+/// How many bytes are looked at first for where a match is.
+const FIRST_LOOK: usize = 256;
+
 /// A text to look for, whatever its case and however its accents are encoded. One that is
 /// typed without accents finds the letters that have them as well.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -37,6 +40,33 @@ impl Needle {
             self.is_in_ascii(text.as_bytes())
         } else {
             fold(text, self.accents).contains(&self.folded)
+        }
+    }
+
+    /// Where the first match in a text ends.
+    #[must_use]
+    pub fn end_in(&self, text: &str) -> Option<usize> {
+        let starts_with_it = |end: usize| self.is_in(text.get(..end).unwrap_or_default());
+        let mut without = 0;
+        let mut with = text.floor_char_boundary(FIRST_LOOK);
+        while !starts_with_it(with) {
+            if with == text.len() {
+                return None;
+            }
+            without = with;
+            with = text.ceil_char_boundary(with.saturating_mul(2));
+        }
+        loop {
+            let next = text.ceil_char_boundary(without.saturating_add(1));
+            if next >= with {
+                return Some(with);
+            }
+            let middle = text.floor_char_boundary(without.midpoint(with)).max(next);
+            if starts_with_it(middle) {
+                with = middle;
+            } else {
+                without = middle;
+            }
         }
     }
 

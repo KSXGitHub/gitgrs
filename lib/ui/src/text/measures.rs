@@ -136,6 +136,18 @@ impl Measures {
         }
     }
 
+    /// The line that a byte of a row is on.
+    pub(super) fn line_of(&self, row: RowIndex, byte: usize) -> u64 {
+        let first = self.start_of(row);
+        let starts = self.wrapped.as_ref().and_then(|wrapped| {
+            let end = usize::try_from(*wrapped.ends.get(row.0)?).ok()?;
+            wrapped.starts.get(usize::try_from(first).ok()?..end)
+        });
+        let starts = starts.unwrap_or_default();
+        let before = starts.partition_point(|start| *start <= byte);
+        first.saturating_add(before.saturating_sub(1) as u64)
+    }
+
     pub(super) fn part(&self, line: u64) -> Option<Part> {
         match &self.wrapped {
             Some(wrapped) => wrapped.part(line),
