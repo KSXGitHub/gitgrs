@@ -205,7 +205,9 @@ fn a_name_with_a_line_break_is_shown_on_one_line_and_copied_as_it_is() {
     assert!(stage.texts().iter().any(|text| text.ends_with(shown)));
     stage.picture("strange-name");
     stage.click("Discard");
-    stage.wait_until("the file", |_| fixture.read(name) == b"1\n");
+    // The file is away for a moment while it is replaced.
+    let content = || fs::read(fixture.join(name)).unwrap_or_default();
+    stage.wait_until("the file", |_| content() == b"1\n");
 }
 
 #[test]
