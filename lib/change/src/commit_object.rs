@@ -2,7 +2,7 @@
 
 use crate::{
     ChangeError, ChangeResult,
-    message::{Encoded, mend_utf8},
+    message::{Encoded, encode_text, mend_utf8},
 };
 use bstr::{BString, ByteSlice};
 use gitgrs_git::{CommitId, Signature, TreeId};
@@ -43,11 +43,18 @@ impl Draft<'_> {
             None => mend_utf8(&self.message.bytes).into(),
             Some(_) => self.message.bytes,
         };
+        let encoding = self.message.encoding.as_ref();
+        let encoded = |person: &Signature| actor::Signature {
+            name: encode_text(person.identity.name.as_bstr(), encoding),
+            email: encode_text(person.identity.email.as_bstr(), encoding),
+            time: person.timestamp.time(),
+        };
+        let (author, committer) = (encoded(self.author), encoded(self.committer));
         let commit = objs::Commit {
             tree: self.tree.object_id(),
             parents: self.parents.into_iter().map(CommitId::object_id).collect(),
-            author: actor::Signature::from(self.author),
-            committer: actor::Signature::from(self.committer),
+            author,
+            committer,
             encoding: self.message.encoding,
             message,
             extra_headers: self.extra_headers,

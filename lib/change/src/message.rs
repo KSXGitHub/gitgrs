@@ -144,6 +144,17 @@ pub(crate) fn encode(local: &gix::Repository, message: &[u8]) -> ChangeResult<En
     })
 }
 
+/// Convert a name to the encoding of the message of a commit, because git reads the name and
+/// the message in the same encoding. A name that the encoding cannot hold stays as it is.
+pub(crate) fn encode_text(text: &BStr, encoding: Option<&BString>) -> BString {
+    let encoding = encoding.and_then(|label| Encoding::for_label(label));
+    let encoded = encoding.and_then(|encoding| convert(text, Encoding::Utf8, encoding).ok());
+    match encoded {
+        Some(bytes) => bytes.into(),
+        None => text.to_owned(),
+    }
+}
+
 /// The text of a message. Bytes that the encoding has no text for are taken for Latin-1.
 pub(crate) fn decode(bytes: &BStr, encoding: Option<&BStr>) -> String {
     let converted = encoding
