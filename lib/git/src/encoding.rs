@@ -1,4 +1,4 @@
-use crate::{GitResult, RepoPath, Repository};
+use crate::{GitResult, RepoPath, Repository, regular_file::check_git_files};
 use bstr::{BStr, ByteSlice};
 use encoding_rs::{Encoding, WINDOWS_1252};
 use gix::{filter::plumbing::encoding, worktree::stack::state::attributes::Source};
@@ -104,6 +104,7 @@ pub(crate) fn encoding_of(
     if bytes.iter().all(is_plain) {
         return Ok(TextEncoding::default());
     }
+    check_git_files(local)?;
     let source = match local.workdir() {
         Some(_) => Source::WorktreeThenIdMapping,
         None => Source::IdMapping,

@@ -91,6 +91,9 @@ fn a_pipe_with_a_name_of_git_is_an_error() {
         for result in [
             repository.status(&Cancel::default()).map(drop),
             repository.content_reader().map(drop),
+            repository
+                .text_encoding(&"file".into(), b"caf\xe9")
+                .map(drop),
             repository.submodules().map(drop),
             repository.open_submodule(&"module".into()).map(drop),
         ] {
