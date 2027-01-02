@@ -35,6 +35,7 @@ mod history;
 mod icon;
 mod keyboard;
 mod list;
+mod mail;
 mod notice;
 mod operation;
 mod output;

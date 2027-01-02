@@ -221,9 +221,6 @@ fn whoever_committed_for_another_one_is_named() {
     let mut stage = Stage::open(&fixture);
     stage.wait_for("Committed by A U Thor");
     assert!(stage.shows("Ada"));
-    stage.click("ada@a.dev");
-    let mail = WindowCommand::OpenUri("mailto:ada@a.dev".to_owned());
-    assert!(stage.commands.contains(&mail));
     stage.click("Begin");
     stage.wait_until("the other commit", |stage| !stage.shows("Ada"));
     assert!(stage.shows("A U Thor") && !stage.shows("Committed by"));

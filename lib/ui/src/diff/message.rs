@@ -2,8 +2,9 @@
 
 use super::DiffSettings;
 use crate::{
-    env::{Env, WindowCommand},
+    env::Env,
     icon::Icon,
+    mail,
     scroll::View,
     text::{
         Area, AreaResponse, Grid, PlainRows, ProseStyle, RowIndex, TextArea, TextRows, copy_menu,
@@ -186,7 +187,7 @@ impl Message {
         };
         let AreaResponse { response, link, .. } = self.area.show(ui, env, &area, &style);
         if let Some(link) = link.filter(|_| response.clicked()) {
-            env.command(WindowCommand::OpenUri(link));
+            mail::follow(link, env);
         }
         copy_menu(&response, || self.area.selected_text(), env);
         if is_long {

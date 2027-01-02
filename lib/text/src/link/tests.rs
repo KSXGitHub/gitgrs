@@ -138,10 +138,19 @@ fn an_address_that_nobody_reads_is_not_one() {
     let text = "noreply@github.com,jane@a.dev https://a.example/noreply@b.dev";
     let expected = ["jane@a.dev", "https://a.example/noreply@b.dev"];
     assert_eq!(addresses(text), expected);
-    assert_eq!(
-        addresses("mailto:jane@a.dev?cc=b"),
-        ["mailto:jane@a.dev?cc=b"],
-    );
+}
+
+/// The address is the only part of it that the program for mail gets.
+#[test]
+fn a_link_to_an_address_leads_to_it_alone() {
+    let text = "mailto:jane@a.dev?cc=b";
+    assert_eq!(found(text, &[]), [(text, "mailto:jane@a.dev".to_owned())]);
+    let links = [
+        custom(r"~(\w+)", r"mailto:\1@a.dev?subject=x"),
+        custom("!", "mailto:noreply@a.dev"),
+    ];
+    let expected = ("~ann", "mailto:ann@a.dev".to_owned());
+    assert_eq!(found("~ann !", &links), [expected]);
 }
 
 fn custom(pattern: &str, replacement: &str) -> CustomLink {

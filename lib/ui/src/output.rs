@@ -2,7 +2,8 @@
 
 use crate::{
     dialog::{Dialog, Step},
-    env::{Effect, Env, WindowCommand},
+    env::{Effect, Env},
+    mail,
     scroll::Scroll,
     text::{
         Area, AreaStyle, Grid, PlainRows, RowIndex, RowStyle, TextArea, TextRows, copy_menu,
@@ -111,7 +112,7 @@ impl OutputDialog {
         self.scroll.bar(ui, id, &view, height, env.theme);
         if let Some(link) = shown.link.filter(|_| shown.response.clicked()) {
             self.visited.insert(link.clone());
-            env.command(WindowCommand::OpenUri(link));
+            mail::follow(link, env);
         }
         copy_menu(&shown.response, || self.area.selected_text(), env);
         let is_copy = |event: &Event| matches!(event, Event::Copy);

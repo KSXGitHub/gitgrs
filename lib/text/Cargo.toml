@@ -12,6 +12,7 @@ caseless.workspace = true
 derive_more.workspace = true
 jiff.workspace = true
 memchr.workspace = true
+percent-encoding.workspace = true
 regex.workspace = true
 unicode-normalization.workspace = true
 unicode-width.workspace = true

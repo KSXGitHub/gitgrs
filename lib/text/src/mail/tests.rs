@@ -1,4 +1,5 @@
-use super::takes_mail;
+use super::{mail_uri, recipient, takes_mail};
+use pretty_assertions::assert_eq;
 
 #[test]
 fn a_program_takes_no_mail() {
@@ -87,5 +88,70 @@ fn a_person_whose_address_only_looks_similar_takes_mail() {
         "Đặng@thư.vn",
     ] {
         assert!(takes_mail(address), "{address}");
+    }
+}
+
+#[test]
+fn what_is_not_one_plain_address_takes_no_mail() {
+    for address in [
+        "ann@a.dev,ben@a.dev",
+        "ann@a.dev ben@a.dev",
+        "ann@a.dev\nben@a.dev",
+        "ann@a.dev?subject=x",
+        "ann@a.dev>",
+        "ann ann@a.dev",
+        "ann;ben@a.dev",
+        "a\u{200b}nn@a.dev",
+        "ann@a.d\u{202e}ev",
+    ] {
+        assert!(!takes_mail(address), "{address}");
+    }
+    let named = |length: usize| format!("{}@a.dev", "a".repeat(length));
+    assert!(takes_mail(&named(314)));
+    assert!(!takes_mail(&named(315)));
+}
+
+#[test]
+fn a_link_holds_one_recipient_and_nothing_else() {
+    for (address, expected) in [
+        ("ann-b.c_d@a.dev", "mailto:ann-b.c_d@a.dev"),
+        ("ann+git@a.dev", "mailto:ann%2Bgit@a.dev"),
+        (
+            "50%?a=b&c#d/e@a.dev",
+            "mailto:50%25%3Fa%3Db%26c%23d%2Fe@a.dev",
+        ),
+        ("đặng@thư.vn", "mailto:%C4%91%E1%BA%B7ng@th%C6%B0.vn"),
+    ] {
+        assert!(takes_mail(address), "{address}");
+        let uri = mail_uri(address);
+        assert_eq!(uri, expected);
+        assert_eq!(recipient(&uri).as_deref(), Some(address));
+    }
+    assert_eq!(mail_uri("a b,c"), "mailto:a%20b%2Cc");
+}
+
+#[test]
+fn the_rest_of_a_link_to_an_address_is_left_out() {
+    for uri in [
+        "mailto:ann@a.dev",
+        "MAILTO:ann@a.dev?subject=Hello&cc=ben@a.dev",
+        "mailto:ann@a.dev,ben@a.dev",
+        "mailto:%61nn%40a.dev",
+        "mailto:ann@a.dev#top",
+    ] {
+        assert_eq!(recipient(uri).as_deref(), Some("ann@a.dev"), "{uri}");
+    }
+    for uri in [
+        "https://a.dev",
+        "ann@a.dev",
+        "mailto:",
+        "mailto:?to=ann@a.dev",
+        "mailto:ann@a.dev%2Cben@a.dev",
+        "mailto:ann@a.dev%3Fcc=ben@a.dev",
+        "mailto:ann@a.dev%0Abcc:ben@a.dev",
+        "mailto:%ff@a.dev",
+        "mailto:noreply%40a.dev",
+    ] {
+        assert_eq!(recipient(uri), None, "{uri}");
     }
 }

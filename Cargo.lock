@@ -1889,6 +1889,7 @@ dependencies = [
  "derive_more",
  "jiff",
  "memchr",
+ "percent-encoding",
  "pretty_assertions",
  "proptest",
  "regex",

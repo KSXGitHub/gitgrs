@@ -16,7 +16,7 @@ pub use date_input::{InvalidDate, parse_date};
 pub use jiff::ZonedDateTime;
 pub use link::{CustomLink, InvalidPattern, Link, find_links};
 pub use lookalike::hidden_difference;
-pub use mail::takes_mail;
+pub use mail::{mail_uri, recipient, takes_mail};
 pub use margin::{Margins, subject_end};
 pub use needle::Needle;
 
