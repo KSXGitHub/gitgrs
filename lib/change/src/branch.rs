@@ -114,8 +114,14 @@ pub fn merge_state(repository: &Repository, branch: &BranchName) -> ChangeResult
         Some(head) => is_in(head.detach())?,
         None => false,
     };
-    let upstream =
-        local.branch_remote_tracking_ref_name(name.full_name(), gix::remote::Direction::Fetch);
+    let fetch = gix::remote::Direction::Fetch;
+    let remote = local.branch_remote_name(branch.as_bstr(), fetch);
+    let upstream = if remote.is_some_and(|remote| remote.as_bstr() == ".") {
+        // The upstream is a local branch.
+        local.branch_remote_ref_name(name.full_name(), fetch)
+    } else {
+        local.branch_remote_tracking_ref_name(name.full_name(), fetch)
+    };
     let upstream = match upstream {
         Some(Ok(upstream)) => local.try_find_reference(&upstream)?,
         _ => None,

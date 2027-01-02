@@ -334,6 +334,39 @@ fn a_branch_is_merged_if_its_upstream_has_it_or_else_the_current_one() {
     assert_eq!(state("plain"), merged);
 }
 
+/// `git branch -d` goes by the upstream as well.
+#[test]
+fn a_branch_that_follows_a_local_one_is_merged_if_that_has_it() {
+    let fixture = new_fixture();
+    fixture.commit("first");
+    fixture.git(["branch", "topic"]);
+    fixture.commit("second");
+    fixture.git(["branch", "--set-upstream-to=main", "topic"]);
+    fixture.git(["switch", "--quiet", "--orphan", "lonely"]);
+    fixture.commit("alone");
+    let state = || merge_state(&open(&fixture), &branch("topic")).unwrap();
+    assert_eq!(
+        state(),
+        MergeState {
+            into_head: false,
+            into_upstream: Some(true),
+        },
+    );
+    fixture.git(["switch", "--quiet", "topic"]);
+    fixture.commit("more");
+    fixture.git(["branch", "copy"]);
+    fixture.git(["switch", "--quiet", "copy"]);
+    assert_eq!(
+        state(),
+        MergeState {
+            into_head: true,
+            into_upstream: Some(false),
+        },
+    );
+    let git = fixture.try_git_in(fixture.path(), ["branch", "-d", "topic"]);
+    assert!(!git.status.success());
+}
+
 #[test]
 fn an_upstream_can_be_a_local_branch_and_can_be_taken_back() {
     let fixture = new_fixture();
