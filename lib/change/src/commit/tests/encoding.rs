@@ -1,8 +1,8 @@
-//! The names in a commit whose message is not in UTF-8.
+//! Messages that are not in UTF-8, and the names in their commits.
 
 use super::{amend, request, run, stage};
 use crate::{
-    Destination, cherry_pick,
+    Destination, cherry_pick, initial_message,
     testing::{new_fixture, open, revision},
 };
 use gitgrs_fixture::Fixture;
@@ -62,4 +62,28 @@ fn a_name_that_the_encoding_cannot_hold_stays() {
     run(&fixture, &request("text")).unwrap();
     let raw = super::raw(&fixture, "HEAD");
     assert!(raw.contains("author 漢字 <author@example.com> "), "{raw}");
+}
+
+#[test]
+fn a_template_is_read_in_the_configured_encoding() {
+    let fixture = new_fixture();
+    fixture.git(LATIN);
+    fixture.write("template", b"caf\xe9\n");
+    fixture.git(["config", "commit.template", "template"]);
+    let initial = initial_message(&open(&fixture), None, &Cancel::default()).unwrap();
+    assert_eq!(initial.text, "café\n");
+    stage(&fixture, "a", "1");
+    run(&fixture, &request(&initial.text)).unwrap();
+    let message = fixture.git(["log", "-1", "--encoding=UTF-8", "--format=%e|%B"]);
+    assert_eq!(message.trim_end(), "ISO-8859-1|café");
+}
+
+/// Git reads such bytes as Latin-1 too, in the message of a commit.
+#[test]
+fn a_template_in_an_encoding_that_nothing_names_is_readable() {
+    let fixture = new_fixture();
+    fixture.write("template", b"caf\xe9\n");
+    fixture.git(["config", "commit.template", "template"]);
+    let initial = initial_message(&open(&fixture), None, &Cancel::default()).unwrap();
+    assert_eq!(initial.text, "café\n");
 }

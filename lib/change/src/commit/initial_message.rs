@@ -200,5 +200,5 @@ fn template(local: &gix::Repository) -> Result<Option<String>, TemplateFailure> 
     };
     let path = local.workdir().unwrap_or(local.git_dir()).join(path);
     let content = fs::read(&path).map_err(|error| TemplateFailure::new(&path.display(), &error))?;
-    Ok(Some(content.to_str_lossy().into_owned()))
+    Ok(Some(decode_configured(local, content.as_bstr())))
 }
