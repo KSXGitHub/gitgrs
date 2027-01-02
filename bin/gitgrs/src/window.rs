@@ -47,6 +47,10 @@ fn options(files: &Files) -> WindowOptions {
         min_size: vec2(640.0, 400.0),
         is_maximized: last.is_maximized,
         icons: icons(),
+        environment: Environment {
+            prefers_wayland: files.preferences.get().general.prefer_wayland,
+            ..Environment::of_process()
+        },
         ..WindowOptions::new("gitgrs", "gitgrs")
     }
 }

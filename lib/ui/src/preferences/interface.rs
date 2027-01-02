@@ -42,6 +42,14 @@ pub(super) fn show(page: &mut Page<'_, '_>, sample: &mut SchemeSample) {
             sample.show(page);
         });
     });
+    page.section("Window system", |page| {
+        page.check(
+            "Use Wayland rather than X11 where the desktop offers both",
+            page.env.preferences.general.prefer_wayland,
+            |preferences, is_on| preferences.general.prefer_wayland = is_on,
+        );
+        page.note("This takes effect when gitgrs is restarted.");
+    });
 }
 
 fn show_details(page: &mut Page<'_, '_>) {
