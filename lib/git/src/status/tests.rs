@@ -2,7 +2,10 @@ use crate::{ChangeKind, FileChange, FileMode, GitError, Repository, Source, Stat
 use gitgrs_fixture::Fixture;
 use gitgrs_worker::Cancel;
 use pretty_assertions::assert_eq;
-use std::{fs, os::unix::fs::symlink};
+use std::{
+    fs,
+    os::unix::fs::{PermissionsExt, symlink},
+};
 
 fn status(fixture: &Fixture) -> Status {
     let repository = Repository::open(fixture.path()).expect("open the repository");
@@ -245,4 +248,18 @@ fn a_link_that_is_to_be_added_is_a_link() {
     let status = status(&fixture);
     let link = status.untracked[0].new.as_ref().expect("the link");
     assert_eq!(link.mode, FileMode::Symlink);
+}
+
+/// The library reads an executable file that has the size of the one in the index.
+#[test]
+fn a_pipe_in_the_place_of_a_program_is_a_change() {
+    let fixture = Fixture::new();
+    fixture.write("program", "");
+    let permissions = || fs::Permissions::from_mode(0o755);
+    fs::set_permissions(fixture.join("program"), permissions()).expect("make it executable");
+    fixture.commit("first");
+    fs::remove_file(fixture.join("program")).expect("remove the file");
+    fixture.make_pipe("program");
+    fs::set_permissions(fixture.join("program"), permissions()).expect("make it executable");
+    assert_eq!(paths(&status(&fixture).unstaged), ["program"]);
 }

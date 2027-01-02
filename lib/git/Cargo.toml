@@ -16,6 +16,7 @@ gitgrs-text.workspace = true
 gitgrs-worker.workspace = true
 gix.workspace = true
 pipe-trait.workspace = true
+rustix.workspace = true
 
 [dev-dependencies]
 gitgrs-fixture.workspace = true

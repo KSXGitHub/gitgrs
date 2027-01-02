@@ -468,3 +468,17 @@ fn files_elsewhere_are_staged_and_committed_in_the_repository_that_was_opened() 
     assert_eq!(bare.git(["ls-tree", "--name-only", "HEAD"]), "a");
     assert_eq!(state(&outer, outer.path()), before);
 }
+
+/// Opening it would wait for a program that writes to it.
+#[test]
+fn a_pipe_cannot_be_staged() {
+    let fixture = new_fixture();
+    fixture.commit_file("file", "1", "first");
+    fs::remove_file(fixture.join("file")).unwrap();
+    fixture.make_pipe("file");
+    let result = stage(&open(&fixture), &paths(&["file"]), &Cancel::default());
+    assert!(
+        matches!(result, Err(ChangeError::Untrackable(_))),
+        "{result:?}",
+    );
+}

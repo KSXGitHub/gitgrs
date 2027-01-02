@@ -4,7 +4,7 @@ use bstr::{BStr, BString, ByteSlice};
 use gitgrs_worker::Cancel;
 use gix::{
     diff::index::Action,
-    index::{Entry, State},
+    index::{Entry, State, entry::Mode},
     status::{
         Submodule,
         index_worktree::{BuiltinSubmoduleStatus, Options},
@@ -96,15 +96,20 @@ fn compare_work_dir(
         pattern.extend_from_slice(directory.as_bstr());
         pattern
     });
+    let root = local.workdir().ok_or(GitError::Bare)?;
     let mut visitor = Visitor {
         status: Status::default(),
-        root: local.workdir().ok_or(GitError::Bare)?,
+        root,
     };
     local.index_worktree_status(
         index,
         patterns,
         &mut visitor,
-        Compare(FastEq),
+        Compare {
+            inner: FastEq,
+            index,
+            root,
+        },
         BuiltinSubmoduleStatus::new(local.clone().into_sync(), Submodule::default())?,
         &mut gix::progress::Discard,
         cancel.flag(),
@@ -172,11 +177,27 @@ impl<'index> VisitEntry<'index> for Visitor<'_> {
     }
 }
 
-/// Compares like the one inside, but takes a file that may not be read for a changed one.
+/// Compares like the one inside, but takes a file that may not be read for a changed one, and
+/// so what is not a file at all, such as a named pipe.
 #[derive(Clone)]
-struct Compare<Inner>(Inner);
+struct Compare<'scan, Inner> {
+    inner: Inner,
+    index: &'scan State,
+    root: &'scan Path,
+}
 
-impl<Inner: CompareBlobs<Output = ()>> CompareBlobs for Compare<Inner> {
+impl<Inner> Compare<'_, Inner> {
+    /// The library finds out about the other modes by itself.
+    fn is_irregular(&self, entry: &Entry) -> bool {
+        let path = || self.root.join(entry.path(self.index).to_path_lossy());
+        entry.mode == Mode::FILE_EXECUTABLE
+            && path()
+                .symlink_metadata()
+                .is_ok_and(|metadata| !metadata.is_file())
+    }
+}
+
+impl<Inner: CompareBlobs<Output = ()>> CompareBlobs for Compare<'_, Inner> {
     type Output = ();
 
     fn compare_blobs<'data, 'buffer>(
@@ -186,7 +207,10 @@ impl<Inner: CompareBlobs<Output = ()>> CompareBlobs for Compare<Inner> {
         data: impl ReadData<'data>,
         buffer: &mut Vec<u8>,
     ) -> gix::Result<Option<()>> {
-        match self.0.compare_blobs(entry, size, data, buffer) {
+        if self.is_irregular(entry) {
+            return Ok(Some(()));
+        }
+        match self.inner.compare_blobs(entry, size, data, buffer) {
             Err(error) if is_denied(&error) => Ok(Some(())),
             result => result,
         }

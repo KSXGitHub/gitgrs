@@ -1,6 +1,6 @@
 use crate::{
-    FileChange, FileMode, FileVersion, GitError, GitResult, RepoPath, Repository, Source,
-    TextEncoding, encoding::encoding_of, error::system_error,
+    FileChange, FileVersion, GitError, GitResult, RepoPath, Repository, Source, TextEncoding,
+    encoding::encoding_of, error::system_error,
 };
 use bstr::ByteSlice;
 use gix::diff::blob::{
@@ -8,7 +8,9 @@ use gix::diff::blob::{
     pipeline::{Mode, WorktreeRoots},
     platform::resource::Data,
 };
-use std::{fs, os::unix::ffi::OsStrExt, path::Path};
+use std::path::Path;
+
+mod work_dir;
 
 /// What a file holds, as git compares it: a file in the working directory has gone
 /// through the filters that staging it would apply.
@@ -64,7 +66,10 @@ impl Repository {
                 Ok(blob.take_data())
             }
             Source::Commit(commit) => Ok(submodule_text(&commit.to_string())),
-            Source::WorkDir => self.read_work_dir(version),
+            Source::WorkDir => {
+                let path = self.work_dir()?.join(version.path.as_path());
+                work_dir::read_raw(path, version.mode)
+            }
         }
     }
 
@@ -84,15 +89,6 @@ impl Repository {
                 Ok(metadata.len())
             }
         }
-    }
-
-    fn read_work_dir(&self, version: &FileVersion) -> GitResult<Vec<u8>> {
-        let path = self.work_dir()?.join(version.path.as_path());
-        let bytes = match version.mode {
-            FileMode::Symlink => fs::read_link(&path).map(|to| to.as_os_str().as_bytes().to_vec()),
-            FileMode::Regular | FileMode::Executable | FileMode::Submodule => fs::read(&path),
-        };
-        bytes.map_err(|source| GitError::File { path, source })
     }
 }
 
@@ -126,12 +122,18 @@ impl ContentReader {
         let Some(version) = version else {
             return Ok(Content::Missing);
         };
+        match version.source {
+            Source::Commit(commit) => Ok(Content::Text(submodule_text(&commit.to_string()))),
+            Source::WorkDir => self.read_work_dir(version),
+            Source::Blob(_) => self.convert(version, kind),
+        }
+    }
+
+    /// Let the library read a file and make a text of it.
+    fn convert(&mut self, version: &FileVersion, kind: ResourceKind) -> GitResult<Content> {
         let id = match version.source {
-            Source::Commit(commit) => {
-                return Ok(Content::Text(submodule_text(&commit.to_string())));
-            }
             Source::Blob(blob) => Some(blob.object_id()),
-            Source::WorkDir => None,
+            Source::Commit(_) | Source::WorkDir => None,
         };
         // With a root, the library reads the working directory even if it is given the id.
         let root = self.local.workdir().filter(|_| id.is_none());

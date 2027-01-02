@@ -4,7 +4,7 @@ use gitgrs_fixture::Fixture;
 use gitgrs_worker::Cancel;
 use gix::{
     error::Result,
-    index::Entry,
+    index::State,
     status::plumbing::index_as_worktree::traits::{
         CompareBlobs, FastEq, ReadData, read_data::Stream,
     },
@@ -14,6 +14,7 @@ use std::{
     fs::{self, Permissions},
     io::{self, ErrorKind, Write},
     os::unix::fs::PermissionsExt,
+    path::Path,
 };
 
 /// A file that cannot be read.
@@ -29,21 +30,27 @@ impl<'data> ReadData<'data> for Broken {
     }
 }
 
-/// The only entry of an index, whose file is as large as it was.
-fn entry() -> Entry {
+/// An index with one entry, whose file is as large as it was.
+fn index() -> State {
     let fixture = Fixture::new();
     fixture.commit_file("file", "1", "Begin");
     let repository = Repository::open(fixture.path()).expect("open the repository");
     let index = repository.local().index().expect("read the index");
-    index.entries()[0].clone()
+    State::clone(&index)
 }
 
 #[test]
 fn a_file_that_may_not_be_read_counts_as_changed() {
-    let entry = entry();
+    let index = index();
+    let entry = &index.entries()[0];
     let compare = |kind| {
+        let mut compare = Compare {
+            inner: FastEq,
+            index: &index,
+            root: Path::new("/"),
+        };
         let size = u64::from(entry.stat.size);
-        let result = Compare(FastEq).compare_blobs(&entry, size, Broken(kind), &mut Vec::new());
+        let result = compare.compare_blobs(entry, size, Broken(kind), &mut Vec::new());
         result.ok()
     };
     assert_eq!(compare(ErrorKind::PermissionDenied), Some(Some(())));

@@ -3,7 +3,7 @@
 //! configured as filters.
 
 use crate::{ChangeError, ChangeResult, content::Content, index::is_file_mode, worktree::Worktree};
-use gitgrs_git::{GitError, RepoPath};
+use gitgrs_git::{GitError, RepoPath, open_regular_file};
 use gix::{
     ObjectId,
     filter::{
@@ -19,7 +19,6 @@ use gix::{
     worktree::stack::state::attributes::Source,
 };
 use std::{
-    fs::File,
     io::{self, Read},
     sync::atomic::AtomicBool,
 };
@@ -140,7 +139,7 @@ impl<'repo> Filters<'repo> {
             let target = worktree.read(path, file.metadata)?;
             keep(self.0.repo(), &target, blob)?
         } else {
-            let source = File::open(&absolute).map_err(fail())?;
+            let source = open_regular_file(&absolute)?;
             let repository = self.0.repo();
             let size = file.metadata.len();
             match (self.clean(path, source, file.index)?, blob) {

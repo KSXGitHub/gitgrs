@@ -3,7 +3,7 @@
 
 use crate::{ChangeError, ChangeResult};
 use bstr::ByteSlice;
-use gitgrs_git::{GitError, RepoPath};
+use gitgrs_git::{GitError, RepoPath, open_regular_file};
 use gitgrs_host::{FsCreateDir, FsOpen, FsRemoveDir, FsRemoveFile, FsRename, FsSymlink, IoCopy};
 use gix::{
     index::{entry::Mode, fs::Metadata},
@@ -12,7 +12,8 @@ use gix::{
 use std::{
     ffi::OsString,
     fs::{self, File, OpenOptions},
-    io, iter,
+    io::{self, Read},
+    iter,
     marker::PhantomData,
     os::unix::{ffi::OsStringExt, fs::OpenOptionsExt},
     path::{Path, PathBuf},
@@ -148,14 +149,17 @@ impl Worktree {
     /// The bytes of a file, or the destination of a symbolic link.
     pub(crate) fn read(&self, path: &RepoPath, metadata: &Metadata) -> ChangeResult<Vec<u8>> {
         let absolute = self.absolute(path);
-        let bytes = if metadata.is_symlink() {
-            fs::read_link(&absolute)
+        if metadata.is_symlink() {
+            return fs::read_link(&absolute)
                 .map(PathBuf::into_os_string)
                 .map(OsString::into_vec)
-        } else {
-            fs::read(&absolute)
-        };
-        bytes.map_err(ChangeError::file(&absolute))
+                .map_err(ChangeError::file(&absolute));
+        }
+        let mut bytes = Vec::new();
+        open_regular_file(&absolute)?
+            .read_to_end(&mut bytes)
+            .map_err(ChangeError::file(&absolute))?;
+        Ok(bytes)
     }
 
     /// The names in a directory, as paths of the repository.

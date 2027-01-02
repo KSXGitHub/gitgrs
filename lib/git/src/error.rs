@@ -10,6 +10,10 @@ pub enum GitError {
     #[display("{}: {source}", path.display())]
     #[from(ignore)]
     File { path: PathBuf, source: io::Error },
+    #[display("{} is not a regular file", _0.display())]
+    #[error(ignore)]
+    #[from(ignore)]
+    Irregular(PathBuf),
     #[display("this is a bare repository, which has no working directory")]
     Bare,
     #[display("there is no repository at {} any more", git_dir.display())]

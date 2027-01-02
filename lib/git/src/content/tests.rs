@@ -1,4 +1,6 @@
-use crate::{Content, FileChange, FileMode, FileVersion, Repository, Source, looks_binary};
+use crate::{
+    Content, FileChange, FileMode, FileVersion, GitError, Repository, Source, looks_binary,
+};
 use gitgrs_fixture::Fixture;
 use gitgrs_worker::Cancel;
 use pretty_assertions::assert_eq;
@@ -212,4 +214,40 @@ fn a_file_that_cannot_be_read_is_named() {
     let text = result.expect_err("it is no link").to_string();
     let path = fixture.join("file").display().to_string();
     assert_eq!(text, format!("{path}: Invalid argument (os error 22)"));
+}
+
+/// A reader that opened it would wait for a program that writes to it.
+#[test]
+fn a_pipe_in_the_place_of_a_file_is_an_error() {
+    let fixture = Fixture::new();
+    fixture.commit_file("file", "old\n", "first");
+    fs::remove_file(fixture.join("file")).expect("remove the file");
+    fixture.make_pipe("file");
+    let change = unstaged(&fixture);
+    let repository = open(&fixture);
+    let mut reader = repository.content_reader().expect("make a reader");
+    let version = change.new.as_ref().expect("the pipe");
+    for error in [
+        reader.read(&change).map(drop),
+        repository.raw_content(version).map(drop),
+    ] {
+        let Err(GitError::Irregular(path)) = error else {
+            panic!("{error:?}");
+        };
+        assert_eq!(path, fixture.join("file"));
+    }
+}
+
+/// The scan knew another file, which has made way for a link since.
+#[test]
+fn a_link_is_not_followed_where_a_file_is_expected() {
+    let fixture = Fixture::new();
+    fixture.write("secret", "secret");
+    symlink("secret", fixture.join("file")).expect("make a link");
+    let change = in_work_dir("file", FileMode::Regular);
+    let result = open(&fixture)
+        .content_reader()
+        .expect("make a reader")
+        .read(&change);
+    assert!(matches!(result, Err(GitError::Irregular(_))), "{result:?}");
 }

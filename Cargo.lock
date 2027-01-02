@@ -1685,6 +1685,7 @@ dependencies = [
  "gix",
  "pipe-trait",
  "pretty_assertions",
+ "rustix",
 ]
 
 [[package]]

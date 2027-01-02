@@ -123,6 +123,12 @@ impl Fixture {
         fs::write(path, content).expect("write the file");
     }
 
+    /// Make a named pipe, which keeps a program waiting that opens it.
+    pub fn make_pipe(&self, path: impl AsRef<Path>) {
+        let status = Command::new("mkfifo").with_arg(self.join(path)).status();
+        assert!(status.expect("run mkfifo").success(), "make a pipe");
+    }
+
     #[must_use]
     pub fn read(&self, path: impl AsRef<Path>) -> Vec<u8> {
         fs::read(self.join(path)).expect("read the file")
