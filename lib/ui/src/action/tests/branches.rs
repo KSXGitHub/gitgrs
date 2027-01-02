@@ -303,3 +303,25 @@ fn a_detached_head_can_get_a_branch_and_a_tag() {
     expand(&mut stage, "Tags");
     stage.wait_for("here");
 }
+
+#[test]
+fn a_renamed_branch_stays_selected() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    choose_in_sidebar(&mut stage, "feature", "Rename…");
+    stage.wait_for("New name");
+    stage.write("main");
+    stage.key(Modifiers::NONE, Key::Enter);
+    stage.wait_for("Failed to rename");
+    stage.key(Modifiers::COMMAND, Key::A);
+    stage.write("better");
+    stage.key(Modifiers::NONE, Key::Enter);
+    wait_to_close(&mut stage, "New name");
+    stage.wait_for("better");
+    for _ in 0..3 {
+        stage.finish_jobs();
+    }
+    // Only the other branch has it.
+    assert!(!stage.shows("Add the third file"));
+    assert!(stage.shows("Add the second file"));
+}

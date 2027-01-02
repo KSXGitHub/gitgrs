@@ -21,6 +21,8 @@ pub(crate) struct RefList {
     scroll: Scroll,
     divergences: HashMap<RefName, Divergence>,
     job: Option<Stream<(RefName, Divergence), GitError>>,
+    /// The old and the new name of a ref that is being renamed.
+    renamed: Option<[RowKey; 2]>,
     /// What the rows were arranged with.
     preferences: HistoryPreferences,
 }
@@ -36,6 +38,7 @@ impl RefList {
             scroll: Scroll::default(),
             divergences: HashMap::new(),
             job: None,
+            renamed: None,
             preferences: env.preferences.history.clone(),
         };
         list.update(opened, env);
@@ -58,8 +61,22 @@ impl RefList {
         &self.selected
     }
 
+    /// Keep a ref selected when it gets another name.
+    pub(crate) fn follow_rename(&mut self, names: [RefName; 2]) {
+        self.renamed = Some(names.map(RowKey::Ref));
+    }
+
     /// Show the refs as they are now.
     pub(crate) fn update(&mut self, opened: &Opened, env: &Env<'_>) {
+        // The renaming may not be done yet, or may have failed.
+        let is_done = |[from, to]: &mut [RowKey; 2]| {
+            !exists(&opened.snapshot, from) && exists(&opened.snapshot, to)
+        };
+        if let Some([from, to]) = self.renamed.take_if(is_done)
+            && self.selected == from
+        {
+            self.selected = to;
+        }
         if !exists(&opened.snapshot, &self.selected) {
             self.selected = RowKey::AllCommits;
         }

@@ -232,6 +232,11 @@ impl Workspace {
         }
     }
 
+    /// Keep a ref selected when it gets another name.
+    pub(crate) fn follow_rename(&mut self, names: [RefName; 2]) {
+        self.history.follow_rename(names);
+    }
+
     pub(crate) fn activity(&self) -> Activity {
         self.activity
     }

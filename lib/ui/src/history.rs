@@ -117,6 +117,11 @@ impl HistoryView {
         self.reload(Change::Later, env);
     }
 
+    /// Keep a ref selected when it gets another name.
+    pub(crate) fn follow_rename(&mut self, names: [RefName; 2]) {
+        self.refs.follow_rename(names);
+    }
+
     /// Load the commits of the selected row again, and stay where the user is.
     fn reload(&mut self, change: Change, env: &Env<'_>) {
         // What is still to be selected goes before what was.

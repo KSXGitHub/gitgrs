@@ -6,7 +6,7 @@ use crate::{
     theme::Theme,
     user::User,
 };
-use gitgrs_git::{FileVersion, Repository};
+use gitgrs_git::{FileVersion, RefName, Repository};
 use gitgrs_remote::Credentials;
 use gitgrs_settings::{Files, Preferences};
 use gitgrs_worker::{Spawner, Task};
@@ -70,6 +70,8 @@ pub(crate) enum Effect {
     /// is one.
     ShowAuthorDetails,
     Reload,
+    /// Stay at a ref that is about to have the second name in place of the first.
+    FollowRename([RefName; 2]),
     CopyText(String),
     /// Write a file to a temporary place and open it with the program that the desktop has
     /// for it.
