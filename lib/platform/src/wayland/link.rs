@@ -15,60 +15,69 @@ use std::{
         unix::net::UnixStream,
     },
     path::Path,
+    sync::mpsc::channel,
+    thread,
     time::{Duration, Instant},
 };
 use wayland_client::{
-    Connection, Dispatch, DispatchError, EventQueue, Proxy,
+    Connection, DispatchError, EventQueue, Proxy,
     backend::{WaylandError, protocol::ProtocolError},
     delegate_noop,
     globals::{GlobalError, GlobalList, registry_queue_init},
     protocol::wl_callback::WlCallback,
 };
 
-/// Takes the events for a window that there is not yet.
-struct NoWindow;
-
-pub(super) struct Link<Receiver: 'static = State> {
+pub(super) struct Link {
     connection: Connection,
-    queue: EventQueue<Receiver>,
+    queue: EventQueue<State>,
+}
+
+/// A connection, and what the compositor can do.
+type Connected = (Link, GlobalList);
+
+/// Connect, however long the compositor takes.
+fn connect(socket: &Path) -> Result<Connected, PlatformError> {
+    let unreachable = |source| PlatformError::ConnectWayland {
+        socket: socket.to_owned(),
+        source,
+    };
+    let stream = UnixStream::connect(socket).map_err(unreachable)?;
+    let connection =
+        Connection::from_socket(stream).map_err(|_| unreachable(ErrorKind::Unsupported.into()))?;
+    let (globals, queue) = registry_queue_init(&connection).map_err(|error| match error {
+        GlobalError::Backend(error) => lost(error),
+        GlobalError::InvalidId(_) => unreachable(ErrorKind::InvalidData.into()),
+    })?;
+    Ok((Link { connection, queue }, globals))
 }
 
 impl Link {
-    /// Connect, and learn what the compositor can do.
-    pub(super) fn connect(
-        socket: &Path,
-        patience: Duration,
-    ) -> Result<(Self, GlobalList), PlatformError> {
-        let unreachable = |source| PlatformError::ConnectWayland {
-            socket: socket.to_owned(),
-            source,
-        };
-        let stream = UnixStream::connect(socket).map_err(unreachable)?;
-        let connection = Connection::from_socket(stream)
-            .map_err(|_| unreachable(ErrorKind::Unsupported.into()))?;
-        // What comes after this waits for the compositor without an end.
-        let mut link = Link {
-            queue: connection.new_event_queue(),
-            connection: connection.clone(),
-        };
-        link.round_trip(&mut NoWindow, patience)?;
-        let (globals, queue) = registry_queue_init(&connection).map_err(|error| match error {
-            GlobalError::Backend(error) => lost(error),
-            GlobalError::InvalidId(_) => unreachable(ErrorKind::InvalidData.into()),
-        })?;
-        Ok((Self { connection, queue }, globals))
+    /// Connect, unless the compositor takes too long. A thread is left waiting for it then,
+    /// because the library has no limit of its own.
+    pub(super) fn connect(socket: &Path, patience: Duration) -> Result<Connected, PlatformError> {
+        let (sender, connected) = channel();
+        let path = socket.to_owned();
+        thread::Builder::new()
+            .name("wayland-connection".to_owned())
+            // Nobody listens once the time is up.
+            .spawn(move || sender.send(connect(&path)).unwrap_or_default())
+            .map_err(|source| PlatformError::ConnectWayland {
+                socket: socket.to_owned(),
+                source,
+            })?;
+        connected
+            .recv_timeout(patience)
+            .unwrap_or(Err(PlatformError::WaylandSilent))
     }
 
     pub(super) fn queue(&self) -> &EventQueue<State> {
         &self.queue
     }
-}
 
-impl<Receiver: Dispatch<WlCallback, ()>> Link<Receiver> {
     /// Wait until the compositor has seen everything so far, and take its answers.
     pub(super) fn round_trip(
         &mut self,
-        receiver: &mut Receiver,
+        state: &mut State,
         patience: Duration,
     ) -> Result<(), PlatformError> {
         let question = self.ask();
@@ -79,14 +88,14 @@ impl<Receiver: Dispatch<WlCallback, ()>> Link<Receiver> {
                 return Err(PlatformError::WaylandSilent);
             }
             self.wait(None, iter::empty(), left)?;
-            self.receive(receiver)?;
+            self.receive(state)?;
         }
         Ok(())
     }
 
     /// Take the events that are there.
-    pub(super) fn receive(&mut self, receiver: &mut Receiver) -> Result<(), PlatformError> {
-        self.queue.dispatch_pending(receiver).map_err(failed)?;
+    pub(super) fn receive(&mut self, state: &mut State) -> Result<(), PlatformError> {
+        self.queue.dispatch_pending(state).map_err(failed)?;
         if let Some(guard) = self.queue.prepare_read() {
             match guard.read() {
                 Err(WaylandError::Io(error)) if error.kind() == ErrorKind::WouldBlock => {}
@@ -94,7 +103,7 @@ impl<Receiver: Dispatch<WlCallback, ()>> Link<Receiver> {
                     outcome.map_err(lost)?;
                 }
             }
-            self.queue.dispatch_pending(receiver).map_err(failed)?;
+            self.queue.dispatch_pending(state).map_err(failed)?;
         }
         Ok(())
     }
@@ -164,4 +173,3 @@ fn lost(error: WaylandError) -> PlatformError {
 }
 
 delegate_noop!(State: ignore WlCallback);
-delegate_noop!(NoWindow: ignore WlCallback);
