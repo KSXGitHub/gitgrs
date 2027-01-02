@@ -157,3 +157,44 @@ fn a_click_ends_what_is_being_composed() {
     window.wait_for("a later word", |report| report.text == "にほa日");
     window.close();
 }
+
+/// Each message makes an input method look at the field again, and maybe move its window.
+#[test]
+fn the_input_method_hears_nothing_where_nothing_changes() {
+    let compositor = start();
+    let window = open_and_attend(&compositor);
+    window.settle();
+    let count = || compositor.act(|state| state.input_method.commits);
+    let before = count();
+    for _ in 0..5 {
+        window.order(|_, _| {});
+        window.wait_for("a frame", |_| true);
+    }
+    assert_eq!(count(), before);
+    compositor.act(|state| state.attend(false));
+    window.order(|ui, _| ui.ctx().set_zoom_factor(1.5));
+    window.settle();
+    assert_eq!(count(), before, "it looks elsewhere");
+    window.close();
+}
+
+/// A letter that the user typed is not one of those that the input method may take back.
+#[test]
+fn a_letter_from_the_keyboard_is_not_replaced() {
+    let compositor = start();
+    let window = open_and_attend(&compositor);
+    compositor.act(|state| {
+        state.compose(|input| input.commit_string(Some("t".to_owned())));
+        state.key(KEY_A, KeyState::Pressed);
+        state.key(KEY_A, KeyState::Released);
+    });
+    window.wait_for("both letters", |report| report.text == "ta");
+    compositor.act(|state| {
+        state.compose(|input| {
+            input.delete_surrounding_text(1, 0);
+            input.commit_string(Some("i".to_owned()));
+        });
+    });
+    window.wait_for("all of them", |report| report.text == "tai");
+    window.close();
+}

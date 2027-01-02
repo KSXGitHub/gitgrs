@@ -23,7 +23,7 @@ pub(crate) struct InputMethod {
     pending: Field,
     pub(crate) field: Field,
     /// How many changes were committed.
-    commits: u32,
+    pub(crate) commits: u32,
     /// How often the input method began anew.
     pub(crate) starts: u32,
 }

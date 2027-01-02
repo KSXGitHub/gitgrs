@@ -1,4 +1,4 @@
-use super::Composition;
+use super::{Composition, MOST_REMEMBERED};
 use egui::ImeEvent;
 use pretty_assertions::assert_eq;
 use std::ops::Range;
@@ -98,4 +98,16 @@ fn what_is_composed_goes_before_something_is_deleted() {
         composition.finish(),
         [preedit("", None), delete(1), preedit("c", Some(1..1))],
     );
+}
+
+/// It would otherwise grow as long as somebody writes.
+#[test]
+fn what_was_written_long_ago_is_forgotten() {
+    let mut composition = after_writing(&"x".repeat(MOST_REMEMBERED + 1));
+    composition.write("ab".to_owned());
+    composition.finish();
+    composition.delete(3);
+    assert_eq!(composition.finish(), [], "more than it remembers");
+    composition.delete(2);
+    assert_eq!(composition.finish(), [delete(2)]);
 }
