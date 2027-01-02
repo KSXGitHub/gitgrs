@@ -1834,6 +1834,7 @@ dependencies = [
  "gix",
  "gix-pack",
  "gix-transport",
+ "pkcs8",
  "pretty_assertions",
  "rcgen",
  "ring",

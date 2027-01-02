@@ -3,6 +3,7 @@ mod complaint;
 mod host_key;
 mod password;
 mod unattended;
+mod unsupported_key;
 
 use crate::support::{
     Hooks, Runs, Script, SshOptions, SshServer, bare, environment, follower, new_key, noise, open,
@@ -154,6 +155,20 @@ fn a_passphrase_is_asked_until_it_is_right_and_then_remembered() {
     assert_eq!(
         scene.script.questions(),
         ["passphrase of id_ed25519", "passphrase of id_ed25519 again",],
+    );
+}
+
+/// The server never sees a key that stays closed, so it has refused nothing.
+#[test]
+fn a_user_who_does_not_know_the_passphrase_is_told_that_none_was_given() {
+    let key = new_key(Algorithm::Ed25519);
+    let script = Script::default().with_passphrases(["wrong"]);
+    let scene = Scene::new(accepting(&key), script);
+    scene.add_key("id_ed25519", &encrypted(&key));
+    let error = scene.fetch().expect_err("the key stays closed");
+    assert!(
+        matches!(error, RemoteError::AuthenticationCancelled { .. }),
+        "{error:?}",
     );
 }
 

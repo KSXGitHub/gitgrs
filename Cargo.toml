@@ -78,6 +78,7 @@ notify = { version = "9.0.1", default-features = false }
 pipe-trait = "0.4.0"
 regex = "1.13.2"
 resvg = { version = "0.51.0", default-features = false, features = ["memmap-fonts", "raster-images", "system-fonts", "text"] }
+pkcs8 = { version = "0.11.0", default-features = false, features = ["encryption", "pem"] }
 ring = "0.17.14"
 roxmltree = { version = "0.21.3", default-features = false, features = ["positions", "std"] }
 russh = { version = "0.67.1", default-features = false, features = [

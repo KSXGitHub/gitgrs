@@ -89,6 +89,14 @@ pub enum RemoteError {
     NoAcceptedKey {
         host: String,
     },
+    #[display(
+        "{0} is encrypted in a way that gitgrs does not know. To change that, run \
+         ssh-keygen -p -f {0}",
+        file.display()
+    )]
+    UnsupportedKey {
+        file: PathBuf,
+    },
     #[display("there is no repository at {url}")]
     RepositoryNotFound {
         url: String,

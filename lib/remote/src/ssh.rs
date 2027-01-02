@@ -34,6 +34,7 @@ mod command;
 mod config;
 mod conversation;
 mod host_key;
+mod key_cipher;
 mod keys;
 mod known_hosts;
 mod login;

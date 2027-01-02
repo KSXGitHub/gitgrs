@@ -17,7 +17,10 @@ use russh::{
         decode_secret_key,
     },
 };
-use std::{path::Path, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 /// How long a server, or an agent that waits for a touch of a security key, may
 /// take for one answer.
@@ -36,6 +39,8 @@ pub(super) struct Login<'a> {
     rsa_hash: Option<HashAlg>,
     /// Whether the server refused something that the user typed.
     has_refused: bool,
+    /// A key that the server may want, and that only another program can open.
+    unsupported: Option<PathBuf>,
 }
 
 impl<'a> Login<'a> {
@@ -53,6 +58,7 @@ impl<'a> Login<'a> {
             agent: None,
             rsa_hash: None,
             has_refused: false,
+            unsupported: None,
         }
     }
 
@@ -88,11 +94,19 @@ impl<'a> Login<'a> {
     }
 
     fn no_way_left(&self) -> RemoteError {
-        if self.has_refused {
-            return gave_up(&self.target.url, true);
+        if self.has_refused || self.unsupported.is_some() {
+            return self.gave_up();
         }
         RemoteError::NoAcceptedKey {
             host: self.target.address.host.clone(),
+        }
+    }
+
+    /// Why there is no login if the user does not go on.
+    fn gave_up(&self) -> RemoteError {
+        match &self.unsupported {
+            Some(file) => RemoteError::UnsupportedKey { file: file.clone() },
+            None => gave_up(&self.target.url, self.has_refused),
         }
     }
 
@@ -172,12 +186,16 @@ impl<'a> Login<'a> {
         let key = match file.private {
             PrivateHalf::Plain(key) => key,
             PrivateHalf::Encrypted(text) => {
-                if let Some(public) = file.public
-                    && !self.is_wanted(public)?
-                {
+                if !self.may_be_wanted(file.public)? {
                     return Ok(None);
                 }
                 self.decrypt(&file.path, &text)?.into()
+            }
+            PrivateHalf::Unsupported => {
+                if self.may_be_wanted(file.public)? {
+                    self.unsupported = Some(file.path);
+                }
+                return Ok(None);
             }
         };
         let hash = self.hash_for(key.public_key())?;
@@ -187,7 +205,11 @@ impl<'a> Login<'a> {
             .map(Some)
     }
 
-    fn is_wanted(&mut self, key: PublicKey) -> RemoteResult<bool> {
+    /// Whether the server wants a key, as far as its public half is known.
+    fn may_be_wanted(&mut self, key: Option<PublicKey>) -> RemoteResult<bool> {
+        let Some(key) = key else {
+            return Ok(true);
+        };
         let hash = self.hash_for(&key)?;
         let user = self.target.user.clone();
         self.ask_server(async |connection| {
@@ -226,7 +248,7 @@ impl<'a> Login<'a> {
                 refused,
             });
             self.session.check_cancelled()?;
-            let password = answer.ok_or_else(|| gave_up(&self.target.url, refused))?;
+            let password = answer.ok_or_else(|| gave_up(&self.target.url, false))?;
             if let Some(key) = decrypt(&password) {
                 let user = self.target.user.clone();
                 let answer = PasswordAnswer {
@@ -282,7 +304,7 @@ impl<'a> Login<'a> {
         };
         let answer = self.session.credentials.prompt().user_password(&request);
         self.session.check_cancelled()?;
-        answer.ok_or_else(|| gave_up(&self.target.url, self.has_refused))
+        answer.ok_or_else(|| self.gave_up())
     }
 
     /// Pass the questions of the server on to the user.

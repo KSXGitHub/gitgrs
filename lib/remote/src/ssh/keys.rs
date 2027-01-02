@@ -1,4 +1,4 @@
-use super::target::Target;
+use super::{key_cipher::is_supported, target::Target};
 use bstr::ByteSlice;
 use russh::keys::{
     PrivateKey, PublicKey,
@@ -32,6 +32,8 @@ pub(super) enum PrivateHalf {
     Plain(Arc<PrivateKey>),
     /// The text of the file.
     Encrypted(Zeroizing<String>),
+    /// Encrypted in a way that the library does not know.
+    Unsupported,
 }
 
 impl KeyFile {
@@ -56,7 +58,11 @@ impl KeyFile {
         Some(Self {
             public: own_public.or_else(|| load_public_key(public_path(&path)).ok()),
             path,
-            private: PrivateHalf::Encrypted(text),
+            private: if is_supported(&text) {
+                PrivateHalf::Encrypted(text)
+            } else {
+                PrivateHalf::Unsupported
+            },
         })
     }
 }
