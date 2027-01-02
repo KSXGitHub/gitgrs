@@ -103,6 +103,8 @@ impl ThemedCursor {
         self.surface.commit();
     }
 
+    /// Load a shape on the thread of the window, unlike other files: a shape is small and is
+    /// read once, and the pointer would have a wrong one until a worker was done.
     fn load(&mut self, icon: CursorIcon) -> Option<Loaded> {
         if let Some((_, loaded)) = self.loaded.iter().find(|(known, _)| *known == icon) {
             return loaded.clone();

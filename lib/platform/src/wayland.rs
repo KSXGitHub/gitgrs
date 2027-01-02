@@ -60,7 +60,7 @@ pub(crate) struct WaylandWindow {
     link: Link,
     state: State,
     /// What the environment says about the pointer, which beats the desktop.
-    pointer_theme: PointerTheme,
+    theme_of_environment: PointerTheme,
 }
 
 /// What the events of the compositor change.
@@ -128,7 +128,7 @@ impl WaylandWindow {
         Ok(Self {
             link,
             state,
-            pointer_theme: options.environment.pointer_theme.clone(),
+            theme_of_environment: options.environment.pointer_theme.clone(),
         })
     }
 }
@@ -265,7 +265,7 @@ impl WindowSystem for WaylandWindow {
     }
 
     fn follow_desktop(&mut self, portal: &PortalSettings) {
-        let theme = self.pointer_theme.or_desktop(portal);
+        let theme = self.theme_of_environment.or_desktop(portal);
         if let Some(pointer) = &mut self.state.seat.pointer {
             pointer.set_theme(theme.clone());
         }
