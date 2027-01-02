@@ -135,16 +135,16 @@ impl Proposal {
 }
 
 fn proposal(local: &gix::Repository) -> ChangeResult<Proposal> {
-    let squash = unfinished::read(local, SQUASH_MSG)?;
-    if let Some(merge) = unfinished::read(local, MERGE_MSG)? {
-        let mut text = merge;
-        text.extend_from_slice(&squash.unwrap_or_default());
+    let merge = unfinished::read(local, MERGE_MSG)?;
+    if let Some(mut text) = unfinished::read(local, SQUASH_MSG)? {
+        // After conflicts, `MERGE_MSG` has nothing but the list of them.
+        text.extend_from_slice(&merge.unwrap_or_default());
         let text = decode_configured(local, text.as_bstr());
-        return Ok(Proposal::new(text, Source::Merge));
-    }
-    if let Some(squash) = squash {
-        let text = decode_configured(local, squash.as_bstr());
         return Ok(Proposal::new(text, Source::Squash));
+    }
+    if let Some(merge) = merge {
+        let text = decode_configured(local, merge.as_bstr());
+        return Ok(Proposal::new(text, Source::Merge));
     }
     let nothing = Proposal::new(String::new(), Source::Nowhere);
     Ok(match template(local) {

@@ -7,7 +7,6 @@ use bstr::ByteSlice;
 use gitgrs_fixture::Fixture;
 use gitgrs_worker::Cancel;
 use pretty_assertions::assert_eq;
-use std::fs;
 
 fn text(fixture: &Fixture, amend: bool) -> String {
     let amended = amend.then(|| revision(fixture, "HEAD"));
@@ -120,7 +119,6 @@ fn a_cherry_pick_and_a_squash_propose_theirs() {
         "picked\n",
     );
     let fixture = resolved(&["merge", "--squash", "other"]);
-    fs::remove_file(fixture.join(".git/MERGE_MSG")).ok();
     let squash = text(&fixture, false);
     assert!(
         squash.starts_with("Squashed commit of the following:\n\ncommit "),
@@ -156,11 +154,17 @@ fn the_hook_gets_the_source_as_from_git() {
     templated.write("template", "text");
     templated.git(["config", "commit.template", "template"]);
     let squashed = resolved(&["merge", "--squash", "other"]);
-    fs::remove_file(squashed.join(".git/MERGE_MSG")).ok();
+    let squashed_cleanly = new_fixture();
+    squashed_cleanly.commit_file("file", "1", "first");
+    squashed_cleanly.git(["switch", "--quiet", "--create", "other"]);
+    squashed_cleanly.commit_file("more", "1", "second");
+    squashed_cleanly.git(["switch", "--quiet", "main"]);
+    squashed_cleanly.git(["merge", "--quiet", "--squash", "other"]);
     for fixture in [
         &plain,
         &templated,
         &squashed,
+        &squashed_cleanly,
         &resolved(&["merge", "other"]),
     ] {
         fixture.hook("prepare-commit-msg", r#"shift; echo "$# $*" > seen"#);
