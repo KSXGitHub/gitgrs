@@ -140,3 +140,23 @@ fn a_server_that_does_not_answer_holds_up_nothing_else() {
             .expect("the job runs at once");
     });
 }
+
+#[test]
+fn an_author_with_the_private_address_of_a_forge_has_a_picture() {
+    let fixture = Fixture::new();
+    fixture.git(["config", "user.email", "7+ada@users.noreply.github.com"]);
+    let author = "--author=Ada Lovelace <7+ada@users.noreply.github.com>";
+    fixture.git(["commit", "--quiet", "--allow-empty", "-m", "Begin", author]);
+    let mut stage = Stage::open(&fixture);
+    let directory = stage.home.join("avatars");
+    fs::create_dir(&directory).expect("make a directory");
+    fs::write(directory.join("github-number-7"), png(128, 128, RED)).expect("write a copy");
+    find_in(
+        &stage.context,
+        Avatars::new("http://127.0.0.1:1".to_owned(), directory),
+    );
+    stage.wait_for("Begin");
+    stage.wait_for("AL");
+    allow(&stage);
+    stage.wait_until("the picture", |stage| stage.find_all("AL").is_empty());
+}

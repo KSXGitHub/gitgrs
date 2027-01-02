@@ -29,7 +29,7 @@ fn serve(answers: Vec<String>) -> (String, Receiver<String>) {
     };
     let server = thread::Builder::new().spawn(answer_all);
     server.expect("start the server");
-    (format!("http://{address}/avatar"), requests)
+    (format!("http://{address}"), requests)
 }
 
 fn answer(status: &str, body: &str) -> String {
@@ -51,15 +51,6 @@ fn grow_old(file: &Path, age: Duration) {
     let then = SystemTime::now() - age;
     let file = File::options().write(true).open(file).expect("open it");
     file.set_modified(then).expect("change the time");
-}
-
-/// The example is the one in the documentation of the service.
-#[test]
-fn an_address_has_one_key_however_it_is_written() {
-    let key = AvatarKey::of(" MyEmailAddress@example.com ").expect("name a picture");
-    assert_eq!(key.to_string(), "0bc83cb571cd1c50ba6f3e8a78ef1346");
-    assert_eq!(AvatarKey::of("myemailaddress@example.com"), Some(key));
-    assert_eq!(AvatarKey::of("  "), None);
 }
 
 #[test]
@@ -146,3 +137,5 @@ fn a_picture_that_cannot_be_kept_is_shown_all_the_same() {
     assert_eq!(found.picture.as_deref(), Some(b"face".as_slice()));
     assert!(found.problem.is_some());
 }
+
+mod forges;

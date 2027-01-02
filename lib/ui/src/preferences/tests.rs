@@ -262,9 +262,10 @@ const GENERAL: &[(&str, Flag)] = &[
     }),
 ];
 const INTERFACE: &[(&str, Flag)] = &[
-    ("Fetch the pictures of authors from gravatar.com", |all| {
-        all.interface.use_gravatar
-    }),
+    (
+        "Fetch the pictures of authors from Gravatar, GitHub, GitLab and Codeberg",
+        |all| all.interface.use_gravatar,
+    ),
     ("Notice what other programs do to the repository", |all| {
         all.interface.watch_repository
     }),
