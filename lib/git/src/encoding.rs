@@ -100,8 +100,7 @@ pub(crate) fn encoding_of(
     bytes: &[u8],
 ) -> GitResult<TextEncoding> {
     // Any encoding reads these in the same way.
-    let is_plain = |byte: &u8| byte.is_ascii() && *byte != b'\x1b';
-    if bytes.iter().all(is_plain) {
+    if bytes.is_ascii() && !bytes.contains_str("\x1b") {
         return Ok(TextEncoding::default());
     }
     check_git_files(local)?;
