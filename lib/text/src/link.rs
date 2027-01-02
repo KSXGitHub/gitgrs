@@ -1,10 +1,15 @@
-use crate::take::take_while;
+use crate::{
+    mail::{is_host, takes_mail},
+    take::take_while,
+};
 use derive_more::{Display, Error};
 use regex::Regex;
 use std::ops::Range;
 
+const MAILTO: &str = "mailto:";
+
 /// Schemes that are safe to open from text that anyone may have written.
-const SCHEMES: &[&str] = &["https://", "http://", "ftp://", "mailto:"];
+const SCHEMES: &[&str] = &["https://", "http://", "ftp://", MAILTO];
 
 /// The brackets that can be in an address.
 const BRACKETS: [(char, char); 4] = [('(', ')'), ('[', ']'), ('{', '}'), ('（', '）')];
@@ -180,10 +185,17 @@ fn take_address(word: &str) -> Option<(usize, String)> {
     };
     if let Some(scheme) = SCHEMES.iter().find(has_scheme) {
         let address = trim_end(before_bracket(word));
-        return (address.len() > scheme.len()).then(|| (address.len(), address.to_owned()));
+        let rest = address.get(scheme.len()..).unwrap_or_default();
+        let is_link = !rest.is_empty() && (*scheme != MAILTO || takes_mail(recipient(rest)));
+        return is_link.then(|| (address.len(), address.to_owned()));
     }
-    let address = take_email(word)?;
-    Some((address.len(), format!("mailto:{address}")))
+    let address = take_email(word).filter(|address| takes_mail(address))?;
+    Some((address.len(), format!("{MAILTO}{address}")))
+}
+
+/// The address in what follows the scheme of a link to one.
+fn recipient(link: &str) -> &str {
+    link.split('?').next().unwrap_or_default()
 }
 
 /// What comes before the first bracket that closes none of the word.
@@ -221,7 +233,7 @@ fn is_in_name(letter: char) -> bool {
     letter.is_alphanumeric() || "._%+-".contains(letter)
 }
 
-/// The e-mail address that the word starts with.
+/// The e-mail address that the word starts with, whether or not it takes mail.
 fn take_email(word: &str) -> Option<&str> {
     let (name, _) = take_while(word, is_in_name)?;
     let rest = word.strip_prefix(name)?.strip_prefix('@')?;
@@ -234,15 +246,6 @@ fn take_email(word: &str) -> Option<&str> {
     let is_end = !rest.starts_with(['@', '/']) && (!rest.starts_with(':') || rest == ":");
     let length = word.len().checked_sub(rest.len())?;
     (is_end && is_host(host)).then(|| word.get(..length))?
-}
-
-/// Whether mail can go there. It cannot go to a number, as the one of a version is.
-fn is_host(host: &str) -> bool {
-    let Some((domain, top)) = host.rsplit_once('.') else {
-        return false;
-    };
-    let is_top = top.starts_with(char::is_alphabetic) && top.chars().nth(1).is_some();
-    is_top && domain.split('.').all(|label| !label.is_empty())
 }
 
 #[cfg(test)]

@@ -17,7 +17,7 @@ use egui::{
 };
 use gitgrs_git::{Commit, CommitId, FileChange, GitError, Repository, Signature};
 use gitgrs_history::SearchQuery;
-use gitgrs_text::{DateFormat, spell_controls};
+use gitgrs_text::{DateFormat, spell_controls, takes_mail};
 use gitgrs_worker::{Cancel, JobFailure, Stream};
 use std::sync::Arc;
 
@@ -28,8 +28,6 @@ const AVATAR: f32 = 50.0;
 const ROOM_FOR_FILES: f32 = 110.0;
 /// The lowest pane that has room for who made a commit, its subject and a file.
 pub(super) const LEAST_HEIGHT: f32 = 190.0;
-/// The local parts of addresses that nobody reads.
-const DEAF: [&str; 5] = ["noreply", "no-reply", "gnome-sysadmin", "root", "localhost"];
 
 /// What a commit says and changes.
 #[derive(Default)]
@@ -438,9 +436,8 @@ fn show_person(ui: &mut Ui, env: &mut Env<'_>, role: &str, person: &Signature) {
         let name = format!("{role}{}", spell_controls(&identity.name.to_string()));
         copyable(ui, name, TextWrapMode::Truncate);
         ui.add(Label::new(" <").extend());
-        let local = email.split('@').next().unwrap_or_default();
         let shown = spell_controls(&email);
-        if DEAF.contains(&local) {
+        if !takes_mail(&email) {
             ui.add(Label::new(shown).selectable(true));
         } else if ui.link(shown).clicked() {
             env.command(WindowCommand::OpenUri(format!("mailto:{email}")));

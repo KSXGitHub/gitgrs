@@ -1,5 +1,5 @@
 use crate::{env::WindowCommand, testing::Stage};
-use egui::{Key, Modifiers, lerp, pos2, vec2};
+use egui::{Event, Key, Modifiers, lerp, pos2, vec2};
 use gitgrs_fixture::Fixture;
 use gitgrs_settings::Orientation;
 use pretty_assertions::assert_eq;
@@ -216,13 +216,13 @@ fn whoever_committed_for_another_one_is_named() {
     fixture.commit_file("one", "1\n", "Begin");
     fixture.write("two", "2\n");
     fixture.git(["add", "two"]);
-    let author = "--author=Ada <ada@example.com>";
+    let author = "--author=Ada <ada@a.dev>";
     fixture.git(["commit", "--quiet", "-m", "Add two", author]);
     let mut stage = Stage::open(&fixture);
     stage.wait_for("Committed by A U Thor");
     assert!(stage.shows("Ada"));
-    stage.click("ada@example.com");
-    let mail = WindowCommand::OpenUri("mailto:ada@example.com".to_owned());
+    stage.click("ada@a.dev");
+    let mail = WindowCommand::OpenUri("mailto:ada@a.dev".to_owned());
     assert!(stage.commands.contains(&mail));
     stage.click("Begin");
     stage.wait_until("the other commit", |stage| !stage.shows("Ada"));
@@ -351,4 +351,35 @@ fn the_files_of_a_merge_of_many_branches_can_be_reached() {
     stage.click(": On side33");
     stage.wait_until("the other files", |stage| !stage.shows("from-side33"));
     assert!(stage.shows(": On side33"));
+}
+
+/// It can still be selected, and is a link neither in the header nor in the message.
+#[test]
+fn an_address_that_nobody_reads_is_plain_text() {
+    let hidden = "1+ada@users.noreply.github.com";
+    let fixture = Fixture::new();
+    fixture.write("one", "1\n");
+    fixture.git(["add", "one"]);
+    let author = format!("--author=Ada <{hidden}>");
+    let message = "Begin\n\nCo-Authored-By: Somebody <noreply@anthropic.com>";
+    fixture.git(["commit", "--quiet", "-m", message, &author]);
+    let mut stage = Stage::open(&fixture);
+    stage.wait_for(hidden);
+    stage.wait_for("noreply@anthropic.com");
+    let trailer = stage.find("noreply@anthropic.com");
+    stage.click(hidden);
+    for share in [0.6, 0.7, 0.8, 0.9] {
+        let along = lerp(trailer.x_range(), share);
+        stage.click_at(pos2(along, trailer.center().y));
+    }
+    let is_opened = |command: &WindowCommand| matches!(command, WindowCommand::OpenUri(_));
+    assert!(!stage.commands.iter().any(is_opened));
+    let place = stage.find(hidden);
+    stage.double_click("1+ada");
+    stage.drag(
+        place.left_center() + vec2(1.0, 0.0),
+        place.right_center() - vec2(1.0, 0.0),
+    );
+    stage.send(Event::Copy);
+    assert_eq!(stage.copied.as_deref(), Some(hidden));
 }
