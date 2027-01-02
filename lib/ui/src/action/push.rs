@@ -31,8 +31,7 @@ struct Plan {
 }
 
 pub(super) fn push(opened: &Arc<Opened>, source: PushSource, env: &mut Env<'_>) {
-    let is_smart = env.preferences.general.smart_push;
-    FormDialog::open(PushForm::new(Arc::clone(opened), source, is_smart), env);
+    FormDialog::open(PushForm::new(Arc::clone(opened), source), env);
 }
 
 pub(super) fn delete_remote_branch(opened: &Opened, name: &RefName, env: &mut Env<'_>) {

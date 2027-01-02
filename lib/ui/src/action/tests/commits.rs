@@ -91,7 +91,6 @@ fn a_commit_is_pushed_to_a_branch_of_another_name() {
     let mut stage = opened(&fixture);
     choose(&mut stage, "Add the first file", &label);
     stage.wait_for(&format!("Commit to push: {id}"));
-    stage.click("Smart");
     // There is no name that could be guessed.
     stage.click("Push");
     assert!(stage.shows("Push reference"));

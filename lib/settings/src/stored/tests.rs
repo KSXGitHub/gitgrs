@@ -252,6 +252,13 @@ fn a_number_out_of_bounds_is_moved_to_the_nearest() {
 }
 
 #[test]
+fn a_preference_that_this_version_does_not_know_is_passed_over() {
+    let text = "[general]\nsmart-push = true\nshow-column-headers = true";
+    let preferences: Preferences = toml::from_str(text).expect("read the preferences");
+    assert!(preferences.general.show_column_headers);
+}
+
+#[test]
 fn defaults_survive_a_round_trip() {
     let preferences = Arc::new(Preferences::default());
     let text = toml::to_string_pretty(&*preferences).expect("write the preferences");

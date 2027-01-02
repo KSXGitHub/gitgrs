@@ -14,6 +14,29 @@ fn pushing(stage: &mut Stage, name: &str) {
     stage.wait_for("Push reference");
 }
 
+/// Choose a remote in the dialog for pushing, which has none yet.
+fn choose_remote(stage: &mut Stage, name: &str) {
+    let label = stage.find("Remote").left_bottom();
+    stage.click_at(label + egui::vec2(60.0, 20.0));
+    stage.wait_for(name);
+    stage.click(name);
+    stage.frame();
+}
+
+/// Whether the box for the upstream is ticked. Nothing is drawn in one that is not.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "it is on screen"
+)]
+fn sets_upstream(stage: &mut Stage) -> bool {
+    stage.frame();
+    let middle = stage.find("Set upstream").left_center() - egui::vec2(14.0, 0.0);
+    let (left, top) = (middle.x as usize - 4, middle.y as usize - 4);
+    let mut places = (0..64).map(|place| [left + place % 8, top + place / 8]);
+    places.any(|place| stage.pixel(place) != stage.pixel([left, top]))
+}
+
 /// `feature` has another commit here than on the remote, so that neither has both.
 fn diverged() -> (Fixture, Fixture, String) {
     let (fixture, remote) = with_origin();
@@ -62,7 +85,6 @@ fn a_branch_is_pushed_under_a_name_that_is_not_utf_8() {
     fixture.git([OsStr::new("update-ref"), cafe(), OsStr::new("feature")]);
     let mut stage = opened(&fixture);
     pushing(&mut stage, "caf�");
-    stage.click("Smart");
     stage.click("Push");
     stage.wait_for("Pushed to");
     assert_eq!(commit_of_cafe(&remote), commit_of_cafe(&fixture));
@@ -77,7 +99,6 @@ fn a_tag_is_pushed_as_a_tag() {
     stage.wait_for("v1");
     pushing(&mut stage, "v1");
     assert!(stage.shows("Tag to push: v1"));
-    stage.click("Smart");
     stage.click("Push");
     stage.wait_for("Pushed to");
     assert_eq!(remote.git(["tag", "--list"]), "v1");
@@ -89,7 +110,6 @@ fn the_target_is_spelled_in_full_if_the_user_wants_to() {
     let (fixture, remote) = with_remote();
     let mut stage = opened(&fixture);
     pushing(&mut stage, "feature");
-    stage.click("Smart");
     stage.click("Custom");
     // A short name is none in full.
     stage.click("Push");
@@ -114,7 +134,6 @@ fn a_branch_of_the_remote_is_chosen_from_a_list() {
     fixture.commit_file("four.txt", "four\n", "Add the fourth file");
     let mut stage = opened(&fixture);
     pushing(&mut stage, "next");
-    stage.click("Smart");
     stage.click("Choose");
     stage.frame();
     stage.picture("push-choose");
@@ -141,6 +160,7 @@ fn a_tag_is_chosen_from_a_list_as_well() {
     stage.click("Push");
     stage.wait_for("Pushed to");
     assert_eq!(remote.git(["tag", "--list"]), "v1");
+    assert_eq!(upstream_of(&fixture), [None, None], "a tag is no upstream");
 }
 
 #[test]
@@ -150,11 +170,10 @@ fn a_forced_push_needs_the_mouse_and_any_push_a_remote() {
     let mut stage = opened(&fixture);
     pushing(&mut stage, "feature");
     assert!(stage.shows("Branch to push: feature"));
-    stage.write("feature");
     stage.key(Modifiers::NONE, Key::Enter);
     stage.frame();
     assert!(stage.shows("Push reference"), "no remote is chosen");
-    stage.click("Smart");
+    choose_remote(&mut stage, "origin");
     stage.click("Force");
     let label = stage.find("Remote reference").left_bottom();
     stage.click_at(label + egui::vec2(60.0, 20.0));
@@ -178,30 +197,149 @@ fn the_only_remote_is_chosen_from_the_start() {
 }
 
 #[test]
-fn the_guess_is_remembered_and_can_be_had_again() {
+fn a_new_branch_is_pushed_by_opening_the_dialog_and_pressing_enter() {
+    let (fixture, remote) = with_remote();
+    let mut stage = opened(&fixture);
+    pushing(&mut stage, "feature");
+    stage.settled_picture("push");
+    stage.key(Modifiers::NONE, Key::Enter);
+    stage.wait_for("Pushed to");
+    let pushed = remote.git(["log", "-1", "--format=%s", "feature"]);
+    assert_eq!(pushed, "Add the second file");
+    assert_eq!(upstream_of(&fixture), origin_feature());
+}
+
+#[test]
+fn a_branch_follows_nothing_if_the_user_does_not_want_it_to() {
     let (fixture, _remote) = with_remote();
+    let mut stage = opened(&fixture);
+    pushing(&mut stage, "feature");
+    stage.click("Set upstream");
+    stage.click("Push");
+    stage.wait_for("Pushed to");
+    assert_eq!(upstream_of(&fixture), [None, None]);
+}
+
+#[test]
+fn a_branch_keeps_its_upstream_when_it_is_pushed_elsewhere() {
+    let (fixture, remote) = with_origin();
+    fixture.git([
+        "branch",
+        "--quiet",
+        "--set-upstream-to=origin/feature",
+        "feature",
+    ]);
+    let mut stage = opened(&fixture);
+    pushing(&mut stage, "feature");
+    stage.write("backup");
+    stage.click("Push");
+    stage.wait_for("Pushed to");
+    assert!(ask_git(&remote, &["rev-parse", "--verify", "backup"]).is_some());
+    assert_eq!(upstream_of(&fixture), origin_feature());
+}
+
+#[test]
+fn a_branch_that_follows_another_one_here_goes_on_to_do_so() {
+    let (fixture, remote) = with_remote();
+    fixture.git(["branch", "--quiet", "--set-upstream-to=main", "feature"]);
+    let before = upstream_of(&fixture);
+    let mut stage = opened(&fixture);
+    pushing(&mut stage, "feature");
+    assert!(!sets_upstream(&mut stage));
+    stage.key(Modifiers::NONE, Key::Enter);
+    stage.wait_for("Pushed to");
+    assert!(ask_git(&remote, &["rev-parse", "--verify", "feature"]).is_some());
+    assert_eq!(upstream_of(&fixture), before);
+}
+
+#[test]
+fn a_branch_goes_back_to_an_upstream_that_is_gone() {
+    let (fixture, remote) = with_remote();
+    fixture.git(["config", "branch.feature.remote", "origin"]);
+    fixture.git(["config", "branch.feature.merge", "refs/heads/shared"]);
+    let mut stage = opened(&fixture);
+    pushing(&mut stage, "feature");
+    assert!(!sets_upstream(&mut stage), "it follows that already");
+    stage.key(Modifiers::NONE, Key::Enter);
+    stage.wait_for("Pushed to");
+    assert!(ask_git(&remote, &["rev-parse", "--verify", "shared"]).is_some());
+}
+
+#[test]
+fn a_branch_leaves_a_remote_that_is_gone() {
+    let (fixture, _remote) = with_remote();
+    fixture.git(["config", "branch.feature.remote", "gone"]);
+    fixture.git(["config", "branch.feature.merge", "refs/heads/feature"]);
+    let mut stage = opened(&fixture);
+    pushing(&mut stage, "feature");
+    assert!(sets_upstream(&mut stage));
+    stage.key(Modifiers::NONE, Key::Enter);
+    stage.wait_for("Pushed to");
+    assert_eq!(upstream_of(&fixture), origin_feature());
+}
+
+#[test]
+fn a_ref_of_another_kind_is_pushed_under_its_whole_name() {
+    let (fixture, remote) = with_remote();
+    fixture.git(["update-ref", "refs/notes/x", "feature"]);
+    let mut stage = opened(&fixture);
+    pushing(&mut stage, "refs/notes/x");
+    stage.key(Modifiers::NONE, Key::Enter);
+    stage.wait_for("Pushed to");
+    assert!(ask_git(&remote, &["rev-parse", "--verify", "refs/notes/x"]).is_some());
+}
+
+#[test]
+fn only_a_branch_with_a_remote_to_go_to_can_get_an_upstream() {
+    let (fixture, _remote) = with_remote();
+    fixture.git(["tag", "v1", "feature"]);
+    let mut stage = opened(&fixture);
+    pushing(&mut stage, "feature");
+    assert!(sets_upstream(&mut stage));
+    stage.click("Tag");
+    assert!(!sets_upstream(&mut stage), "a tag is no upstream");
+    stage.click("Branch");
+    assert!(sets_upstream(&mut stage), "the wish is not forgotten");
+    stage.click("Cancel");
+    wait_to_close(&mut stage, "Push reference");
+    expand(&mut stage, "Tags");
+    stage.wait_for("v1");
+    pushing(&mut stage, "v1");
+    assert!(!sets_upstream(&mut stage), "a tag follows nothing");
+}
+
+#[test]
+fn a_box_that_is_off_does_not_react_to_a_click() {
+    // What the branch follows is not there, which does not free it to follow something else.
+    let (fixture, _remote) = with_remote();
+    fixture.git(["config", "branch.feature.remote", "origin"]);
+    fixture.git(["config", "branch.feature.merge", "refs/heads/feature"]);
+    let mut stage = opened(&fixture);
+    pushing(&mut stage, "feature");
+    stage.click("Set upstream");
+    let label = stage.find("Remote reference").left_bottom();
+    stage.click_at(label + egui::vec2(60.0, 20.0));
+    stage.write("2");
+    assert!(!sets_upstream(&mut stage));
+}
+
+#[test]
+fn one_of_several_remotes_is_chosen_by_the_user() {
+    let (fixture, remote) = with_remote();
     fixture.git(["remote", "add", "another", "/nowhere"]);
     let mut stage = opened(&fixture);
     pushing(&mut stage, "feature");
-    let fields = |stage: &Stage| {
-        stage
-            .texts()
-            .iter()
-            .filter(|text| **text == "origin")
-            .count()
-    };
-    assert_eq!(fields(&stage), 0);
-    stage.click("Smart");
-    stage.frame();
-    assert_eq!(fields(&stage), 1);
-    assert!(stage.files.preferences.get().general.smart_push);
-    stage.write("x");
-    stage.click("Restart");
-    stage.frame();
-    stage.click("Cancel");
-    wait_to_close(&mut stage, "Push reference");
-    pushing(&mut stage, "feature");
-    assert_eq!(fields(&stage), 1, "the next dialog guesses at once");
+    assert!(stage.shows("Choose a remote"));
+    stage.settled_picture("push-remotes");
+    assert!(!sets_upstream(&mut stage), "it is not known yet where");
+    for name in ["origin", "another"] {
+        assert!(!stage.shows(name), "{name}");
+    }
+    choose_remote(&mut stage, "origin");
+    stage.click("Push");
+    stage.wait_for("Pushed to");
+    assert!(ask_git(&remote, &["rev-parse", "--verify", "feature"]).is_some());
+    assert_eq!(upstream_of(&fixture), origin_feature());
 }
 
 #[test]
@@ -210,7 +348,6 @@ fn what_a_server_says_about_a_push_that_it_takes_can_be_read() {
     remote.hook("post-receive", "echo 'deployed to staging'");
     let mut stage = opened(&fixture);
     pushing(&mut stage, "feature");
-    stage.click("Smart");
     stage.click("Push");
     stage.wait_for("Push output");
     assert!(stage.shows("deployed to staging"));
@@ -231,8 +368,6 @@ fn with_two_remotes() -> (Fixture, [Fixture; 2]) {
 
 fn push_and_follow(stage: &mut Stage) {
     pushing(stage, "feature");
-    stage.click("Smart");
-    stage.click("Set upstream");
     stage.click("Push");
 }
 

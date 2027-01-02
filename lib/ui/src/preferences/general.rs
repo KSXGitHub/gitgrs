@@ -5,13 +5,6 @@ use gitgrs_settings::Column;
 
 pub(super) fn show(page: &mut Page<'_, '_>) {
     let general = &page.env.preferences.general;
-    page.section("Push", |page| {
-        page.check(
-            "Fill in the push dialog with a guess",
-            general.smart_push,
-            |preferences, is_on| preferences.general.smart_push = is_on,
-        );
-    });
     page.section("New branches", |page| {
         page.check(
             "Check out a branch after creating it",

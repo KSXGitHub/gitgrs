@@ -16,8 +16,6 @@ pub struct Preferences {
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct GeneralPreferences {
-    /// Fill in the push dialog with a guess.
-    pub smart_push: bool,
     /// The visible columns of the list of commits, in order.
     pub columns: Vec<Column>,
     pub show_column_headers: bool,
@@ -210,7 +208,6 @@ impl Column {
 impl Default for GeneralPreferences {
     fn default() -> Self {
         Self {
-            smart_push: false,
             columns: vec![
                 Column::Subject,
                 Column::CommitterName,

@@ -346,23 +346,6 @@ fn with_remote() -> (Fixture, Fixture) {
 }
 
 #[test]
-fn a_branch_is_pushed_and_follows_what_it_was_pushed_to() {
-    let (fixture, remote) = with_remote();
-    let mut stage = opened(&fixture);
-    choose(&mut stage, "feature", "Push “feature”…");
-    stage.wait_for("Push reference");
-    stage.click("Smart");
-    stage.click("Set upstream");
-    stage.picture("push");
-    stage.click("Push");
-    stage.wait_for("Pushed to");
-    let pushed = remote.git(["log", "-1", "--format=%s", "feature"]);
-    assert_eq!(pushed, "Add the second file");
-    let upstream = fixture.git(["rev-parse", "--abbrev-ref", "feature@{upstream}"]);
-    assert_eq!(upstream, "origin/feature");
-}
-
-#[test]
 fn a_hook_can_stop_a_push() {
     let (fixture, remote) = with_remote();
     // It gets the refs on its input.
@@ -373,7 +356,6 @@ fn a_hook_can_stop_a_push() {
     let mut stage = opened(&fixture);
     choose(&mut stage, "feature", "Push “feature”…");
     stage.wait_for("Push reference");
-    stage.click("Smart");
     stage.click("Push");
     stage.wait_for("not on a Friday");
     stage.picture("push-refused");
@@ -387,7 +369,6 @@ fn what_a_server_says_about_a_refused_push_can_be_read() {
     let mut stage = opened(&fixture);
     choose(&mut stage, "feature", "Push “feature”…");
     stage.wait_for("Push reference");
-    stage.click("Smart");
     stage.click("Push");
     stage.wait_for("Failed to push to origin");
     stage.picture("push-refused-by-the-server");

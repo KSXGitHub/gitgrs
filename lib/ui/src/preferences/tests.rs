@@ -242,9 +242,6 @@ fn a_system_without_a_dictionary_is_told_where_one_belongs() {
 type Flag = fn(&Preferences) -> bool;
 
 const GENERAL: &[(&str, Flag)] = &[
-    ("Fill in the push dialog with a guess", |all| {
-        all.general.smart_push
-    }),
     ("Check out a branch after creating it", |all| {
         all.general.check_out_created_branch
     }),

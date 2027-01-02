@@ -69,7 +69,7 @@ fn the_menu_shows_the_dialogs_as_well() {
     let mut stage = opened(&fixture);
     for (item, text) in [
         ("Global actions", "Build"),
-        ("Preferences", "Fill in the push dialog with a guess"),
+        ("Preferences", "Check out a branch after creating it"),
         ("Author details", "E-mail"),
         ("Keyboard shortcuts", "Back to the projects"),
         ("About gitgrs", "Version"),

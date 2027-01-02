@@ -34,17 +34,17 @@ pub(super) struct PushForm {
     opened: Arc<Opened>,
     source: PushSource,
     target: Target,
-    is_smart: bool,
+    /// Whether the user wants the [`follower`](Self::follower) to get an upstream, if there is one.
     sets_upstream: bool,
     force: bool,
 }
 
 /// Guess where the user wants to push to.
 ///
-/// A branch goes where it came from, and anything to the only remote. Of several it is the main
-/// one if the guess is to be smart, and the ref is that of the same name. Otherwise these are left
-/// to the user.
-pub(super) fn suggest(opened: &Opened, source: &PushSource, is_smart: bool) -> Target {
+/// A branch goes where it came from, and any other ref to the only remote, under the name that it
+/// has here. Of several remotes the user chooses one, because a wrong guess could publish the ref
+/// in the wrong place.
+fn suggest(opened: &Opened, source: &PushSource) -> Target {
     let name = match source {
         PushSource::Ref(name) => Some(name),
         PushSource::Object(_) => None,
@@ -62,21 +62,16 @@ pub(super) fn suggest(opened: &Opened, source: &PushSource, is_smart: bool) -> T
         Some(RefKind::Other | RefKind::Stash) => TargetKind::Custom,
         _ => TargetKind::Branch,
     };
-    let same_name = name.map(|name| match kind {
-        TargetKind::Custom => name.as_bstr(),
-        _ => name.short(),
-    });
-    let remotes = &opened.snapshot.remotes;
-    let main = opened.settings.main_remote.as_ref();
-    let remote = match remotes.as_slice() {
-        [only] => Some(only),
-        remotes if is_smart => remotes.iter().find(|remote| Some(*remote) == main),
+    // `short` leaves the name of a ref of another kind whole.
+    let same_name = name.map(RefName::short);
+    let remote = match opened.snapshot.remotes.as_slice() {
+        [only] => Some(only.clone()),
         _ => None,
     };
     Target {
-        remote: remote.cloned(),
+        remote,
         kind,
-        name: same_name.filter(|_| is_smart).unwrap_or_default().into(),
+        name: same_name.unwrap_or_default().into(),
     }
 }
 
@@ -108,13 +103,16 @@ impl Target {
 }
 
 impl PushForm {
-    pub(super) fn new(opened: Arc<Opened>, source: PushSource, is_smart: bool) -> Self {
+    pub(super) fn new(opened: Arc<Opened>, source: PushSource) -> Self {
+        let has_upstream = match &source {
+            PushSource::Ref(name) => opened.upstream_of(name).is_some(),
+            PushSource::Object(_) => false,
+        };
         Self {
-            target: suggest(&opened, &source, is_smart),
+            target: suggest(&opened, &source),
             opened,
             source,
-            is_smart,
-            sets_upstream: false,
+            sets_upstream: !has_upstream,
             force: false,
         }
     }
@@ -147,7 +145,8 @@ impl PushForm {
 
     fn show_remotes(&mut self, ui: &mut Ui) {
         let remote = self.target.remote.as_ref();
-        let text = remote.map(ToString::to_string).unwrap_or_default();
+        let text = remote.map(ToString::to_string);
+        let text = text.unwrap_or_else(|| "Choose a remote".to_owned());
         ui.label("Remote");
         let field = ComboBox::from_id_salt("remote").width(ui.available_width());
         field.selected_text(text).show_ui(ui, |ui| {
@@ -185,25 +184,16 @@ impl PushForm {
         });
     }
 
-    fn show_options(&mut self, ui: &mut Ui, env: &Env<'_>) {
+    fn show_options(&mut self, ui: &mut Ui) {
         let can_follow = self.follower().is_some();
+        // The box is ticked only if the push would set the upstream.
+        let mut is_ticked = can_follow && self.sets_upstream;
         ui.add_enabled_ui(can_follow, |ui| {
-            ui.checkbox(&mut self.sets_upstream, "Set upstream");
+            if ui.checkbox(&mut is_ticked, "Set upstream").changed() {
+                self.sets_upstream = is_ticked;
+            }
         });
         ui.checkbox(&mut self.force, "Force");
-        ui.horizontal(|ui| {
-            let smart = ui.checkbox(&mut self.is_smart, "Smart");
-            let smart = smart.on_hover_text("Fill in the remote and the reference with a guess");
-            let is_smart = self.is_smart;
-            if smart.changed() {
-                env.files.preferences.update(move |preferences| {
-                    preferences.general.smart_push = is_smart;
-                });
-            }
-            if ui.button("Restart").clicked() || smart.changed() {
-                self.target = suggest(&self.opened, &self.source, is_smart);
-            }
-        });
     }
 }
 
@@ -220,13 +210,13 @@ impl Form for PushForm {
         self.force
     }
 
-    fn show(&mut self, ui: &mut Ui, env: &mut Env<'_>) -> bool {
+    fn show(&mut self, ui: &mut Ui, _env: &mut Env<'_>) -> bool {
         self.show_source(ui);
         self.show_remotes(ui);
         let label = "Remote reference";
         let is_entered = text_field(ui, label, &mut self.target.name.text, *FIRST_FIELD);
         self.show_kinds(ui);
-        self.show_options(ui, env);
+        self.show_options(ui);
         is_entered
     }
 
