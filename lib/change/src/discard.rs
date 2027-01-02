@@ -84,9 +84,7 @@ pub fn delete_untracked(
         worktree.check_name(path, Mode::FILE)?;
         if is_announced(&index, path) {
             announced.insert(path.clone(), Staged::Nothing);
-        } else if index.entry_range(path.as_bstr()).is_some()
-            || !entries_below(&index, path).is_empty()
-        {
+        } else if is_tracked(&worktree, &index, path)? {
             return Err(ChangeError::Tracked(path.clone()));
         }
         if worktree.is_repository(path)? {
@@ -105,6 +103,10 @@ pub fn delete_untracked(
     for path in paths {
         check(cancel)?;
         match sweeper.worktree.occupant(path)? {
+            // It may have come back since.
+            Occupant::Directory if !entries_below(&index, path).is_empty() => {
+                return Err(ChangeError::Tracked(path.clone()));
+            }
             Occupant::Directory => sweeper.sweep(path)?,
             _ => sweeper.worktree.remove::<Host>(path)?,
         }
@@ -115,6 +117,16 @@ pub fn delete_untracked(
 fn is_announced(index: &State, path: &RepoPath) -> bool {
     staged_entry(index, path.as_bstr())
         .is_some_and(|entry| entry.flags.contains(Flags::INTENT_TO_ADD))
+}
+
+/// Whether git tracks what is at a path. A file in the place of a tracked directory is not
+/// what it tracks there.
+fn is_tracked(worktree: &Worktree, index: &State, path: &RepoPath) -> ChangeResult<bool> {
+    if index.entry_range(path.as_bstr()).is_some() {
+        return Ok(true);
+    }
+    let is_above_tracked = !entries_below(index, path).is_empty();
+    Ok(is_above_tracked && !matches!(worktree.occupant(path)?, Occupant::Entry(_)))
 }
 
 /// Take announced files out of the index, unless somebody has added one of them since.

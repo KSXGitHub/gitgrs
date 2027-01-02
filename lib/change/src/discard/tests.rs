@@ -234,3 +234,18 @@ fn an_announced_file_is_deleted_and_forgotten() {
     assert_eq!(fixture.git(["ls-files"]), "kept");
     assert!(!fixture.join("announced").exists());
 }
+
+/// Git tracks the files in the directory, and none that has its name.
+#[test]
+fn a_file_in_the_place_of_a_tracked_directory_is_deleted() {
+    let fixture = new_fixture();
+    fixture.commit_file("d/file", "1", "first");
+    fs::remove_dir_all(fixture.join("d")).unwrap();
+    fixture.write("d", "mine");
+    run_delete(&fixture, &["d"]).unwrap();
+    assert_eq!(status(&fixture), " D d/file");
+    run_discard(&fixture, &["d/file"]).unwrap();
+    assert_eq!(status(&fixture), "");
+    let result = run_delete(&fixture, &["d"]);
+    assert!(matches!(result, Err(ChangeError::Tracked(_))), "{result:?}");
+}
