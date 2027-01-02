@@ -14,11 +14,11 @@ fn path(fixture: &Fixture) -> &str {
 }
 
 /// A clone in the directory `ours`, and one that git made in `theirs`.
-struct Twins(Fixture);
+pub(crate) struct Twins(Fixture);
 
 impl Twins {
     /// Clone both ways, and compare what the clones have in common.
-    fn of(source: &str, options: CloneOptions) -> (Self, CloneReport) {
+    pub(crate) fn of(source: &str, options: CloneOptions) -> (Self, CloneReport) {
         let twins = Self(Fixture::empty_directory());
         let report =
             clone(&url(source), &twins.0.join("ours"), options, &session()).expect("clone");

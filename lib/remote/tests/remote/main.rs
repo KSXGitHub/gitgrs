@@ -11,6 +11,7 @@
 
 mod clone;
 mod daemon;
+mod escaped_url;
 mod fetch;
 mod full_disk;
 mod http;

@@ -340,6 +340,19 @@ fn a_path_reaches_the_server_as_it_is() {
     scene.assert_fetched();
 }
 
+/// The library leaves the escapes out of such a path when it writes the URL.
+#[test]
+fn a_path_below_the_home_directory_can_have_escapes() {
+    let scene = Scene::new(PASSWORD, Script::default().with_logins([("git", "right")]));
+    let port = scene.server.port();
+    let url = format!("ssh://git@127.0.0.1:{port}/~/no%20such%2520repository");
+    scene.follower.git(["remote", "set-url", "origin", &url]);
+    scene.fetch().expect_err("there is no such repository");
+    let events = scene.server.events();
+    let command = "run git-upload-pack '~/no such%20repository'";
+    assert_eq!(events.last().map(String::as_str), Some(command));
+}
+
 #[test]
 fn a_path_that_git_would_take_for_an_option_is_refused() {
     let scene = Scene::new(PASSWORD, Script::default());

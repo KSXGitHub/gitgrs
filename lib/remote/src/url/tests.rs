@@ -67,6 +67,35 @@ fn a_relative_url_starts_at_the_one_that_refers_to_it() {
 }
 
 #[test]
+fn a_url_that_is_written_down_leads_to_the_same_path() {
+    for (text, path) in [
+        ("ssh://host/~/a%20b", "~/a b"),
+        ("ssh://host/~me/%E1%BA%BF", "~me/ế"),
+        ("ssh://host:22/~/a%2520b", "~/a%20b"),
+        ("git://host/~/a%3Fb", "~/a?b"),
+        ("ssh://host/a%20b", "/a b"),
+        ("git@host:~/a%20b", "~/a%20b"),
+    ] {
+        assert_eq!(url(text).inner().path, path, "{text}");
+        let written = url(text).without_password();
+        assert_eq!(url(&written.to_string()).inner().path, path, "{text}");
+    }
+}
+
+#[test]
+fn only_a_url_has_escapes_in_the_path_of_a_repository_on_this_machine() {
+    for (text, path) in [
+        ("file:///a%20b/%E1%BA%BF", "/a b/ế"),
+        ("file:///a%2520b", "/a%20b"),
+        ("file:///100%", "/100%"),
+        ("file:///a+b", "/a+b"),
+        ("/a%20b", "/a%20b"),
+    ] {
+        assert_eq!(url(text).local_path(), PathBuf::from(path), "{text}");
+    }
+}
+
+#[test]
 fn a_password_belongs_to_a_scheme_a_host_and_a_port() {
     assert_eq!(url("https://a@host/x").origin(), "https://host:443");
     assert_eq!(url("https://host:443/y").origin(), "https://host:443");

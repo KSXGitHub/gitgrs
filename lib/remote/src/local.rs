@@ -4,7 +4,7 @@ use crate::{
     RemoteError, RemoteResult, RemoteUrl, Session, objects::without_replacements,
     session::FailureSlot, transport::Purpose,
 };
-use gix::{ObjectId, bstr::ByteSlice, sec::Trust, utils::io::pipe};
+use gix::{ObjectId, sec::Trust, utils::io::pipe};
 use gix_transport::{
     Protocol,
     client::{
@@ -29,7 +29,7 @@ const WAITING_WRITES: usize = 16;
 /// Open the repository at a `file://` URL or a path, which is a working directory
 /// or a git directory.
 pub(crate) fn open(url: &RemoteUrl) -> RemoteResult<gix::Repository> {
-    let path = PathBuf::from(url.inner().path.to_os_str_lossy().into_owned());
+    let path = url.local_path();
     gix::open(&path)
         .or_else(|error| {
             // git accepts a path without the suffix of a bare repository.
@@ -96,7 +96,7 @@ pub(crate) fn connect(
         ConnectMode::Process,
         false,
     )
-    .custom_url(Some(url.inner().to_bstring()));
+    .custom_url(Some(url.without_password()));
     Ok(Box::new(connection))
 }
 

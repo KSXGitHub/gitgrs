@@ -1,10 +1,19 @@
 use crate::{Environment, RemoteError, RemoteResult, socket::Address};
 use bstr::{BStr, BString, ByteSlice};
 use gix::{error::Message, url::Scheme};
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode, percent_encode};
 use std::{
     fmt,
     path::{self, Path, PathBuf},
 };
+
+/// What a path of a URL cannot hold as it is.
+const ESCAPED: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'/')
+    .remove(b'~')
+    .remove(b'-')
+    .remove(b'.')
+    .remove(b'_');
 
 /// Where a remote repository is.
 ///
@@ -42,7 +51,18 @@ impl RemoteUrl {
     pub(crate) fn without_password(&self) -> BString {
         let mut url = self.0.clone();
         url.set_password(None);
-        url.to_bstring()
+        spelled(url)
+    }
+
+    /// The path of a repository on this machine. Only a `file://` URL has escapes.
+    pub(crate) fn local_path(&self) -> PathBuf {
+        let path = &self.0.path;
+        let path: BString = if self.0.serialize_alternative_form {
+            path.clone()
+        } else {
+            percent_decode(path).collect::<Vec<_>>().into()
+        };
+        PathBuf::from(path.to_os_str_lossy().into_owned())
     }
 
     /// The URL with a path that does not depend on the current directory.
@@ -131,7 +151,7 @@ impl fmt::Display for RemoteUrl {
         if matches!(url.scheme, Scheme::Http | Scheme::Https) {
             url.set_user(None);
         }
-        write!(formatter, "{}", url.to_bstring())
+        write!(formatter, "{}", spelled(url))
     }
 }
 
@@ -139,6 +159,15 @@ impl fmt::Debug for RemoteUrl {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "RemoteUrl({self})")
     }
+}
+
+/// The text of a URL. The library leaves out the escapes of a path that starts at a home
+/// directory, and would read another path from that.
+fn spelled(mut url: gix::Url) -> BString {
+    if !url.serialize_alternative_form && url.path.starts_with(b"~") {
+        url.path = percent_encode(&url.path, ESCAPED).to_string().into();
+    }
+    url.to_bstring()
 }
 
 /// What an error says without the values that go with it, one of which is the URL
