@@ -1,4 +1,4 @@
-//! Temporary git repositories and X servers for the tests.
+//! Temporary git repositories, web servers and X servers for the tests.
 //!
 //! The repositories are built by the `git` command, so that a test compares this program with
 //! git itself. Only a `[dev-dependencies]` section may name this crate.
@@ -9,6 +9,7 @@
     reason = "a test that cannot build its fixture has to fail"
 )]
 
+pub use web_server::{WebAnswer, WebRequest, WebServer};
 pub use x_server::XServer;
 
 use command_extra::CommandExtra;
@@ -22,6 +23,7 @@ use std::{
 };
 use tempfile::TempDir;
 
+mod web_server;
 mod x_server;
 
 /// The date of the first commit. Each later one is a minute after the last.

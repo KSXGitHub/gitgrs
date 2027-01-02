@@ -8,7 +8,7 @@
 //! The characters that only control the direction are never obeyed. Somebody could use them to
 //! show a text that is another one than git has.
 
-pub(crate) use field::{Aid, copyable, fixed_field, line_field, page_field, prose};
+pub(crate) use field::{Aid, copyable, fixed_field, line_field, link, page_field, prose};
 pub(crate) use plugin::{Reordering, lay_out};
 pub(crate) use row::{extents, hit};
 

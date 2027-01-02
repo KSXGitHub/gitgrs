@@ -1,8 +1,8 @@
 //! Text of any size in cells of the same width, of which only what is on screen is laid out.
 
-pub(crate) use area::{Area, AreaResponse, AreaStyle, RowStyle, TextArea, TextRows};
+pub(crate) use area::{Area, AreaResponse, AreaStyle, LinkTarget, RowStyle, TextArea, TextRows};
 pub(crate) use grid::Grid;
-pub(crate) use plain::{CodeStyle, PlainRows, ProseStyle, plain_area};
+pub(crate) use plain::{CodeStyle, NamedPerson, PlainRows, ProseStyle, plain_area};
 pub(crate) use row_index::RowIndex;
 
 use crate::{

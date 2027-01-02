@@ -7,7 +7,7 @@ pub(crate) use summary::Summary;
 use crate::{
     env::{Effect, Env, WindowCommand},
     keyboard::outline_area,
-    repository::links::MessageLinks,
+    repository::Opened,
     scroll::{Scroll, View, focus_on_touch},
     syntax::preferred_scheme,
     text::{Area, Grid, copy_menu},
@@ -18,7 +18,7 @@ use content::{DiffOptions, Extent};
 use egui::{Align2, Button, Event, FontId, Id, Pos2, Rect, Response, TextWrapMode, Ui, pos2, vec2};
 use file::{FileBlock, FileStyle};
 use gitgrs_diff::Whitespace;
-use gitgrs_git::{FileChange, GitError, Repository};
+use gitgrs_git::{CommitId, FileChange, GitError, Repository};
 use gitgrs_history::SearchQuery;
 use gitgrs_settings::{DiffText, TextDiffMode};
 use gitgrs_viewport::block_at;
@@ -51,7 +51,7 @@ pub(crate) struct DiffSettings<'view> {
     pub(crate) shows_whole_message: bool,
     /// What the user looks for in the history.
     pub(crate) query: Option<&'view Arc<SearchQuery>>,
-    pub(crate) links: &'view MessageLinks,
+    pub(crate) opened: &'view Opened,
 }
 
 /// The list of files, each of which can be opened to see its lines.
@@ -169,9 +169,9 @@ impl DiffView {
         self
     }
 
-    /// Show a text above the files.
-    pub(crate) fn set_message(&mut self, text: &str) {
-        self.message = Some(Message::new(text));
+    /// Show the message of a commit above the files.
+    pub(crate) fn set_message(&mut self, commit: CommitId, text: &str) {
+        self.message = Some(Message::new(commit, text));
     }
 
     /// Show other files.

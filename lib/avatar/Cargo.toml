@@ -10,6 +10,7 @@ repository.workspace = true
 [dependencies]
 derive_more.workspace = true
 gitgrs-settings.workspace = true
+gitgrs-text.workspace = true
 md5.workspace = true
 rustls.workspace = true
 rustls-native-certs.workspace = true

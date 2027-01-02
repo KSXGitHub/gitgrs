@@ -1,6 +1,7 @@
 use crate::{
+    accounts::show_name,
     avatar,
-    bidi::{copyable, has_rtl, prose},
+    bidi::{has_rtl, prose},
     diff::{DiffSettings, DiffView, show_options},
     env::Env,
     icon::Icon,
@@ -16,7 +17,7 @@ use egui::{
     text::{LayoutJob, TextFormat},
     vec2,
 };
-use gitgrs_git::{Commit, CommitId, FileChange, GitError, Repository, Signature};
+use gitgrs_git::{Commit, CommitId, Contribution, FileChange, GitError, Repository, Role};
 use gitgrs_history::SearchQuery;
 use gitgrs_text::{DateFormat, spell_controls, takes_mail};
 use gitgrs_worker::{Cancel, JobFailure, Stream};
@@ -138,7 +139,7 @@ impl Details {
             match detail {
                 Detail::Commit { commit, parents } => {
                     let mut diff = DiffView::new(opened.repository.clone());
-                    diff.set_message(&body(&commit));
+                    diff.set_message(commit.id, &body(&commit));
                     self.shown = Some(Shown {
                         wanted,
                         commit: *commit,
@@ -207,7 +208,7 @@ impl Details {
             egui::Frame::new()
                 .inner_margin(margin)
                 .show(ui, |ui| {
-                    shown.show_header(ui, env, &opened.settings.links, most_of_commit(rect))
+                    shown.show_header(ui, env, opened, most_of_commit(rect))
                 })
                 .inner
         });
@@ -220,7 +221,7 @@ impl Details {
             shows_whole_file: preferences.show_whole_file,
             shows_whole_message: preferences.show_whole_message,
             query,
-            links: &opened.settings.links,
+            opened,
         };
         let rest = rect.with_min_y(header.response.rect.bottom());
         shown.diff.show(ui, rest, env, &settings);
@@ -257,7 +258,7 @@ impl Shown {
         &mut self,
         ui: &mut Ui,
         env: &mut Env<'_>,
-        links: &MessageLinks,
+        opened: &Opened,
         most: f32,
     ) -> Option<usize> {
         ui.spacing_mut().item_spacing = vec2(6.0, 3.0);
@@ -267,7 +268,7 @@ impl Shown {
             .id_salt(self.commit.id)
             .max_height(most)
             .auto_shrink([false, true]);
-        let chosen = area.show(ui, |ui| self.show_commit(ui, env, links)).inner;
+        let chosen = area.show(ui, |ui| self.show_commit(ui, env, opened)).inner;
         ui.add_space(4.0);
         ui.horizontal(|ui| {
             self.show_expander(ui, env);
@@ -281,21 +282,21 @@ impl Shown {
     }
 
     /// Draw who made the commit, and when, and what it is about.
-    fn show_commit(&self, ui: &mut Ui, env: &mut Env<'_>, links: &MessageLinks) -> Option<usize> {
+    fn show_commit(&self, ui: &mut Ui, env: &mut Env<'_>, opened: &Opened) -> Option<usize> {
         let Commit {
             author, committer, ..
         } = &self.commit;
         ui.horizontal_top(|ui| {
             avatar::show(ui, &author.identity, AVATAR, env);
             ui.vertical(|ui| {
-                show_person(ui, env, "", author);
+                show_person(ui, env, opened, &self.commit, Role::Author);
                 if committer != author {
-                    show_person(ui, env, "Committed by ", committer);
+                    show_person(ui, env, opened, &self.commit, Role::Committer);
                 }
             });
         });
         ui.add_space(6.0);
-        bold(ui, |ui| self.show_subject(ui, env, links));
+        bold(ui, |ui| self.show_subject(ui, env, &opened.settings.links));
         self.show_parents(ui)
     }
 
@@ -425,7 +426,11 @@ fn show_reordered(ui: &mut Ui, env: &mut Env<'_>, links: &MessageLinks, subject:
     }
 }
 
-fn show_person(ui: &mut Ui, env: &mut Env<'_>, role: &str, person: &Signature) {
+fn show_person(ui: &mut Ui, env: &mut Env<'_>, opened: &Opened, commit: &Commit, role: Role) {
+    let person = match role {
+        Role::Author => &commit.author,
+        Role::Committer => &commit.committer,
+    };
     let identity = &person.identity;
     let email = identity.email.to_string();
     ui.horizontal(|ui| {
@@ -434,8 +439,8 @@ fn show_person(ui: &mut Ui, env: &mut Env<'_>, role: &str, person: &Signature) {
         let between = WidgetText::from(" <>").into_galley(ui, None, f32::INFINITY, TextStyle::Body);
         ui.set_max_width(ui.available_width() - between.size().x);
         // The signs beside the address stay there, from whichever side the name is read.
-        let name = format!("{role}{}", spell_controls(&identity.name.to_string()));
-        copyable(ui, name, TextWrapMode::Truncate);
+        let commit = commit.id;
+        show_name(ui, env, opened, Contribution { commit, role }, identity);
         ui.add(Label::new(" <").extend());
         let shown = spell_controls(&email);
         if !takes_mail(&email) {

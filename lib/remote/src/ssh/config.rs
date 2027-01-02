@@ -41,6 +41,14 @@ impl Settings {
         reader.settings
     }
 
+    /// The host to go to for the name that the user wrote.
+    pub(super) fn host_name(&self, name: &str) -> String {
+        match self.first("hostname") {
+            Some(host) => host.replace("%h", name),
+            None => name.to_owned(),
+        }
+    }
+
     /// The arguments of every line with this keyword.
     pub(super) fn all(&self, keyword: &str) -> impl Iterator<Item = &[String]> {
         self.0

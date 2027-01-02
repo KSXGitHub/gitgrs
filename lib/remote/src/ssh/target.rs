@@ -21,6 +21,12 @@ pub(super) struct Target {
     environment: Environment,
 }
 
+/// The host that the configuration has for the one in a URL.
+pub(crate) fn host_of(url: &RemoteUrl, environment: &Environment) -> String {
+    let name = url.host();
+    Settings::of_host(environment, name, url.inner().user()).host_name(name)
+}
+
 /// What to do about a server whose key is not known.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum UnknownHost {
@@ -34,9 +40,7 @@ impl Target {
         let name = url.host().to_owned();
         let user = url.inner().user();
         let settings = Settings::of_host(environment, &name, user);
-        let host = settings
-            .first("hostname")
-            .map(|host| host.replace("%h", &name));
+        let host = settings.host_name(&name);
         let port = url
             .inner()
             .port
@@ -50,7 +54,7 @@ impl Target {
             .to_owned();
         Ok(Self {
             address: Address {
-                host: host.unwrap_or_else(|| name.clone()),
+                host,
                 port: port.unwrap_or(DEFAULT_PORT),
             },
             url,

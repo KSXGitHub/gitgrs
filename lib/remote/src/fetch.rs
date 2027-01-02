@@ -208,7 +208,7 @@ fn is_configured(repository: &gix::Repository, name: &RemoteName) -> bool {
 }
 
 /// The address of a remote once `insteadOf` has been applied.
-fn url_of(remote: &Remote<'_>, name: &RemoteName) -> RemoteResult<RemoteUrl> {
+pub(crate) fn url_of(remote: &Remote<'_>, name: &RemoteName) -> RemoteResult<RemoteUrl> {
     remote
         .url(Direction::Fetch)
         .cloned()

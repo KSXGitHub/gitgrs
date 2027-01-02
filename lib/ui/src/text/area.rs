@@ -64,9 +64,20 @@ impl RowStyle<'_> {
 pub(crate) struct AreaResponse {
     pub(crate) response: Response,
     /// The link that the pointer is over.
-    pub(crate) link: Option<String>,
+    pub(crate) link: Option<LinkTarget>,
     /// The row whose button in the gutter is under the pointer.
     pub(crate) button: Option<RowIndex>,
+}
+
+/// Where a part of a text leads to.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum LinkTarget {
+    Uri(String),
+    /// The accounts of somebody.
+    Person {
+        name: String,
+        email: String,
+    },
 }
 
 /// How an area draws what is not its text.
@@ -91,7 +102,7 @@ pub(crate) trait AreaStyle {
     }
 
     /// Where a byte of a row leads to, if it belongs to a link.
-    fn link_at(&self, _row: RowIndex, _byte: usize) -> Option<String> {
+    fn link_at(&self, _row: RowIndex, _byte: usize) -> Option<LinkTarget> {
         None
     }
 }

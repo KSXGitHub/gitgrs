@@ -6,8 +6,8 @@ use crate::{
     mail,
     scroll::Scroll,
     text::{
-        Area, AreaStyle, Grid, PlainRows, RowIndex, RowStyle, TextArea, TextRows, copy_menu,
-        plain_area,
+        Area, AreaStyle, Grid, LinkTarget, PlainRows, RowIndex, RowStyle, TextArea, TextRows,
+        copy_menu, plain_area,
     },
     theme::Theme,
     widget::inside,
@@ -110,7 +110,7 @@ impl OutputDialog {
         let shown = self.area.show(ui, env, &area, &style);
         self.scroll.follow(ui, &shown.response, &view);
         self.scroll.bar(ui, id, &view, height, env.theme);
-        if let Some(link) = shown.link.filter(|_| shown.response.clicked()) {
+        if let Some(LinkTarget::Uri(link)) = shown.link.filter(|_| shown.response.clicked()) {
             self.visited.insert(link.clone());
             mail::follow(link, env);
         }
@@ -343,10 +343,10 @@ impl AreaStyle for OutputStyle<'_> {
         }
     }
 
-    fn link_at(&self, row: RowIndex, byte: usize) -> Option<String> {
+    fn link_at(&self, row: RowIndex, byte: usize) -> Option<LinkTarget> {
         let mut links = self.links(row).into_iter();
         let link = links.find(|link| link.range.contains(&byte))?;
-        Some(link.target)
+        Some(LinkTarget::Uri(link.target))
     }
 }
 

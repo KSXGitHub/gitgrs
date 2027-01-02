@@ -1,3 +1,5 @@
+pub(crate) use target::host_of;
+
 use crate::{
     RemoteError, RemoteResult, RemoteUrl, Session,
     session::FailureSlot,

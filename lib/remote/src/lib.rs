@@ -23,6 +23,7 @@ pub use push::{
 };
 pub use session::Session;
 pub use url::{RemoteUrl, target_directory_name};
+pub use web::{HostedRepository, hosted_repository};
 
 mod ancestry;
 mod clone;
@@ -48,3 +49,4 @@ mod ssh;
 mod transfer_progress;
 mod transport;
 mod url;
+mod web;
