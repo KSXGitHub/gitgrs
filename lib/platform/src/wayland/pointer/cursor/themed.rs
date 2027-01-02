@@ -17,6 +17,7 @@ use wayland_client::{
         wl_surface::{self, WlSurface},
     },
 };
+use xcursor::parser::Image;
 
 #[cfg(test)]
 mod tests;
@@ -108,12 +109,14 @@ impl ThemedCursor {
         }
         let height = self.theme.height();
         let factor = self.scale.whole().unsigned_abs();
-        let last_resort = || (icon == CursorIcon::Default).then(arrow);
+        let resized = |picture: Image| resize(&picture, height, factor);
+        let last_resort = || resized((icon == CursorIcon::Default).then(arrow)?);
         let picture = self
             .theme
             .picture(icon, height.saturating_mul(factor))
+            .and_then(resized)
             .or_else(last_resort);
-        let loaded = picture.and_then(|picture| self.share(&resize(&picture, height, factor)?));
+        let loaded = picture.and_then(|picture| self.share(&picture));
         self.loaded.push((icon, loaded.clone()));
         loaded
     }

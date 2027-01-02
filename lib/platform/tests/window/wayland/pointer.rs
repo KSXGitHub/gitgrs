@@ -266,12 +266,15 @@ fn the_built_in_arrow_is_drawn() {
 
 /// The pointer could not be seen over the window otherwise.
 #[test]
-fn there_is_an_arrow_where_no_theme_is_installed() {
-    let nothing = tempdir().unwrap();
-    run_with_themes(
-        "wayland::pointer::the_built_in_arrow_is_drawn",
-        nothing.path(),
-    );
+fn there_is_an_arrow_where_no_theme_can_be_used() {
+    let themes = tempdir().unwrap();
+    let test = "wayland::pointer::the_built_in_arrow_is_drawn";
+    run_with_themes(test, themes.path());
+    // For a pointer of one pixel, this picture is far too large.
+    let shapes = themes.path().join("default/cursors");
+    create_dir_all(&shapes).unwrap();
+    write(shapes.join("default"), cursor_file([(1, 7), (1, 7)])).unwrap();
+    run_with_themes(test, themes.path());
 }
 
 #[test]
