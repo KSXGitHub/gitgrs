@@ -15,6 +15,10 @@ pub(crate) const CHERRY_PICK_HEAD: &str = "CHERRY_PICK_HEAD";
 pub(crate) const REVERT_HEAD: &str = "REVERT_HEAD";
 pub(crate) const AUTO_MERGE: &str = "AUTO_MERGE";
 
+/// Where git keeps a series of cherry-picks or reverts, whose list names one on each line.
+pub(crate) const SERIES: &str = "sequencer";
+const SERIES_LIST: &str = "sequencer/todo";
+
 /// What git deletes once the operation is committed or aborted. The message goes
 /// last, because the others decide what the next commit becomes.
 const STATE_FILES: [&str; 7] = [
@@ -96,8 +100,25 @@ pub(crate) fn write_id(local: &gix::Repository, name: &str, id: impl Display) ->
     write(local, name, format!("{id}\n"))
 }
 
-/// Delete the files of the operation that is over.
+/// Whether nothing of a series is left after the cherry-pick or the revert that waits, which
+/// is the first one on the list of git.
+fn is_last_of_series(local: &gix::Repository) -> ChangeResult<bool> {
+    let is_waiting = read(local, CHERRY_PICK_HEAD)?.or(read(local, REVERT_HEAD)?);
+    let list = read(local, SERIES_LIST)?;
+    Ok(is_waiting.is_some() && list.is_some_and(|list| list.lines().count() <= 1))
+}
+
+fn remove_series(local: &gix::Repository) -> ChangeResult<()> {
+    let directory = path_of(local, SERIES);
+    fs::remove_dir_all(&directory).map_err(ChangeError::file(directory))
+}
+
+/// Delete the files of the operation that is over. If it was the last one of a series of
+/// cherry-picks or reverts, the series is over as well.
 pub(crate) fn clean_up(local: &gix::Repository) -> ChangeResult<()> {
+    if is_last_of_series(local)? {
+        remove_series(local)?;
+    }
     for name in STATE_FILES {
         let path = path_of(local, name);
         match fs::remove_file(&path) {

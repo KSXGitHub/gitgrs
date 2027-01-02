@@ -13,6 +13,7 @@ mod hooks;
 mod message;
 mod parents;
 mod seen;
+mod series;
 mod signing;
 
 const WHO: &str = "A U Thor <author@example.com>";

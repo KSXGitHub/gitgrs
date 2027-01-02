@@ -4,7 +4,7 @@ use crate::{
     head::Head,
     index::{LockedIndex, differences},
     transition::{FileTarget, LocalChanges, Step, Transition},
-    unfinished,
+    unfinished::{self, SERIES},
 };
 use gitgrs_git::Repository;
 use gitgrs_host::Host;
@@ -24,7 +24,7 @@ pub fn abort(repository: &Repository, cancel: &Cancel) -> ChangeResult<Unfinishe
         Some(unfinished @ (Unfinished::Rebase | Unfinished::Patches)) => {
             return Err(ChangeError::Unfinished(unfinished));
         }
-        Some(stopped) if local.git_dir().join("sequencer").exists() => {
+        Some(stopped) if local.git_dir().join(SERIES).exists() => {
             return Err(ChangeError::Series(stopped));
         }
         Some(stopped) => stopped,
