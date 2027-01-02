@@ -89,6 +89,26 @@ fn a_signer_that_is_missing_is_named() {
     assert!(!text.is_empty());
 }
 
+/// The process of the tests runs in another directory than the repository.
+#[test]
+fn the_program_runs_at_the_root_of_the_working_directory_as_with_git() {
+    let fixture = with_program(&format!("{PROGRAM}pwd -P > directory\n"));
+    fixture.git(["config", "gpg.program", "./signer"]);
+    run(&fixture, &signed("subject")).unwrap();
+    let directory = String::from_utf8(fixture.read("directory")).unwrap();
+    let root = fixture.path().canonicalize().unwrap();
+    assert_eq!(directory.trim_end(), root.to_str().unwrap());
+    assert_eq!(signature(&fixture).as_deref(), Some("KEY"));
+    fixture.git([
+        "commit",
+        "--quiet",
+        "--allow-empty",
+        "--gpg-sign",
+        "--message=git",
+    ]);
+    assert_eq!(fixture.read("directory"), directory.as_bytes());
+}
+
 #[test]
 fn the_signature_of_ssh_is_one_that_git_accepts() {
     let fixture = with_program(PROGRAM);
@@ -112,5 +132,12 @@ fn the_signature_of_ssh_is_one_that_git_accepts() {
     fixture.git(["config", "gpg.ssh.program", "ssh-keygen"]);
     fixture.git(["config", "user.signingKey", key.to_str().unwrap()]);
     run(&fixture, &signed("subject")).unwrap();
+    fixture.git(["verify-commit", "HEAD"]);
+    fixture.git(["config", "user.signingKey", "key"]);
+    let relative = CommitRequest {
+        signing: Signing::Always,
+        ..amend(&fixture, "relative")
+    };
+    run(&fixture, &relative).unwrap();
     fixture.git(["verify-commit", "HEAD"]);
 }

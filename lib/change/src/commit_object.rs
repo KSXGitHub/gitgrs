@@ -11,6 +11,7 @@ use gix::{
     error::MetadataValue,
     objs::{self, signature::sign::Options},
 };
+use std::ffi::OsString;
 
 /// Whether a commit gets a cryptographic signature.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -57,7 +58,7 @@ impl Draft<'_> {
             Signing::AsConfigured => local.commit_signing_options_if_enabled().transpose(),
         };
         let commit = match options.transpose().map_err(|error| refused(&error))? {
-            Some(options) => sign(commit, options)?,
+            Some(options) => sign(commit, in_worktree(options, local))?,
             None => commit,
         };
         Ok(local.write_object(&commit)?.detach().into())
@@ -68,6 +69,28 @@ impl Draft<'_> {
 pub(crate) fn is_signing_configured(local: &gix::Repository) -> ChangeResult<bool> {
     let options = local.commit_signing_options_if_enabled();
     Ok(options.map_err(|error| refused(&error))?.is_some())
+}
+
+/// Run the signing program at the root of the working directory, as git does. The path of the
+/// key and that of the program can be relative to it. The library would run the program in the
+/// directory that gitgrs was started in.
+fn in_worktree(options: Options, local: &gix::Repository) -> Options {
+    let directory = local.workdir().unwrap_or(local.git_dir());
+    let directory = local.current_dir().join(directory);
+    let arguments = [
+        OsString::from("-c"),
+        r#"cd "$0" && exec "$@""#.into(),
+        directory.into_os_string(),
+        options.program,
+    ];
+    Options {
+        program: "sh".into(),
+        program_arguments: arguments
+            .into_iter()
+            .chain(options.program_arguments)
+            .collect(),
+        ..options
+    }
 }
 
 fn sign(commit: objs::Commit, options: Options) -> ChangeResult<objs::Commit> {
