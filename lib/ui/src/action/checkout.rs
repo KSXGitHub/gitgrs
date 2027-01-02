@@ -1,6 +1,7 @@
 use super::{
-    branch::{judge_name, ref_field},
+    branch::{judge_name, ref_field, remote_branches},
     job::{Job, in_form, with_hook},
+    menu::Lines,
 };
 use crate::{
     dialog::{FIRST_FIELD, Form, FormDialog, NameDraft, Readiness, text_field},
@@ -45,7 +46,7 @@ struct CheckoutRemote {
     /// The name that came from the chosen branch, unless the user has typed another one.
     suggested: BString,
     chosen: Option<RefName>,
-    choices: Vec<RefName>,
+    choices: Lines<RefName>,
     tracks: bool,
 }
 
@@ -55,7 +56,7 @@ pub(super) fn checkout_remote(opened: &Arc<Opened>, name: &RefName, env: &mut En
         name: suggested.clone().into(),
         suggested,
         chosen: Some(name.clone()),
-        choices: opened.remote_branches(),
+        choices: remote_branches(opened),
         tracks: true,
         opened: Arc::clone(opened),
     };

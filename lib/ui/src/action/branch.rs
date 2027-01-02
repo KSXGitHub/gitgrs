@@ -1,4 +1,9 @@
-use super::{because, checkout::checkout, job::in_form, menu::show_lines};
+use super::{
+    because,
+    checkout::checkout,
+    job::in_form,
+    menu::{Lines, show_lines},
+};
 use crate::{
     dialog::{FIRST_FIELD, Form, FormDialog, NameDraft, Question, Readiness, text_field},
     env::{Effect, Env},
@@ -174,7 +179,7 @@ struct SetUpstream {
     branch: BranchName,
     current: Option<RefName>,
     chosen: Option<RefName>,
-    choices: Vec<RefName>,
+    choices: Lines<RefName>,
 }
 
 pub(super) fn choose_upstream(opened: &Opened, branch: BranchName, env: &mut Env<'_>) {
@@ -185,9 +190,14 @@ pub(super) fn choose_upstream(opened: &Opened, branch: BranchName, env: &mut Env
         branch,
         chosen: current.clone(),
         current,
-        choices: opened.remote_branches(),
+        choices: remote_branches(opened),
     };
     FormDialog::open(form, env);
+}
+
+/// What [`ref_field`] offers where a branch of a remote is wanted.
+pub(super) fn remote_branches(opened: &Opened) -> Lines<RefName> {
+    Lines::new(opened.remote_branches(), |branch| branch.short().len())
 }
 
 /// Let the user choose one of some refs. `none` is the entry for no ref.
@@ -195,7 +205,7 @@ pub(super) fn ref_field(
     ui: &mut Ui,
     label: &str,
     none: Option<&str>,
-    choices: &[RefName],
+    choices: &Lines<RefName>,
     chosen: &mut Option<RefName>,
 ) {
     let name = |name: &Option<RefName>| match name {
@@ -212,7 +222,8 @@ pub(super) fn ref_field(
         if let Some(none) = none {
             ui.selectable_value(chosen, None, none);
         }
-        show_lines(ui, choices, RefName::short, |ui, label, choice| {
+        let short = |choice: &RefName| choice.short().to_string();
+        show_lines(ui, choices, short, |ui, label, choice| {
             let is_chosen = chosen.as_ref() == Some(choice);
             if ui.selectable_label(is_chosen, label).clicked() {
                 *chosen = Some(choice.clone());

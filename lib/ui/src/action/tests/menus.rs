@@ -2,6 +2,7 @@ use super::{choose_in_sidebar, fixture, in_sidebar, opened};
 use crate::testing::Stage;
 use egui::{Event, Key, Modifiers};
 use gitgrs_fixture::Fixture;
+use pretty_assertions::assert_eq;
 
 const TAGS: usize = 1_000;
 
@@ -147,5 +148,28 @@ fn a_field_scrolls_to_its_last_ref() {
     stage.wait_until("the upstream", |_| {
         let upstream = ["for-each-ref", "--format=%(upstream)", "refs/heads/feature"];
         fixture.git(upstream) == "refs/remotes/origin/topic999"
+    });
+}
+
+/// Another program makes the first tag while the menu is open.
+#[test]
+fn an_open_menu_of_refs_follows_the_repository() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    stage.secondary_click_at(in_sidebar(&stage, "feature"));
+    stage.wait_for("Merge into “feature”");
+    stage.click("Merge into “feature”");
+    stage.frame();
+    // The sidebar has a section with this title.
+    assert_eq!(stage.find_all("Tags").len(), 1);
+    fixture.git(["tag", "new", "main"]);
+    stage.wait_until("the tag", |stage| stage.find_all("Tags").len() == 2);
+    stage.click_last("Tags");
+    stage.frame();
+    stage.click_last("new");
+    stage.wait_until("the merge", |_| {
+        fixture
+            .git(["log", "-1", "--format=%s", "feature"])
+            .starts_with("Merge tag 'new'")
     });
 }

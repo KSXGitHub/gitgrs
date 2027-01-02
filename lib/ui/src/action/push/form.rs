@@ -1,13 +1,13 @@
 use super::Plan;
 use crate::{
-    action::menu::show_lines,
+    action::menu::{Lines, show_lines},
     dialog::{FIRST_FIELD, Form, NameDraft, Readiness, text_field},
     env::Env,
     notice::Notice,
     operation::Outcome,
     repository::Opened,
 };
-use bstr::{BString, ByteSlice};
+use bstr::BString;
 use egui::{ComboBox, Ui};
 use gitgrs_git::{BranchName, InvalidName, RefKind, RefName, RemoteName, RemoteRef, TagName};
 use gitgrs_remote::{PushSource, PushSpec};
@@ -37,7 +37,7 @@ struct Choices {
     /// What they depend on.
     kind: TargetKind,
     remote: Option<RemoteName>,
-    names: Vec<BString>,
+    names: Lines<BString>,
 }
 
 pub(super) struct PushForm {
@@ -118,7 +118,7 @@ impl Target {
         Choices {
             kind: self.kind,
             remote: self.remote.clone(),
-            names,
+            names: Lines::new(names, |name| name.len()),
         }
     }
 }
@@ -208,16 +208,11 @@ impl PushForm {
     fn show_choices(&mut self, ui: &mut Ui) {
         let name = &mut self.target.name;
         let choices = &self.choices.names;
-        show_lines(
-            ui,
-            choices,
-            |choice| choice.as_bstr(),
-            |ui, label, choice| {
-                if ui.button(label).clicked() {
-                    *name = choice.clone().into();
-                }
-            },
-        );
+        show_lines(ui, choices, ToString::to_string, |ui, label, choice| {
+            if ui.button(label).clicked() {
+                *name = choice.clone().into();
+            }
+        });
     }
 
     fn show_options(&mut self, ui: &mut Ui) {

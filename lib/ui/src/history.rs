@@ -4,8 +4,8 @@ pub(crate) use sidebar::{Row, RowKey, Section};
 pub(crate) use table::{CommitTable, Contents, Target, column_title};
 
 use crate::{
-    action::{activate, commit_menu, sidebar_menu},
-    custom::{Offers, Subject},
+    action::{self, activate, commit_menu, sidebar_menu},
+    custom::Subject,
     env::{Env, WindowCommand},
     keyboard::claim_keys,
     notice::{Notice, sentence},
@@ -55,7 +55,7 @@ pub(crate) struct HistoryView {
     search: Search,
     filter: FilterBar,
     inspector: Inspector,
-    offers: Offers,
+    menu: action::Kept,
     selected: Option<Selected>,
     goal: Option<Goal>,
 }
@@ -100,7 +100,7 @@ impl HistoryView {
             search: Search::default(),
             filter: FilterBar::new(&opened),
             inspector: Inspector::default(),
-            offers: Offers::new(env.spawner),
+            menu: action::Kept::new(env.spawner),
             selected: None,
             goal: None,
             opened,
@@ -330,7 +330,7 @@ impl HistoryView {
         } = Areas::within(rect, ui, env);
         self.show_sidebar(ui, sidebar, env);
         self.show_list(ui, list, env);
-        if let Some(problem) = self.offers.take_problem() {
+        if let Some(problem) = self.menu.take_problem() {
             env.report(problem);
         }
         let commit = self.selected.map(|selected| selected.commit);
@@ -458,11 +458,11 @@ impl HistoryView {
     fn show_sidebar(&mut self, ui: &mut Ui, rect: Rect, env: &mut Env<'_>) {
         ui.painter().rect_filled(rect, 0.0, env.theme.surface.pane);
         let (list, switch) = rect.split_top_bottom_at_y(rect.bottom() - SWITCHER_HEIGHT);
-        let offers = &mut self.offers;
+        let kept = &mut self.menu;
         let mut chosen = None;
         let has_groups = env.preferences.history.group_branches;
         let menu = |row: &Row, response: &Response| {
-            if let Some(action) = sidebar_menu(response, row, &self.opened, has_groups, offers) {
+            if let Some(action) = sidebar_menu(response, row, &self.opened, has_groups, kept) {
                 chosen = Some(action);
             }
         };
@@ -490,11 +490,11 @@ impl HistoryView {
             now: now(),
             theme: env.theme,
         };
-        let offers = &mut self.offers;
+        let kept = &mut self.menu;
         let mut chosen = None;
         let columns = &env.preferences.general.columns;
         let menu = |target: Target<'_>, response: &Response| {
-            if let Some(action) = commit_menu(response, target, &self.opened, columns, offers) {
+            if let Some(action) = commit_menu(response, target, &self.opened, columns, kept) {
                 chosen = Some(action);
             }
         };

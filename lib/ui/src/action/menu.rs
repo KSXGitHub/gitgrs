@@ -1,4 +1,4 @@
-pub(super) use refs::show_lines;
+pub(super) use refs::{Lines, show_lines};
 
 mod refs;
 
@@ -6,6 +6,7 @@ use super::Action;
 use crate::{
     custom::{Offers, Subject},
     history::{Row, RowKey, Section, Target, column_title},
+    notice::Notice,
     repository::Opened,
     widget::{context_menu, outline_boxes, shortened},
 };
@@ -18,7 +19,27 @@ use gitgrs_git::{
 use gitgrs_remote::{PushSource, TagPolicy};
 use gitgrs_settings::Column;
 use gitgrs_text::spell_controls;
-use refs::Source;
+use gitgrs_worker::Spawner;
+use refs::{Purpose, Source, Sources};
+
+/// What is kept for as long as a menu is open.
+pub(crate) struct Kept {
+    offers: Offers,
+    sources: Sources,
+}
+
+impl Kept {
+    pub(crate) fn new(spawner: &Spawner) -> Self {
+        Self {
+            offers: Offers::new(spawner),
+            sources: Sources::default(),
+        }
+    }
+
+    pub(crate) fn take_problem(&mut self) -> Option<Notice> {
+        self.offers.take_problem()
+    }
+}
 
 /// The menu that is being drawn.
 struct Menu<'frame> {
@@ -27,7 +48,7 @@ struct Menu<'frame> {
     columns: &'frame [Column],
     /// Whether the sidebar groups branches. Nothing outside it.
     has_groups: Option<bool>,
-    offers: &'frame mut Offers,
+    kept: &'frame mut Kept,
     chosen: &'frame mut Option<Action>,
 }
 
@@ -50,14 +71,14 @@ pub(crate) fn sidebar_menu(
     row: &Row,
     opened: &Opened,
     has_groups: bool,
-    offers: &mut Offers,
+    kept: &mut Kept,
 ) -> Option<Action> {
     let mut chosen = None;
     let menu = Menu {
         opened,
         columns: &[],
         has_groups: Some(has_groups),
-        offers,
+        kept,
         chosen: &mut chosen,
     };
     menu.attach(response, &row.key);
@@ -70,14 +91,14 @@ pub(crate) fn commit_menu(
     target: Target<'_>,
     opened: &Opened,
     columns: &[Column],
-    offers: &mut Offers,
+    kept: &mut Kept,
 ) -> Option<Action> {
     let mut chosen = None;
     let mut menu = Menu {
         opened,
         columns,
         has_groups: None,
-        offers,
+        kept,
         chosen: &mut chosen,
     };
     match target {
@@ -267,7 +288,7 @@ impl Menu<'_> {
 
     /// What the configuration adds to the menu.
     fn custom(&mut self, ui: &mut Ui, subject: Subject) {
-        if let Some(action) = self.offers.show(ui, &subject, self.opened) {
+        if let Some(action) = self.kept.offers.show(ui, &subject, self.opened) {
             *self.chosen = Some(Action::RunCustom(Box::new(action), subject));
         }
     }
@@ -354,54 +375,48 @@ impl Menu<'_> {
     }
 
     fn merge(&mut self, ui: &mut Ui, reference: &Ref, into: &BranchName) {
-        let snapshot = &self.opened.snapshot;
-        if !refs::can_merge(snapshot, reference) {
-            return;
-        }
-        ui.separator();
         let title = format!("Merge into “{}”", shortened(&into.to_string()));
-        ui.menu_button(title, |ui| {
-            self.sources(ui, &refs::sources(snapshot, reference), into);
-        });
-    }
-
-    fn sources(&mut self, ui: &mut Ui, sources: &[Source<'_>], into: &BranchName) {
-        show_lines(
-            ui,
-            sources,
-            Source::name,
-            |ui, label, source| match source {
-                Source::Ref(source) => self.item(ui, label, None, || Action::Merge {
-                    source: (*source).clone(),
-                    into: into.clone(),
-                }),
-                Source::Group(_, sources) => {
-                    ui.menu_button(label, |ui| self.sources(ui, sources, into));
-                }
-            },
-        );
+        self.choose_ref(ui, &title, &Purpose::Merge(reference.clone()));
     }
 
     fn cherry_pick(&mut self, ui: &mut Ui, commit: &CommitSummary) {
-        let refs = self.opened.snapshot.refs.iter();
-        let others = refs.filter(|reference| {
-            reference.commit != commit.id && reference.name.kind() == RefKind::Branch
-        });
-        if commit.parents.len() > 1 || others.clone().next().is_none() {
+        if commit.parents.len() <= 1 {
+            self.choose_ref(ui, "Cherry-pick onto", &Purpose::CherryPick(commit.id));
+        }
+    }
+
+    /// Draw a menu of the refs that suit a purpose, if there are any.
+    fn choose_ref(&mut self, ui: &mut Ui, title: &str, purpose: &Purpose) {
+        let snapshot = &self.opened.snapshot;
+        if !self.kept.sources.has_any(snapshot, purpose) {
             return;
         }
         ui.separator();
-        ui.menu_button("Cherry-pick onto", |ui| {
-            let branches: Vec<_> = others
-                .filter_map(|reference| reference.name.branch())
-                .collect();
-            show_lines(ui, &branches, BranchName::as_bstr, |ui, label, branch| {
-                self.item(ui, label, None, || Action::CherryPick {
-                    commit: commit.id,
-                    onto: branch.clone(),
-                });
-            });
+        ui.menu_button(title, |ui| {
+            let lines = self.kept.sources.lines(snapshot, purpose);
+            self.show_sources(ui, &lines, purpose);
         });
+    }
+
+    fn show_sources(&mut self, ui: &mut Ui, sources: &Lines<Source>, purpose: &Purpose) {
+        let snapshot = &self.opened.snapshot;
+        show_lines(
+            ui,
+            sources,
+            |source| source.name(snapshot),
+            |ui, label, source| match source {
+                Source::Ref(index) => {
+                    if ui.button(label).clicked()
+                        && let Some(chosen) = snapshot.refs.get(*index)
+                    {
+                        *self.chosen = purpose.action(&chosen.name);
+                    }
+                }
+                Source::Group(_, sources) => {
+                    ui.menu_button(label, |ui| self.show_sources(ui, sources, purpose));
+                }
+            },
+        );
     }
 
     fn remotes(&mut self, ui: &mut Ui) {
