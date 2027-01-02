@@ -238,7 +238,7 @@ impl<Handle> PlatformApp for AppWindow<Handle> {
     fn frame(&mut self, ui: &mut Ui, window: &mut Window) {
         self.follow_size(ui.ctx(), window);
         self.fonts.follow(window.state());
-        for news in self.fonts.poll(ui.ctx(), &self.spawner) {
+        for news in self.fonts.poll(window, &self.spawner) {
             match news {
                 FontNews::Families(families) => self.app.offer_text_fonts(ui.ctx(), families),
                 FontNews::Judged(problem) => self.app.judge_text_font(ui.ctx(), problem),

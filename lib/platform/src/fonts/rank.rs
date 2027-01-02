@@ -1,5 +1,6 @@
 //! Which of the fonts that have a character is the best one to stand in.
 
+use egui::FontFamily;
 use fontdb::{FaceInfo, Stretch, Style, Weight};
 
 #[cfg(test)]
@@ -9,6 +10,15 @@ mod tests;
 pub(super) enum Spacing {
     Proportional,
     Monospace,
+}
+
+impl Spacing {
+    pub(super) fn of(family: &FontFamily) -> Self {
+        match family {
+            FontFamily::Monospace => Self::Monospace,
+            _ => Self::Proportional,
+        }
+    }
 }
 
 /// The kinds of characters that different fonts are the best for.

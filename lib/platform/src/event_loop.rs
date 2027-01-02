@@ -5,7 +5,7 @@ use crate::{
     appearance::PortalSettings,
     choice::{Offer, offers},
     error::PlatformError,
-    fonts::{BackgroundFonts, InstalledFonts},
+    fonts::{BackgroundFonts, InstalledFonts, mark_rasterizer},
     handle::WindowHandle,
     input::Input,
     keyboard::load_compose_file_in_background,
@@ -18,7 +18,7 @@ use crate::{
     window_system::{WindowSystem, time_until},
     x11::{Display, X11Window},
 };
-use egui::Context;
+use egui::{Context, FontDefinitions};
 use gitgrs_raster::Rasterizer;
 use std::{
     sync::Arc,
@@ -107,6 +107,14 @@ struct Painter {
     pacer: Pacer,
 }
 
+impl Painter {
+    fn set_fonts(&mut self, definitions: FontDefinitions) {
+        let marks = mark_rasterizer(definitions.clone(), self.fonts.clone());
+        self.context.set_glyph_rasterizers(vec![marks]);
+        self.context.set_fonts(definitions);
+    }
+}
+
 struct EventLoop<'window> {
     system: &'window mut dyn WindowSystem,
     options: WindowOptions,
@@ -136,7 +144,7 @@ impl<'window> EventLoop<'window> {
         let scale = options.fixed_scale().unwrap_or_else(|| system.scale());
         let fonts = BackgroundFonts::new(InstalledFonts::of_system, handle.clone());
         context.set_font_providers(vec![Arc::new(fonts.clone())]);
-        let painter = Painter {
+        let mut painter = Painter {
             context,
             fonts,
             rasterizer: Rasterizer::new(system.size()),
@@ -144,6 +152,7 @@ impl<'window> EventLoop<'window> {
             portal: PortalSettings::default(),
             pacer: Pacer::new(),
         };
+        painter.set_fonts(FontDefinitions::default());
         let settings = options
             .environment
             .session_bus

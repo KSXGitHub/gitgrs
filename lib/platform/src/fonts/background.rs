@@ -1,4 +1,4 @@
-use super::{InstalledFonts, Wanted};
+use super::{InstalledFonts, Wanted, marks::StandInSource};
 use crate::handle::WindowHandle;
 use egui::epaint::text::{FallbackRequest, FontInsert, FontProvider};
 use std::{
@@ -48,12 +48,17 @@ impl BackgroundFonts {
 
 impl FontProvider for BackgroundFonts {
     fn font_for(&self, request: &FallbackRequest<'_>) -> Option<FontInsert> {
-        let wanted = Wanted::new(request)?;
+        self.stand_in(Wanted::character(request)?)
+    }
+}
+
+impl StandInSource for BackgroundFonts {
+    fn stand_in(&self, wanted: Wanted) -> Option<FontInsert> {
         let known = self
             .shared
             .fonts
             .get()
-            .and_then(|fonts| fonts.known(wanted));
+            .and_then(|fonts| fonts.known(&wanted));
         if let Some(known) = known {
             return known;
         }

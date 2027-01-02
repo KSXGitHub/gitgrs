@@ -8,7 +8,7 @@ use crate::{
     run,
     window_system::sleep,
 };
-use egui::{InputState, OpenUrl, Pos2, Rect, Ui};
+use egui::{Color32, FontDefinitions, FontFamily, FontId, InputState, OpenUrl, Pos2, Rect, Ui};
 use gitgrs_fixture::XServer;
 use pretty_assertions::assert_eq;
 use rustix::event::{PollFd, PollFlags};
@@ -243,4 +243,46 @@ fn sleep_lasts_until_the_time_is_up_or_there_is_news() {
     assert!(sleep_for(short) >= short);
     handle.wake();
     assert!(sleep_for(PATIENCE) < PATIENCE);
+}
+
+/// Lays out a letter with a mark that Hack has and Ubuntu lacks. Tells in every frame how
+/// high each picture is that it is drawn with, and asks for an interface in Hack after the
+/// first one.
+struct UntilHack(Sender<Vec<f32>>);
+
+impl App for UntilHack {
+    fn frame(&mut self, ui: &mut Ui, window: &mut Window) {
+        let (text, font) = ("x\u{301}", FontId::proportional(14.0));
+        let painter = ui.painter();
+        let galley = painter.layout_no_wrap(text.to_owned(), font, Color32::WHITE);
+        let glyphs = galley.rows.iter().flat_map(|row| &row.row.glyphs);
+        let heights = glyphs.map(|glyph| glyph.uv_rect.size.y);
+        let heights: Vec<_> = heights.filter(|height| *height > 0.0).collect();
+        let count = heights.len();
+        // The test may be over.
+        let _ = self.0.send(heights);
+        if count > 1 {
+            window.close();
+        } else {
+            let mut fonts = FontDefinitions::default();
+            let hack = vec!["Hack".to_owned()];
+            fonts.families.insert(FontFamily::Proportional, hack);
+            window.set_fonts(fonts);
+        }
+    }
+}
+
+/// A letter is drawn as one picture as long as its font lacks a mark of it.
+#[test]
+fn a_window_draws_letters_with_the_marks_that_its_font_lacks() {
+    let Some(server) = XServer::start() else {
+        return;
+    };
+    let (sender, heights) = channel();
+    let window = Opened::new(options(&server), UntilHack(sender));
+    let joined = heights.recv_timeout(PATIENCE).unwrap();
+    window.wait_for_end();
+    let apart = heights.iter().last().unwrap();
+    assert!(joined.len() == 1 && apart.len() == 2);
+    assert!(joined[0] > apart[0], "the mark is above the letter");
 }

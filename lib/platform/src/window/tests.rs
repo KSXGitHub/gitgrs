@@ -1,5 +1,5 @@
 use super::{ResizeEdge, Window, WindowRequest, WindowState};
-use egui::pos2;
+use egui::{FontDefinitions, pos2};
 use pretty_assertions::assert_eq;
 
 #[test]
@@ -7,6 +7,7 @@ fn requests_are_kept_in_order_and_taken_once() {
     let mut window = Window::new(WindowState::default());
     window.set_title("Repository");
     window.set_primary_selection("a1b2c3");
+    window.set_fonts(FontDefinitions::empty());
     window.begin_resize(ResizeEdge::East);
     window.show_window_menu(pos2(1.0, 2.0));
     window.close();
@@ -15,6 +16,7 @@ fn requests_are_kept_in_order_and_taken_once() {
         [
             WindowRequest::SetTitle("Repository".to_owned()),
             WindowRequest::SetPrimarySelection("a1b2c3".to_owned()),
+            WindowRequest::SetFonts(FontDefinitions::empty()),
             WindowRequest::BeginResize(ResizeEdge::East),
             WindowRequest::ShowWindowMenu(pos2(1.0, 2.0)),
             WindowRequest::Close,

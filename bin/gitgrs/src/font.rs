@@ -1,10 +1,10 @@
 use derive_more::{Display, Error, From};
 use egui::{
-    Context, FontData, FontDefinitions, FontFamily, FontId,
+    FontData, FontDefinitions, FontFamily, FontId,
     epaint::{self, text::TextOptions},
 };
 use gitgrs_platform::{
-    WindowState,
+    Window, WindowState,
     fonts::{FontDescription, FontError, FontWeight, InstalledFonts},
 };
 use gitgrs_worker::{Spawner, Task};
@@ -62,7 +62,7 @@ impl Fonts {
     }
 
     /// Load what is wanted, and use what has been loaded.
-    pub(crate) fn poll(&mut self, context: &Context, spawner: &Spawner) -> Vec<FontNews> {
+    pub(crate) fn poll(&mut self, window: &mut Window, spawner: &Spawner) -> Vec<FontNews> {
         let mut news = Vec::new();
         if let Some(listed) = self.listing.as_mut().and_then(Task::poll) {
             self.listing = None;
@@ -72,8 +72,7 @@ impl Fonts {
             self.loading = None;
             if let Ok(loaded) = result {
                 self.loaded = loaded.choice;
-                context.set_fonts(loaded.definitions);
-                context.request_repaint();
+                window.set_fonts(loaded.definitions);
                 let problem = loaded.failure.map(|failure| failure.to_string());
                 news.push(FontNews::Judged(problem));
             }

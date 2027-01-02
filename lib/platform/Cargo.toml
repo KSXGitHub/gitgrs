@@ -17,6 +17,7 @@ fontdb.workspace = true
 kbvm.workspace = true
 rustix.workspace = true
 skrifa.workspace = true
+unicode-normalization.workspace = true
 wayland-client.workspace = true
 wayland-protocols.workspace = true
 x11rb.workspace = true

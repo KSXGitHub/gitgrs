@@ -223,6 +223,10 @@ impl EventLoop<'_> {
             WindowRequest::SetPrimarySelection(text) => {
                 self.system.offer(Selection::Primary, text)?;
             }
+            WindowRequest::SetFonts(definitions) => {
+                self.painter.set_fonts(definitions);
+                self.painter.pacer.want_frame_at(Instant::now());
+            }
             WindowRequest::Minimize => self.system.minimize()?,
             WindowRequest::ToggleMaximize => self.system.toggle_maximize()?,
             WindowRequest::BeginMove => {

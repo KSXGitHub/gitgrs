@@ -5,14 +5,16 @@
 
 pub(crate) use background::BackgroundFonts;
 pub use description::{FontDescription, FontWeight};
+pub(crate) use marks::mark_rasterizer;
 
 use derive_more::{Display, Error};
 use egui::{
-    FontData, FontFamily,
+    FontData,
     epaint::text::{FallbackRequest, FontInsert, FontProvider},
 };
-use face::{characters_covered, covers, read_face};
+use face::{has_all, pieces_covered, read_face};
 use fontdb::{Database, Family, Query, Weight};
+use marks::StandInSource;
 use rank::{HanRegion, Script, Spacing, rank};
 use std::{
     collections::{BTreeSet, HashSet},
@@ -24,6 +26,7 @@ use std::{
 mod background;
 mod description;
 mod face;
+mod marks;
 mod rank;
 
 #[cfg(test)]
@@ -54,15 +57,18 @@ struct StandIns {
 #[derive(Default)]
 struct SearchedFaces {
     found: Vec<FontInsert>,
-    /// The characters that no installed font has.
-    absent: HashSet<char>,
+    /// The pieces of text that no installed font has.
+    absent: HashSet<String>,
 }
 
-/// A character that the fonts of a family lack.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-struct Wanted {
+/// A character that the fonts of a family lack, or a letter that none of them has with all of
+/// its marks.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub(crate) struct Wanted {
     spacing: Spacing,
-    character: char,
+    /// The first character of the text.
+    first: char,
+    text: String,
 }
 
 /// Why a chosen font cannot be used.
@@ -150,18 +156,17 @@ impl InstalledFonts {
             .ok_or_else(|| FontError::Damaged { family: name() })
     }
 
-    /// Find fonts for characters. Returns whether any of them has one now.
+    /// Find fonts for characters and letters. Returns whether any of them has one now.
     fn search(&self, wanted: &BTreeSet<Wanted>) -> bool {
         let mut has_found = false;
         for spacing in [Spacing::Proportional, Spacing::Monospace] {
             for script in Script::ALL {
-                let characters = wanted
+                let wanted = wanted
                     .iter()
                     .filter(|wanted| wanted.spacing == spacing)
-                    .map(|wanted| wanted.character)
-                    .filter(|character| Script::of(*character) == script)
+                    .filter(|wanted| Script::of(wanted.first) == script)
                     .collect();
-                has_found |= self.search_script(characters, script, spacing);
+                has_found |= self.search_script(wanted, script, spacing);
             }
         }
         has_found
@@ -170,7 +175,7 @@ impl InstalledFonts {
     /// Go through the faces once, from the best to the worst.
     fn search_script(
         &self,
-        mut characters: BTreeSet<char>,
+        mut wanted: BTreeSet<&Wanted>,
         script: Script,
         spacing: Spacing,
     ) -> bool {
@@ -178,35 +183,36 @@ impl InstalledFonts {
         faces.sort_by_cached_key(|face| rank(face, script, spacing, self.region));
         let mut has_found = false;
         for face in faces {
-            if characters.is_empty() {
+            if wanted.is_empty() {
                 break;
             }
-            let covered = characters_covered(&self.database, face.id, &characters);
+            let covered = pieces_covered(&self.database, face.id, &wanted);
             let Some(sample) = covered.first() else {
                 continue;
             };
-            let Ok(Some(data)) = read_face(face, FontWeight::REGULAR, *sample) else {
+            let Ok(Some(data)) = read_face(face, FontWeight::REGULAR, sample.first) else {
                 continue;
             };
-            characters.retain(|character| !covered.contains(character));
+            wanted.retain(|wanted| !covered.contains(wanted));
             let name = format!("{} {:?}", face.post_script_name, face.id);
             let found = FontInsert::new(&name, data, Vec::new());
             self.stand_ins().of_mut(spacing).found.push(found);
             has_found = true;
         }
-        self.stand_ins().of_mut(spacing).absent.extend(characters);
+        let absent = wanted.into_iter().map(|wanted| wanted.text.clone());
+        self.stand_ins().of_mut(spacing).absent.extend(absent);
         has_found
     }
 
-    /// What earlier searches say about a character. `None` if there was none for it, and
+    /// What earlier searches say about a text. `None` if there was none for it, and
     /// `Some(None)` if it found nothing.
-    fn known(&self, wanted: Wanted) -> Option<Option<FontInsert>> {
+    fn known(&self, wanted: &Wanted) -> Option<Option<FontInsert>> {
         let mut stand_ins = self.stand_ins();
         let faces = stand_ins.of_mut(wanted.spacing);
-        let has_character = |font: &&FontInsert| covers(&font.data, wanted.character);
-        match faces.found.iter().find(has_character) {
+        let has_text = |font: &&FontInsert| has_all(&font.data, &wanted.text);
+        match faces.found.iter().find(has_text) {
             Some(font) => Some(Some(font.clone())),
-            None => faces.absent.contains(&wanted.character).then_some(None),
+            None => faces.absent.contains(&wanted.text).then_some(None),
         }
     }
 
@@ -227,23 +233,32 @@ impl StandIns {
 }
 
 impl Wanted {
-    fn new(request: &FallbackRequest<'_>) -> Option<Self> {
+    /// `None` for an empty text.
+    fn new(text: &str, spacing: Spacing) -> Option<Self> {
         Some(Self {
-            character: request.cluster.chars().next()?,
-            spacing: match request.family {
-                FontFamily::Monospace => Spacing::Monospace,
-                _ => Spacing::Proportional,
-            },
+            spacing,
+            first: text.chars().next()?,
+            text: text.to_owned(),
+        })
+    }
+
+    fn character(request: &FallbackRequest<'_>) -> Option<Self> {
+        let character = request.cluster.chars().next()?;
+        Self::new(&String::from(character), Spacing::of(request.family))
+    }
+}
+
+impl StandInSource for InstalledFonts {
+    fn stand_in(&self, wanted: Wanted) -> Option<FontInsert> {
+        self.known(&wanted).unwrap_or_else(|| {
+            self.search(&BTreeSet::from([wanted.clone()]));
+            self.known(&wanted).flatten()
         })
     }
 }
 
 impl FontProvider for InstalledFonts {
     fn font_for(&self, request: &FallbackRequest<'_>) -> Option<FontInsert> {
-        let wanted = Wanted::new(request)?;
-        self.known(wanted).unwrap_or_else(|| {
-            self.search(&BTreeSet::from([wanted]));
-            self.known(wanted).flatten()
-        })
+        self.stand_in(Wanted::character(request)?)
     }
 }

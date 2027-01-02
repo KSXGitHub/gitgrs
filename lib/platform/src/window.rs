@@ -1,5 +1,5 @@
 use crate::{appearance::ThemePreference, scale::Scale};
-use egui::{Pos2, Vec2};
+use egui::{FontDefinitions, Pos2, Vec2};
 use std::mem::take;
 
 #[cfg(test)]
@@ -42,6 +42,7 @@ pub struct WindowState {
 pub enum WindowRequest {
     SetTitle(String),
     SetPrimarySelection(String),
+    SetFonts(FontDefinitions),
     Minimize,
     ToggleMaximize,
     BeginMove,
@@ -110,6 +111,12 @@ impl Window {
     /// text that is selected in it.
     pub fn set_primary_selection(&mut self, text: impl Into<String>) {
         self.ask(WindowRequest::SetPrimarySelection(text.into()));
+    }
+
+    /// Draw with other fonts from the next frame on. To be preferred to `Context::set_fonts`,
+    /// after which letters with marks are still drawn from the fonts of before.
+    pub fn set_fonts(&mut self, fonts: FontDefinitions) {
+        self.ask(WindowRequest::SetFonts(fonts));
     }
 
     pub fn minimize(&mut self) {

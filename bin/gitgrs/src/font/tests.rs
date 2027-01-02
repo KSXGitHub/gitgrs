@@ -1,6 +1,6 @@
 use super::{Choice, FontNews, Fonts, load};
-use egui::{Context, FontData, FontDefinitions, FontFamily};
-use gitgrs_platform::{WindowState, fonts::InstalledFonts};
+use egui::{FontData, FontDefinitions, FontFamily};
+use gitgrs_platform::{Window, WindowRequest, WindowState, fonts::InstalledFonts};
 use gitgrs_worker::{Spawner, Waker};
 use pretty_assertions::assert_eq;
 use std::{
@@ -103,11 +103,11 @@ fn a_desktop_without_fonts_leaves_the_usual_ones() {
 }
 
 /// Wait until nothing is being loaded, and return what there is to know.
-fn settle(fonts: &mut Fonts, context: &Context, spawner: &Spawner) -> Vec<FontNews> {
+fn settle(fonts: &mut Fonts, window: &mut Window, spawner: &Spawner) -> Vec<FontNews> {
     let start = Instant::now();
     let mut news = Vec::new();
     loop {
-        news.extend(fonts.poll(context, spawner));
+        news.extend(fonts.poll(window, spawner));
         if fonts.loading.is_none() && fonts.listing.is_none() {
             return news;
         }
@@ -121,10 +121,10 @@ fn settle(fonts: &mut Fonts, context: &Context, spawner: &Spawner) -> Vec<FontNe
 
 #[test]
 fn a_font_is_loaded_once_and_again_when_another_is_wanted() {
-    let context = Context::default();
+    let mut window = Window::new(WindowState::default());
     let spawner = Spawner::new(NonZeroUsize::MIN, Waker::new(|| {})).unwrap();
     let mut fonts = Fonts::default();
-    assert_eq!(settle(&mut fonts, &context, &spawner), []);
+    assert_eq!(settle(&mut fonts, &mut window, &spawner), []);
     assert_eq!(fonts.loaded, Choice::default());
     fonts.follow(&WindowState {
         interface_font: some("gitgrs has no such font 11"),
@@ -132,7 +132,7 @@ fn a_font_is_loaded_once_and_again_when_another_is_wanted() {
         ..WindowState::default()
     });
     fonts.prefer(some("gitgrs has no such font either"));
-    let news = settle(&mut fonts, &context, &spawner);
+    let news = settle(&mut fonts, &mut window, &spawner);
     let problem = "The font gitgrs has no such font either is not installed.";
     assert_eq!(news, [FontNews::Judged(some(problem))]);
     let wanted = Choice {
@@ -141,19 +141,22 @@ fn a_font_is_loaded_once_and_again_when_another_is_wanted() {
         text: some("gitgrs has no such font either"),
     };
     assert_eq!(fonts.loaded, wanted);
-    assert_eq!(settle(&mut fonts, &context, &spawner), []);
+    assert_eq!(settle(&mut fonts, &mut window, &spawner), []);
     fonts.prefer(None);
-    let news = settle(&mut fonts, &context, &spawner);
+    let news = settle(&mut fonts, &mut window, &spawner);
     assert_eq!(news, [FontNews::Judged(None)]);
+    let usual = FontDefinitions::default();
+    let requests = [usual.clone(), usual].map(WindowRequest::SetFonts);
+    assert_eq!(window.take_requests(), requests);
 }
 
 #[test]
 fn the_installed_families_are_listed_on_demand() {
-    let context = Context::default();
+    let mut window = Window::new(WindowState::default());
     let spawner = Spawner::new(NonZeroUsize::MIN, Waker::new(|| {})).unwrap();
     let mut fonts = Fonts::default();
     fonts.list(&spawner);
     let families = InstalledFonts::of_system().monospace_families();
-    let news = settle(&mut fonts, &context, &spawner);
+    let news = settle(&mut fonts, &mut window, &spawner);
     assert_eq!(news, [FontNews::Families(families)]);
 }
