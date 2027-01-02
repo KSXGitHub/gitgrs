@@ -57,6 +57,29 @@ fn the_current_branch_has_the_first_lane_on_demand() {
     stage.wait_until("the configured order", |stage| !is_first(stage));
 }
 
+/// The upstream has the newest commit, and would have the first lane.
+#[test]
+fn the_selected_branch_has_the_first_lane_beside_its_upstream() {
+    let fixture = Fixture::new();
+    fixture.commit("Begin");
+    fixture.commit("Go on");
+    fixture.git(["branch", "upstream"]);
+    fixture.git([
+        "switch", "--quiet", "--create", "side", "--track", "upstream",
+    ]);
+    fixture.commit("On side");
+    fixture.git(["switch", "--quiet", "upstream"]);
+    fixture.commit("On upstream");
+    fixture.git(["switch", "--quiet", "main"]);
+    let mut stage = Stage::open(&fixture);
+    stage.wait_for("side");
+    stage.click("side");
+    stage.wait_for("On upstream");
+    stage.wait_until("the order", |stage| {
+        place_of_dot(stage, "On side") < place_of_dot(stage, "On upstream")
+    });
+}
+
 #[test]
 fn the_commits_of_a_branch_stay_together_on_demand() {
     let fixture = Fixture::new();
