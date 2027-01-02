@@ -14,6 +14,7 @@ use crate::{
 };
 use egui::{FontId, Id, Key, Modifiers, Rect, RichText, Sense, StrokeKind, Ui, vec2};
 use file::{NewFile, Obstacle};
+use gitgrs_text::spell_controls;
 use gitgrs_viewport::Rows;
 use listing::{Entry, Listing};
 use place::Place;
@@ -373,6 +374,7 @@ fn frame_list(ui: &mut Ui, env: &Env<'_>) -> Rect {
 
 fn paint(ui: &Ui, row: &ListEntry, entry: &Entry, env: &Env<'_>) {
     let name = entry.name.to_string_lossy();
+    let name = spell_controls(&name);
     row.describe(&name);
     let painter = ui.painter_at(row.rect.intersect(ui.clip_rect()));
     let (fill, ink) = if row.is_selected {

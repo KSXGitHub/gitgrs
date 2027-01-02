@@ -12,6 +12,7 @@ use bstr::{BStr, BString, ByteSlice};
 use egui::{Id, Label, RichText, Ui};
 use gitgrs_change::{ChangeResult, ConfigFile, set_config_values};
 use gitgrs_git::Repository;
+use gitgrs_text::spell_controls;
 use gitgrs_worker::Task;
 use std::sync::Arc;
 
@@ -176,7 +177,10 @@ impl Form for AuthorForm {
             explain(ui, text, dim);
             return self.global.show(ui);
         };
-        let label = format!("Override global details for repository {}", local.name);
+        let label = format!(
+            "Override global details for repository {}",
+            spell_controls(&local.name),
+        );
         ui.checkbox(&mut local.overrides, label);
         let is_entered = if local.overrides {
             local.details.show(ui)

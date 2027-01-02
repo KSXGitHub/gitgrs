@@ -1,6 +1,7 @@
 use crate::env::Env;
 use gitgrs_doap::{Project, parse};
-use gitgrs_git::{CommitId, GitError, Head, RepoPath, Repository, TreeEntry};
+use gitgrs_git::{BranchName, CommitId, GitError, Head, RepoPath, Repository, TreeEntry};
+use gitgrs_text::spell_controls;
 use gitgrs_worker::Task;
 use std::{
     collections::HashMap,
@@ -51,12 +52,16 @@ pub(super) enum Known<'details> {
     Missing(&'details str),
 }
 
+fn spelled(branch: &BranchName) -> String {
+    spell_controls(&branch.to_string()).into_owned()
+}
+
 fn read(path: &Path) -> Result<Read, GitError> {
     let repository = Repository::open(path)?;
     let (branch, commit) = match repository.head() {
-        Head::Branch { name, commit } => (Some(name.to_string()), Some(commit)),
+        Head::Branch { name, commit } => (Some(spelled(&name)), Some(commit)),
         Head::Detached(commit) => (Some("HEAD".to_owned()), Some(commit)),
-        Head::Unborn(name) => (name.map(|name| name.to_string()), None),
+        Head::Unborn(name) => (name.as_ref().map(spelled), None),
         Head::Unreadable => (None, None),
     };
     // A project says nothing about itself if what it says cannot be read.

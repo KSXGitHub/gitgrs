@@ -8,6 +8,7 @@ use crate::{
 };
 use egui::{Align, Layout, Rect, RichText, Spinner, Ui, UiBuilder, vec2};
 use gitgrs_git::{GitError, GitResult, Repository};
+use gitgrs_text::spell_controls;
 use gitgrs_worker::{JobFailure, Task};
 use std::{
     mem,
@@ -146,7 +147,10 @@ impl Opening {
         let layout = Layout::top_down(Align::Center);
         ui.scope_builder(UiBuilder::new().max_rect(rect).layout(layout), |ui| {
             ui.add(Spinner::new().size(28.0));
-            let text = format!("Opening {}", env.user.abbreviate(&self.path));
+            let text = format!(
+                "Opening {}",
+                spell_controls(&env.user.abbreviate(&self.path)),
+            );
             ui.label(RichText::new(text).color(env.theme.ink.dim));
             self.is_cancelled = ui.button("Cancel").clicked();
         });

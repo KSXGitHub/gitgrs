@@ -2,6 +2,7 @@ use super::{Page, change};
 use crate::env::Env;
 use egui::ComboBox;
 use gitgrs_spelling::Language;
+use gitgrs_text::spell_controls;
 use gitgrs_worker::Task;
 use std::convert::Infallible;
 
@@ -76,6 +77,6 @@ fn advice(env: &Env<'_>) -> String {
     format!(
         "No dictionary is installed, so nothing is checked. The dictionaries of Hunspell are \
          looked for in {}.",
-        places.join(", "),
+        spell_controls(&places.join(", ")),
     )
 }

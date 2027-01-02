@@ -16,8 +16,9 @@ use egui::{Color32, FontId, Id, Rect, Response, Ui};
 use gitgrs_git::CommitSummary;
 use gitgrs_history::{CommitRow, GraphRow, History};
 use gitgrs_settings::Column;
+use gitgrs_text::spell_controls;
 use gitgrs_viewport::Rows;
-use std::{collections::BTreeSet, ops::Range};
+use std::{collections::BTreeSet, fmt::Display, ops::Range};
 
 mod columns;
 
@@ -77,16 +78,17 @@ fn is_date(column: Column) -> bool {
 }
 
 fn text(column: Column, commit: &CommitSummary, now: i64) -> String {
+    let spelled = |name: &dyn Display| spell_controls(&name.to_string()).into_owned();
     match column {
         Column::Id => commit.id.to_string().chars().take(10).collect(),
         Column::Subject => commit.subject.to_string(),
-        Column::Author => commit.author.to_string(),
-        Column::AuthorName => commit.author.name.to_string(),
-        Column::AuthorEmail => commit.author.email.to_string(),
+        Column::Author => spelled(&commit.author),
+        Column::AuthorName => spelled(&commit.author.name),
+        Column::AuthorEmail => spelled(&commit.author.email),
         Column::AuthorDate => date::describe(commit.authored, now),
-        Column::Committer => commit.committer.to_string(),
-        Column::CommitterName => commit.committer.name.to_string(),
-        Column::CommitterEmail => commit.committer.email.to_string(),
+        Column::Committer => spelled(&commit.committer),
+        Column::CommitterName => spelled(&commit.committer.name),
+        Column::CommitterEmail => spelled(&commit.committer.email),
         Column::CommitterDate => date::describe(commit.committed, now),
     }
 }

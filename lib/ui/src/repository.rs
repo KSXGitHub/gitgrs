@@ -10,7 +10,7 @@ use gitgrs_git::{
     CommitId, GitResult, Head, Ref, RefKind, RefName, RefSnapshot, RemoteName, RemoteRef,
     Repository, Timestamp,
 };
-use gitgrs_text::ZonedDateTime;
+use gitgrs_text::{ZonedDateTime, spell_controls};
 use links::MessageLinks;
 use std::{path::Path, sync::Arc};
 
@@ -110,15 +110,15 @@ impl Opened {
 
     pub(crate) fn heading(&self, user: &User) -> Heading {
         let location = self.repository.location();
-        let name = location.name();
+        let name = spell_controls(&location.name()).into_owned();
         let parent = location.work_dir.as_deref().and_then(Path::parent);
         Heading {
             title: match parent {
-                Some(parent) => format!("{name} ({})", user.abbreviate(parent)),
+                Some(parent) => format!("{name} ({})", spell_controls(&user.abbreviate(parent))),
                 None => name.clone(),
             },
             branch: match &self.snapshot.head {
-                Head::Branch { name, .. } => name.to_string(),
+                Head::Branch { name, .. } => spell_controls(&name.to_string()).into_owned(),
                 Head::Detached(_) => "HEAD".to_owned(),
                 Head::Unborn(_) | Head::Unreadable => String::new(),
             },

@@ -8,6 +8,7 @@ use crate::{
 };
 use egui::{Align2, Color32, CornerRadius, FontId, Id, Painter, Rect, Response, Ui, pos2, vec2};
 use gitgrs_git::{Divergence, RefName};
+use gitgrs_text::spell_controls_in_lines;
 use gitgrs_viewport::Rows;
 use std::collections::HashMap;
 
@@ -133,7 +134,7 @@ impl Sidebar<'_> {
         let position = pos2(left, rect.center().y);
         painter.text(position, Align2::LEFT_CENTER, label, font, ink);
         if let Some(hint) = row.hint.as_ref().or(whole) {
-            with_tooltip(entry.response.clone(), hint);
+            with_tooltip(entry.response.clone(), spell_controls_in_lines(hint));
         }
     }
 

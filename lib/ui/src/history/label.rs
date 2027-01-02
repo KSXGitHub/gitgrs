@@ -10,6 +10,7 @@ use egui::{
     vec2,
 };
 use gitgrs_git::{CommitId, Head, RefKind, RefSnapshot};
+use gitgrs_text::spell_controls;
 use std::{collections::HashMap, sync::Arc};
 
 const TEXT: Color32 = Color32::from_rgb(238, 238, 236);
@@ -83,7 +84,7 @@ pub(crate) fn labels(snapshot: &RefSnapshot) -> Labels {
                 RefKind::Stash => Kind::Stash,
                 RefKind::Other => Kind::Other,
             },
-            text: reference.name.short().to_string(),
+            text: spell_controls(&reference.name.short().to_string()).into_owned(),
             is_head: branch.is_some() && branch.as_ref() == snapshot.head.branch(),
         };
         add(reference.commit, label);

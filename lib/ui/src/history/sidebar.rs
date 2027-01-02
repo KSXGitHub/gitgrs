@@ -231,7 +231,7 @@ impl<'snapshot> Builder<'snapshot> {
     fn remote(&mut self, remote: &RemoteName, branches: Vec<Branch<'snapshot>>) {
         let is_main = self.arrangement.main_remote.as_ref() == Some(remote);
         let header = Row {
-            label: remote.to_string(),
+            label: label(remote.as_bstr()),
             hint: None,
             count: None,
             depth: 1,

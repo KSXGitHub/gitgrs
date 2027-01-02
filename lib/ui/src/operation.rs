@@ -9,6 +9,7 @@ use egui::{
     Align, Align2, Area, Context, Frame, Id, Label, Layout, Margin, Order, ProgressBar, RichText,
     Sense, Spinner, TextWrapMode, Ui, vec2,
 };
+use gitgrs_text::{spell_controls, spell_controls_in_lines};
 use gitgrs_worker::{Cancel, JobFailure, Progress, Task};
 
 const WIDTH: f32 = 460.0;
@@ -240,9 +241,9 @@ impl Operation {
             State::Succeeded { message, .. } => (&self.title, message.as_str()),
             State::Failed(notice) => (&notice.title, notice.text.as_str()),
         };
-        ui.add(Label::new(RichText::new(title).strong()).wrap());
+        ui.add(Label::new(RichText::new(spell_controls(title)).strong()).wrap());
         if !text.is_empty() {
-            let text = RichText::new(text).size(SMALL_TEXT_SIZE);
+            let text = RichText::new(spell_controls_in_lines(text)).size(SMALL_TEXT_SIZE);
             copyable(ui, text, TextWrapMode::Wrap);
         }
         if let State::Running(task) = &self.state

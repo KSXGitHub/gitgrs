@@ -10,6 +10,7 @@ use criteria::{Criteria, DateBound, DateKind, Dots, OPEN_END};
 use egui::{Align, ComboBox, Id, Key, Label, Layout, RichText, TextEdit, Ui, vec2};
 use gitgrs_git::{CommitId, Range};
 use gitgrs_history::CommitFilter;
+use gitgrs_text::spell_controls_in_lines;
 use std::{collections::HashSet, sync::Arc};
 
 mod criteria;
@@ -193,7 +194,7 @@ impl FilterBar {
             Some(progress) if self.problem.is_empty() => {
                 RichText::new(progress).color(env.theme.ink.dim)
             }
-            _ => RichText::new(&self.problem).color(env.theme.ink.error),
+            _ => RichText::new(spell_controls_in_lines(&self.problem)).color(env.theme.ink.error),
         };
         ui.add(Label::new(remark).truncate());
     }

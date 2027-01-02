@@ -11,6 +11,7 @@ use bstr::{BString, ByteSlice};
 use egui::{ComboBox, Ui};
 use gitgrs_git::{BranchName, InvalidName, RefKind, RefName, RemoteName, RemoteRef, TagName};
 use gitgrs_remote::{PushSource, PushSpec};
+use gitgrs_text::spell_controls;
 use gitgrs_worker::Task;
 use std::sync::Arc;
 
@@ -167,19 +168,20 @@ impl PushForm {
                 (kind, name.short().to_string())
             }
         };
-        ui.label(format!("{kind} to push: {name}"));
+        ui.label(format!("{kind} to push: {}", spell_controls(&name)));
     }
 
     fn show_remotes(&mut self, ui: &mut Ui) {
         let remote = self.target.remote.as_ref();
-        let text = remote.map(ToString::to_string);
+        let label = |remote: &RemoteName| spell_controls(&remote.to_string()).into_owned();
+        let text = remote.map(label);
         let text = text.unwrap_or_else(|| "Choose a remote".to_owned());
         ui.label("Remote");
         let field = ComboBox::from_id_salt("remote").width(ui.available_width());
         field.selected_text(text).show_ui(ui, |ui| {
             for remote in &self.opened.snapshot.remotes {
-                let label = remote.to_string();
-                ui.selectable_value(&mut self.target.remote, Some(remote.clone()), label);
+                let text = label(remote);
+                ui.selectable_value(&mut self.target.remote, Some(remote.clone()), text);
             }
         });
     }

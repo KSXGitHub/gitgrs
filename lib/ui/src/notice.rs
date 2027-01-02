@@ -8,6 +8,7 @@ use derive_more::Display;
 use egui::{Align, Frame, Layout, Margin, RichText, TextWrapMode, Ui, vec2};
 use gitgrs_change::ChangeError;
 use gitgrs_git::MissingIdentity;
+use gitgrs_text::{spell_controls, spell_controls_in_lines};
 use std::{any::Any, fmt};
 
 /// Something that went wrong, shown until it is closed.
@@ -151,11 +152,12 @@ impl Notice {
         ui.spacing_mut().item_spacing.y = 2.0;
         copyable(
             ui,
-            RichText::new(&self.title).strong(),
+            RichText::new(spell_controls(&self.title)).strong(),
             TextWrapMode::Extend,
         );
         if !self.text.is_empty() {
-            copyable(ui, RichText::new(&self.text).small(), TextWrapMode::Wrap);
+            let text = spell_controls_in_lines(&self.text);
+            copyable(ui, RichText::new(text).small(), TextWrapMode::Wrap);
         }
     }
 }

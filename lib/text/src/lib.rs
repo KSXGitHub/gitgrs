@@ -10,7 +10,7 @@
     )
 )]
 
-pub use control::{is_hidden, spell_controls};
+pub use control::{is_hidden, spell_controls, spell_controls_in_lines};
 pub use date_format::{DateFormat, InvalidDateFormat, PREDEFINED_DATE_FORMATS};
 pub use date_input::{InvalidDate, parse_date};
 pub use jiff::ZonedDateTime;

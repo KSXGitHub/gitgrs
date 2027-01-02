@@ -1,4 +1,4 @@
-use super::spell_controls;
+use super::{spell_controls, spell_controls_in_lines};
 use pretty_assertions::assert_eq;
 
 #[test]
@@ -26,4 +26,11 @@ fn what_shows_as_nothing_is_spelled_out_unless_writing_needs_it() {
     for name in ["می\u{200C}رود", "👩\u{200D}💻", "❤\u{FE0F}", "a\u{3000}b"] {
         assert_eq!(spell_controls(name), name);
     }
+}
+
+#[test]
+fn the_lines_of_a_text_stay_lines() {
+    let text = "a\u{202E}b\r\n\tc\u{1b}";
+    let spelled = "a\\u{202e}b\r\n\tc\\u{1b}";
+    assert_eq!(spell_controls_in_lines(text), spelled);
 }

@@ -19,6 +19,7 @@ use egui::{
 use files::{Item, ItemKind, Section};
 use gitgrs_change::{ChangeError, save_stash};
 use gitgrs_git::{ChangeKind, GitError, RepoPath};
+use gitgrs_text::{spell_controls, spell_controls_in_lines};
 use gitgrs_worker::Task;
 use lines::LineAction;
 use menu::{Request, has_patch};
@@ -464,8 +465,8 @@ fn show_problem(
     let layout = Layout::top_down(Align::Center);
     let builder = UiBuilder::new().max_rect(middle).layout(layout);
     let shown = ui.scope_builder(builder, |ui| {
-        ui.heading(&problem.title);
-        let reason = RichText::new(&problem.text).color(env.theme.ink.dim);
+        ui.heading(spell_controls(&problem.title));
+        let reason = RichText::new(spell_controls_in_lines(&problem.text)).color(env.theme.ink.dim);
         copyable(ui, reason, TextWrapMode::Wrap);
         ui.add_space(8.0);
         let again = Button::new("Try again");

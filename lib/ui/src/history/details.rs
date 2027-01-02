@@ -16,7 +16,7 @@ use egui::{
     vec2,
 };
 use gitgrs_git::{Commit, CommitId, FileChange, GitError, Repository, Signature};
-use gitgrs_text::DateFormat;
+use gitgrs_text::{DateFormat, spell_controls};
 use gitgrs_worker::{Cancel, JobFailure, Stream};
 
 /// How much of the first line of a message is shown above the rest.
@@ -423,13 +423,14 @@ fn show_person(ui: &mut Ui, env: &mut Env<'_>, role: &str, person: &Signature) {
         let between = WidgetText::from(" <>").into_galley(ui, None, f32::INFINITY, TextStyle::Body);
         ui.set_max_width(ui.available_width() - between.size().x);
         // The signs beside the address stay there, from whichever side the name is read.
-        let name = format!("{role}{}", identity.name);
+        let name = format!("{role}{}", spell_controls(&identity.name.to_string()));
         copyable(ui, name, TextWrapMode::Truncate);
         ui.add(Label::new(" <").extend());
         let local = email.split('@').next().unwrap_or_default();
+        let shown = spell_controls(&email);
         if DEAF.contains(&local) {
-            ui.add(Label::new(&email).selectable(true));
-        } else if ui.link(&email).clicked() {
+            ui.add(Label::new(shown).selectable(true));
+        } else if ui.link(shown).clicked() {
             env.command(WindowCommand::OpenUri(format!("mailto:{email}")));
         }
         ui.add(Label::new(">").extend());

@@ -22,7 +22,7 @@ use egui::{
 use finder::Finder;
 use gitgrs_git::Timestamp;
 use gitgrs_settings::{Project, Projects};
-use gitgrs_text::spell_controls;
+use gitgrs_text::{spell_controls, spell_controls_in_lines};
 use gitgrs_viewport::Rows;
 use row::Row;
 use std::{
@@ -327,7 +327,10 @@ impl ProjectsView {
         entry.describe(&row.name);
         row.paint(ui, entry, now.seconds, env.theme);
         if let Known::Missing(reason) = known {
-            entry.response.clone().on_hover_text(reason);
+            entry
+                .response
+                .clone()
+                .on_hover_text(spell_controls_in_lines(reason));
         }
         if entry.response.clicked() {
             return Some(RowAction::Activate);

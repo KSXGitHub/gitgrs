@@ -7,6 +7,7 @@ use crate::{
     widget::select_whole,
 };
 use egui::{Id, Key, Label, Memory, RichText, TextEdit, Ui};
+use gitgrs_text::spell_controls;
 use gitgrs_worker::{JobFailure, Task};
 use std::sync::LazyLock;
 
@@ -122,7 +123,7 @@ impl<Fields: Form> Dialog for FormDialog<Fields> {
         let readiness = self.fields.readiness();
         match (&readiness, &self.problem) {
             (Readiness::Invalid(reason), _) => {
-                let text = RichText::new(reason).color(env.theme.ink.error);
+                let text = RichText::new(spell_controls(reason)).color(env.theme.ink.error);
                 ui.add(Label::new(text).wrap());
             }
             (_, Some(problem)) => show_problem(ui, env, problem),

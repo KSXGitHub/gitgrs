@@ -17,6 +17,7 @@ use gitgrs_git::{
 };
 use gitgrs_remote::{PushSource, TagPolicy};
 use gitgrs_settings::Column;
+use gitgrs_text::spell_controls;
 use refs::Source;
 
 /// The menu that is being drawn.
@@ -183,7 +184,7 @@ impl Menu<'_> {
         obstacle: Option<&str>,
         action: impl FnOnce() -> Action,
     ) {
-        let item = ui.add_enabled(obstacle.is_none(), Button::new(label));
+        let item = ui.add_enabled(obstacle.is_none(), Button::new(spell_controls(label)));
         if item.clicked() {
             *self.chosen = Some(action());
         }

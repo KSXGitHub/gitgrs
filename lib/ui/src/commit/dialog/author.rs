@@ -9,6 +9,7 @@ use crate::{
 };
 use egui::{Id, RichText, TextWrapMode, Ui};
 use gitgrs_git::{Identity, Signature, Timestamp};
+use gitgrs_text::spell_controls;
 
 const AVATAR: f32 = 50.0;
 
@@ -109,7 +110,8 @@ impl AuthorField {
     fn show_details(&mut self, ui: &mut Ui, identity: &Identity, env: &Env<'_>) {
         ui.spacing_mut().item_spacing.y = 4.0;
         ui.horizontal(|ui| {
-            copyable(ui, identity.to_string(), TextWrapMode::Truncate);
+            let identity = identity.to_string();
+            copyable(ui, spell_controls(&identity), TextWrapMode::Truncate);
             if !self.is_open && ui.link("Change author").clicked() {
                 self.is_open = true;
             }

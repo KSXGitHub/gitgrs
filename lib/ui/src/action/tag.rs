@@ -10,7 +10,7 @@ use crate::{
 use egui::{Grid, Id, RichText, ScrollArea, TextWrapMode, Ui};
 use gitgrs_change::create_tag;
 use gitgrs_git::{CommitId, GitError, Repository, Tag, TagName, TagObjectId};
-use gitgrs_text::DateFormat;
+use gitgrs_text::{DateFormat, spell_controls, spell_controls_in_lines};
 use gitgrs_worker::Task;
 
 struct CreateTag {
@@ -101,7 +101,8 @@ impl Dialog for TagDialog {
             None => {}
         }
         if !self.problem.is_empty() {
-            let text = RichText::new(&self.problem).color(env.theme.ink.error);
+            let text =
+                RichText::new(spell_controls_in_lines(&self.problem)).color(env.theme.ink.error);
             copyable(ui, text, TextWrapMode::Wrap);
         }
         if let Some(tag) = &self.tag {
@@ -122,7 +123,10 @@ fn show_tag(ui: &mut Ui, tag: &Tag, env: &Env<'_>) {
             ui.end_row();
         };
         if let Some(tagger) = &tag.tagger {
-            row("Tagger", tagger.identity.to_string());
+            row(
+                "Tagger",
+                spell_controls(&tagger.identity.to_string()).into_owned(),
+            );
             let format = DateFormat::try_from(env.preferences.commit.date_format.clone());
             let time = tagger.timestamp;
             let format = format.unwrap_or_default();

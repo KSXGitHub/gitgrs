@@ -10,6 +10,7 @@ use gitgrs_remote::{
     Credential, HostDecision, HostKeyRequest, PassphraseRequest, PasswordAnswer, PasswordRefusal,
     PasswordRequest, Secret,
 };
+use gitgrs_text::{spell_controls, spell_controls_in_lines};
 use std::{mem, sync::mpsc::Sender};
 
 const NOT_ACCEPTED: &str = "That was not accepted.";
@@ -121,7 +122,7 @@ impl Dialog for SecretDialog {
             ui.label(text);
         }
         if let Some(question) = &self.question {
-            ui.add(Label::new(question).wrap());
+            ui.add(Label::new(spell_controls_in_lines(question)).wrap());
         }
         if let Some(user) = &mut self.user
             && text_field(ui, "User name", user, *FIRST_FIELD)
@@ -186,7 +187,7 @@ impl Dialog for HostDialog {
             "Nothing proves yet that this is {host} on port {port}. Compare the fingerprint of \
              its {algorithm} key with one from a source that you trust.",
         );
-        ui.add(Label::new(text).wrap());
+        ui.add(Label::new(spell_controls(&text)).wrap());
         let fingerprint = RichText::new(fingerprint).monospace();
         ui.add(Label::new(fingerprint).selectable(true));
         if *has_other_key {

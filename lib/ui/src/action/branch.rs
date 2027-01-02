@@ -14,6 +14,7 @@ use gitgrs_change::{
     set_config_value, set_upstream, unset_upstream,
 };
 use gitgrs_git::{BranchName, CommitId, RefKind, RefName, Repository, TagName};
+use gitgrs_text::spell_controls;
 use gitgrs_worker::Task;
 use std::sync::Arc;
 
@@ -198,7 +199,7 @@ pub(super) fn ref_field(
     chosen: &mut Option<RefName>,
 ) {
     let name = |name: &Option<RefName>| match name {
-        Some(name) => name.short().to_string(),
+        Some(name) => spell_controls(&name.short().to_string()).into_owned(),
         None => none.unwrap_or_default().to_owned(),
     };
     ui.label(label);

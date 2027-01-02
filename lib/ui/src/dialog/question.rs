@@ -4,6 +4,7 @@ use crate::{
     operation::Sequel,
 };
 use egui::{Align, Key, Label, Layout, Modifiers, Ui};
+use gitgrs_text::spell_controls_in_lines;
 
 /// Asks whether to go on.
 pub(crate) struct Question {
@@ -95,7 +96,7 @@ impl Dialog for Question {
     }
 
     fn show(&mut self, ui: &mut Ui, env: &mut Env<'_>) -> Step {
-        ui.add(Label::new(&self.text).wrap());
+        ui.add(Label::new(spell_controls_in_lines(&self.text)).wrap());
         let answer = self.show_answers(ui, env);
         let has_focus = ui.memory(|memory| memory.focused().is_some());
         let is_default = !self.confirm.is_destructive && !has_focus;

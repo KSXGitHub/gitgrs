@@ -12,6 +12,7 @@ use gitgrs_remote::{
     CloneOptions, CloneReport, RemoteError, RemoteUrl, Session, clone as clone_repository,
     target_directory_name,
 };
+use gitgrs_text::spell_controls;
 use gitgrs_worker::Task;
 use std::{
     fs, io,
@@ -111,7 +112,7 @@ impl Form for CloneForm {
         };
         // The line is there from the start, so that the dialog keeps its size.
         let text = if self.target.is_some() {
-            format!("Clones to {}", self.shown_target)
+            format!("Clones to {}", spell_controls(&self.shown_target))
         } else {
             String::new()
         };

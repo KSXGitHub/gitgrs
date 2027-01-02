@@ -12,6 +12,7 @@ use egui::{
     Align, Context, Frame, Id, Layout, Margin, Modal, RichText, TextWrapMode, Ui,
     text_edit::TextEditState, vec2,
 };
+use gitgrs_text::{spell_controls, spell_controls_in_lines};
 
 mod form;
 mod name_draft;
@@ -74,7 +75,7 @@ pub(crate) fn show_top(dialogs: &mut Vec<Box<dyn Dialog>>, ui: &Ui, env: &mut En
         ui.set_min_width(360.0);
         ui.set_max_width((ui.ctx().content_rect().width() - 80.0).min(720.0));
         ui.spacing_mut().item_spacing = vec2(8.0, 10.0);
-        ui.heading(dialog.title());
+        ui.heading(spell_controls(&dialog.title()));
         dialog.show(ui, env)
     });
     let by = if modal.backdrop_response.clicked() {
@@ -152,7 +153,8 @@ pub(crate) fn show_close_button(ui: &mut Ui) -> bool {
 
 /// Say in a dialog what went wrong.
 pub(crate) fn show_problem(ui: &mut Ui, env: &mut Env<'_>, notice: &Notice) {
-    let text = RichText::new(notice.to_string()).color(env.theme.ink.error);
+    let text =
+        RichText::new(spell_controls_in_lines(&notice.to_string())).color(env.theme.ink.error);
     copyable(ui, text, TextWrapMode::Wrap);
     notice.show_remedy(ui, env);
 }

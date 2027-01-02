@@ -12,6 +12,7 @@ use egui::{
     text::{CCursor, CCursorRange, LayoutJob},
     vec2,
 };
+use gitgrs_text::{spell_controls, spell_controls_in_lines};
 
 pub(crate) fn icon_button(ui: &mut Ui, icon: Icon, name: &str, theme: &Theme) -> Response {
     sized_icon_button(ui, icon, name, vec2(24.0, 24.0), theme)
@@ -450,9 +451,10 @@ pub(crate) fn elide_middle(painter: &Painter, text: &str, font: &FontId, width: 
 
 /// Say in the middle of an area why there is nothing in it.
 pub(crate) fn paint_remark(ui: &Ui, rect: Rect, text: impl Into<String>, theme: &Theme) {
+    let text = spell_controls_in_lines(&text.into()).into_owned();
     let font = FontId::proportional(TEXT_SIZE);
     let painter = ui.painter_at(rect);
-    let mut job = LayoutJob::simple(text.into(), font, theme.ink.dim, rect.width() - 24.0);
+    let mut job = LayoutJob::simple(text, font, theme.ink.dim, rect.width() - 24.0);
     job.halign = Align::Center;
     let galley = painter.layout_job(job);
     let top = rect.center().y - galley.size().y / 2.0;
@@ -461,10 +463,11 @@ pub(crate) fn paint_remark(ui: &Ui, rect: Rect, text: impl Into<String>, theme: 
 
 /// A name for a menu, which is as wide as its widest item. A long one is cut in the middle.
 pub(crate) fn shortened(name: &str) -> String {
+    let name = spell_controls(name);
     const MOST: usize = 48;
     let count = name.chars().count();
     if count <= MOST {
-        return name.to_owned();
+        return name.into_owned();
     }
     let half = MOST / 2;
     let head = name.chars().take(half);

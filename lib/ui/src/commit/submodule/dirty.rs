@@ -11,6 +11,7 @@ use crate::{
 use egui::{Align, Id, Label, Layout, Rect, RichText, TextWrapMode, Ui, vec2};
 use gitgrs_git::{Commit, GitResult, RepoPath, Repository, Status};
 use gitgrs_settings::Activity;
+use gitgrs_text::{spell_controls, spell_controls_in_lines};
 use gitgrs_worker::{Cancel, Task};
 use std::path::PathBuf;
 
@@ -94,7 +95,11 @@ impl Shown {
             ui.with_layout(Layout::top_down(Align::Min), |ui| {
                 ui.spacing_mut().item_spacing.y = 4.0;
                 show_title(ui, path);
-                ui.add(Label::new(&self.url).selectable(true).truncate());
+                ui.add(
+                    Label::new(spell_controls(&self.url))
+                        .selectable(true)
+                        .truncate(),
+                );
                 if let Some(commit) = &self.commit {
                     let subject = &commit.message.subject;
                     copyable(ui, subject, TextWrapMode::Truncate);
@@ -152,7 +157,9 @@ impl DirtyView {
             Ok(None) => return show_title(&mut header, &self.path),
             Err(problem) => {
                 show_title(&mut header, &self.path);
-                header.label(RichText::new(&*problem).color(env.theme.ink.warning));
+                header.label(
+                    RichText::new(spell_controls_in_lines(problem)).color(env.theme.ink.warning),
+                );
                 return;
             }
         };

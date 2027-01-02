@@ -28,12 +28,23 @@ pub fn is_hidden(character: char) -> bool {
 /// line and does not look like another name.
 #[must_use]
 pub fn spell_controls(name: &str) -> Cow<'_, str> {
-    if !name.contains(is_hidden) {
-        return name.into();
+    spell(name, is_hidden)
+}
+
+/// Do what [`spell_controls`] does for the names in a text of several lines, which stay lines.
+#[must_use]
+pub fn spell_controls_in_lines(text: &str) -> Cow<'_, str> {
+    let is_spelled = |character| is_hidden(character) && !matches!(character, '\n' | '\r' | '\t');
+    spell(text, is_spelled)
+}
+
+fn spell(text: &str, is_spelled: impl Fn(char) -> bool) -> Cow<'_, str> {
+    if !text.contains(&is_spelled) {
+        return text.into();
     }
     let mut spelled = String::new();
-    for character in name.chars() {
-        if is_hidden(character) {
+    for character in text.chars() {
+        if is_spelled(character) {
             spelled.extend(character.escape_default());
         } else {
             spelled.push(character);
