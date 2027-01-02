@@ -1,6 +1,6 @@
 //! The size of the dialog, which the user can change.
 
-use crate::env::Env;
+use crate::{env::Env, widget::dragged_by};
 use egui::{CursorIcon, Id, Rect, Sense, Stroke, Ui, Vec2, vec2};
 use gitgrs_settings::CommitState;
 use std::sync::LazyLock;
@@ -80,7 +80,7 @@ impl Extent {
             ui.painter().line_segment(line, Stroke::new(1.0, ink));
         }
         // The dialog stays in the middle, so that each side moves by half of the change.
-        let change = grip.drag_delta() * 2.0;
+        let change = dragged_by(&grip) * 2.0;
         if change != Vec2::ZERO {
             let before = size(ui, &env.files.commit.get());
             let after = fitting(before + change, ui.ctx().content_rect().size());

@@ -446,6 +446,25 @@ impl Stage {
         self.frame();
     }
 
+    /// Bring the pointer, press the button and drag within one frame.
+    pub(crate) fn press_and_drag_at_once(&mut self, from: Pos2, to: Pos2) {
+        let button = |pos: Pos2, pressed: bool| Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        let events = [
+            Event::PointerMoved(from),
+            button(from, true),
+            Event::PointerMoved(to),
+        ];
+        self.input.events.extend(events);
+        self.frame();
+        self.send(button(to, false));
+        self.frame();
+    }
+
     fn press(&mut self, position: Pos2, button: PointerButton) {
         self.input.events.push(Event::PointerMoved(position));
         self.frame();

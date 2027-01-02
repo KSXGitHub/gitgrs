@@ -6,7 +6,7 @@ use crate::{
     repository::Opened,
     testing::Stage,
 };
-use egui::{Key, Modifiers, Rect, pos2, vec2};
+use egui::{Event, Key, Modifiers, Rect, pos2, vec2};
 use gitgrs_fixture::Fixture;
 use gitgrs_git::Repository;
 use gitgrs_history::CommitRow;
@@ -269,6 +269,22 @@ fn a_moved_divider_stays_where_it_is() {
     stage.drag(edge, edge + vec2(60.0, 0.0));
     let after = stage.files.window.get().history_sidebar;
     assert!((55.0..65.0).contains(&(after - before)), "{before} {after}");
+}
+
+/// A touch screen brings the pointer and presses at once.
+#[test]
+fn a_divider_moves_only_from_where_it_is_pressed() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    let width = |stage: &Stage| stage.files.window.get().history_sidebar;
+    let before = width(&stage);
+    let edge = pos2(250.0, 600.0);
+    stage.send(Event::PointerMoved(edge + vec2(300.0, -100.0)));
+    stage.press_and_drag_at_once(edge, edge);
+    assert_eq!(width(&stage), before);
+    stage.send(Event::PointerMoved(edge + vec2(300.0, -100.0)));
+    stage.press_and_drag_at_once(edge, edge + vec2(3.0, 0.0));
+    assert_eq!(width(&stage), before + 3.0);
 }
 
 #[test]

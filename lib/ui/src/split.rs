@@ -1,4 +1,4 @@
-use crate::theme::Theme;
+use crate::{theme::Theme, widget::dragged_by};
 use egui::{CursorIcon, Id, Rect, Sense, Ui};
 
 const THICKNESS: f32 = 1.0;
@@ -43,8 +43,8 @@ impl Divider {
         let (_, divider, _) = cut(rect, axis, self.fitting(*size, whole));
         let response = ui.interact(divider.expand(REACH), self.id, Sense::DRAG);
         let (cursor, moved) = match axis {
-            Axis::Horizontal => (CursorIcon::ResizeHorizontal, response.drag_delta().x),
-            Axis::Vertical => (CursorIcon::ResizeVertical, response.drag_delta().y),
+            Axis::Horizontal => (CursorIcon::ResizeHorizontal, dragged_by(&response).x),
+            Axis::Vertical => (CursorIcon::ResizeVertical, dragged_by(&response).y),
         };
         if response.dragged() {
             *size = self.fitting(self.fitting(*size, whole) + moved, whole);

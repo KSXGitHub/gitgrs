@@ -34,6 +34,16 @@ pub(crate) fn header_button(
     button.show(ui, theme)
 }
 
+/// How far the pointer has dragged something since the last frame. The first step starts at the
+/// press, and not where the pointer was before it.
+pub(crate) fn dragged_by(response: &Response) -> Vec2 {
+    if response.drag_started() {
+        response.total_drag_delta().unwrap_or_default()
+    } else {
+        response.drag_delta()
+    }
+}
+
 /// A button that stands for one of the window system. Tab passes it by.
 pub(crate) fn window_button(ui: &mut Ui, icon: Icon, name: &str, theme: &Theme) -> Response {
     let button = Button {

@@ -3,7 +3,7 @@
 use super::PADDING;
 use crate::{
     theme::{SMALL_TEXT_SIZE, Theme},
-    widget::line,
+    widget::{dragged_by, line},
 };
 use egui::{CursorIcon, FontId, Id, Rect, Sense, Stroke, Ui};
 use gitgrs_settings::Column;
@@ -124,7 +124,7 @@ impl Widths {
             let grip = titles.with_min_x(edge - GRIP).with_max_x(edge + GRIP);
             let id = Id::unique("column edge").with(index);
             let response = ui.interact(grip, id, Sense::DRAG);
-            let moved = response.drag_delta().x;
+            let moved = dragged_by(&response).x;
             response.on_hover_and_drag_cursor(CursorIcon::ResizeHorizontal);
             if moved != 0.0 {
                 let (column, moved) = if is_after_subject {

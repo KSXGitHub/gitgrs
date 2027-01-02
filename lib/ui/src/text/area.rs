@@ -4,7 +4,7 @@ use super::{
     selection::{Place, Selection, Unit},
     sheet::{Line, Sheet},
 };
-use crate::{bidi::Base, env::Env, scroll::View};
+use crate::{bidi::Base, env::Env, scroll::View, widget::dragged_by};
 use egui::{Color32, CursorIcon, Id, Painter, Pos2, Rect, Response, Sense, Ui, pos2, vec2};
 use gitgrs_highlight::Span;
 use gitgrs_worker::{Cancel, Task};
@@ -352,7 +352,7 @@ impl TextArea {
         let share = text.width() / content;
         let track = text.with_min_y(text.bottom() - BAR - 4.0);
         let response = ui.interact(track, area.id.with("bar"), Sense::DRAG);
-        self.scrolled += response.drag_delta().x / share;
+        self.scrolled += dragged_by(&response).x / share;
         self.scrolled = self.scrolled.clamp(0.0, furthest);
         let corner = track.min + vec2(self.scrolled * share, 2.0);
         let thumb = Rect::from_min_size(corner, vec2(text.width() * share, BAR));
