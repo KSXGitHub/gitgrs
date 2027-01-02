@@ -151,6 +151,38 @@ fn a_field_scrolls_to_its_last_ref() {
     });
 }
 
+/// The menu is so long that it scrolls, and no name in it is longer than “Tags”.
+#[test]
+fn the_name_of_a_submenu_is_not_broken() {
+    let fixture = fixture();
+    fixture.git(["tag", "new", "main"]);
+    for number in 1..20 {
+        let refspec = format!("+refs/heads/*:refs/remotes/r{number}/*");
+        fixture.git(["config", &format!("remote.r{number}.fetch"), &refspec]);
+        fixture.git([
+            "update-ref",
+            &format!("refs/remotes/r{number}/topic"),
+            "main",
+        ]);
+    }
+    let mut stage = opened(&fixture);
+    stage.secondary_click_at(in_sidebar(&stage, "feature"));
+    stage.wait_for("Merge into “feature”");
+    stage.click("Merge into “feature”");
+    stage.frame();
+    stage.scroll_at(stage.find("r12").center(), -1e6);
+    stage.wait_until("the end of the menu", |stage| {
+        stage.find_all("Tags").len() == 2
+    });
+    stage.wait_for_rest();
+    stage.picture("menu-of-short-names");
+    let titles = stage.find_all("Tags");
+    let [in_sidebar, in_menu] = *titles else {
+        panic!("{titles:?}");
+    };
+    assert_eq!(in_menu.height(), in_sidebar.height());
+}
+
 /// Another program makes the first tag while the menu is open.
 #[test]
 fn an_open_menu_of_refs_follows_the_repository() {

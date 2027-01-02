@@ -2,7 +2,7 @@
 
 use crate::{action::Action, widget::shortened};
 use bstr::BStr;
-use egui::{Response, ScrollArea, TextStyle, Ui, Vec2, WidgetText};
+use egui::{Response, ScrollArea, TextStyle, TextWrapMode, Ui, Vec2, WidgetText};
 use gitgrs_git::{CommitId, Ref, RefKind, RefName, RefSnapshot, RemoteName};
 use std::{
     collections::BTreeMap,
@@ -208,6 +208,8 @@ pub(in crate::action) fn show_lines<Line>(
     let height = (text_height + padding.y).max(ui.spacing().interact_size.y);
     let area = ScrollArea::vertical().max_height(LONGEST_MENU);
     area.show_rows(ui, height, lines.len(), |ui, shown| {
+        // The width that is set here leaves no room for the arrow of a submenu.
+        ui.style_mut().wrap_mode = Some(TextWrapMode::Extend);
         // The lines that are not drawn would widen the menu once they are scrolled to.
         if let Some(longest) = lines.get(*longest) {
             let text = WidgetText::from(label(longest));
