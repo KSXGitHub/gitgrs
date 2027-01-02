@@ -31,11 +31,11 @@ fn fixture() -> Fixture {
 fn the_new_commits_of_a_submodule_are_listed_and_staged() {
     let fixture = fixture();
     let first = commit_inside(&fixture, "2\n", "Improve the module");
-    let last = commit_inside(&fixture, "3\n", "Finish the module");
+    let last = commit_inside(&fixture, "calibrated\n", "Finish the module");
     let mut stage = opened(&fixture);
     stage.click("module");
     stage.wait_for("Improve the module");
-    stage.wait_for("file");
+    stage.wait_for("calibrated");
     stage.picture("submodule");
     assert!(stage.shows(&format!("To {last}")));
     assert!(!stage.shows("Begin the module"));
@@ -54,11 +54,12 @@ fn the_new_commits_of_a_submodule_are_listed_and_staged() {
 #[test]
 fn a_submodule_that_goes_back_says_so() {
     let fixture = fixture();
-    commit_inside(&fixture, "2\n", "Improve the module");
+    commit_inside(&fixture, "calibrated\n", "Improve the module");
     fixture.commit("Move the submodule");
     fixture.git_in(&fixture.join("module"), ["checkout", "--quiet", "HEAD~1"]);
     let mut stage = opened(&fixture);
     stage.wait_for("The submodule goes back to an earlier commit");
+    stage.wait_for("calibrated");
 }
 
 #[test]
