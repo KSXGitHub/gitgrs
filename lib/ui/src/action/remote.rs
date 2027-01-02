@@ -130,11 +130,11 @@ impl RemoteForm {
             "Failed to edit remote",
             env,
             move |repository, _| {
+                let new_url = has_new_url.then_some(url.as_bstr());
                 if from != to {
-                    rename_remote(repository, &from, &to)?;
-                }
-                if has_new_url {
-                    set_remote_url(&repository.reopen()?, &to, url.as_bstr())?;
+                    rename_remote(repository, &from, &to, new_url)?;
+                } else if let Some(url) = new_url {
+                    set_remote_url(repository, &from, url)?;
                 }
                 Ok(Outcome::default())
             },

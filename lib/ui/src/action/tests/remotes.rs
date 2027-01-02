@@ -365,6 +365,28 @@ fn a_fetch_says_why_it_leaves_a_branch_alone() {
     stage.wait_for("main (not updated, because it is checked out)");
 }
 
+/// The name and the URL change together or not at all, and the dialog can be used again.
+#[test]
+fn a_remote_that_cannot_be_moved_is_not_renamed_either() {
+    let (fixture, _remote, mut stage) = with_branches();
+    let second = ["config", "--add", "remote.origin.url", "/second"];
+    fixture.git(second);
+    let config = fixture.read(".git/config");
+    choose(&mut stage, "origin", "Edit remote…");
+    stage.wait_for("Edit “origin”");
+    stage.key(Modifiers::COMMAND, Key::A);
+    stage.write("upstream");
+    stage.key(Modifiers::NONE, Key::Tab);
+    stage.key(Modifiers::COMMAND, Key::A);
+    stage.write("/new");
+    for _ in 0..2 {
+        stage.click("Save");
+        stage.wait_for("The remote origin has several URLs");
+        stage.finish_jobs();
+        assert_eq!(fixture.read(".git/config"), config);
+    }
+}
+
 /// Another program fetched the branch, or its remote is gone.
 #[test]
 fn a_branch_that_no_remote_fetches_can_be_checked_out() {

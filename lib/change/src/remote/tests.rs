@@ -88,7 +88,7 @@ fn a_remote_that_does_not_exist_cannot_be_changed() {
     let (none, other) = (remote("none"), remote("other"));
     for outcome in [
         set_remote_url(&repository, &none, b"/url".into()),
-        rename_remote(&repository, &none, &other),
+        rename_remote(&repository, &none, &other, None),
         remove_remote(&repository, &none),
     ] {
         assert!(matches!(&outcome, Err(ChangeError::NoSuchRemote(name)) if *name == none));
@@ -134,7 +134,7 @@ fn renaming_a_remote_moves_everything_that_names_it() {
     for name in ["upstream", "origin/mirror", "orig"] {
         let fixture = cloned();
         let reference = copy_and_git(&fixture, &["remote", "rename", "origin", name]);
-        rename_remote(&open(&fixture), &remote("origin"), &remote(name)).unwrap();
+        rename_remote(&open(&fixture), &remote("origin"), &remote(name), None).unwrap();
         assert_eq!(described(&fixture), described(&reference), "{name}");
         assert_eq!(fixture.git(["config", "gitg.main-remote"]), name);
         let log = fs::read(fixture.join(format!(".git/logs/refs/remotes/{name}/main"))).unwrap();
@@ -147,7 +147,7 @@ fn renaming_a_remote_never_replaces_another_one() {
     let fixture = cloned();
     fixture.git(["remote", "add", "other", "/other"]);
     let before = described(&fixture);
-    let outcome = rename_remote(&open(&fixture), &remote("origin"), &remote("other"));
+    let outcome = rename_remote(&open(&fixture), &remote("origin"), &remote("other"), None);
     assert!(matches!(outcome, Err(ChangeError::RemoteExists(name)) if name == remote("other")));
     assert_eq!(described(&fixture), before);
 }
@@ -157,7 +157,7 @@ fn a_fetch_to_somewhere_else_survives_a_rename() {
     let fixture = cloned();
     let notes = "+refs/notes/*:refs/notes/origin/*";
     fixture.git(["config", "--add", "remote.origin.fetch", notes]);
-    rename_remote(&open(&fixture), &remote("origin"), &remote("new")).unwrap();
+    rename_remote(&open(&fixture), &remote("origin"), &remote("new"), None).unwrap();
     assert_eq!(
         fixture.git(["config", "--get-all", "remote.new.fetch"]),
         format!("+refs/heads/*:refs/remotes/new/*\n{notes}"),
@@ -179,9 +179,9 @@ fn a_remote_can_have_a_name_that_windows_forbids() {
     let fixture = cloned();
     let branches = || fixture.git(["for-each-ref", "--format=%(refname)", "refs/remotes"]);
     let before = branches();
-    rename_remote(&open(&fixture), &remote("origin"), &remote("aux")).unwrap();
+    rename_remote(&open(&fixture), &remote("origin"), &remote("aux"), None).unwrap();
     assert_eq!(branches(), before.replace("/origin/", "/aux/"));
-    rename_remote(&open(&fixture), &remote("aux"), &remote("origin")).unwrap();
+    rename_remote(&open(&fixture), &remote("aux"), &remote("origin"), None).unwrap();
     assert_eq!(branches(), before);
     fixture.git(["remote", "rename", "origin", "nul"]);
     remove_remote(&open(&fixture), &remote("nul")).unwrap();
@@ -229,7 +229,13 @@ fn a_rename_that_fails_half_way_is_taken_back() {
         (described(&fixture), logs)
     };
     let before = facts();
-    rename_remote(&open(&fixture), &remote("origin/x"), &remote("origin")).unwrap_err();
+    rename_remote(
+        &open(&fixture),
+        &remote("origin/x"),
+        &remote("origin"),
+        None,
+    )
+    .unwrap_err();
     assert_eq!(facts(), before);
 }
 
@@ -255,7 +261,7 @@ fn the_main_branch_of_a_renamed_remote_keeps_a_name_that_is_not_utf_8() {
     fixture.git([OsStr::new("update-ref"), branch, OsStr::new("HEAD")]);
     let head = OsStr::new("refs/remotes/origin/HEAD");
     fixture.git([OsStr::new("symbolic-ref"), head, branch]);
-    rename_remote(&open(&fixture), &remote("origin"), &remote("other")).unwrap();
+    rename_remote(&open(&fixture), &remote("origin"), &remote("other"), None).unwrap();
     assert_eq!(
         fixture.read(".git/refs/remotes/other/HEAD").as_bstr(),
         b"ref: refs/remotes/other/caf\xE9\n".as_bstr(),
@@ -273,4 +279,26 @@ fn one_branch_of_a_remote_is_forgotten_with_its_log() {
     assert!(!fixture.join(".git/logs/refs/remotes/origin/main").exists());
     let again = forget_remote_branch(&open(&fixture), &main);
     assert!(matches!(again, Err(ChangeError::RefMoved(name)) if name == main));
+}
+
+#[test]
+fn a_remote_gets_a_name_and_a_url_at_once_or_neither() {
+    let fixture = cloned();
+    let (origin, upstream) = (remote("origin"), remote("upstream"));
+    let rename = || {
+        let url = b"/new".as_bstr();
+        rename_remote(&open(&fixture), &origin, &upstream, Some(url))
+    };
+    fixture.git(["config", "--add", "remote.origin.url", "/mirror"]);
+    let before = described(&fixture);
+    let outcome = rename();
+    assert!(
+        matches!(&outcome, Err(ChangeError::SeveralUrls(name)) if *name == origin),
+        "{outcome:?}",
+    );
+    assert_eq!(described(&fixture), before);
+    fixture.git(["config", "--unset", "remote.origin.url", "/mirror"]);
+    rename().unwrap();
+    assert_eq!(fixture.git(["remote"]), "upstream");
+    assert_eq!(fixture.git(["remote", "get-url", "upstream"]), "/new");
 }

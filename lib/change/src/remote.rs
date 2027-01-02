@@ -65,44 +65,67 @@ pub fn set_remote_url(
     remote: &RemoteName,
     url: &BStr,
 ) -> ChangeResult<()> {
-    let url = check_url(url)?;
     let mut config = lock_local(&repository.local())?;
-    refuse_missing(&config, remote)?;
-    let section = Section::of_remote(remote);
-    if section.count(&config, "url") > 1 {
-        return Err(ChangeError::SeveralUrls(remote.clone()));
-    }
-    section.set(&mut config, "url", url)?;
+    replace_url(&mut config, remote, url)?;
     config.commit()?;
     Ok(())
 }
 
+fn replace_url(config: &mut File, remote: &RemoteName, url: &BStr) -> ChangeResult<()> {
+    let url = check_url(url)?;
+    refuse_missing(config, remote)?;
+    let section = Section::of_remote(remote);
+    if section.count(config, "url") > 1 {
+        return Err(ChangeError::SeveralUrls(remote.clone()));
+    }
+    section.set(config, "url", url)
+}
+
 /// Rename a remote along with its branches as they are known here, and with every
-/// setting that names it.
+/// setting that names it. A URL replaces its own one as [`set_remote_url`] does, and
+/// if that fails, the remote keeps its name.
 pub fn rename_remote(
     repository: &Repository,
     from: &RemoteName,
     to: &RemoteName,
+    url: Option<&BStr>,
 ) -> ChangeResult<()> {
     let local = repository.local();
     let mut config = lock_local(&local)?;
     refuse_missing(&config, from)?;
     refuse_taken(&local, &config, to)?;
+    if let Some(url) = url {
+        replace_url(&mut config, from, url)?;
+    }
     Section::of_remote(from).rename(&mut config, to.as_bstr())?;
     redirect_fetches(&mut config, from, to)?;
     replace_remote(&mut config, from, to)?;
+    rename_refs(
+        &local,
+        &renamed_refs(&local, from, to)?,
+        &reflog::author(repository)?,
+        "remote",
+    )?;
+    config.commit()?;
+    Ok(())
+}
+
+/// The new names of the branches of a remote as they are known here.
+fn renamed_refs(
+    local: &gix::Repository,
+    from: &RemoteName,
+    to: &RemoteName,
+) -> ChangeResult<BTreeMap<RefName, RefName>> {
     let (old, new) = (tracking_prefix(from), tracking_prefix(to));
     let mut names = BTreeMap::new();
-    for name in tracking_refs(&local, from)? {
+    for name in tracking_refs(local, from)? {
         let Some(branch) = name.as_bstr().strip_prefix(old.as_slice()) else {
             continue;
         };
         let renamed = RefName::new([new.as_slice(), branch].concat())?;
         names.insert(name, renamed);
     }
-    rename_refs(&local, &names, &reflog::author(repository)?, "remote")?;
-    config.commit()?;
-    Ok(())
+    Ok(names)
 }
 
 /// Let the fetch refspecs of the remote that is now `to` write to its new branches.
