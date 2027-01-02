@@ -360,3 +360,20 @@ fn a_subject_is_behind_the_lanes() {
     let second = stage.find("Extend the first file").left();
     assert!(second > first + 8.0, "{first} {second}");
 }
+
+#[test]
+fn the_open_bar_says_that_the_filter_is_at_work() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    stage.key(Modifiers::COMMAND | Modifiers::SHIFT, Key::F);
+    stage.click_right_of("Paths");
+    let place = stage.find("All commits");
+    let jobs = stage.hold_jobs();
+    stage.write("src");
+    stage.wait_for("Filtering, 0 commits examined");
+    stage.picture("filtering");
+    assert_eq!(stage.find("All commits"), place);
+    drop(jobs);
+    stage.wait_until("the filter to end", |stage| !stage.shows("Filtering"));
+    assert_eq!(stage.find("All commits"), place);
+}

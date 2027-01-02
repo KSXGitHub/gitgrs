@@ -388,7 +388,9 @@ impl HistoryView {
             let (bar, rest) = rect.split_top_bottom_at_y(rect.top() + filter::HEIGHT);
             ui.painter().rect_filled(bar, 0.0, env.theme.surface.pane);
             let margin = vec2(12.0, 6.0);
-            self.filter.show(&mut inside(ui, bar.shrink2(margin)), env);
+            let progress = self.filter_progress();
+            let mut bar = inside(ui, bar.shrink2(margin));
+            self.filter.show(&mut bar, progress, env);
             rect = rest;
         } else if self.filter.is_active() {
             let (bar, rest) = rect.split_top_bottom_at_y(rect.top() + REMINDER_HEIGHT);
@@ -401,17 +403,20 @@ impl HistoryView {
         rect
     }
 
+    /// What there is to say while a filter is looking for commits.
+    fn filter_progress(&self) -> Option<String> {
+        let is_filtering = self.filter.is_active() && self.loader.is_loading();
+        is_filtering.then(|| format!("Filtering, {} commits examined", self.loader.examined()))
+    }
+
     /// Say that the list does not hold every commit.
     fn show_reminder(&mut self, ui: &mut Ui, rect: Rect, env: &Env<'_>) {
         ui.painter()
             .rect_filled(rect, 0.0, env.theme.surface.selected);
         let mut ui = inside(ui, rect.shrink2(vec2(12.0, 4.0)));
         ui.horizontal(|ui| {
-            let text = if self.loader.is_loading() {
-                format!("Filtering, {} commits examined", self.loader.examined())
-            } else {
-                "A filter leaves out some commits".to_owned()
-            };
+            let text = self.filter_progress();
+            let text = text.unwrap_or_else(|| "A filter leaves out some commits".to_owned());
             ui.label(RichText::new(text).color(env.theme.ink.text));
             self.filter.is_open |= ui.button("Change").clicked();
             if ui.button("Clear").clicked() {
