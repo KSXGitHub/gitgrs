@@ -180,6 +180,8 @@ fn join_directories(repository: &mut Repository, work_dir: &Path) -> RemoteResul
     let work_dir = relative_path(&git_dir, work_dir);
     let settings = [
         setting("bare", "false".into()),
+        // The repository was made as a bare one, which keeps no logs.
+        setting("logAllRefUpdates", "true".into()),
         setting("worktree", path_bytes(&work_dir).into()),
     ];
     config::write(repository, settings)

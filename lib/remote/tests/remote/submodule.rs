@@ -204,3 +204,20 @@ fn a_submodule_cannot_leave_the_directory_of_the_modules() {
     assert!(!ours.join("outside").exists());
     assert!(!ours.join(".git/outside").exists());
 }
+
+/// Without a log, a commit that a reset takes off a branch cannot be found again.
+#[test]
+fn a_submodule_keeps_logs_of_its_refs() {
+    let family = Family::new();
+    let (_parent, destination, report) = clone_of(&family.daemon.url("group/top"));
+    report.expect("clone");
+    for name in ["libs/outer", "libs/outer/inner"] {
+        let submodule = destination.join(name);
+        let ask = |arguments: &[&str]| family.repositories.git_in(&submodule, arguments);
+        assert_eq!(ask(&["config", "core.logAllRefUpdates"]), "true", "{name}");
+        assert_eq!(
+            ask(&["reflog", "-1", "--format=%H"]),
+            ask(&["rev-parse", "HEAD"]),
+        );
+    }
+}
