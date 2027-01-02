@@ -220,12 +220,19 @@ fn trim_slashes(path: &BStr) -> &[u8] {
 }
 
 /// The name of the directory that a clone of `url` goes into, as `git clone`
-/// picks it. Nothing if the URL has no name to take.
+/// picks it: after the last part of the path, or after the host if there is no path. Nothing if
+/// the URL has no name to take.
 #[must_use]
 pub fn target_directory_name(url: &str, bare: bool) -> Option<String> {
-    let url = trim_end(url);
-    let url = url.strip_suffix(".git").map(trim_end).unwrap_or(url);
-    let name = url.rsplit(['/', ':']).next().map(str::trim)?;
+    let place = url.split_once("://").map(|(_, rest)| rest).unwrap_or(url);
+    let place = trim_end(place);
+    let place = place.strip_suffix(".git").map(trim_end).unwrap_or(place);
+    let host = place.split('/').next()?;
+    let user = host.rsplit_once('@').map(|(user, _)| user);
+    let place = user
+        .and_then(|user| place.strip_prefix(user)?.strip_prefix('@'))
+        .unwrap_or(place);
+    let name = without_port(place).rsplit(['/', ':']).next()?.trim();
     if matches!(name, "" | "." | "..") {
         return None;
     }
@@ -234,6 +241,17 @@ pub fn target_directory_name(url: &str, bare: bool) -> Option<String> {
     } else {
         name.to_owned()
     })
+}
+
+fn without_port(place: &str) -> &str {
+    match place.rsplit_once(':') {
+        Some((host, port))
+            if !host.contains('/') && port.bytes().all(|byte| byte.is_ascii_digit()) =>
+        {
+            host
+        }
+        _ => place,
+    }
 }
 
 fn trim_end(url: &str) -> &str {
