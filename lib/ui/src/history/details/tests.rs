@@ -2,7 +2,10 @@ use crate::{env::WindowCommand, testing::Stage};
 use egui::{Key, Modifiers, lerp, pos2, vec2};
 use gitgrs_fixture::Fixture;
 use pretty_assertions::assert_eq;
-use std::time::{Duration, Instant};
+use std::{
+    fs,
+    time::{Duration, Instant},
+};
 use text_block_macros::text_block_fnl;
 
 const BEFORE: &str = text_block_fnl! {
@@ -257,4 +260,58 @@ fn the_oldest_commit_of_a_shallow_clone_adds_every_file_until_there_are_older_on
     stage.wait_until("the changes", |stage| !stage.shows("old.txt"));
     stage.wait_for("new.txt");
     stage.wait_for("Begin");
+}
+
+/// A merge of the branch `side`, and a newer commit, which is the one that is shown first.
+fn merged() -> Fixture {
+    let fixture = Fixture::new();
+    fixture.commit_file("base", "1\n", "Begin");
+    fixture.git(["switch", "--quiet", "--create", "side"]);
+    fixture.commit_file("from-side", "1\n", "On side");
+    fixture.git(["switch", "--quiet", "main"]);
+    fixture.commit_file("from-main", "1\n", "On main");
+    fixture.git(["merge", "--quiet", "--no-ff", "-m", "Join", "side"]);
+    fixture.git(["branch", "--quiet", "-D", "side"]);
+    fixture.commit_file("last.txt", "1\n", "The newest\n\nIts reason.");
+    fixture
+}
+
+/// Lose an object, as on a damaged disk.
+fn lose(fixture: &Fixture, revision: &str) {
+    let id = fixture.git(["rev-parse", revision]);
+    let (directory, file) = id.split_at_checked(2).expect("an identifier");
+    let object = fixture.join(format!(".git/objects/{directory}/{file}"));
+    fs::remove_file(object).expect("remove the object");
+}
+
+#[test]
+fn a_parent_that_cannot_be_read_costs_its_subject_only() {
+    let fixture = merged();
+    let missing = fixture.git(["rev-parse", "HEAD~^2"]);
+    let missing: String = missing.chars().take(6).collect();
+    let mut stage = Stage::open(&fixture);
+    stage.wait_for("Its reason.");
+    lose(&fixture, "HEAD~^2");
+    stage.click("Join");
+    stage.wait_for("Parents");
+    stage.wait_for("from-side");
+    stage.picture("lost-parent");
+    assert!(stage.shows(": On main") && !stage.shows("Its reason."));
+    assert!(!stage.shows("could not be read"));
+    stage.click(&format!("{missing} (cannot be read)"));
+    stage.wait_for("The changes of the commit could not be read");
+    assert!(stage.shows("Parents") && !stage.shows("from-side"));
+}
+
+#[test]
+fn nothing_is_shown_about_a_commit_that_cannot_be_read() {
+    let fixture = merged();
+    let mut stage = Stage::open(&fixture);
+    stage.wait_for("Its reason.");
+    lose(&fixture, "HEAD~");
+    stage.click("Join");
+    stage.wait_for("The commit could not be read");
+    assert!(!stage.shows("Its reason.") && !stage.shows("last.txt"));
+    stage.click("The newest");
+    stage.wait_for("Its reason.");
 }

@@ -46,15 +46,21 @@ struct Wanted {
 struct Shown {
     wanted: Wanted,
     commit: Commit,
-    /// The parents of a merge with their subjects.
-    parents: Vec<(CommitId, String)>,
+    parents: Vec<Parent>,
     diff: DiffView,
+}
+
+/// A parent of a merge.
+struct Parent {
+    id: CommitId,
+    /// None if the parent cannot be read.
+    subject: Option<String>,
 }
 
 enum Detail {
     Commit {
         commit: Box<Commit>,
-        parents: Vec<(CommitId, String)>,
+        parents: Vec<Parent>,
     },
     Files(Vec<FileChange>),
 }
@@ -68,9 +74,10 @@ fn read(
     let commit = repository.commit(wanted.commit)?;
     let mut parents = Vec::new();
     if commit.parents.len() > 1 {
-        for parent in &commit.parents {
-            parents.push((*parent, repository.commit(*parent)?.message.subject));
-        }
+        parents.extend(commit.parents.iter().map(|parent| Parent {
+            id: *parent,
+            subject: subject_of(repository, *parent),
+        }));
     }
     let (tree, parent) = (commit.tree, commit.parents.get(wanted.parent).copied());
     let commit = Box::new(commit);
@@ -81,6 +88,11 @@ fn read(
     };
     emit(Detail::Files(repository.tree_changes(old, tree, cancel)?));
     Ok(())
+}
+
+fn subject_of(repository: &Repository, commit: CommitId) -> Option<String> {
+    let commit = repository.commit(commit).ok()?;
+    Some(commit.message.subject)
 }
 
 impl Details {
@@ -139,9 +151,21 @@ impl Details {
         }
         if let Some(end) = job.poll_end() {
             self.job = None;
-            if let Err(JobFailure::Failed(error)) = end {
-                env.report(Notice::error("The commit could not be read", &error));
+            if let Err(failure) = end {
+                self.explain(&failure, wanted, env);
             }
+        }
+    }
+
+    /// Say what could not be read, and leave nothing that is about another commit.
+    fn explain(&mut self, failure: &JobFailure<GitError>, wanted: Wanted, env: &mut Env<'_>) {
+        self.shown.take_if(|shown| shown.wanted != wanted);
+        let title = match self.shown {
+            Some(_) => "The changes of the commit could not be read",
+            None => "The commit could not be read",
+        };
+        if let JobFailure::Failed(error) = failure {
+            env.report(Notice::error(title, error));
         }
     }
 
@@ -276,9 +300,12 @@ impl Shown {
         if !self.parents.is_empty() {
             ui.label("Parents");
         }
-        for (index, (parent, subject)) in self.parents.iter().enumerate() {
-            let id: String = parent.to_string().chars().take(6).collect();
-            let text = format!("{id}: {subject}");
+        for (index, parent) in self.parents.iter().enumerate() {
+            let id: String = parent.id.to_string().chars().take(6).collect();
+            let text = match &parent.subject {
+                Some(subject) => format!("{id}: {subject}"),
+                None => format!("{id} (cannot be read)"),
+            };
             let is_on = index == self.wanted.parent;
             if ui.radio(is_on, text).clicked() && !is_on {
                 chosen = Some(index);
