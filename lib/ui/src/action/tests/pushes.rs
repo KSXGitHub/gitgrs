@@ -370,6 +370,21 @@ fn an_upstream_goes_before_the_main_remote() {
 }
 
 #[test]
+fn a_tag_goes_to_the_main_remote() {
+    let (fixture, remote) = with_remote();
+    fixture.git(["remote", "add", "another", "/nowhere"]);
+    fixture.git(["config", "gitg.main-remote", "origin"]);
+    fixture.git(["tag", "v1", "feature"]);
+    let mut stage = opened(&fixture);
+    expand(&mut stage, "Tags");
+    stage.wait_for("v1");
+    pushing(&mut stage, "v1");
+    stage.key(Modifiers::NONE, Key::Enter);
+    stage.wait_for("Pushed to");
+    assert_eq!(remote.git(["tag", "--list"]), "v1");
+}
+
+#[test]
 fn a_main_remote_that_is_gone_is_not_chosen() {
     let (fixture, _remote) = with_remote();
     fixture.git(["remote", "add", "another", "/nowhere"]);
