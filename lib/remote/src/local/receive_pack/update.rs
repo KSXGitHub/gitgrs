@@ -1,5 +1,5 @@
 use super::Received;
-use crate::push::Command;
+use crate::{RemoteResult, push::Command, ref_names::Obstacle};
 use gix::{
     Repository,
     refs::{
@@ -13,8 +13,8 @@ use gix::{
 /// moved are not refused.
 pub(super) fn apply(repository: &Repository, commands: &mut [Received]) {
     let accepted = commands.iter().filter(|received| !received.is_refused());
-    let edits = accepted.map(|received| edit(&received.command));
-    let Err(error) = repository.edit_references(edits.collect::<Vec<_>>()) else {
+    let accepted = accepted.map(|received| &received.command);
+    let Err(error) = write(repository, &accepted.collect::<Vec<_>>()) else {
         return;
     };
     let reason = format!("failed to update ref: {error}");
@@ -23,6 +23,20 @@ pub(super) fn apply(repository: &Repository, commands: &mut [Received]) {
             received.refusal.get_or_insert_with(|| reason.clone());
         }
     }
+}
+
+fn write(repository: &Repository, commands: &[&Command]) -> RemoteResult<()> {
+    let created = commands
+        .iter()
+        .filter(|command| command.old.is_none())
+        .filter(|command| command.new.is_some())
+        .map(|command| &command.name);
+    if let Some(obstacle) = Obstacle::find(repository, created)? {
+        return Err(obstacle.into());
+    }
+    let edits = commands.iter().map(|command| edit(command));
+    repository.edit_references(edits.collect::<Vec<_>>())?;
+    Ok(())
 }
 
 fn is_done(repository: &Repository, command: &Command) -> bool {

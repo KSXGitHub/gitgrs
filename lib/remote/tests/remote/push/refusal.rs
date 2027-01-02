@@ -235,3 +235,58 @@ fn a_damaged_repository_names_the_object_that_it_lacks() {
     assert!(error.contains(&expected), "{error}");
     assert_eq!(refs(&follower), "");
 }
+
+/// `topic` of the remote is in the file of the packed refs, where it is no obstacle to the
+/// file system.
+fn with_packed_topic() -> Pair {
+    let pair = Pair::published();
+    pair.remote.git(["branch", "topic", "main"]);
+    pair.remote.git(["pack-refs", "--all"]);
+    pair
+}
+
+#[test]
+fn a_branch_below_one_that_is_packed_is_refused() {
+    let below = "refs/heads/topic/one";
+    for options in [PushOptions::default(), atomic()] {
+        let pair = with_packed_topic();
+        assert!(is_refused_by_git(&pair, "main:refs/heads/topic/one"));
+        let report = pair.push_with(&[spec(MAIN, below)], &options);
+        let reason = format!("failed to update ref: {below} cannot exist next to {TOPIC}");
+        assert_eq!(statuses(&report), [refused(&reason)]);
+        assert_eq!(
+            refs(&pair.remote).lines().count(),
+            2,
+            "nothing was written: {}",
+            refs(&pair.remote),
+        );
+    }
+}
+
+#[test]
+fn a_branch_can_take_the_place_of_one_that_is_deleted_before() {
+    let pair = with_packed_topic();
+    let specs = [deletion(TOPIC), spec(MAIN, "refs/heads/topic/one")];
+    let report = pair.push(&specs);
+    assert_eq!(
+        statuses(&report),
+        [PushStatus::Updated, PushStatus::Updated],
+    );
+    assert_eq!(pair.remote_tip("topic/one"), pair.local_tip("main"));
+}
+
+/// The push has succeeded, and the next fetch with pruning makes room for the ref.
+#[test]
+fn a_remote_tracking_branch_is_left_out_if_another_one_is_in_its_place() {
+    let pair = with_packed_topic();
+    pair.local.git(["fetch", "--quiet"]);
+    pair.local.git(["pack-refs", "--all"]);
+    pair.remote.git(["branch", "--quiet", "-D", "topic"]);
+    let report = pair.push(&[spec(MAIN, "refs/heads/topic/one")]);
+    assert_eq!(statuses(&report), [PushStatus::Updated]);
+    assert_eq!(
+        report.messages,
+        "error: cannot move refs/remotes/origin/topic/one: refs/remotes/origin/topic/one cannot \
+         exist next to refs/remotes/origin/topic\n",
+    );
+}

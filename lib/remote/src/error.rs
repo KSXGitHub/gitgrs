@@ -1,5 +1,6 @@
+use crate::ref_names::Obstacle;
 use derive_more::{Display, Error};
-use gitgrs_git::{GitError, RemoteName};
+use gitgrs_git::{GitError, RefName, RemoteName};
 use std::{io, path::PathBuf};
 
 /// Why talking to another repository failed.
@@ -151,6 +152,11 @@ pub enum RemoteError {
     ForbiddenSubmodulePath {
         path: PathBuf,
     },
+    #[display("{wanted} cannot exist next to {existing}")]
+    RefInTheWay {
+        wanted: RefName,
+        existing: RefName,
+    },
     Repository(#[error(source)] GitError),
 }
 
@@ -162,6 +168,12 @@ impl From<GitError> for RemoteError {
             GitError::Cancelled => Self::Cancelled,
             error => Self::Repository(error),
         }
+    }
+}
+
+impl From<Obstacle> for RemoteError {
+    fn from(Obstacle { wanted, existing }: Obstacle) -> Self {
+        Self::RefInTheWay { wanted, existing }
     }
 }
 

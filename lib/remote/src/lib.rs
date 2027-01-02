@@ -39,6 +39,7 @@ mod objects;
 mod pack;
 mod packet;
 mod push;
+mod ref_names;
 mod session;
 mod socket;
 mod ssh;

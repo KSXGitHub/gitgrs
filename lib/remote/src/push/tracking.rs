@@ -1,6 +1,7 @@
 use super::{PushStatus, PushedRef};
-use crate::{RemoteError, RemoteResult};
+use crate::{RemoteError, RemoteResult, ref_names::Obstacle};
 use derive_more::Display;
+use gitgrs_git::RefName;
 use gix::{
     Remote, Repository,
     bstr::{BStr, BString, ByteSlice},
@@ -58,13 +59,21 @@ fn set(repository: &Repository, name: &BStr, pushed: &PushedRef) -> RemoteResult
     let current = repository
         .try_find_reference(name)?
         .and_then(|reference| reference.try_id().map(gix::Id::detach));
-    if current != pushed.new {
-        repository.edit_reference(RefEdit {
-            change: change(pushed),
-            name: FullName::try_from(name).map_err(gix::Error::from_error)?,
-            deref: false,
-        })?;
+    if current == pushed.new {
+        return Ok(());
     }
+    let name = FullName::try_from(name).map_err(gix::Error::from_error)?;
+    if current.is_none() {
+        let wanted = RefName::from(name.as_ref());
+        if let Some(obstacle) = Obstacle::find(repository, [&wanted].into_iter())? {
+            return Err(obstacle.into());
+        }
+    }
+    repository.edit_reference(RefEdit {
+        change: change(pushed),
+        name,
+        deref: false,
+    })?;
     Ok(())
 }
 
