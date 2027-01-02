@@ -413,10 +413,28 @@ fn an_item_that_cannot_be_chosen_says_why() {
     for (item, reason) in [
         ("Check out", "This branch is checked out already"),
         ("Delete…", "Check out another one first"),
-        ("Push “main”…", "This repository has no remote yet"),
+        (
+            "Push “main”…",
+            "Right-click “Remotes” in the sidebar to add one",
+        ),
     ] {
         stage.wait_for(item);
         stage.hover(item);
         stage.wait_for(reason);
     }
+    stage.settled_picture("no-remote");
+}
+
+#[test]
+fn a_commit_cannot_be_pushed_without_a_remote_either() {
+    let fixture = fixture();
+    let id = fixture.git(["rev-parse", "main~1"]);
+    let mut stage = opened(&fixture);
+    stage.secondary_click("Add the first file");
+    let item = format!("Push “{}”…", id.get(..10).expect("it is longer"));
+    stage.wait_for(&item);
+    stage.hover(&item);
+    stage.wait_for("Right-click “Remotes” in the sidebar to add one");
+    stage.click(&item);
+    assert!(!stage.shows("Push reference"));
 }

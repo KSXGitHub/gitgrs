@@ -176,7 +176,7 @@ impl Menu<'_> {
         ui.separator();
         let sha = id.to_string();
         let label = format!("Push “{}”…", sha.get(..10).unwrap_or_default());
-        self.item(ui, &label, self.no_remote(), || {
+        self.item(ui, &label, self.nowhere_to_push(), || {
             Action::Push(PushSource::Object(id.into()))
         });
         self.item(ui, "Copy SHA", None, || Action::CopyName(sha));
@@ -220,10 +220,17 @@ impl Menu<'_> {
         }
     }
 
-    /// Why nothing can be pushed.
+    /// Why nothing can be fetched.
     fn no_remote(&self) -> Option<&'static str> {
         let has_none = self.opened.snapshot.remotes.is_empty();
         has_none.then_some("This repository has no remote yet")
+    }
+
+    /// Why nothing can be pushed, and what to do about it.
+    fn nowhere_to_push(&self) -> Option<&'static str> {
+        self.no_remote().and(Some(
+            "This repository has no remote yet.\nRight-click “Remotes” in the sidebar to add one.",
+        ))
     }
 
     /// An item that is either on or off.
@@ -320,7 +327,7 @@ impl Menu<'_> {
         }
         if name.kind() != RefKind::RemoteBranch {
             let label = format!("Push “{}”…", shortened(&name.short().to_string()));
-            self.item(ui, &label, self.no_remote(), || {
+            self.item(ui, &label, self.nowhere_to_push(), || {
                 Action::Push(PushSource::Ref(name.clone()))
             });
         }
