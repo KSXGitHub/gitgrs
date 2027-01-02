@@ -1,3 +1,4 @@
+mod local;
 mod obstacles;
 mod record;
 mod tags;
