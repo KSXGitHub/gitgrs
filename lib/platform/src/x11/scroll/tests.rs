@@ -1,4 +1,5 @@
-use super::{Direction, ScrollAxis, ScrollDelta, SmoothScroll, step_of_button};
+use super::{Direction, ScrollAxis, SmoothScroll, step_of_button};
+use crate::window_system::ScrollDelta;
 use egui::vec2;
 use pretty_assertions::assert_eq;
 

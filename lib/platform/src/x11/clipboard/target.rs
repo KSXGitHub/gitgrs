@@ -1,4 +1,4 @@
-use crate::display::Atoms;
+use crate::x11::display::Atoms;
 use std::sync::Arc;
 use x11rb::protocol::xproto::{Atom, AtomEnum};
 

@@ -1,9 +1,14 @@
-use super::{scroll_axes, valuators};
-use crate::scroll::{Direction, ScrollAxis};
+use super::{key_state, scroll_axes, valuators};
+use crate::x11::scroll::{Direction, ScrollAxis};
+use egui::Modifiers;
+use kbvm::{GroupIndex, Keycode, ModifierMask};
 use pretty_assertions::assert_eq;
-use x11rb::protocol::xinput::{
-    DeviceClass, DeviceClassData, DeviceClassDataScroll, DeviceClassDataValuator, Fp3232,
-    MotionEvent, ScrollFlags, ScrollType, ValuatorMode,
+use x11rb::protocol::{
+    xinput::{
+        DeviceClass, DeviceClassData, DeviceClassDataScroll, DeviceClassDataValuator, Fp3232,
+        MotionEvent, ScrollFlags, ScrollType, ValuatorMode,
+    },
+    xproto::KeyButMask,
 };
 
 const HALF: u32 = 1 << 31;
@@ -73,4 +78,20 @@ fn values_belong_to_the_bits_of_the_mask_in_order() {
     };
     let values: Vec<_> = valuators(&motion).collect();
     assert_eq!(values, [(1, 1.0), (3, 2.0), (32, 3.5)]);
+}
+
+#[test]
+fn the_state_of_a_key_holds_its_modifiers_and_its_layout() {
+    let third_layout = 2 << 13;
+    let shift = u16::from(KeyButMask::SHIFT);
+    let state = key_state(38, (shift | third_layout).into());
+    assert_eq!(state.keycode, Keycode::from_x11(38));
+    assert_eq!(state.modifiers, ModifierMask::SHIFT);
+    assert_eq!(state.group, GroupIndex(2));
+}
+
+#[test]
+fn the_buttons_of_the_mouse_are_no_modifiers() {
+    let state = key_state(38, KeyButMask::BUTTON1 | KeyButMask::SHIFT);
+    assert_eq!(state.modifiers(), Modifiers::SHIFT);
 }

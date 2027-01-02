@@ -1,11 +1,16 @@
 //! The keyboard and the pointer as the server describes them.
 
 use crate::{
-    display::{Display, unless_lost},
+    keyboard::KeyState,
     panics::caught,
-    scroll::{Direction, ScrollAxis, SmoothScroll},
+    x11::{
+        display::{Display, unless_lost},
+        scroll::{Direction, ScrollAxis, SmoothScroll},
+    },
 };
-use kbvm::{builder::Builder, lookup::LookupTable, xkb::x11::KbvmX11Ext};
+use kbvm::{
+    GroupIndex, Keycode, ModifierMask, builder::Builder, lookup::LookupTable, xkb::x11::KbvmX11Ext,
+};
 use x11rb::{
     connection::RequestConnection,
     errors::ConnectionError,
@@ -18,7 +23,7 @@ use x11rb::{
             self, BoolCtrl, ConnectionExt as _, EventType, MapPart, PerClientFlag, SelectEventsAux,
             SelectEventsAuxNewKeyboardNotify, SelectEventsAuxStateNotify, StatePart,
         },
-        xproto::Window,
+        xproto::{KeyButMask, Window},
     },
 };
 
@@ -68,6 +73,17 @@ pub(crate) fn keyboard_layouts(display: &Display) -> LookupTable {
     .and_then(Result::ok)
     .map_or_else(Builder::default, |keymap| keymap.to_builder())
     .build_lookup_table()
+}
+
+/// Read a core event, whose state holds the modifiers in its low byte and, since the XKB
+/// extension is in use, the layout in bits 13 and 14.
+pub(super) fn key_state(detail: u8, state: KeyButMask) -> KeyState {
+    let state = u32::from(u16::from(state));
+    KeyState {
+        keycode: Keycode::from_x11(detail.into()),
+        modifiers: ModifierMask(state & 0xff),
+        group: GroupIndex((state >> 13) & 3),
+    }
 }
 
 /// Ask for the motions of the pointer with their scrolling. Without the extension,

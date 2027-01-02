@@ -60,7 +60,8 @@ pub enum PortalError {
 pub struct Portal {
     /// Where the session bus is. `None` outside a session.
     bus: Option<String>,
-    /// The window that a question to the user belongs to, as the portal names it.
+    /// The window that a question to the user belongs to, as `WindowSystem::portal_name`
+    /// has it.
     parent: String,
 }
 
@@ -74,8 +75,8 @@ impl Portal {
     }
 
     #[must_use]
-    pub(crate) fn for_window(mut self, window: u32) -> Self {
-        self.parent = format!("x11:{window:x}");
+    pub(crate) fn for_window(mut self, window: String) -> Self {
+        self.parent = window;
         self
     }
 

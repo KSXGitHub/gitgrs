@@ -37,17 +37,17 @@ impl EventLoop<'_> {
     }
 
     pub(super) fn size_in_points(&self) -> Vec2 {
-        point_size(self.surface.size(), self.pixels_per_point())
+        point_size(self.system.size(), self.pixels_per_point())
     }
 
     pub(super) fn draw(&mut self, app: &mut dyn App) -> Result<(), PlatformError> {
         self.painter.pacer.frame_starts(Instant::now());
-        self.painter.rasterizer.resize(self.surface.size());
+        self.painter.rasterizer.resize(self.system.size());
         let mut window = Window::new(self.window_state());
         let input = self.raw_input();
         let panic = match self.paint(app, &mut window, input) {
             Ok(outcome) => {
-                self.painter.presenter.mark_stale(outcome.damage);
+                self.system.mark_stale(outcome.damage);
                 self.carry_out(outcome.platform)?;
                 outcome.panic
             }
@@ -56,8 +56,8 @@ impl EventLoop<'_> {
         self.report_panic(app, panic.as_deref());
         self.input.set_scale(self.pixels_per_point());
         let canvas = self.painter.rasterizer.canvas();
-        self.painter.presenter.present(canvas)?;
-        self.surface.acknowledge_resize()?;
+        self.system.present(canvas)?;
+        self.system.acknowledge_resize()?;
         for request in window.take_requests() {
             self.fulfil(request)?;
         }
@@ -130,27 +130,28 @@ impl EventLoop<'_> {
     }
 
     fn window_state(&self) -> WindowState {
-        let appearance = &self.painter.appearance;
+        let appearance = self.system.appearance(&self.painter.portal);
         WindowState {
             size: self.size_in_points(),
             scale: self.pixels_per_point(),
-            is_maximized: self.surface.is_maximized(),
+            is_maximized: self.system.is_maximized(),
             is_focused: self.status.is_focused,
-            has_window_menu: self.surface.has_window_menu(),
+            has_window_menu: self.system.has_window_menu(),
             theme: appearance.theme,
             reduces_motion: appearance.reduces_motion,
-            interface_font: appearance.interface_font.clone(),
-            monospace_font: appearance.monospace_font.clone(),
+            interface_font: appearance.interface_font,
+            monospace_font: appearance.monospace_font,
         }
     }
 
     fn raw_input(&mut self) -> RawInput {
         let screen = Rect::from_min_size(Pos2::ZERO, self.size_in_points());
+        let theme = self.system.appearance(&self.painter.portal).theme;
         let viewport = ViewportInfo {
             native_pixels_per_point: Some(self.painter.scale.factor()),
             inner_rect: Some(screen),
-            minimized: Some(self.surface.is_hidden()),
-            maximized: Some(self.surface.is_maximized()),
+            minimized: Some(self.system.is_hidden()),
+            maximized: Some(self.system.is_maximized()),
             focused: Some(self.status.is_focused),
             ..ViewportInfo::default()
         };
@@ -161,7 +162,7 @@ impl EventLoop<'_> {
             time: Some(self.status.opened.elapsed().as_secs_f64()),
             events: self.input.take_events(),
             focused: self.status.is_focused,
-            system_theme: match self.painter.appearance.theme {
+            system_theme: match theme {
                 ThemePreference::Dark => Some(Theme::Dark),
                 ThemePreference::Light => Some(Theme::Light),
                 ThemePreference::Unknown => None,
@@ -174,33 +175,32 @@ impl EventLoop<'_> {
         for command in output.commands {
             match command {
                 OutputCommand::CopyText(text) => {
-                    self.clipboard.offer(Selection::Clipboard, text)?;
+                    self.system.offer(Selection::Clipboard, text)?;
                 }
                 OutputCommand::TextSelectionSettled(text) => {
-                    self.clipboard.offer(Selection::Primary, text)?;
+                    self.system.offer(Selection::Primary, text)?;
                 }
                 OutputCommand::OpenUrl(link) => self.open_link(link.url),
                 // No form of an image is offered to other programs.
                 OutputCommand::CopyImage(_) => {}
             }
         }
-        self.painter
-            .cursors
-            .show(self.display, self.surface.window(), output.cursor_icon)?;
+        self.system.show_cursor(output.cursor_icon)?;
         if output
             .ime
             .is_some_and(|ime| ime.should_interrupt_composition)
         {
-            self.ime.interrupt();
+            self.system.interrupt_composition();
         }
-        let text_cursor = output.ime.map(|ime| ime.cursor_rect.left_bottom());
-        self.ime.set_cursor(text_cursor, self.pixels_per_point());
+        let text_cursor = output.ime.map(|ime| ime.cursor_rect);
+        let scale = self.pixels_per_point();
+        self.system.set_text_cursor(text_cursor, scale);
         Ok(())
     }
 
     /// Open a link without waiting for the desktop, which takes as long as it likes.
     fn open_link(&self, uri: String) {
-        let portal = Portal::new(&self.options.environment).for_window(self.surface.window());
+        let portal = Portal::new(&self.options.environment).for_window(self.system.portal_name());
         let handle = self.handle.clone();
         // Without the thread, nothing opens, and there is nobody to say why.
         let _ = thread::Builder::new()
@@ -215,23 +215,23 @@ impl EventLoop<'_> {
 
     fn fulfil(&mut self, request: WindowRequest) -> Result<(), PlatformError> {
         match request {
-            WindowRequest::SetTitle(title) => self.surface.set_title(&title)?,
+            WindowRequest::SetTitle(title) => self.system.set_title(&title)?,
             WindowRequest::SetPrimarySelection(text) => {
-                self.clipboard.offer(Selection::Primary, text)?;
+                self.system.offer(Selection::Primary, text)?;
             }
-            WindowRequest::Minimize => self.surface.minimize()?,
-            WindowRequest::ToggleMaximize => self.surface.toggle_maximize()?,
+            WindowRequest::Minimize => self.system.minimize()?,
+            WindowRequest::ToggleMaximize => self.system.toggle_maximize()?,
             WindowRequest::BeginMove => {
-                let is_taken = self.surface.begin_move()?;
+                let is_taken = self.system.begin_move()?;
                 self.pointer_handed_over(is_taken);
             }
             WindowRequest::BeginResize(edge) => {
-                let is_taken = self.surface.begin_resize(edge)?;
+                let is_taken = self.system.begin_resize(edge)?;
                 self.pointer_handed_over(is_taken);
             }
             WindowRequest::ShowWindowMenu(position) => {
                 let scale = self.pixels_per_point();
-                let is_taken = self.surface.show_window_menu(position, scale)?;
+                let is_taken = self.system.show_window_menu(position, scale)?;
                 self.pointer_handed_over(is_taken);
             }
             WindowRequest::Close => self.status.is_closing = true,

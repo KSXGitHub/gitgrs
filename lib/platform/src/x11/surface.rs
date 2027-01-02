@@ -1,12 +1,12 @@
 //! The X window and its conversation with the window manager.
 
 use crate::{
-    display::{Display, unless_lost},
     error::PlatformError,
     options::WindowOptions,
     scale::Scale,
     units::{LONGEST_SIDE, pixel_position, pixel_size},
     window::ResizeEdge,
+    x11::display::{Display, unless_lost},
 };
 use egui::{Pos2, Vec2};
 use gitgrs_raster::PixelSize;

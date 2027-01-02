@@ -1,3 +1,4 @@
+use crate::window_system::ScrollDelta;
 use egui::{Vec2, vec2};
 
 #[cfg(test)]
@@ -22,14 +23,6 @@ pub(crate) struct ScrollAxis {
     pub(crate) increment: f64,
     /// `None` until the value is known.
     pub(crate) value: Option<f64>,
-}
-
-/// How far the content moves. Positive is down and right, as egui has it.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum ScrollDelta {
-    /// Whole steps of a wheel.
-    Steps(Vec2),
-    Points(Vec2),
 }
 
 /// Turns the values of a pointer into how far it scrolled.

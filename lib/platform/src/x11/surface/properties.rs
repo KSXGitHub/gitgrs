@@ -1,7 +1,7 @@
 use crate::{
-    display::Display,
     error::PlatformError,
     options::{Decorations, WindowOptions},
+    x11::display::Display,
 };
 use egui::ColorImage;
 use gitgrs_raster::PixelSize;

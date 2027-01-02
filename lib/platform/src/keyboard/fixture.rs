@@ -1,6 +1,8 @@
 //! Keyboard layouts for tests, which do not depend on those of the machine.
 
+use super::KeyState;
 use kbvm::{
+    GroupIndex, Keycode, ModifierMask,
     lookup::LookupTable,
     xkb::{Context, diagnostic::WriteToStderr},
 };
@@ -56,7 +58,17 @@ pub(crate) const KEY_DELETE: u8 = 119;
 /// The key right of Return, which the layouts leave out.
 pub(crate) const KEY_UNBOUND: u8 = 40;
 
-pub(crate) const RUSSIAN: u16 = 1 << 13;
+pub(crate) const ENGLISH: GroupIndex = GroupIndex(0);
+pub(crate) const RUSSIAN: GroupIndex = GroupIndex(1);
+
+/// A key in the English layout.
+pub(crate) fn key(code: u8, modifiers: ModifierMask) -> KeyState {
+    KeyState {
+        keycode: Keycode::from_x11(code.into()),
+        modifiers,
+        group: ENGLISH,
+    }
+}
 
 pub(crate) fn layouts() -> LookupTable {
     let layouts = Context::builder()

@@ -1,10 +1,12 @@
 //! What the desktop is set to, and how that changes.
 
 use crate::{
-    appearance::{Appearance, PortalSettings},
-    display::{Display, unless_lost},
-    scale::{Scale, scale_of_desktop},
-    xsettings::XSettings,
+    appearance::{Appearance, OtherSettings, PortalSettings},
+    scale::Scale,
+    x11::{
+        display::{Display, unless_lost},
+        xsettings::XSettings,
+    },
 };
 use x11rb::{
     NONE,
@@ -16,6 +18,9 @@ use x11rb::{
     resource_manager::{Database, new_from_default},
 };
 
+#[cfg(test)]
+mod tests;
+
 pub(crate) struct Desktop<'display> {
     display: &'display Display,
     /// The selection that the settings manager owns.
@@ -24,7 +29,6 @@ pub(crate) struct Desktop<'display> {
     manager: Window,
     settings: XSettings,
     resources: Database,
-    portal: PortalSettings,
 }
 
 impl<'display> Desktop<'display> {
@@ -43,7 +47,6 @@ impl<'display> Desktop<'display> {
             manager: NONE,
             settings: XSettings::default(),
             resources: new_from_default(connection)?,
-            portal: PortalSettings::default(),
         };
         desktop.find_manager()?;
         Ok(desktop)
@@ -57,12 +60,14 @@ impl<'display> Desktop<'display> {
         scale_of_desktop(&self.settings, self.resources.get_string("Xft.dpi", ""))
     }
 
-    pub(crate) fn appearance(&self) -> Appearance {
-        Appearance::new(&self.portal, &self.settings)
-    }
-
-    pub(crate) fn set_portal_settings(&mut self, portal: PortalSettings) {
-        self.portal = portal;
+    pub(crate) fn appearance(&self, portal: &PortalSettings) -> Appearance {
+        let animations = self.settings.integer("Gtk/EnableAnimations");
+        let others = OtherSettings {
+            theme_name: self.settings.text("Net/ThemeName"),
+            enable_animations: animations.map(|number| number != 0),
+            font_name: self.settings.text("Gtk/FontName"),
+        };
+        Appearance::new(portal, others)
     }
 
     /// Returns whether the event changed anything.
@@ -123,4 +128,21 @@ impl<'display> Desktop<'display> {
         }
         Ok(())
     }
+}
+
+/// Find the scale that the desktop asks for. `resource` is the value of `Xft.dpi`
+/// in the X resources.
+fn scale_of_desktop(settings: &XSettings, resource: Option<&str>) -> Scale {
+    let integer = |name| settings.integer(name).map(|number| number as f32);
+    integer("Xft/DPI")
+        .and_then(|dots| Scale::from_dots_per_inch(dots / 1024.0))
+        .or_else(|| {
+            resource
+                .map(str::trim)
+                .map(str::parse)
+                .and_then(Result::ok)
+                .and_then(Scale::from_dots_per_inch)
+        })
+        .or_else(|| integer("Gdk/WindowScalingFactor").and_then(Scale::new))
+        .unwrap_or(Scale::ONE)
 }

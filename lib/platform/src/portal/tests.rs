@@ -107,7 +107,7 @@ fn portal(bus: &FakeBus) -> Portal {
         session_bus: Some(bus.address()),
         ..Environment::default()
     };
-    Portal::new(&environment).for_window(0x2a)
+    Portal::new(&environment).for_window("x11:2a".to_owned())
 }
 
 /// Accept the call that opens something, and tell later how it went. Before that, tell

@@ -9,10 +9,10 @@ const MOST_AREAS: usize = 64;
 
 /// The areas of the canvas that the window does not show yet.
 #[derive(Debug, Default)]
-pub(super) struct Stale(Vec<PixelRect>);
+pub(crate) struct Stale(Vec<PixelRect>);
 
 impl Stale {
-    pub(super) fn add(&mut self, areas: impl IntoIterator<Item = PixelRect>) {
+    pub(crate) fn add(&mut self, areas: impl IntoIterator<Item = PixelRect>) {
         let Self(stale) = self;
         stale.extend(areas);
         if stale.len() > MOST_AREAS {
@@ -22,7 +22,7 @@ impl Stale {
     }
 
     /// Hand over the areas, without what lies outside of a canvas of this size.
-    pub(super) fn take_within(&mut self, size: PixelSize) -> Vec<PixelRect> {
+    pub(crate) fn take_within(&mut self, size: PixelSize) -> Vec<PixelRect> {
         let Self(stale) = self;
         take(stale)
             .into_iter()

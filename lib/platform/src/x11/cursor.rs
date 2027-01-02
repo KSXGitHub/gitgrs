@@ -1,4 +1,4 @@
-use crate::{display::Display, panics::caught};
+use crate::{panics::caught, x11::display::Display};
 use egui::CursorIcon;
 use x11rb::{
     NONE,

@@ -1,8 +1,12 @@
 use super::{
-    Clipboard, MOST_TRANSFERS, Offer, PART_BYTES, Selection, hidden_window, outgoing::Outgoing,
+    Clipboard, MOST_TRANSFERS, Offer, PART_BYTES, hidden_window, outgoing::Outgoing,
     target::TextTarget,
 };
-use crate::{display::Display, input::Paste, options::Environment};
+use crate::{
+    clipboard::{Paste, Selection},
+    options::Environment,
+    x11::display::Display,
+};
 use gitgrs_fixture::XServer;
 use pretty_assertions::assert_eq;
 use std::{

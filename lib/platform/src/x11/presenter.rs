@@ -1,14 +1,14 @@
 //! The way of the pixels from the canvas to the window.
 
 use crate::{
-    display::{Display, unless_lost},
     error::PlatformError,
+    stale::Stale,
+    x11::display::{Display, unless_lost},
 };
 use gitgrs_raster::{Canvas, PixelRect, PixelSize};
 use pieces::pieces;
 use rustix::net::{AddressFamily, getsockname};
-use segment::{Segment, bytes_of};
-use stale::Stale;
+use segment::Segment;
 use std::iter::once;
 use x11rb::{
     connection::{Connection, RequestConnection},
@@ -25,7 +25,6 @@ use x11rb::{
 
 mod pieces;
 mod segment;
-mod stale;
 
 /// Passing memory to the server by file descriptor came with this version of MIT-SHM.
 const SHM_WITH_DESCRIPTORS: (u16, u16) = (1, 2);
@@ -105,8 +104,8 @@ impl<'display> Presenter<'display> {
         let Some(segment) = &mut self.segment else {
             return Ok(false);
         };
-        let is_filled = segment.has_room(self.display, bytes_of(canvas.size()))?
-            && segment.write(canvas, areas).is_ok();
+        let is_filled =
+            segment.has_room(self.display, canvas.size())? && segment.write(canvas, areas).is_ok();
         if !is_filled {
             self.segment = None;
         }

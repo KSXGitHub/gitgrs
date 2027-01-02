@@ -4,10 +4,10 @@
 //! answered, and if it never does, keys go to the window as they are.
 
 use crate::{
-    display::{Display, unless_lost},
     panics::caught,
     scale::Scale,
     units::pixel_position,
+    x11::display::{Display, unless_lost},
 };
 use egui::{ImeEvent, Pos2};
 use session::{Context, Session};
@@ -183,6 +183,10 @@ impl<'display> Ime<'display> {
 
     fn context(&self) -> Option<Context> {
         self.link.as_ref()?.session.context()
+    }
+
+    pub(crate) fn is_focused(&self) -> bool {
+        self.is_focused
     }
 
     pub(crate) fn set_focused(&mut self, is_focused: bool) {

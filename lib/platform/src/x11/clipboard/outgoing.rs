@@ -1,5 +1,5 @@
 use super::part_bytes;
-use crate::display::Display;
+use crate::x11::display::Display;
 use std::{sync::Arc, time::Instant};
 use x11rb::{
     errors::ConnectionError,

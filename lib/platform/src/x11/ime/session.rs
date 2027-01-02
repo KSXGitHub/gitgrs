@@ -1,5 +1,5 @@
 use super::ImeOutput;
-use crate::preedit::{Preedit, PreeditChange};
+use crate::x11::preedit::{Preedit, PreeditChange};
 use egui::ImeEvent;
 use x11rb::protocol::xproto::{EventMask, KEY_PRESS_EVENT, KeyPressEvent, Window};
 use xim::{

@@ -54,6 +54,11 @@ impl WindowOptions {
             environment: Environment::of_process(),
         }
     }
+
+    /// The scale that the user chose, if any. Otherwise the window follows the desktop.
+    pub(crate) fn fixed_scale(&self) -> Option<Scale> {
+        self.scale_override.or(self.environment.scale)
+    }
 }
 
 /// What a window learns from environment variables.

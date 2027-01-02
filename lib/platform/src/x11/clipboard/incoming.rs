@@ -1,7 +1,7 @@
 use super::target::TextTarget;
 use crate::{
-    display::{Display, unless_lost},
-    input::Paste,
+    clipboard::Paste,
+    x11::display::{Display, unless_lost},
 };
 use std::time::Instant;
 use x11rb::{
