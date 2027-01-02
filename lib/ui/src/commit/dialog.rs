@@ -76,12 +76,25 @@ struct Amending {
     set_aside: Option<Written>,
     /// What belongs to the last commit, and which one that is, while there is to be a new one.
     amended: Option<(CommitId, Written)>,
+    /// What the message on screen was before the user changed it.
+    filled_in: String,
 }
 
 /// What the user can write in the dialog.
 struct Written {
     text: String,
+    /// What the text was before the user changed it.
+    filled_in: String,
     author: AuthorField,
+}
+
+impl Written {
+    /// Keep the message for later if the user has changed it.
+    fn remember(&self, env: &Env<'_>) {
+        if tidy_message(&self.text) != tidy_message(&self.filled_in) {
+            remember(&self.text, env);
+        }
+    }
 }
 
 impl CommitDialog {
@@ -99,10 +112,13 @@ impl CommitDialog {
                 sign: remembered.sign || setting.signs,
             },
             author: AuthorField::new(draft.author, draft.is_dated),
+            amending: Amending {
+                filled_in: draft.message.clone(),
+                ..Amending::default()
+            },
             editor: Editor::new(draft.message),
             problem: draft.problem,
             files,
-            amending: Amending::default(),
             recall: Recall::new(env.files.messages.get().texts()),
             committing: None,
             extent: Extent::default(),
@@ -176,13 +192,14 @@ impl CommitDialog {
         self.amending.commit = basis.head;
         self.take_over(basis, env);
         let mut written = Written {
+            filled_in: draft.message.clone(),
             text: draft.message,
             author: AuthorField::new(draft.author, draft.is_dated),
         };
         match self.amending.amended.take() {
             Some((commit, known)) if self.amending.commit == Some(commit) => written = known,
             // Another program has replaced the commit.
-            Some((_, known)) => remember(&known.text, env),
+            Some((_, known)) => known.remember(env),
             None => {}
         }
         self.amending.set_aside = Some(self.exchange(written));
@@ -193,6 +210,7 @@ impl CommitDialog {
     fn exchange(&mut self, written: Written) -> Written {
         Written {
             text: mem::replace(&mut self.editor.text, written.text),
+            filled_in: mem::replace(&mut self.amending.filled_in, written.filled_in),
             author: mem::replace(&mut self.author, written.author),
         }
     }
@@ -215,6 +233,20 @@ impl CommitDialog {
             let amended = self.exchange(written);
             self.amending.amended = commit.map(|commit| (commit, amended));
         }
+    }
+
+    /// Keep the messages for later: the one on screen, and the other one if the user has
+    /// written it.
+    fn remember(&self, env: &Env<'_>) {
+        let Amending {
+            set_aside, amended, ..
+        } = &self.amending;
+        let amended = amended.iter().map(|(_, written)| written);
+        for written in set_aside.iter().chain(amended) {
+            written.remember(env);
+        }
+        // Last, since the newest is offered first.
+        remember(&self.editor.text, env);
     }
 
     fn commit(&mut self, env: &Env<'_>) {
@@ -345,7 +377,7 @@ impl CommitDialog {
             committing.cancel();
             return Step::Stay;
         }
-        remember(&self.editor.text, env);
+        self.remember(env);
         Step::Close
     }
 }
@@ -385,7 +417,7 @@ impl Dialog for CommitDialog {
     fn show(&mut self, ui: &mut Ui, env: &mut Env<'_>) -> Step {
         let message_height = self.extent.begin(ui, env);
         if self.poll(env) {
-            remember(&self.editor.text, env);
+            self.remember(env);
             return Step::Close;
         }
         let shortcut =
@@ -418,7 +450,7 @@ impl Dialog for CommitDialog {
             // It happens by mistake, and would take the message away.
             Exit::ClickBeside => Step::Stay,
             Exit::Window => {
-                remember(&self.editor.text, env);
+                self.remember(env);
                 Step::Close
             }
         }
