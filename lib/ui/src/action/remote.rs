@@ -49,12 +49,15 @@ fn summary(report: &FetchReport) -> String {
         return "Everything is up to date.".to_owned();
     }
     let lines = report.updates.iter().take(LISTED).map(|update| {
-        let what = match update.kind {
+        let what = match &update.kind {
             RefUpdateKind::New => "new",
             RefUpdateKind::FastForward => "updated",
             RefUpdateKind::Forced => "updated, and some commits are gone",
             RefUpdateKind::Deleted => "deleted",
-            RefUpdateKind::Rejected => "not updated, because it would lose commits",
+            RefUpdateKind::Rejected(reason) => &match update.old {
+                Some(_) => format!("not updated, because {reason}"),
+                None => format!("not created, because {reason}"),
+            },
         };
         format!("{} ({what})", update.name.short())
     });

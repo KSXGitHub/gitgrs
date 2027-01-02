@@ -4,6 +4,7 @@ use crate::{
     RemoteError, RemoteResult, RemoteUrl, Session,
     transport::{ChosenBy, check_allowed},
 };
+use derive_more::Display;
 use gitgrs_git::{RefName, RemoteName, Repository};
 use gix::{
     ObjectId, Remote,
@@ -14,6 +15,7 @@ use gix::{
 use to_merge::ToMerge;
 
 mod fetch_head;
+mod obstacles;
 mod prune;
 mod to_merge;
 mod transfer;
@@ -80,16 +82,24 @@ pub struct RefUpdate {
     pub kind: RefUpdateKind,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum RefUpdateKind {
     New,
     FastForward,
     /// The ref moved to a commit that does not contain the old one.
     Forced,
     Deleted,
-    /// The ref stays at [`RefUpdate::old`], because its refspec does not allow
-    /// the change, because it is a tag that moved, or because it is checked out.
-    Rejected,
+    /// The ref stays at [`RefUpdate::old`].
+    Rejected(FetchRejection),
+}
+
+/// Why a fetch does not write a ref.
+#[derive(Clone, Debug, Display, Eq, PartialEq)]
+pub enum FetchRejection {
+    #[display("it would lose commits")]
+    LosesCommits,
+    #[display("{_0} exists")]
+    InTheWay(RefName),
 }
 
 /// How much memory the objects may take that a fetch reads more than once. For each branch

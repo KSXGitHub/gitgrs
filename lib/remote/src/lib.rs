@@ -13,7 +13,9 @@ pub use credentials::{
 };
 pub use environment::Environment;
 pub use error::{RemoteError, RemoteResult};
-pub use fetch::{FetchOptions, FetchReport, RefUpdate, RefUpdateKind, TagPolicy, fetch};
+pub use fetch::{
+    FetchOptions, FetchRejection, FetchReport, RefUpdate, RefUpdateKind, TagPolicy, fetch,
+};
 pub use hook::{HookCall, HookOutcome, HookRunner};
 pub use push::{
     PushAttempt, PushOptions, PushReport, PushSource, PushSpec, PushStatus, PushedRef, Rejection,

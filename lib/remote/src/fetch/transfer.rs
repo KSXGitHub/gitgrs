@@ -1,4 +1,4 @@
-use super::{RefUpdate, RefUpdateKind, prune};
+use super::{FetchRejection, RefUpdate, RefUpdateKind, obstacles::Obstacles, prune};
 use crate::{
     RemoteError, RemoteResult, RemoteUrl, Session,
     ancestry::{Ancestry, commit_graph},
@@ -56,6 +56,15 @@ pub(crate) enum Transferred {
 }
 
 impl Transferred {
+    /// Put what happened before in front of the updates.
+    fn after(mut self, mut earlier: Vec<RefUpdate>) -> Self {
+        if let Self::Done(received) = &mut self {
+            earlier.append(&mut received.updates);
+            received.updates = earlier;
+        }
+        self
+    }
+
     pub(crate) fn in_this_format(self, repository: &gix::Repository) -> RemoteResult<Received> {
         match self {
             Self::Done(received) => Ok(received),
@@ -94,11 +103,12 @@ impl Transfer<'_> {
         if ref_map.object_hash != repository.object_hash() {
             return Ok(Transferred::OtherFormat(ref_map.object_hash));
         }
-        let mut updates = if self.prune {
-            prune::delete_stale_refs(&self.remote, &ref_map)?
-        } else {
-            Vec::new()
-        };
+        let (mut updates, obstacles) = self.make_room(&ref_map)?;
+        if !obstacles.is_empty() {
+            drop(prepared);
+            updates.extend(obstacles.updates());
+            return Ok(self.run_without(&obstacles, session)?.after(updates));
+        }
         let before = current_targets(repository, &ref_map)?;
         let keep_files = KeepFiles::of(repository.objects.store_ref().path().join("pack"));
         let outcome = prepared
@@ -112,12 +122,37 @@ impl Transfer<'_> {
         let update_refs = updated_refs(outcome.status);
         session.check_cancelled()?;
         updates.extend(self.describe(&update_refs, &ref_map, &before, session)?);
-        let missing_tags = missing_tags(repository, &update_refs, &ref_map);
         Ok(Transferred::Done(Received {
+            missing_tags: missing_tags(repository, &update_refs, &ref_map),
             ref_map,
             updates,
-            missing_tags,
         }))
+    }
+
+    /// Prune if that is wanted. Returns what that deleted, and the refs that there is still no
+    /// room for.
+    fn make_room(&self, ref_map: &RefMap) -> RemoteResult<(Vec<RefUpdate>, Obstacles)> {
+        let deleted = if self.prune {
+            prune::delete_stale_refs(&self.remote, ref_map)?
+        } else {
+            Vec::new()
+        };
+        Ok((deleted, Obstacles::find(&self.remote, ref_map)?))
+    }
+
+    /// Begin anew without the refs that there is no room for. The library would write them all
+    /// the same.
+    fn run_without(&self, obstacles: &Obstacles, session: &Session) -> RemoteResult<Transferred> {
+        let mut extra_refspecs = self.extra_refspecs.clone();
+        extra_refspecs.extend(obstacles.exclusions()?);
+        let transfer = Self {
+            remote: self.remote.clone(),
+            url: self.url.clone(),
+            reflog: self.reflog.clone(),
+            extra_refspecs,
+            ..*self
+        };
+        transfer.run(session)
     }
 
     fn describe(
@@ -151,7 +186,7 @@ impl Transfer<'_> {
                     self.move_ref(name, old, new)?;
                     RefUpdateKind::FastForward
                 }
-                _ => RefUpdateKind::Rejected,
+                _ => RefUpdateKind::Rejected(FetchRejection::LosesCommits),
             };
             updates.push(RefUpdate {
                 name: ref_name(name)?,

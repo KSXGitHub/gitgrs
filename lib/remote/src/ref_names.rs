@@ -30,6 +30,10 @@ impl RefNames {
         self.0.insert(name.to_owned());
     }
 
+    pub(crate) fn contains(&self, name: &BStr) -> bool {
+        self.0.contains(name)
+    }
+
     /// The ref that excludes one of this name, if there is any.
     pub(crate) fn in_the_way_of(&self, name: &BStr) -> Option<RefName> {
         let Self(names) = self;

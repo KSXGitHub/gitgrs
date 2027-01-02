@@ -1,9 +1,12 @@
+mod obstacles;
 mod record;
 mod tags;
 
 use crate::support::{follower, kept_packs, open, origin, refs, session};
 use gitgrs_fixture::Fixture;
-use gitgrs_remote::{FetchOptions, FetchReport, RefUpdateKind, RemoteError, TagPolicy, fetch};
+use gitgrs_remote::{
+    FetchOptions, FetchRejection, FetchReport, RefUpdateKind, RemoteError, TagPolicy, fetch,
+};
 use pretty_assertions::assert_eq;
 
 fn url(fixture: &Fixture) -> String {
@@ -23,7 +26,7 @@ fn changes(report: &FetchReport) -> Vec<(String, RefUpdateKind)> {
     report
         .updates
         .iter()
-        .map(|update| (update.name.to_string(), update.kind))
+        .map(|update| (update.name.to_string(), update.kind.clone()))
         .collect()
 }
 
@@ -189,7 +192,7 @@ fn a_rewritten_branch_is_forced_or_rejected_as_its_refspec_says() {
         changes(&report),
         [(
             "refs/remotes/origin/main".to_owned(),
-            RefUpdateKind::Rejected
+            RefUpdateKind::Rejected(FetchRejection::LosesCommits)
         )],
     );
 }
@@ -312,7 +315,10 @@ fn a_moved_tag_is_kept_and_reported_only_when_all_tags_were_asked_for() {
     };
     assert_eq!(
         changes(&pair.fetch(options, &["--tags"])),
-        [("refs/tags/v1".to_owned(), RefUpdateKind::Rejected)],
+        [(
+            "refs/tags/v1".to_owned(),
+            RefUpdateKind::Rejected(FetchRejection::LosesCommits)
+        )],
     );
 }
 

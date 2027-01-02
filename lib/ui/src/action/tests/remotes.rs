@@ -347,3 +347,13 @@ fn nothing_is_pushed_from_a_repository_without_remotes() {
         "there is nowhere to push to",
     );
 }
+
+#[test]
+fn a_fetch_says_why_it_leaves_a_branch_out() {
+    let (fixture, remote, mut stage) = with_branches();
+    fixture.git(["pack-refs", "--all"]);
+    remote.git(["branch", "--quiet", "-D", "feature"]);
+    remote.git(["branch", "feature/one", "main"]);
+    choose(&mut stage, "origin", "Fetch from origin");
+    stage.wait_for("origin/feature/one (not created, because refs/remotes/origin/feature exists)");
+}

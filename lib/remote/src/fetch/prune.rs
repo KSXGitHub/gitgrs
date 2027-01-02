@@ -1,8 +1,8 @@
 use super::{RefUpdate, RefUpdateKind, transfer::ref_name};
 use crate::RemoteResult;
 use gix::{
-    ObjectId, Remote,
-    bstr::{BString, ByteSlice},
+    ObjectId, Remote, Repository,
+    bstr::{BStr, BString, ByteSlice},
     refs::{
         FullName,
         transaction::{Change, PreviousValue, RefEdit, RefLog},
@@ -10,7 +10,7 @@ use gix::{
     refspec::{MatchGroup, RefSpec, match_group::Item},
     remote::{Direction, fetch::RefMap},
 };
-use std::{borrow::Cow, collections::BTreeSet};
+use std::{borrow::Cow, cmp::Reverse, collections::BTreeSet, fs, path::Path};
 
 /// Delete the refs that the refspecs of `remote` would write to and that no ref
 /// of the remote is left for.
@@ -24,31 +24,76 @@ pub(super) fn delete_stale_refs(
         .iter()
         .filter_map(|mapping| mapping.local.as_ref())
         .collect::<BTreeSet<_>>();
-    let stale = followed_refs(remote)?
+    let followed = followed_refs(remote)?;
+    let (kept, stale): (Vec<_>, Vec<_>) = followed
         .into_iter()
-        .filter(|(name, _)| !alive.contains(name))
-        .collect::<Vec<_>>();
-    let mut edits = Vec::new();
-    let mut updates = Vec::new();
-    for (name, id) in stale {
-        let name = ref_name(&name)?;
-        edits.push(RefEdit {
-            change: Change::Delete {
-                expected: PreviousValue::MustExistAndMatch(id.into()),
-                log: RefLog::AndReference,
-            },
-            name: FullName::from(name.clone()),
-            deref: false,
-        });
-        updates.push(RefUpdate {
-            name,
+        .partition(|(name, _)| alive.contains(name));
+    // A ref in the place of another one, which an interrupted or an older fetch left there, has
+    // to go as well. The fetch brings it again.
+    let misplaced = kept
+        .into_iter()
+        .filter(|(name, _)| stale.iter().any(|(above, _)| is_below(name, above)));
+    let (mut below, others): (Vec<_>, Vec<_>) = misplaced
+        .chain(stale.iter().cloned())
+        .partition(|(name, _)| stale.iter().any(|(above, _)| is_below(name, above)));
+    below.sort_by_key(|(name, _)| Reverse(name.len()));
+    for one in below {
+        delete(repository, &[one])?;
+    }
+    delete(repository, &others)?;
+    let updates = stale.into_iter().map(|(name, id)| {
+        Ok(RefUpdate {
+            name: ref_name(&name)?,
             old: Some(id),
             new: None,
             kind: RefUpdateKind::Deleted,
+        })
+    });
+    updates.collect()
+}
+
+fn is_below(name: &BString, directory: &BString) -> bool {
+    let rest = name.strip_prefix(directory.as_slice());
+    rest.is_some_and(|rest| rest.starts_with(b"/"))
+}
+
+fn delete(repository: &Repository, refs: &[(BString, ObjectId)]) -> RemoteResult<()> {
+    let mut edits = Vec::new();
+    for (name, id) in refs {
+        clear_place(repository, name.as_bstr())?;
+        edits.push(RefEdit {
+            change: Change::Delete {
+                expected: PreviousValue::MustExistAndMatch((*id).into()),
+                log: RefLog::AndReference,
+            },
+            name: FullName::from(ref_name(name)?),
+            deref: false,
         });
     }
     repository.edit_references(edits)?;
-    Ok(updates)
+    Ok(())
+}
+
+/// Remove the empty directories that git can leave in the place of a packed ref and of its log.
+/// The library takes them for the files that it deletes.
+fn clear_place(repository: &Repository, name: &BStr) -> RemoteResult<()> {
+    let name = gix::path::from_bstr(name)?;
+    let common = repository.common_dir();
+    for place in [common.join(&name), common.join("logs").join(&name)] {
+        if place.is_dir() {
+            remove_empty_directories(&place);
+        }
+    }
+    Ok(())
+}
+
+/// Remove a directory with the ones in it, unless there is a file somewhere.
+fn remove_empty_directories(directory: &Path) {
+    let entries = fs::read_dir(directory).into_iter().flatten().flatten();
+    entries
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+        .for_each(|entry| remove_empty_directories(&entry.path()));
+    let _ = fs::remove_dir(directory);
 }
 
 /// The refs here that the refspecs of `remote` write to. A symbolic ref such as
