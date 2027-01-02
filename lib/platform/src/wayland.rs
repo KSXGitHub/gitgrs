@@ -163,6 +163,7 @@ impl State {
         others: &GlobalListContents,
     ) {
         self.outputs.remove(name);
+        self.outputs_changed();
         if self.seat.is(name) {
             self.remove_seat();
             let others = others.clone_list().into_iter();

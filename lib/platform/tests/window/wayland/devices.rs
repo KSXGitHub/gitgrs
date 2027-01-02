@@ -121,6 +121,36 @@ fn a_window_takes_the_scale_of_the_monitor_that_it_is_on() {
     window.close();
 }
 
+/// The window is sharp on both, and no larger than needed once the finer one is gone.
+#[test]
+fn a_window_on_two_monitors_has_the_larger_scale_of_them() {
+    let compositor = Compositor::start(Behaviour {
+        missing: vec!["wp_fractional_scale_manager_v1"],
+        ..Behaviour::default()
+    });
+    let window = open(&compositor);
+    compositor.act(|state| {
+        state.behaviour.scale = 240;
+        state.plug_output();
+    });
+    compositor.wait_for("another monitor", |state| {
+        (state.devices.plugged.outputs.len() == 2).then_some(())
+    });
+    compositor.act(|state| {
+        let outputs = state.devices.plugged.outputs.clone();
+        let surface = &state.window().surface;
+        outputs.iter().for_each(|output| surface.enter(output));
+    });
+    window.wait_for("the larger scale", |report| {
+        report.state.scale == Scale::new(2.0).unwrap()
+    });
+    compositor.act(State::unplug_output);
+    window.wait_for("the scale that is left", |report| {
+        report.state.scale == Scale::ONE
+    });
+    window.close();
+}
+
 /// Most frames would be drawn for nothing otherwise.
 #[test]
 fn a_window_draws_as_often_as_its_monitor_shows_a_picture() {
