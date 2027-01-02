@@ -87,6 +87,10 @@ impl Search {
         *self = Self::default();
     }
 
+    pub(crate) fn query(&self) -> Option<&Arc<SearchQuery>> {
+        self.query.as_ref()
+    }
+
     /// The rows that match.
     pub(crate) fn found(&self) -> &BTreeSet<CommitRow> {
         &self.found.rows

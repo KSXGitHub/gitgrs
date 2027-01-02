@@ -10,19 +10,21 @@ use crate::{
     repository::links::MessageLinks,
     scroll::{Scroll, View, focus_on_touch},
     syntax::preferred_scheme,
-    text::{Area, AreaResponse, Grid, PlainRows, ProseStyle, TextArea, copy_menu, plain_area},
+    text::{Area, Grid, copy_menu},
     theme::{TEXT_SIZE, Theme},
     widget::inside,
 };
 use content::{DiffOptions, Extent};
 use egui::{Align2, Button, Event, FontId, Id, Pos2, Rect, Response, TextWrapMode, Ui, pos2, vec2};
 use file::{FileBlock, FileStyle};
-use gitgrs_diff::{Text, Whitespace};
-use gitgrs_git::{FileChange, GitError, Repository, TextEncoding};
+use gitgrs_diff::Whitespace;
+use gitgrs_git::{FileChange, GitError, Repository};
+use gitgrs_history::SearchQuery;
 use gitgrs_settings::{DiffText, TextDiffMode};
 use gitgrs_viewport::block_at;
 use gitgrs_worker::Stream;
 use image::Pane;
+use message::Message;
 use std::{collections::VecDeque, sync::Arc};
 use step::{Cursor, Goal, Step};
 
@@ -31,14 +33,12 @@ mod file;
 mod header;
 mod image;
 mod menu;
+mod message;
 mod options;
 mod rows;
 mod selection;
 mod step;
 mod summary;
-
-/// What is left free under the message, in points.
-const MESSAGE_MARGIN: u64 = 10;
 
 /// How a diff is shown.
 #[derive(Clone, Copy)]
@@ -48,6 +48,9 @@ pub(crate) struct DiffSettings<'view> {
     pub(crate) ignores_whitespace: bool,
     pub(crate) marks_parts: bool,
     pub(crate) shows_whole_file: bool,
+    pub(crate) shows_whole_message: bool,
+    /// What the user looks for in the history.
+    pub(crate) query: Option<&'view Arc<SearchQuery>>,
     pub(crate) links: &'view MessageLinks,
 }
 
@@ -88,11 +91,6 @@ struct Source {
     /// What tells the diff from another one on screen.
     id: Id,
     repository: Repository,
-}
-
-struct Message {
-    rows: Arc<PlainRows>,
-    area: TextArea,
 }
 
 /// One of the texts of a diff.
@@ -173,9 +171,7 @@ impl DiffView {
 
     /// Show a text above the files.
     pub(crate) fn set_message(&mut self, text: &str) {
-        let text = Text::try_from(text.as_bytes().to_vec()).unwrap_or_default();
-        let (rows, area) = plain_area(text, TextEncoding::default());
-        self.message = Some(Message { rows, area });
+        self.message = Some(Message::new(text));
     }
 
     /// Show other files.
@@ -231,13 +227,22 @@ impl DiffView {
         }
     }
 
+    /// Keep what is at the top there when the message is folded or unfolded.
+    fn update_message(&mut self, env: &Env<'_>, grid: &Grid, settings: &DiffSettings<'_>) {
+        let Some(message) = &mut self.message else {
+            return;
+        };
+        if message.update(env, settings) {
+            match self.anchor.first {
+                Some(file) => self.anchor.kept = Some(file),
+                None => self.scroll.jump(message.start(grid)),
+            }
+        }
+    }
+
     /// Where the message and each of the files end, in points from the top.
     fn ends(&self, grid: &Grid, pane: Pane) -> Vec<u64> {
-        let message = self
-            .message
-            .as_ref()
-            .map(|message| message.area.height(grid));
-        let message = message.map(|height| height.saturating_add(MESSAGE_MARGIN));
+        let message = self.message.as_ref().map(|message| message.height(grid));
         let mut end = message.unwrap_or_default();
         let mut ends = vec![end];
         for file in &self.files {
@@ -264,13 +269,14 @@ impl DiffView {
             pixels_per_point: ui.pixels_per_point(),
         };
         self.scroll.react_to_keys(ui, rect, self.source.id);
+        self.update_message(env, &grid, settings);
         let ends = self.ends(&grid, pane);
         if let Some(top) = self.anchor.kept.take().and_then(|file| ends.get(file)) {
             self.scroll.jump(*top);
         }
         self.move_cursor(&ends, &grid, rect.height());
         let content = ends.last().copied().unwrap_or_default();
-        let content = content.saturating_add(MESSAGE_MARGIN);
+        let content = content.saturating_add(message::MARGIN);
         let view = self.scroll.view(ui, rect, content);
         self.release_pictures(&ends, &view);
         let ui = &mut inside(ui, rect);
@@ -286,7 +292,7 @@ impl DiffView {
                 break;
             }
             match before {
-                None => self.show_message(ui, env, &view, &grid, settings.links),
+                None => self.show_message(ui, env, &view, &grid, settings),
                 Some(file) => self.show_file(ui, env, &view, &grid, &style, file, top..*end),
             }
         }
@@ -328,31 +334,13 @@ impl DiffView {
         env: &mut Env<'_>,
         view: &View,
         grid: &Grid,
-        links: &MessageLinks,
+        settings: &DiffSettings<'_>,
     ) {
         let Some(message) = &mut self.message else {
             return;
         };
-        let area = Area {
-            id: self.source.id.with("message"),
-            view,
-            top: 0,
-            left: view.rect.left() + 6.0,
-            right: view.rect.right() - 6.0,
-            grid,
-            wraps: true,
-            selects_text: true,
-        };
-        let style = ProseStyle {
-            rows: &message.rows,
-            links,
-            theme: env.theme,
-        };
-        let AreaResponse { response, link, .. } = message.area.show(ui, env, &area, &style);
-        if let Some(link) = link.filter(|_| response.clicked()) {
-            env.command(WindowCommand::OpenUri(link));
-        }
-        copy_menu(&response, || self.selected_text(), env);
+        let id = self.source.id.with("message");
+        let response = message.show(ui, env, id, view, grid, settings);
         self.react_to_drag(ui, &response, Key::Message, view);
     }
 
@@ -451,7 +439,7 @@ impl DiffView {
         if self.active != Some(key) {
             self.active = Some(key);
             if let Some(message) = self.message.as_mut().filter(|_| key != Key::Message) {
-                message.area.clear_selection();
+                message.clear_selection();
             }
             for (index, file) in self.files.iter_mut().enumerate() {
                 let kept = match key {
@@ -466,7 +454,7 @@ impl DiffView {
 
     fn selected_text(&self) -> Option<String> {
         match self.active? {
-            Key::Message => self.message.as_ref()?.area.selected_text(),
+            Key::Message => self.message.as_ref()?.selected_text(),
             Key::File { file, .. } => self.files.get(file)?.selected_text(),
         }
     }

@@ -16,8 +16,10 @@ use egui::{
     vec2,
 };
 use gitgrs_git::{Commit, CommitId, FileChange, GitError, Repository, Signature};
+use gitgrs_history::SearchQuery;
 use gitgrs_text::{DateFormat, spell_controls};
 use gitgrs_worker::{Cancel, JobFailure, Stream};
+use std::sync::Arc;
 
 /// How much of the first line of a message is shown above the rest.
 const LONGEST_SUBJECT: usize = 400;
@@ -186,7 +188,15 @@ impl Details {
         }
     }
 
-    pub(crate) fn show(&mut self, ui: &mut Ui, rect: Rect, opened: &Opened, env: &mut Env<'_>) {
+    /// Draw the details. `query` is what the user looks for in the history.
+    pub(crate) fn show(
+        &mut self,
+        ui: &mut Ui,
+        rect: Rect,
+        opened: &Opened,
+        query: Option<&Arc<SearchQuery>>,
+        env: &mut Env<'_>,
+    ) {
         self.poll(opened, env);
         let Some(shown) = &mut self.shown else {
             return;
@@ -209,6 +219,8 @@ impl Details {
             ignores_whitespace: preferences.ignore_whitespace,
             marks_parts: preferences.mark_within_lines,
             shows_whole_file: preferences.show_whole_file,
+            shows_whole_message: preferences.show_whole_message,
+            query,
             links: &opened.settings.links,
         };
         let rest = rect.with_min_y(header.response.rect.bottom());

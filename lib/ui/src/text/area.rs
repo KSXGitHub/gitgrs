@@ -124,6 +124,8 @@ pub(crate) struct TextArea {
     unit: Unit,
     press: Press,
     base: Base,
+    /// How many lines are shown at most.
+    most_lines: Option<u64>,
 }
 
 impl TextArea {
@@ -138,16 +140,41 @@ impl TextArea {
             unit: Unit::default(),
             press: Press::default(),
             base: Base::default(),
+            most_lines: None,
         }
     }
 
-    /// How many lines there are on screen for all of the rows.
-    fn line_count(&self) -> u64 {
+    /// Leave out all but the first lines, which still count.
+    pub(crate) fn show_at_most(&mut self, lines: Option<u64>) {
+        self.most_lines = lines;
+    }
+
+    /// How many lines there are for all of the rows.
+    pub(crate) fn line_count(&self) -> u64 {
         self.measures.line_count(&*self.rows)
     }
 
+    fn shown_lines(&self) -> u64 {
+        let count = self.line_count();
+        self.most_lines.map(|most| most.min(count)).unwrap_or(count)
+    }
+
+    /// Whether nothing can be seen on a line.
+    pub(crate) fn is_blank(&self, line: u64) -> bool {
+        let Some(part) = self.measures.part(line) else {
+            return true;
+        };
+        let row = self.rows.text(part.row);
+        part.of(&row).unwrap_or_default().trim().is_empty()
+    }
+
+    /// The line that a byte of a row is on.
+    pub(crate) fn line_of(&self, row: RowIndex, byte: usize) -> u64 {
+        self.measures.line_of(row, byte)
+    }
+
     pub(crate) fn height(&self, grid: &Grid) -> u64 {
-        self.line_count().saturating_mul(grid.row_height().into())
+        self.shown_lines().saturating_mul(grid.row_height().into())
     }
 
     /// Where a row starts, in points from the top.
@@ -215,7 +242,7 @@ impl TextArea {
         area: &Area<'_>,
         style: &impl AreaStyle,
     ) {
-        let lines = area.lines(painter.clip_rect(), self.line_count());
+        let lines = area.lines(painter.clip_rect(), self.shown_lines());
         let parts = lines.filter_map(|line| Some((area.line(line), self.measures.part(line)?)));
         let parts: Vec<_> = parts.collect();
         // A row may be long, so that it is only looked at once.
@@ -303,7 +330,7 @@ impl TextArea {
     fn place_at(&self, area: &Area<'_>, origin: f32, position: Pos2) -> (Place, Place) {
         let line = area
             .line_at(position.y)
-            .min(self.line_count().saturating_sub(1));
+            .min(self.shown_lines().saturating_sub(1));
         let Some(part) = self.measures.part(line) else {
             return Default::default();
         };
@@ -332,7 +359,7 @@ impl TextArea {
 
     /// The row at a height on screen, or the nearest one.
     pub(crate) fn row_at(&self, area: &Area<'_>, height: f32) -> RowIndex {
-        let last = self.line_count().saturating_sub(1);
+        let last = self.shown_lines().saturating_sub(1);
         let part = self.measures.part(area.line_at(height).min(last));
         part.map(|part| part.row).unwrap_or_default()
     }

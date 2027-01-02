@@ -2,6 +2,7 @@ use super::details::Details;
 use crate::{env::Env, files::FilesPanel, icon::Icon, repository::Opened, widget::switcher};
 use egui::{Align, Key, KeyboardShortcut, Layout, Modifiers, Rect, Ui, UiBuilder, vec2};
 use gitgrs_git::CommitId;
+use gitgrs_history::SearchQuery;
 use std::sync::Arc;
 
 /// Shows what is in the selected commit.
@@ -61,13 +62,14 @@ impl Inspector {
         rect: Rect,
         commit: Option<CommitId>,
         opened: &Arc<Opened>,
+        query: Option<&Arc<SearchQuery>>,
         env: &mut Env<'_>,
     ) {
         ui.painter().rect_filled(rect, 0.0, env.theme.surface.pane);
         match self.panel {
             Panel::Diff => {
                 self.details.select(commit, opened, env);
-                self.details.show(ui, rect, opened, env);
+                self.details.show(ui, rect, opened, query, env);
             }
             Panel::Files => {
                 self.files.select(commit, opened, env);

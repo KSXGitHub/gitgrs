@@ -36,6 +36,12 @@ impl SearchQuery {
         })
     }
 
+    /// Where the first match in a text ends.
+    #[must_use]
+    pub fn end_in(&self, text: &str) -> Option<usize> {
+        self.needle.end_in(text)
+    }
+
     fn is_in_summary(&self, commit: &CommitSummary) -> bool {
         let is_in_identity = |identity: &Identity| self.needle.is_in(&identity.to_string());
         let has_id = |id: &String| commit.id.to_string().starts_with(id);

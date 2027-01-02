@@ -392,6 +392,8 @@ impl CommitView {
             ignores_whitespace: false,
             marks_parts: env.preferences.diff.mark_within_lines,
             shows_whole_file: false,
+            shows_whole_message: false,
+            query: None,
             links: &self.opened.settings.links,
         };
         let files = &self.sidebar.listing.files;

@@ -24,6 +24,11 @@ pub(super) fn show(page: &mut Page<'_, '_>) {
             diff.show_whole_file,
             |preferences, is_on| preferences.diff.show_whole_file = is_on,
         );
+        page.check(
+            "Show the whole message",
+            diff.show_whole_message,
+            |preferences, is_on| preferences.diff.show_whole_message = is_on,
+        );
     });
     let staging = &preferences.staging;
     page.section("While choosing what to commit", |page| {
