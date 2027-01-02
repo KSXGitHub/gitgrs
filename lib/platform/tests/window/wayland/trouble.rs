@@ -1,5 +1,5 @@
 use super::{
-    compositor::{Behaviour, Compositor},
+    compositor::{Behaviour, Compositor, State},
     open, open_with, start,
 };
 use crate::{
@@ -10,7 +10,12 @@ use gitgrs_fixture::XServer;
 use gitgrs_platform::{Environment, Patience, PlatformError, WindowOptions};
 use pretty_assertions::assert_eq;
 use rustix::net::{AddressFamily, SocketAddrUnix, SocketType, bind, listen, socket};
-use std::{os::unix::net::UnixStream, path::PathBuf, time::Duration};
+use std::{
+    os::unix::net::UnixStream,
+    path::PathBuf,
+    thread::sleep,
+    time::{Duration, Instant},
+};
 use tempfile::tempdir;
 use wayland_protocols::xdg::shell::server::xdg_wm_base;
 use wayland_server::Resource;
@@ -78,6 +83,54 @@ fn a_compositor_that_ends_is_an_error() {
         matches!(error, Some(PlatformError::WaylandLost(_))),
         "{error:?}",
     );
+}
+
+/// Have the window send something until the compositor has no room for more. Nothing may
+/// read it meanwhile.
+fn send_until_full(window: &TestWindow, state: &State) -> String {
+    for number in 0..2000 {
+        let title = format!("{number} {}", "ử".repeat(400));
+        let before = state.unread_bytes();
+        let sent = title.clone();
+        window.order(move |_, window| window.set_title(sent));
+        window.wait_for("a frame", |_| true);
+        let deadline = Instant::now() + Duration::from_millis(100);
+        while state.unread_bytes() == before {
+            if Instant::now() > deadline {
+                return title;
+            }
+            sleep(Duration::from_millis(1));
+        }
+    }
+    panic!("there is always room for more");
+}
+
+/// What the window wanted to send goes its way later.
+#[test]
+fn a_window_waits_for_a_compositor_that_stands_still() {
+    let compositor = start();
+    let window = open(&compositor);
+    window.without_field();
+    // The compositor reads nothing while the test has its state.
+    let title = compositor.act(|state| send_until_full(&window, state));
+    compositor.wait_for("the last title", |state| {
+        (state.window().description.title == title).then_some(())
+    });
+    window.close();
+}
+
+/// A compositor offers to end a window that does not answer.
+#[test]
+fn a_window_says_that_it_is_alive() {
+    let compositor = start();
+    let window = open(&compositor);
+    for number in [7, 8] {
+        compositor.act(|state| state.connections.shell.as_ref().unwrap().ping(number));
+        compositor.wait_for("answer", |state| {
+            (state.connections.answered.last() == Some(&number)).then_some(())
+        });
+    }
+    window.close();
 }
 
 #[test]

@@ -15,7 +15,10 @@ use crate::observer::eventually;
 use desktop::Desktop;
 use gitgrs_platform::{Environment, WindowOptions};
 use memory::Attached;
-use rustix::event::{PollFd, PollFlags, Timespec, poll};
+use rustix::{
+    event::{PollFd, PollFlags, Timespec, poll},
+    io::ioctl_fionread,
+};
 use seat::Devices;
 use selection::Selections;
 use std::{
@@ -32,6 +35,7 @@ use std::{
 use surface::TestSurface;
 use tempfile::{TempDir, tempdir};
 use text_input::InputMethod;
+use wayland_protocols::xdg::shell::server::xdg_wm_base::XdgWmBase;
 use wayland_server::{
     Display, DisplayHandle, ListeningSocket,
     backend::{ClientData, ClientId, DisconnectReason},
@@ -52,6 +56,8 @@ pub(super) struct Behaviour {
     pub(super) configures: bool,
     /// The room on its monitor.
     pub(super) bounds: (i32, i32),
+    /// How often its monitor shows a new picture, in thousandths of a hertz.
+    pub(super) refresh_rate: i32,
 }
 
 impl Default for Behaviour {
@@ -63,8 +69,20 @@ impl Default for Behaviour {
             shows: true,
             configures: true,
             bounds: (1366, 960),
+            refresh_rate: 120_000,
         }
     }
+}
+
+/// The connections of the windows.
+#[derive(Default)]
+pub(super) struct Connections {
+    /// What they go through, to end them.
+    streams: Vec<UnixStream>,
+    /// What the last one can be asked with whether it is alive.
+    pub(super) shell: Option<XdgWmBase>,
+    /// The numbers of the questions that were answered.
+    pub(super) answered: Vec<u32>,
 }
 
 /// What the compositor knows.
@@ -76,8 +94,7 @@ pub(super) struct State {
     pub(super) selections: Selections,
     pub(super) input_method: InputMethod,
     pub(super) desktop: Desktop,
-    /// The connections, to end them.
-    streams: Vec<UnixStream>,
+    pub(super) connections: Connections,
     serial: u32,
     /// What no window may do.
     faults: Vec<String>,
@@ -91,6 +108,11 @@ impl State {
 
     fn fault(&mut self, what: impl Into<String>) {
         self.faults.push(what.into());
+    }
+
+    /// How much the window of a test that has one has sent that was not read yet.
+    pub(super) fn unread_bytes(&self) -> u64 {
+        ioctl_fionread(&self.connections.streams[0]).unwrap()
     }
 
     /// The window of a test that has one.
@@ -136,7 +158,7 @@ impl Compositor {
             selections: Selections::default(),
             input_method: InputMethod::default(),
             desktop: Desktop::default(),
-            streams: Vec::new(),
+            connections: Connections::default(),
             serial: 0,
             faults: Vec::new(),
         };
@@ -233,7 +255,7 @@ fn serve(
         let _ = poll(&mut sources, Some(&pause));
         let mut state = state.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(stream) = socket.accept().unwrap() {
-            state.streams.push(stream.try_clone().unwrap());
+            state.connections.streams.push(stream.try_clone().unwrap());
             let data = Arc::new(NoData);
             display.handle().insert_client(stream, data).unwrap();
         }
@@ -242,7 +264,7 @@ fn serve(
         let _ = display.flush_clients();
     }
     let state = state.lock().unwrap_or_else(PoisonError::into_inner);
-    for stream in &state.streams {
+    for stream in &state.connections.streams {
         // The window may have closed it already.
         let _ = stream.shutdown(Shutdown::Both);
     }

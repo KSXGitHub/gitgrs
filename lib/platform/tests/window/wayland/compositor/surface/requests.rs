@@ -113,9 +113,13 @@ impl State {
     fn callback_asked(&mut self, _: wl_callback::Request, (): &(), _: Init<'_, '_>) {}
 
     fn shell_asked(&mut self, request: xdg_wm_base::Request, (): &(), init: Init<'_, '_>) {
-        if let xdg_wm_base::Request::GetXdgSurface { id, surface } = request {
-            let shell = init.init(id, surface.clone());
-            self.surface_of(&surface).shell = Some(shell);
+        match request {
+            xdg_wm_base::Request::GetXdgSurface { id, surface } => {
+                let shell = init.init(id, surface.clone());
+                self.surface_of(&surface).shell = Some(shell);
+            }
+            xdg_wm_base::Request::Pong { serial } => self.connections.answered.push(serial),
+            _ => {}
         }
     }
 

@@ -1,6 +1,8 @@
 use super::{
     compositor::{Behaviour, Compositor, State, seat::KEY_A},
-    open, start,
+    open,
+    picture::count_frames,
+    start,
 };
 use egui::Event;
 use gitgrs_platform::Scale;
@@ -98,15 +100,42 @@ fn a_window_takes_the_scale_of_the_monitor_that_it_is_on() {
     let scale = |factor| Scale::new(factor).unwrap();
     compositor.act(enter_last_output);
     window.wait_for("the scale", |report| report.state.scale == scale(2.0));
+    for (parts, factor, count) in [(360, 3.0, 2), (120, 1.0, 3)] {
+        compositor.act(|state| {
+            state.behaviour.scale = parts;
+            state.plug_output();
+        });
+        compositor.wait_for("another monitor", |state| {
+            (state.devices.plugged.outputs.len() == count).then_some(())
+        });
+        compositor.act(enter_last_output);
+        window.wait_for("its scale", |report| report.state.scale == scale(factor));
+    }
+    // The user sets the monitor to another scale.
     compositor.act(|state| {
-        state.behaviour.scale = 360;
-        state.plug_output();
+        let output = state.devices.plugged.outputs.last().unwrap();
+        output.scale(2);
+        output.done();
     });
-    compositor.wait_for("second monitor", |state| {
-        (state.devices.plugged.outputs.len() == 2).then_some(())
+    window.wait_for("the new scale", |report| report.state.scale == scale(2.0));
+    window.close();
+}
+
+/// Most frames would be drawn for nothing otherwise.
+#[test]
+fn a_window_draws_as_often_as_its_monitor_shows_a_picture() {
+    let compositor = Compositor::start(Behaviour {
+        refresh_rate: 24_000,
+        ..Behaviour::default()
     });
+    let window = open(&compositor);
     compositor.act(enter_last_output);
-    window.wait_for("the other scale", |report| report.state.scale == scale(3.0));
+    // Its text would take longer to draw than the picture of a fast monitor is shown.
+    window.without_field();
+    window.order(|ui, _| ui.ctx().request_repaint());
+    // The monitor shows 10 in this time. A usual one shows 24.
+    let count = count_frames(&window);
+    assert!((1..=16).contains(&count), "{count}");
     window.close();
 }
 

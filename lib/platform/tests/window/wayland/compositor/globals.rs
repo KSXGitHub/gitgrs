@@ -37,9 +37,6 @@ pub(crate) struct Plugged {
     pub(crate) outputs: Vec<WlOutput>,
 }
 
-/// The rate of the monitor, in thousandths of a hertz.
-const REFRESH_RATE: i32 = 120_000;
-
 impl State {
     pub(super) fn offer_globals(&mut self) {
         self.offer::<WlCompositor>(6);
@@ -121,7 +118,6 @@ bind_quietly!(
     WpViewporter,
     XdgActivationV1,
     XdgToplevelIconManagerV1,
-    XdgWmBase,
     ZwpPrimarySelectionDeviceManagerV1,
     ZwpTextInputManagerV3,
     ZxdgDecorationManagerV1,
@@ -141,6 +137,19 @@ impl GlobalDispatch<WlShm, ()> for State {
     }
 }
 
+impl GlobalDispatch<XdgWmBase, ()> for State {
+    fn bind(
+        state: &mut Self,
+        _: &DisplayHandle,
+        _: &Client,
+        resource: New<XdgWmBase>,
+        (): &(),
+        init: &mut DataInit<'_, Self>,
+    ) {
+        state.connections.shell = Some(init.init(resource, ()));
+    }
+}
+
 impl GlobalDispatch<WlOutput, ()> for State {
     fn bind(
         state: &mut Self,
@@ -151,7 +160,9 @@ impl GlobalDispatch<WlOutput, ()> for State {
         init: &mut DataInit<'_, Self>,
     ) {
         let output = init.init(resource, ());
-        output.mode(Mode::Current, 1366, 960, REFRESH_RATE);
+        output.mode(Mode::Current, 1366, 960, state.behaviour.refresh_rate);
+        // Older compositors name the modes as well that the monitor is not in.
+        output.mode(Mode::Preferred, 1920, 1080, 240_000);
         output.scale(i32::try_from(state.behaviour.scale.div_ceil(120)).unwrap());
         output.done();
         state.devices.plugged.outputs.push(output);
