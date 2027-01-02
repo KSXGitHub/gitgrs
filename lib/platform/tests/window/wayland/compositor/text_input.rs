@@ -5,7 +5,7 @@ use wayland_protocols::wp::text_input::zv3::server::{
     zwp_text_input_manager_v3::{self, ZwpTextInputManagerV3},
     zwp_text_input_v3::{self, ContentHint, ContentPurpose, ZwpTextInputV3},
 };
-use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, WEnum};
+use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, Resource, WEnum};
 
 /// What the input method knows of a text field.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -26,6 +26,13 @@ pub(crate) struct InputMethod {
     pub(crate) commits: u32,
     /// How often the input method began anew.
     pub(crate) starts: u32,
+}
+
+impl InputMethod {
+    /// Whether a window listens to it.
+    pub(crate) fn is_heard(&self) -> bool {
+        self.input.as_ref().is_some_and(Resource::is_alive)
+    }
 }
 
 impl State {

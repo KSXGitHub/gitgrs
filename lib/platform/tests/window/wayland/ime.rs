@@ -1,5 +1,5 @@
 use super::{
-    compositor::{Compositor, seat::KEY_A, text_input::Field},
+    compositor::{Behaviour, Compositor, State, seat::KEY_A, text_input::Field},
     open, open_with, start,
 };
 use crate::probe::{Beginning, TestWindow};
@@ -7,7 +7,7 @@ use egui::{Id, TextEdit, Ui};
 use wayland_protocols::wp::text_input::zv3::server::zwp_text_input_v3::{
     ContentHint, ContentPurpose,
 };
-use wayland_server::protocol::{wl_keyboard::KeyState, wl_pointer::ButtonState};
+use wayland_server::protocol::{wl_keyboard::KeyState, wl_pointer::ButtonState, wl_seat::WlSeat};
 
 fn open_and_attend(compositor: &Compositor) -> TestWindow {
     let window = open(compositor);
@@ -196,5 +196,23 @@ fn a_letter_from_the_keyboard_is_not_replaced() {
         });
     });
     window.wait_for("all of them", |report| report.text == "tai");
+    window.close();
+}
+
+/// The input method would go on to serve a window that no longer listens to this user.
+#[test]
+fn a_user_who_is_gone_takes_the_input_method_along() {
+    let compositor = Compositor::start(Behaviour {
+        missing: vec!["wl_seat"],
+        ..Behaviour::default()
+    });
+    let seat = compositor.act(|state| state.handle.create_global::<State, WlSeat, _>(9, ()));
+    let window = open(&compositor);
+    assert!(compositor.act(|state| state.input_method.is_heard()));
+    compositor.act(|state| state.handle.remove_global::<State>(seat));
+    compositor.wait_for("end of the input method", |state| {
+        (!state.input_method.is_heard()).then_some(())
+    });
+    window.settle();
     window.close();
 }
