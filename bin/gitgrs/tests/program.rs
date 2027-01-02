@@ -24,8 +24,8 @@ use x11rb::{
     connection::Connection,
     protocol::{
         xproto::{
-            AtomEnum, ClientMessageEvent, ConnectionExt, EventMask, InputFocus, KEY_PRESS_EVENT,
-            KEY_RELEASE_EVENT, Window,
+            AtomEnum, ClientMessageEvent, ConfigureWindowAux, ConnectionExt, EventMask, InputFocus,
+            KEY_PRESS_EVENT, KEY_RELEASE_EVENT, Window,
         },
         xtest::ConnectionExt as _,
     },
@@ -304,6 +304,35 @@ fn outlive_the_window(server: &XServer, can_save: bool) {
     fixture.write("go", "");
     assert_eq!(program.wait().unwrap().success(), can_save);
     assert!(fixture.join("saved").exists(), "{can_save}");
+}
+
+#[test]
+fn a_program_that_is_killed_has_written_the_size_of_its_window() {
+    let Some(server) = XServer::start() else {
+        return;
+    };
+    let home = Fixture::empty_directory();
+    let mut program = gitgrs(home.path())
+        .with_env("DISPLAY", server.display())
+        .spawn()
+        .unwrap();
+    let (connection, _) = RustConnection::connect(Some(server.display())).unwrap();
+    let window = wait_for_window(&connection, "");
+    let size = ConfigureWindowAux::new().width(801).height(602);
+    connection.configure_window(window, &size).unwrap();
+    connection.flush().unwrap();
+    let start = Instant::now();
+    loop {
+        let state = fs::read_to_string(home.join(".local/state/gitgrs/window.toml"));
+        let state = state.unwrap_or_default();
+        if state.contains("width = 801.0") && state.contains("height = 602.0") {
+            break;
+        }
+        assert!(start.elapsed() < PATIENCE, "it is not written: {state}");
+        thread::sleep(Duration::from_millis(10));
+    }
+    program.kill().unwrap();
+    program.wait().unwrap();
 }
 
 #[test]

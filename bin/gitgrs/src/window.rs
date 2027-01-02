@@ -29,6 +29,9 @@ const SMALLEST_ICON: u32 = 16;
 const LEAST_ZOOM: f32 = 0.5;
 const MOST_ZOOM: f32 = 4.0;
 
+/// For how many seconds the size has to stay the same before it is kept.
+const PAUSE: f64 = 0.5;
+
 /// Show a window on the display of the user, and return when it has closed.
 pub(crate) fn show(start: Start, seat: Seat<WindowHandle>) -> Result<(), WindowError> {
     let options = options(&seat.files);
@@ -76,10 +79,12 @@ struct AppWindow<Handle> {
     /// The repository that the other windows know of.
     repository: Option<PathBuf>,
     size: Size,
+    /// When to keep a size that is not in the files yet.
+    due: Option<f64>,
 }
 
 /// What the next window starts with.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 struct Size {
     width: f32,
     height: f32,
@@ -117,6 +122,7 @@ impl<Handle> AppWindow<Handle> {
                 is_maximized: last.is_maximized,
                 zoom: context.zoom_factor(),
             },
+            due: None,
         })
     }
 
@@ -164,7 +170,37 @@ impl<Handle> AppWindow<Handle> {
         }
     }
 
-    fn remember(&mut self, context: &Context, window: &Window) {
+    /// Take note of the size of the window, and keep it once it has stopped changing. The
+    /// end of the program is too late for that, because a signal can end it at any time.
+    fn follow_size(&mut self, context: &Context, window: &Window) {
+        let now = context.input(|input| input.time);
+        let before = self.size;
+        self.measure(context, window);
+        if self.size != before {
+            self.due = Some(now + PAUSE);
+        }
+        match self.due {
+            Some(due) if now < due => {
+                #[expect(clippy::cast_possible_truncation, reason = "it is less than a second")]
+                context.request_repaint_after_secs((due - now) as f32);
+            }
+            Some(_) => self.keep_size(),
+            None => {}
+        }
+    }
+
+    /// Put the size into the files, which are written soon after that.
+    fn keep_size(&mut self) {
+        self.due = None;
+        let size = self.size;
+        self.seat.files.window.update(move |window| {
+            (window.width, window.height) = (size.width, size.height);
+            window.is_maximized = size.is_maximized;
+            window.zoom = size.zoom;
+        });
+    }
+
+    fn measure(&mut self, context: &Context, window: &Window) {
         self.size.zoom = context.zoom_factor();
         self.size.is_maximized = window.is_maximized();
         if !window.is_maximized() {
@@ -196,7 +232,7 @@ fn info(window: &Window) -> WindowInfo {
 
 impl<Handle> PlatformApp for AppWindow<Handle> {
     fn frame(&mut self, ui: &mut Ui, window: &mut Window) {
-        self.remember(ui.ctx(), window);
+        self.follow_size(ui.ctx(), window);
         self.fonts.follow(window.state());
         for news in self.fonts.poll(ui.ctx(), &self.spawner) {
             match news {
@@ -233,12 +269,7 @@ impl<Handle> PlatformApp for AppWindow<Handle> {
 
 impl<Handle> Drop for AppWindow<Handle> {
     fn drop(&mut self) {
-        let size = self.size;
-        self.seat.files.window.update(move |window| {
-            (window.width, window.height) = (size.width, size.height);
-            window.is_maximized = size.is_maximized;
-            window.zoom = size.zoom;
-        });
+        self.keep_size();
     }
 }
 

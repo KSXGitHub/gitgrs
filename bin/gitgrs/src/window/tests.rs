@@ -35,6 +35,8 @@ struct Desk {
     links: Vec<String>,
     /// What is on the screen, and where.
     texts: Vec<(String, Rect)>,
+    /// The time of the next frame, if that is not the time that has passed.
+    time: Option<f64>,
 }
 
 /// The zoom, which changes with the next frame.
@@ -73,6 +75,7 @@ impl Desk {
             requests: Vec::new(),
             links: Vec::new(),
             texts: Vec::new(),
+            time: None,
         }
     }
 
@@ -80,18 +83,23 @@ impl Desk {
         self.window = Window::new(state);
     }
 
-    fn frame(&mut self, events: Vec<Event>) {
+    /// Returns how long the window may sleep after the frame.
+    fn frame(&mut self, events: Vec<Event>) -> Duration {
         let input = RawInput {
             screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, self.window.size())),
             events,
+            time: self.time,
             ..RawInput::default()
         };
         let Self { app, window, .. } = self;
         let mut output = self.context.run_ui(input, |ui| app.frame(ui, window));
+        let viewports = output.viewport_output.values();
+        let sleep = viewports.map(|output| output.repaint_delay).min().unwrap();
         let shapes = output.shapes.iter();
         self.texts = shapes.flat_map(|shape| texts(&shape.shape)).collect();
         output.textures_delta.clear();
         self.keep(output.platform_output);
+        sleep
     }
 
     fn keep(&mut self, output: PlatformOutput) {
@@ -299,6 +307,33 @@ fn the_size_of_the_window_is_kept_for_the_next_one() {
     let next = options(&files);
     assert_eq!(next.size, vec2(700.0, 500.0));
     assert!(next.is_maximized);
+}
+
+/// A program that is killed has no last moment to write it in.
+#[test]
+fn the_size_is_written_once_it_has_stopped_changing() {
+    let mut desk = Desk::open(None, &[]);
+    let state = |width: f32| WindowState {
+        size: vec2(width, 500.0),
+        ..WindowState::default()
+    };
+    let mut kept_at = |time: f64, width: f32| {
+        desk.time = Some(time);
+        desk.resize(state(width));
+        let sleep = desk.frame(Vec::new());
+        (desk.files.window.get().width, sleep)
+    };
+    let before = kept_at(0.0, 700.0).0;
+    for (time, width) in [(0.3, 710.0), (0.6, 720.0), (1.0, 720.0)] {
+        let (kept, sleep) = kept_at(time, width);
+        assert_eq!(kept, before, "at {time}");
+        assert!(sleep <= Duration::from_millis(500), "at {time}: {sleep:?}");
+    }
+    assert_eq!(kept_at(1.2, 720.0).0, 720.0);
+    desk.files.window.update(|window| window.width = 1.0);
+    desk.time = Some(10.0);
+    desk.frame(Vec::new());
+    assert_eq!(desk.files.window.get().width, 1.0, "nothing has changed");
 }
 
 #[test]
