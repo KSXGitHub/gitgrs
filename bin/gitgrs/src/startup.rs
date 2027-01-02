@@ -6,7 +6,8 @@ use gitgrs_git::{GitError, GitResult, Repository};
 use gitgrs_ui::Start;
 use std::{
     ffi::OsString,
-    path::{Path, PathBuf},
+    fs,
+    path::{self, Component, Path, PathBuf},
 };
 
 /// Where the program was started.
@@ -34,6 +35,18 @@ pub(crate) struct StartupError {
     source: GitError,
 }
 
+/// The path from the root, which a message can name. “.” would not say where that is.
+fn whole(path: &Path) -> PathBuf {
+    let Ok(absolute) = path::absolute(path) else {
+        return path.to_owned();
+    };
+    let leads_upwards = |part| part == Component::ParentDir;
+    if absolute.components().any(leads_upwards) {
+        return fs::canonicalize(path).unwrap_or(absolute);
+    }
+    absolute
+}
+
 /// Find the repositories to open, and create the missing ones if that is asked for.
 pub(crate) fn prepare(arguments: &Arguments, place: &Place<'_>) -> Startup {
     let named = if arguments.repositories.is_empty() {
@@ -44,12 +57,14 @@ pub(crate) fn prepare(arguments: &Arguments, place: &Place<'_>) -> Startup {
     let work_tree = arguments.work_tree.as_deref().map(Path::new);
     // It belongs to the repository that is not named, as with git.
     let work_tree = work_tree.filter(|_| arguments.repositories.is_empty());
+    let work_tree = work_tree.map(whole);
+    let work_tree = work_tree.as_deref();
     let mut startup = Startup::default();
     for argument in named {
-        startup.add(path_of(argument), work_tree, arguments);
+        startup.add(whole(&path_of(argument)), work_tree, arguments);
     }
     if named.is_empty() && arguments.creates {
-        startup.add(place.directory.to_owned(), None, arguments);
+        startup.add(whole(place.directory), None, arguments);
     }
     if !named.is_empty() || arguments.creates {
         if startup.windows.is_empty() && !place.has_terminal {
@@ -65,7 +80,7 @@ pub(crate) fn prepare(arguments: &Arguments, place: &Place<'_>) -> Startup {
         here => {
             startup.windows.push(arguments.start_on(None));
             if let Some(Err(source @ GitError::Format(_))) = here {
-                let path = place.directory.to_owned();
+                let path = whole(place.directory);
                 startup.failures.push(StartupError { path, source });
             }
         }

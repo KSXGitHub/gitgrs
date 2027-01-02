@@ -5,7 +5,12 @@ use gitgrs_fixture::Fixture;
 use gitgrs_settings::Activity;
 use gitgrs_ui::StartSelection;
 use pretty_assertions::assert_eq;
-use std::{ffi::OsStr, fs, path::Path};
+use std::{
+    env,
+    ffi::OsStr,
+    fs,
+    path::{Path, PathBuf},
+};
 
 fn start_in(directory: &Path, arguments: &[&OsStr]) -> Startup {
     let program = [OsStr::new("gitgrs")];
@@ -110,6 +115,44 @@ fn the_first_window_names_every_repository_that_could_not_be_opened() {
         lines[1].starts_with(&format!("{}: ", two.display())),
         "{lines:?}",
     );
+}
+
+/// The same place, as a path that leads upwards from where the tests run.
+fn relative(path: &Path) -> PathBuf {
+    let here = env::current_dir().unwrap();
+    let upwards = here.components().skip(1).map(|_| "..");
+    upwards
+        .chain(path.strip_prefix("/").ok().and_then(Path::to_str))
+        .collect()
+}
+
+/// “.” would not say which directory is meant.
+#[test]
+fn a_failure_names_the_whole_path() {
+    let fixture = Fixture::new();
+    fixture.git(["config", "core.repositoryFormatVersion", "1"]);
+    fixture.git(["config", "extensions.somethingNew", "true"]);
+    let here = env::current_dir().unwrap();
+    for (named, expected) in [
+        (relative(fixture.path()), fixture.path().to_owned()),
+        (
+            "no/repository/./here".into(),
+            here.join("no/repository/here"),
+        ),
+        ("../nowhere".into(), here.join("../nowhere")),
+    ] {
+        let startup = start_in(Path::new("/"), &[named.as_ref()]);
+        let text = startup.problem().unwrap().text;
+        let expected = format!("{}: ", expected.display());
+        assert!(text.starts_with(&expected), "{text}");
+    }
+    let place = Place {
+        directory: &relative(fixture.path()),
+        git_dir: None,
+        has_terminal: true,
+    };
+    let startup = prepare(&Arguments::parse_from(["gitgrs"]), &place);
+    assert_eq!(startup.failures[0].path, fixture.path());
 }
 
 #[test]
