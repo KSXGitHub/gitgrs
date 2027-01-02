@@ -1,0 +1,25 @@
+[package]
+name = "gitgrs-forge"
+description = "Whose account a forge such as GitHub says that a commit belongs to"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+derive_more.workspace = true
+gitgrs-text.workspace = true
+percent-encoding.workspace = true
+rustls.workspace = true
+rustls-native-certs.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ureq.workspace = true
+
+[dev-dependencies]
+gitgrs-fixture.workspace = true
+pretty_assertions.workspace = true
+
+[lints]
+workspace = true

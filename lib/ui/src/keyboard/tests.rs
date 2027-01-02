@@ -157,7 +157,11 @@ fn every_stop_of_tab_can_be_seen() {
         stage.key(Modifiers::NONE, Key::Tab);
         stage.key(Modifiers::NONE, Key::Escape);
         let without = stage.pixels();
-        assert_eq!(hidden_stops(&mut stage, &without), [], "{name}");
+        assert_eq!(
+            hidden_stops(&mut stage, &without),
+            Vec::<u8>::new(),
+            "{name}",
+        );
     }
 }
 
@@ -172,6 +176,6 @@ fn every_stop_of_tab_in_a_dialog_can_be_seen() {
     stage.click_last("Create tag");
     stage.frame();
     let without = stage.pixels();
-    assert_eq!(hidden_stops(&mut stage, &without), []);
+    assert_eq!(hidden_stops(&mut stage, &without), Vec::<u8>::new());
     assert!(stage.shows("Cancel"));
 }

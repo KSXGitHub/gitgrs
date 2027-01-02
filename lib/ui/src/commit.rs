@@ -394,7 +394,7 @@ impl CommitView {
             shows_whole_file: false,
             shows_whole_message: false,
             query: None,
-            links: &self.opened.settings.links,
+            opened: &self.opened,
         };
         let files = &self.sidebar.listing.files;
         match &mut self.detail {

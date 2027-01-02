@@ -1,4 +1,4 @@
-use super::{mail_uri, recipient, takes_mail};
+use super::{is_mail_address, mail_uri, recipient, takes_mail};
 use pretty_assertions::assert_eq;
 
 #[test]
@@ -153,5 +153,32 @@ fn the_rest_of_a_link_to_an_address_is_left_out() {
         "mailto:noreply%40a.dev",
     ] {
         assert_eq!(recipient(uri), None, "{uri}");
+    }
+}
+
+#[test]
+fn an_address_is_plain_even_if_it_takes_no_mail() {
+    for address in [
+        "noreply@anthropic.com",
+        "1+ada@users.noreply.github.com",
+        "ada@example.com",
+        "o'hara@a.dev",
+    ] {
+        assert!(is_mail_address(address), "{address}");
+    }
+    for text in [
+        "",
+        "ada",
+        "@a.dev",
+        "ada@localhost",
+        "ada@a.dev user:eve",
+        r#""ada"@a.dev"#,
+        "user:eve@a.dev",
+        "ada@a.dev:80",
+        "ada\n@a.dev",
+        "ada@b@a.dev",
+        "(ada)@a.dev",
+    ] {
+        assert!(!is_mail_address(text), "{text}");
     }
 }

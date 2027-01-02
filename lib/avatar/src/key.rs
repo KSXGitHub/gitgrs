@@ -1,8 +1,5 @@
-use crate::take::{take_number, take_while};
 use derive_more::Display;
-
-/// No forge gives out a longer name, apart from GitLab, where nobody uses one.
-const MOST_LETTERS: usize = 100;
+use gitgrs_text::ForgeAccount;
 
 /// What the picture of a person is called. It is the same for every way to write their
 /// e-mail address.
@@ -43,16 +40,28 @@ impl AvatarKey {
     #[must_use]
     pub fn of(email: &str) -> Option<Self> {
         let email = email.trim().to_lowercase();
-        let (local, domain) = email.rsplit_once('@').unwrap_or((&email, ""));
-        // Anybody can write any domain into a commit. None but these few are ever asked.
-        let account = match domain {
-            "users.noreply.github.com" => github(local),
-            "users.noreply.gitlab.com" => gitlab(local),
-            "noreply.codeberg.org" => codeberg(local),
-            _ if is_made_up(domain) || email.is_empty() => None,
-            _ => Some(Account::Gravatar(format!("{:x}", md5::compute(&email)))),
+        let (_, domain) = email.rsplit_once('@').unwrap_or((&email, ""));
+        // Anybody can write any domain into a commit. None but a few forges are ever asked.
+        let account = match ForgeAccount::of(&email) {
+            Some(account) => Some(account.into()),
+            None if is_made_up(domain) || email.is_empty() => None,
+            None => Some(Account::Gravatar(format!("{:x}", md5::compute(&email)))),
         };
         account.map(Self)
+    }
+}
+
+impl From<ForgeAccount> for Account {
+    fn from(account: ForgeAccount) -> Self {
+        match account {
+            ForgeAccount::GitHub {
+                number: Some(number),
+                ..
+            } => Self::GitHubNumber(number),
+            ForgeAccount::GitHub { number: None, name } => Self::GitHubName(name),
+            ForgeAccount::GitLab { number, name } => Self::GitLab { number, name },
+            ForgeAccount::Codeberg { name } => Self::Codeberg(name),
+        }
     }
 }
 
@@ -71,52 +80,6 @@ impl Account {
 /// for a confirmation by mail, so that none of them has a picture there.
 fn is_made_up(domain: &str) -> bool {
     domain.starts_with("noreply.") || domain.starts_with("users.noreply.")
-}
-
-/// `35870713+ada`, or only `ada` for an old account.
-fn github(local: &str) -> Option<Account> {
-    let Some((number, rest)) = take_number_before(local, '+') else {
-        let (name, rest) = take_github_name(local)?;
-        return rest
-            .is_empty()
-            .then(|| Account::GitHubName(name.to_owned()));
-    };
-    let (_, rest) = take_github_name(rest)?;
-    rest.is_empty().then_some(Account::GitHubNumber(number))
-}
-
-/// `116-ada`.
-fn gitlab(local: &str) -> Option<Account> {
-    let (number, rest) = take_number_before(local, '-')?;
-    let (name, rest) = take_name(rest)?;
-    let name = name.to_owned();
-    rest.is_empty().then_some(Account::GitLab { number, name })
-}
-
-/// `ada`.
-fn codeberg(local: &str) -> Option<Account> {
-    let (name, rest) = take_name(local)?;
-    rest.is_empty().then(|| Account::Codeberg(name.to_owned()))
-}
-
-fn take_number_before(input: &str, separator: char) -> Option<(u64, &str)> {
-    let (number, rest) = take_number(input)?;
-    Some((number, rest.strip_prefix(separator)?))
-}
-
-/// A name that may end with `[bot]`.
-fn take_github_name(input: &str) -> Option<(&str, &str)> {
-    let (_, rest) = take_name(input)?;
-    let rest = rest.strip_prefix("[bot]").unwrap_or(rest);
-    Some((input.strip_suffix(rest)?, rest))
-}
-
-/// A name that cannot be mistaken for a directory, such as `..`.
-fn take_name(input: &str) -> Option<(&str, &str)> {
-    let is_part = |letter: char| letter.is_ascii_alphanumeric() || "-_.".contains(letter);
-    take_while(input, is_part).filter(|(name, _)| {
-        name.len() <= MOST_LETTERS && name.starts_with(|first: char| first.is_ascii_alphanumeric())
-    })
 }
 
 #[cfg(test)]

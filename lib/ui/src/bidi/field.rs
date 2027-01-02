@@ -3,10 +3,10 @@ use super::{
     row::{caret, hit, over, places},
 };
 use egui::{
-    Align, CursorIcon, Event, FontId, FontSelection, Galley, Id, Key, Label, Painter, Pos2,
+    Align, CursorIcon, Event, FontId, FontSelection, Galley, Id, Key, Label, Link, Painter, Pos2,
     Response, RichText, Role, Sense, TextBuffer, TextEdit, TextStyle, TextWrapMode, Ui, WidgetInfo,
     epaint::{Color32, Stroke, TextShape},
-    text::{CCursorRange, LayoutJob},
+    text::{CCursorRange, LayoutJob, TextWrapping},
     text_edit::{TextEditOutput, TextEditState},
     text_selection::{TextCursorState, visuals::paint_text_cursor},
 };
@@ -217,6 +217,18 @@ pub(crate) fn copyable(ui: &mut Ui, text: impl Into<RichText>, mode: TextWrapMod
     }
     let (response, _) = prose(ui, job);
     response
+}
+
+/// Draw a link on one line, whose end is left out if there is no room for it.
+pub(crate) fn link(ui: &mut Ui, text: &str) -> Response {
+    if !has_rtl(text) {
+        return ui.add(Link::new(text));
+    }
+    let mut job = LayoutJob::default();
+    RichText::new(text).append_to(&mut job, ui.style(), FontSelection::Default, Align::BOTTOM);
+    job.wrap = TextWrapping::truncate_at_width(ui.available_width());
+    let galley = lay_out(ui, job);
+    ui.add(Link::new(galley))
 }
 
 /// Draw a text that can be selected and copied. Returns the character under the pointer as

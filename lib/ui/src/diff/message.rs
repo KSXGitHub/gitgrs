@@ -2,20 +2,21 @@
 
 use super::DiffSettings;
 use crate::{
+    accounts::{Person, show_accounts},
     env::Env,
     icon::Icon,
     mail,
     scroll::View,
     text::{
-        Area, AreaResponse, Grid, PlainRows, ProseStyle, RowIndex, TextArea, TextRows, copy_menu,
-        plain_area,
+        Area, AreaResponse, Grid, LinkTarget, NamedPerson, PlainRows, ProseStyle, RowIndex,
+        TextArea, TextRows, copy_menu, plain_area,
     },
     theme::{TEXT_SIZE, Theme},
     widget::{describe_choice, line, outline_focus},
 };
 use egui::{Color32, FontId, Id, Mesh, Painter, Rect, Response, Sense, Ui, pos2, vec2};
 use gitgrs_diff::Text;
-use gitgrs_git::TextEncoding;
+use gitgrs_git::{CommitId, TextEncoding, TrailerPerson, trailer_people};
 use gitgrs_history::SearchQuery;
 use gitgrs_worker::{Cancel, Task};
 use std::{convert::Infallible, sync::Arc};
@@ -32,8 +33,11 @@ const LINES_BEFORE_MATCH: u64 = 3;
 const HEADER_HEIGHT: u32 = 28;
 
 pub(super) struct Message {
+    commit: CommitId,
     rows: Arc<PlainRows>,
     area: TextArea,
+    /// Who the trailers name.
+    people: Vec<NamedPerson>,
     /// Whether all of it was shown in the last frame, if there was one.
     was_whole: Option<bool>,
     lookup: Lookup,
@@ -87,12 +91,15 @@ fn find(rows: &PlainRows, query: &SearchQuery, cancel: &Cancel) -> Option<Match>
 }
 
 impl Message {
-    pub(super) fn new(text: &str) -> Self {
+    pub(super) fn new(commit: CommitId, text: &str) -> Self {
+        let people = people_in(text);
         let text = Text::try_from(text.as_bytes().to_vec()).unwrap_or_default();
         let (rows, area) = plain_area(text, TextEncoding::default());
         Self {
+            commit,
             rows,
             area,
+            people,
             was_whole: None,
             lookup: Lookup::default(),
         }
@@ -182,12 +189,27 @@ impl Message {
         };
         let style = ProseStyle {
             rows: &self.rows,
-            links: settings.links,
+            people: if settings.opened.snapshot.remotes.is_empty() {
+                &[]
+            } else {
+                &self.people
+            },
+            links: &settings.opened.settings.links,
             theme: env.theme,
         };
         let AreaResponse { response, link, .. } = self.area.show(ui, env, &area, &style);
-        if let Some(link) = link.filter(|_| response.clicked()) {
-            mail::follow(link, env);
+        match link.filter(|_| response.clicked()) {
+            None => {}
+            Some(LinkTarget::Uri(link)) => mail::follow(link, env),
+            Some(LinkTarget::Person { name, email }) => {
+                let person = Person {
+                    name,
+                    email: email.into(),
+                    commit: self.commit,
+                    role: None,
+                };
+                show_accounts(env, settings.opened, person);
+            }
         }
         copy_menu(&response, || self.area.selected_text(), env);
         if is_long {
@@ -244,6 +266,23 @@ impl Message {
     pub(super) fn selected_text(&self) -> Option<String> {
         self.area.selected_text()
     }
+}
+
+/// Who the trailers of a message name, and in which rows.
+fn people_in(text: &str) -> Vec<NamedPerson> {
+    let named = |person: TrailerPerson| {
+        let before = text.get(..person.range.start)?;
+        let start = before.rfind('\n').map(|end| end.saturating_add(1));
+        let start = start.unwrap_or_default();
+        let range = person.range;
+        Some(NamedPerson {
+            row: RowIndex(before.matches('\n').count()),
+            range: range.start.checked_sub(start)?..range.end.checked_sub(start)?,
+            name: person.name,
+            email: person.email,
+        })
+    };
+    trailer_people(text).into_iter().filter_map(named).collect()
 }
 
 fn title(lines: u64, found: Option<u64>) -> String {

@@ -16,9 +16,10 @@ pub use date_input::{InvalidDate, parse_date};
 pub use jiff::ZonedDateTime;
 pub use link::{CustomLink, InvalidPattern, Link, find_links};
 pub use lookalike::hidden_difference;
-pub use mail::{mail_uri, recipient, takes_mail};
+pub use mail::{is_mail_address, mail_uri, recipient, takes_mail};
 pub use margin::{Margins, subject_end};
 pub use needle::Needle;
+pub use noreply::ForgeAccount;
 
 mod control;
 mod date_format;
@@ -28,4 +29,5 @@ mod lookalike;
 mod mail;
 mod margin;
 mod needle;
+mod noreply;
 mod take;

@@ -13,8 +13,3 @@ pub(crate) fn take_while(input: &str, is_part: impl Fn(char) -> bool) -> Option<
         .split_at_checked(end)
         .filter(|(taken, _)| !taken.is_empty())
 }
-
-pub(crate) fn take_number(input: &str) -> Option<(u64, &str)> {
-    let (digits, rest) = take_while(input, |letter| letter.is_ascii_digit())?;
-    Some((digits.parse().ok()?, rest))
-}

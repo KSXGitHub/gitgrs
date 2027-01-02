@@ -14,6 +14,7 @@ pub use env::{WindowCommand, WindowInfo};
 pub use workspace::StartSelection;
 
 mod about;
+mod accounts;
 mod action;
 mod app;
 mod author;

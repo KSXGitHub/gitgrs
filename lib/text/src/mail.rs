@@ -40,6 +40,22 @@ const NOWHERE: [&str; 9] = [
     "test",
 ];
 
+/// Whether a text is one plain e-mail address, without quotes, spaces or anything else around it.
+/// Nobody may read what is sent there.
+#[must_use]
+pub fn is_mail_address(text: &str) -> bool {
+    let Some((name, domain)) = text.rsplit_once('@') else {
+        return false;
+    };
+    let is_name = !name.is_empty() && name.chars().all(is_in_name);
+    text.len() <= LONGEST && is_name && is_host(without_dot(domain))
+}
+
+/// A domain may end with a dot, which changes nothing.
+fn without_dot(domain: &str) -> &str {
+    domain.strip_suffix('.').unwrap_or(domain)
+}
+
 /// Whether a person may read what is sent to an e-mail address. Nobody does if it belongs to a
 /// program, hides the address of somebody on a forge, or has a domain that gets no mail. What
 /// is more than one plain address does not count as one.
@@ -49,15 +65,13 @@ pub fn takes_mail(address: &str) -> bool {
     let Some((name, domain)) = address.rsplit_once('@') else {
         return false;
     };
-    let domain = domain.strip_suffix('.').unwrap_or(domain);
-    let is_address = address.len() <= LONGEST && name.chars().all(is_in_name);
+    let domain = without_dot(domain);
     // What follows a plus sign only sorts the mail of whoever is before it.
     let name = name.split('+').next().unwrap_or_default();
-    is_address
+    is_mail_address(&address)
         && !name.is_empty()
         && !DEAF.contains(&name)
         && !says_no_reply(name)
-        && is_host(domain)
         && !domain.split('.').any(says_no_reply)
         && !NOWHERE.iter().any(|nowhere| is_within(domain, nowhere))
 }
