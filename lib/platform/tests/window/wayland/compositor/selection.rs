@@ -30,10 +30,50 @@ enum Device {
     Primary(ZwpPrimarySelectionDeviceV1),
 }
 
+impl Device {
+    /// Tell a window of something that has these types, before it learns what that is.
+    fn announce(&self, handle: &DisplayHandle, types: &[String]) -> Offer {
+        match self {
+            Self::Clipboard(device) => {
+                let client = device.client().unwrap();
+                let offer: WlDataOffer = client
+                    .create_resource::<_, _, State>(handle, device.version(), Kind::Clipboard)
+                    .unwrap();
+                device.data_offer(&offer);
+                types.iter().for_each(|name| offer.offer(name.clone()));
+                Offer::Clipboard(offer)
+            }
+            Self::Primary(device) => {
+                let client = device.client().unwrap();
+                let offer: ZwpPrimarySelectionOfferV1 = client
+                    .create_resource::<_, _, State>(handle, device.version(), Kind::Primary)
+                    .unwrap();
+                device.data_offer(&offer);
+                types.iter().for_each(|name| offer.offer(name.clone()));
+                Offer::Primary(offer)
+            }
+        }
+    }
+}
+
 #[derive(Clone, PartialEq)]
 enum Source {
     Clipboard(WlDataSource),
     Primary(ZwpPrimarySelectionSourceV1),
+}
+
+enum Offer {
+    Clipboard(WlDataOffer),
+    Primary(ZwpPrimarySelectionOfferV1),
+}
+
+impl Offer {
+    fn is_alive(&self) -> bool {
+        match self {
+            Self::Clipboard(offer) => offer.is_alive(),
+            Self::Primary(offer) => offer.is_alive(),
+        }
+    }
 }
 
 /// One of the two selections.
@@ -46,6 +86,8 @@ pub(crate) struct Selected {
     source: Option<Source>,
     /// The serial that the last window named.
     pub(crate) serial: Option<u32>,
+    /// What windows have been told of as something to paste, or as something that is dragged.
+    offers: Vec<Offer>,
     /// What the test was asked for: a type, and where the text goes.
     pub(crate) asked: Vec<(String, OwnedFd)>,
 }
@@ -69,6 +111,23 @@ impl Source {
             Self::Clipboard(source) => source.cancelled(),
             Self::Primary(source) => source.cancelled(),
         }
+    }
+}
+
+impl Selected {
+    /// How many texts windows offer, or have offered without saying that it is over.
+    pub(crate) fn source_count(&self) -> usize {
+        self.sources.len()
+    }
+
+    /// How many offers windows have not given back.
+    pub(crate) fn offer_count(&self) -> usize {
+        self.offers.iter().filter(|offer| offer.is_alive()).count()
+    }
+
+    /// How many windows are told of the selection.
+    pub(crate) fn device_count(&self) -> usize {
+        self.devices.len()
     }
 }
 
@@ -106,27 +165,33 @@ impl State {
         let before = std::mem::replace(&mut self.selected(kind).source, source);
         before.iter().for_each(Source::cancel);
         let handle = self.handle.clone();
-        for device in &self.selected(kind).devices {
-            match device {
-                Device::Clipboard(device) => {
-                    let client = device.client().unwrap();
-                    let offer: WlDataOffer = client
-                        .create_resource::<_, _, Self>(&handle, device.version(), kind)
-                        .unwrap();
-                    device.data_offer(&offer);
-                    types.iter().for_each(|name| offer.offer(name.clone()));
-                    device.selection(Some(&offer));
+        let selected = self.selected(kind);
+        for device in &selected.devices {
+            let offer = device.announce(&handle, types);
+            match (device, &offer) {
+                (Device::Clipboard(device), Offer::Clipboard(offer)) => {
+                    device.selection(Some(offer));
                 }
-                Device::Primary(device) => {
-                    let client = device.client().unwrap();
-                    let offer: ZwpPrimarySelectionOfferV1 = client
-                        .create_resource::<_, _, Self>(&handle, device.version(), kind)
-                        .unwrap();
-                    device.data_offer(&offer);
-                    types.iter().for_each(|name| offer.offer(name.clone()));
-                    device.selection(Some(&offer));
-                }
+                (Device::Primary(device), Offer::Primary(offer)) => device.selection(Some(offer)),
+                _ => {}
             }
+            selected.offers.push(offer);
+        }
+    }
+
+    /// Drag a text of another program over the window.
+    pub(crate) fn drag_over(&mut self, types: &[&str]) {
+        let types: Vec<_> = types.iter().map(ToString::to_string).collect();
+        let serial = self.next_serial();
+        let surface = self.window().surface.clone();
+        let handle = self.handle.clone();
+        let selected = self.selected(Kind::Clipboard);
+        for device in &selected.devices {
+            let offer = device.announce(&handle, &types);
+            if let (Device::Clipboard(device), Offer::Clipboard(offer)) = (device, &offer) {
+                device.enter(serial, &surface, 30.0, 40.0, Some(offer));
+            }
+            selected.offers.push(offer);
         }
     }
 

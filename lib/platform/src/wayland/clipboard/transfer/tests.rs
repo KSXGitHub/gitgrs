@@ -1,6 +1,7 @@
-use super::{BYTES_PER_TURN, Incoming, Outgoing};
+use super::{BYTES_PER_TURN, Incoming, Outgoing, never_wait};
 use crate::clipboard::{MOST_BYTES, Paste, Pasted, TextTarget};
 use pretty_assertions::assert_eq;
+use rustix::fs::{OFlags, fcntl_getfl};
 use std::{
     io::{Read, Write, pipe},
     thread,
@@ -77,6 +78,7 @@ fn a_long_text_goes_out_as_fast_as_it_is_taken() {
         received.extend(&part[..count]);
         outgoing.advance();
     }
+    assert!(outgoing.moved() > moved, "somebody has read");
     drop(outgoing);
     reader.read_to_end(&mut received).unwrap();
     assert!(received == text);
@@ -90,4 +92,18 @@ fn a_program_that_stops_reading_ends_the_transfer() {
     drop(reader);
     outgoing.advance();
     assert!(outgoing.is_done());
+}
+
+/// The other program may have set the pipe up like this already, for both of them.
+#[test]
+fn a_pipe_that_never_waits_stays_so() {
+    let (reader, writer) = pipe().unwrap();
+    never_wait(&writer).unwrap();
+    let outgoing = Outgoing::new(writer.into(), vec![0; 10].into()).unwrap();
+    let (pipe, _) = outgoing.source();
+    assert!(fcntl_getfl(pipe).unwrap().contains(OFlags::NONBLOCK));
+    never_wait(&reader).unwrap();
+    let incoming = Incoming::new(reader, TextTarget::Utf8String, Paste::Clipboard).unwrap();
+    let (pipe, _) = incoming.source();
+    assert!(fcntl_getfl(pipe).unwrap().contains(OFlags::NONBLOCK));
 }

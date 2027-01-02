@@ -13,9 +13,11 @@ use pretty_assertions::assert_eq;
 use std::{
     io::{PipeReader, PipeWriter, Read, Write, pipe},
     os::fd::OwnedFd,
-    time::Duration,
+    time::{Duration, Instant},
 };
-use wayland_server::protocol::wl_pointer::ButtonState;
+use wayland_server::protocol::{
+    wl_data_device_manager::WlDataDeviceManager, wl_pointer::ButtonState, wl_seat::WlSeat,
+};
 
 const MIDDLE_BUTTON: u32 = 0x112;
 const MEGABYTE: usize = 1024 * 1024;
@@ -232,6 +234,8 @@ fn a_program_that_does_not_go_on_is_given_up() {
         ..compositor.options("Patience")
     };
     let window = open_with(&compositor, options, Beginning::default());
+    // The cursor of the field blinks, which would wake the window now and then.
+    window.without_field();
     compositor.act(|state| {
         state.offer_types(Kind::Clipboard, &["UTF8_STRING"]);
         state.press_shortcut(KEY_V);
@@ -326,4 +330,87 @@ fn a_reader_that_does_nothing_does_not_keep_a_window_open() {
     copy_all(&compositor);
     let _reader = ask(&compositor, Kind::Clipboard, "UTF8_STRING");
     window.close();
+}
+
+/// The compositor would keep each of them as long as the window is open.
+#[test]
+fn a_text_that_is_replaced_is_offered_no_more() {
+    let compositor = start();
+    let window = open_with_text(&compositor, "text");
+    for _ in 0..3 {
+        copy_all(&compositor);
+    }
+    compositor.wait_for("end of the earlier texts", |state| {
+        (state.selected(Kind::Clipboard).source_count() == 1).then_some(())
+    });
+    compositor.act(|state| state.offer_types(Kind::Clipboard, &["UTF8_STRING"]));
+    compositor.wait_for("end of the last text", |state| {
+        (state.selected(Kind::Clipboard).source_count() == 0).then_some(())
+    });
+    window.close();
+}
+
+/// The compositor would keep each of them as long as the window is open.
+#[test]
+fn what_is_offered_no_more_is_given_back() {
+    let compositor = start();
+    let window = open(&compositor);
+    for kind in [Kind::Clipboard, Kind::Primary] {
+        for _ in 0..3 {
+            compositor.act(|state| state.offer_types(kind, &["UTF8_STRING"]));
+        }
+        compositor.wait_for("end of the earlier offers", |state| {
+            (state.selected(kind).offer_count() == 1).then_some(())
+        });
+    }
+    // Nothing can be dropped on a window.
+    compositor.act(|state| state.drag_over(&["UTF8_STRING"]));
+    compositor.wait_for("end of the drag", |state| {
+        (state.selected(Kind::Clipboard).offer_count() == 1).then_some(())
+    });
+    window.close();
+}
+
+/// The first versions of the protocol know no way to give a device back.
+#[test]
+fn a_user_who_is_gone_takes_the_clipboards_along() {
+    for version in [1, 3] {
+        let compositor = Compositor::start(Behaviour {
+            missing: vec!["wl_data_device_manager", "wl_seat"],
+            ..Behaviour::default()
+        });
+        let seat = compositor.act(|state| {
+            let handle = state.handle.clone();
+            handle.create_global::<State, WlDataDeviceManager, _>(version, ());
+            handle.create_global::<State, WlSeat, _>(9, ())
+        });
+        let window = open_with_text(&compositor, "text");
+        copy_all(&compositor);
+        let count = |state: &mut State| {
+            [Kind::Clipboard, Kind::Primary].map(|kind| state.selected(kind).device_count())
+        };
+        assert_eq!(compositor.act(count), [1, 1]);
+        compositor.act(|state| state.handle.remove_global::<State>(seat));
+        let left = if version == 1 { [1, 0] } else { [0, 0] };
+        compositor.wait_for("end of the devices", |state| {
+            (count(state) == left).then_some(())
+        });
+        window.settle();
+        window.close();
+    }
+}
+
+/// A window has to wait only for a program that is still reading.
+#[test]
+fn a_window_closes_at_once_if_nobody_reads_its_text() {
+    let times = (0..3).map(|_| {
+        let compositor = start();
+        let window = open_with_text(&compositor, "text");
+        copy_all(&compositor);
+        let start = Instant::now();
+        window.close();
+        start.elapsed()
+    });
+    // One of them may have met with a busy computer.
+    assert!(times.min() < Some(Duration::from_millis(900)));
 }
