@@ -10,7 +10,7 @@ fn at(unit: Unit, row: usize, column: f32) -> (Place, Place) {
 }
 
 fn text(selection: &Selection) -> String {
-    selection.text(|row| ROWS[row.0].into())
+    selection.text(|row| Some(ROWS[row.0].into()))
 }
 
 #[test]
@@ -43,4 +43,20 @@ fn a_row_outside_has_nothing_selected() {
     assert_eq!(selection.in_row(RowIndex(0), 7), Some(4..7));
     assert_eq!(selection.in_row(RowIndex(1), 0), Some(0..0));
     assert_eq!(selection.in_row(RowIndex(2), 12), None);
+}
+
+#[test]
+fn a_row_without_a_line_adds_nothing() {
+    let rows = [None, Some("one"), None, Some(""), None, Some("two"), None];
+    let text = |first: usize, last: usize| {
+        let place = |row| Place {
+            row: RowIndex(row),
+            byte: if row == last { 3 } else { 0 },
+        };
+        let selection = Selection::new((place(first), place(last)));
+        selection.text(|row| rows[row.0].map(Into::into))
+    };
+    assert_eq!(text(0, 6), "one\n\ntwo");
+    assert_eq!(text(1, 5), "one\n\ntwo");
+    assert_eq!(text(4, 4), "");
 }

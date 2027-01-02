@@ -93,6 +93,10 @@ fn two_columns_have_the_same_lines_beside_each_other() {
     assert_eq!(pairs, expected);
     let neighbours = rows_of(&old).map(|row| old.neighbour(row).unwrap().into_owned());
     assert_eq!(neighbours.collect::<Vec<_>>(), new_texts);
+    let has_line = |rows: &DiffRows| rows_of(rows).map(|row| rows.has_line(row)).collect();
+    let lines: [Vec<bool>; 2] = [has_line(&old), has_line(&new)];
+    assert_eq!(lines[0], [true, true, true, true, true, false]);
+    assert_eq!(lines[1], [true, true, true, false, true, true]);
 }
 
 #[test]

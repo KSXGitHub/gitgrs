@@ -3,7 +3,7 @@ use super::{
     cells::{byte_at, cell_at},
 };
 use gitgrs_settings::TabWidth;
-use std::{cmp::Ordering, ops::Range};
+use std::{borrow::Cow, cmp::Ordering, ops::Range};
 use unicode_segmentation::UnicodeSegmentation;
 
 /// A place in a text: a byte in one of its rows.
@@ -107,17 +107,15 @@ impl Selection {
         Some(from.min(length)..to.min(length))
     }
 
-    /// The selected text, where `text` returns that of a row.
-    pub(crate) fn text<'text>(
-        &self,
-        text: impl Fn(RowIndex) -> std::borrow::Cow<'text, str>,
-    ) -> String {
+    /// The selected text, where `text` returns that of a row, or nothing for a row to skip.
+    pub(crate) fn text<'text>(&self, text: impl Fn(RowIndex) -> Option<Cow<'text, str>>) -> String {
         let mut selected = String::new();
-        for row in (self.start().row.0..=self.end().row.0).map(RowIndex) {
-            if row > self.start().row {
+        let rows = (self.start().row.0..=self.end().row.0).map(RowIndex);
+        let rows = rows.filter_map(|row| Some((row, text(row)?)));
+        for (index, (row, text)) in rows.enumerate() {
+            if index > 0 {
                 selected.push('\n');
             }
-            let text = text(row);
             let range = self.in_row(row, text.len()).unwrap_or_default();
             selected.push_str(text.get(range).unwrap_or_default());
         }

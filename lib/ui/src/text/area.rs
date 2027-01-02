@@ -20,6 +20,12 @@ pub(crate) trait TextRows: Send + Sync {
 
     fn text(&self, row: RowIndex) -> Cow<'_, str>;
 
+    /// Whether the row shows a line, which may be empty. Nothing is copied from one that only
+    /// fills the room beside another.
+    fn has_line(&self, _row: RowIndex) -> bool {
+        true
+    }
+
     /// What is beside the row, and has to stay beside it when either of them is broken up.
     fn neighbour(&self, _row: RowIndex) -> Option<Cow<'_, str>> {
         None
@@ -153,7 +159,8 @@ impl TextArea {
             .selection
             .as_ref()
             .filter(|selection| !selection.is_empty())?;
-        Some(selection.text(|row| self.rows.text(row)))
+        let text = selection.text(|row| self.rows.has_line(row).then(|| self.rows.text(row)));
+        Some(text).filter(|text| !text.is_empty())
     }
 
     /// Draw what is on screen, and react to the mouse.
