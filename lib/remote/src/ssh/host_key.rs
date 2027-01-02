@@ -19,6 +19,8 @@ pub(super) struct HostKeyCheck {
     address: Address,
     name: String,
     known: KnownKeys,
+    /// The keys of the host at the usual port, if this is another one.
+    known_without_port: KnownKeys,
     unknown_host: UnknownHost,
     /// Where a new key goes, and whether the name of the server is hashed there.
     register: Option<(PathBuf, bool)>,
@@ -31,6 +33,10 @@ impl HostKeyCheck {
         let name = target.known_as();
         Ok(Self {
             known: KnownKeys::read(&files, &name)?,
+            known_without_port: match target.known_without_port() {
+                Some(host) => KnownKeys::read(&files, host)?,
+                None => KnownKeys::default(),
+            },
             name,
             address: target.address.clone(),
             unknown_host: target.unknown_host(),
@@ -49,13 +55,15 @@ impl HostKeyCheck {
             // The signature of this one is made with SHA-1.
             .filter(|algorithm| **algorithm != Algorithm::Rsa { hash: None })
             .cloned()
-            .partition::<Vec<_>, _>(|algorithm| self.known.has_kind(algorithm));
+            .partition::<Vec<_>, _>(|algorithm| {
+                self.known.has_kind(algorithm) || self.known_without_port.has_kind(algorithm)
+            });
         [known, unknown].concat()
     }
 
     fn check(&self, key: &PublicKey) -> RemoteResult<()> {
         let host = self.name.clone();
-        match self.known.judge(key) {
+        match self.judge(key) {
             Verdict::Known => Ok(()),
             Verdict::Changed(position) => Err(RemoteError::HostKeyChanged {
                 host,
@@ -77,6 +85,19 @@ impl HostKeyCheck {
                 UnknownHost::Refuse => Err(RemoteError::HostKeyRefused { host }),
                 UnknownHost::Ask => self.ask(key, has_other_key),
             },
+        }
+    }
+
+    /// A key that is new at this port counts as it does at the usual one. Whoever shows it has the
+    /// private half, so it is the same host. A different key can be that of a container, and is
+    /// new.
+    fn judge(&self, key: &PublicKey) -> Verdict {
+        match self.known.judge(key) {
+            verdict @ Verdict::Unknown { .. } => match self.known_without_port.judge(key) {
+                same @ (Verdict::Known | Verdict::Revoked(_)) => same,
+                Verdict::Changed(_) | Verdict::Unknown { .. } => verdict,
+            },
+            verdict => verdict,
         }
     }
 

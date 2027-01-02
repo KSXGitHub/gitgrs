@@ -100,6 +100,13 @@ impl Target {
         }
     }
 
+    /// The name without the port, where the one in a `known_hosts` file has it.
+    pub(super) fn known_without_port(&self) -> Option<&str> {
+        let Address { host, port } = &self.address;
+        let has_port = *port != DEFAULT_PORT && self.key_alias().is_none();
+        has_port.then_some(host)
+    }
+
     /// The `known_hosts` files, starting with the one that new keys go to.
     pub(super) fn known_hosts_files(&self) -> Vec<PathBuf> {
         let defaults = |names: [&str; 2]| names.map(str::to_owned).to_vec();

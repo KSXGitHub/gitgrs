@@ -161,3 +161,33 @@ fn a_server_is_asked_for_the_kind_of_key_that_is_known() {
     scene.fetch().expect("fetch");
     assert_eq!(scene.script.questions(), ["password of git"]);
 }
+
+/// As `ssh` does. The server proves that it has the private half.
+#[test]
+fn a_key_that_is_known_without_a_port_is_known_at_every_port() {
+    let script = Script::default().with_logins([("git", "right")]);
+    let scene = Scene::with_unknown_host(PASSWORD, script);
+    let key = scene.server.host_key();
+    let text = key.public_key().to_openssh().expect("the text of a key");
+    let other = new_key(Algorithm::Ed25519);
+    let other = other.public_key().to_openssh().expect("the text of a key");
+    let write = |lines: &str| scene.home.write(".ssh/known_hosts", lines);
+    write(&format!("127.0.0.1 {text}\n"));
+    scene.fetch().expect("known");
+    scene.assert_fetched();
+    write(&format!("127.0.0.1 {other}\n"));
+    let error = scene.fetch().expect_err("the prompt refuses");
+    assert!(
+        matches!(error, RemoteError::HostKeyRefused { .. }),
+        "{error:?}",
+    );
+    write(&format!("127.0.0.1 {text}\n@revoked 127.0.0.1 {text}\n"));
+    let error = scene.fetch().expect_err("the key is revoked");
+    assert!(
+        matches!(error, RemoteError::HostKeyRevoked { line: 2, .. }),
+        "{error:?}",
+    );
+    let questions = scene.script.questions();
+    let about_trust = questions.iter().filter(|text| text.starts_with("trust"));
+    assert_eq!(about_trust.count(), 1, "{questions:?}");
+}
