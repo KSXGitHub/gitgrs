@@ -1,3 +1,5 @@
+mod refs;
+
 use super::Action;
 use crate::{
     custom::{Offers, Subject},
@@ -5,17 +7,14 @@ use crate::{
     repository::Opened,
     widget::{context_menu, outline_boxes, shortened},
 };
-use egui::{Button, Response, ScrollArea, Ui};
+use egui::{Button, Response, Ui};
 use gitgrs_change::CheckoutTarget;
 use gitgrs_git::{
-    BranchName, CommitSummary, Head, OtherRef, OtherTarget, Ref, RefKind, RefName, RemoteName,
-    Stash,
+    BranchName, CommitSummary, Head, OtherRef, OtherTarget, Ref, RefKind, RemoteName, Stash,
 };
 use gitgrs_remote::{PushSource, TagPolicy};
 use gitgrs_settings::Column;
-
-/// How high a menu of refs can be before it scrolls.
-const LONGEST_MENU: f32 = 420.0;
+use refs::{Source, show_lines};
 
 /// The menu that is being drawn.
 struct Menu<'frame> {
@@ -24,62 +23,6 @@ struct Menu<'frame> {
     columns: &'frame [Column],
     offers: &'frame mut Offers,
     chosen: &'frame mut Option<Action>,
-}
-
-/// What can be merged into a branch.
-#[derive(Debug, Default, Eq, PartialEq)]
-pub(super) struct Sources {
-    pub(super) upstream: Option<RefName>,
-    pub(super) branches: Vec<RefName>,
-    pub(super) remotes: Vec<(RemoteName, Vec<RefName>)>,
-    pub(super) tags: Vec<RefName>,
-}
-
-fn refs_menu(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui)) {
-    ui.menu_button(label, |ui| {
-        ScrollArea::vertical()
-            .max_height(LONGEST_MENU)
-            .show(ui, add);
-    });
-}
-
-/// Everything but what points at the same commit as the branch.
-pub(super) fn merge_sources(opened: &Opened, into: &Ref) -> Sources {
-    let snapshot = &opened.snapshot;
-    let others = snapshot
-        .refs
-        .iter()
-        .filter(|other| other.commit != into.commit);
-    let mut sources = Sources {
-        remotes: snapshot
-            .remotes
-            .iter()
-            .map(|remote| (remote.clone(), Vec::new()))
-            .collect(),
-        ..Sources::default()
-    };
-    for other in others {
-        let name = other.name.clone();
-        if into.upstream.as_ref() == Some(&name) {
-            sources.upstream = Some(name);
-            continue;
-        }
-        match name.kind() {
-            RefKind::Branch => sources.branches.push(name),
-            RefKind::Tag => sources.tags.push(name),
-            RefKind::RemoteBranch => {
-                let remote = snapshot.split_remote(&name).map(|(remote, _)| remote);
-                let mut remotes = sources.remotes.iter_mut();
-                let group = remotes.find(|(known, _)| Some(known) == remote);
-                if let Some((_, branches)) = group {
-                    branches.push(name);
-                }
-            }
-            RefKind::Stash | RefKind::Other => {}
-        }
-    }
-    sources.remotes.retain(|(_, branches)| !branches.is_empty());
-    sources
 }
 
 /// What a double click on a row of the sidebar does.
@@ -388,54 +331,53 @@ impl Menu<'_> {
     }
 
     fn merge(&mut self, ui: &mut Ui, reference: &Ref, into: &BranchName) {
-        let sources = merge_sources(self.opened, reference);
-        if sources == Sources::default() {
+        let snapshot = &self.opened.snapshot;
+        if !refs::can_merge(snapshot, reference) {
             return;
         }
         ui.separator();
         let title = format!("Merge into “{}”", shortened(&into.to_string()));
-        refs_menu(ui, &title, |ui| {
-            self.sources(ui, sources.upstream.as_slice(), into);
-            self.sources(ui, &sources.branches, into);
-            for (remote, branches) in &sources.remotes {
-                refs_menu(ui, &remote.to_string(), |ui| {
-                    self.sources(ui, branches, into)
-                });
-            }
-            if !sources.tags.is_empty() {
-                refs_menu(ui, "Tags", |ui| self.sources(ui, &sources.tags, into));
-            }
+        ui.menu_button(title, |ui| {
+            self.sources(ui, &refs::sources(snapshot, reference), into);
         });
     }
 
-    fn sources(&mut self, ui: &mut Ui, sources: &[RefName], into: &BranchName) {
-        for source in sources {
-            let name = shortened(&source.short().to_string());
-            self.item(ui, &name, None, || Action::Merge {
-                source: source.clone(),
-                into: into.clone(),
-            });
-        }
+    fn sources(&mut self, ui: &mut Ui, sources: &[Source<'_>], into: &BranchName) {
+        show_lines(
+            ui,
+            sources,
+            Source::name,
+            |ui, label, source| match source {
+                Source::Ref(source) => self.item(ui, label, None, || Action::Merge {
+                    source: (*source).clone(),
+                    into: into.clone(),
+                }),
+                Source::Group(_, sources) => {
+                    ui.menu_button(label, |ui| self.sources(ui, sources, into));
+                }
+            },
+        );
     }
 
     fn cherry_pick(&mut self, ui: &mut Ui, commit: &CommitSummary) {
         let refs = self.opened.snapshot.refs.iter();
-        let others = refs.filter(|reference| reference.commit != commit.id);
-        let branches: Vec<_> = others
-            .filter_map(|reference| reference.name.branch())
-            .collect();
-        if commit.parents.len() > 1 || branches.is_empty() {
+        let others = refs.filter(|reference| {
+            reference.commit != commit.id && reference.name.kind() == RefKind::Branch
+        });
+        if commit.parents.len() > 1 || others.clone().next().is_none() {
             return;
         }
         ui.separator();
-        refs_menu(ui, "Cherry-pick onto", |ui| {
-            for branch in branches {
-                let name = shortened(&branch.to_string());
-                self.item(ui, &name, None, || Action::CherryPick {
+        ui.menu_button("Cherry-pick onto", |ui| {
+            let branches: Vec<_> = others
+                .filter_map(|reference| reference.name.branch())
+                .collect();
+            show_lines(ui, &branches, BranchName::as_bstr, |ui, label, branch| {
+                self.item(ui, label, None, || Action::CherryPick {
                     commit: commit.id,
                     onto: branch.clone(),
                 });
-            }
+            });
         });
     }
 

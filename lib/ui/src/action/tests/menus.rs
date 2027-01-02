@@ -1,0 +1,83 @@
+use super::{fixture, in_sidebar, opened};
+use crate::testing::Stage;
+use egui::{Event, Key, Modifiers};
+use gitgrs_fixture::Fixture;
+
+const TAGS: usize = 1_000;
+
+/// A fixture with many tags on the first commit, whose names count up.
+fn with_tags() -> Fixture {
+    let fixture = fixture();
+    let commit = fixture.git(["rev-parse", "main~"]);
+    let lines = (0..TAGS).map(|number| format!("{commit} refs/tags/v{number:03}\n"));
+    let header = "# pack-refs with: peeled fully-peeled sorted \n";
+    fixture.write(
+        ".git/packed-refs",
+        format!("{header}{}", lines.collect::<String>()),
+    );
+    fixture
+}
+
+fn open_tags(stage: &mut Stage) {
+    stage.secondary_click_at(in_sidebar(stage, "feature"));
+    stage.wait_for("Merge into “feature”");
+    stage.click("Merge into “feature”");
+    stage.frame();
+    stage.click_last("Tags");
+    stage.frame();
+}
+
+/// Press a key, and wait for the menu to scroll.
+fn press(stage: &mut Stage, key: Key) {
+    stage.key(Modifiers::NONE, key);
+    for _ in 0..25 {
+        stage.frame();
+    }
+}
+
+#[test]
+fn a_menu_lays_out_only_the_refs_on_screen() {
+    let fixture = with_tags();
+    let mut stage = opened(&fixture);
+    open_tags(&mut stage);
+    assert!(stage.shows("v009"));
+    let count = stage.context.viewport(|viewport| {
+        let widgets = &viewport.prev_pass.widgets;
+        let layers = widgets.layer_ids();
+        layers
+            .map(|layer| widgets.get_layer(layer).count())
+            .sum::<usize>()
+    });
+    assert!(count < TAGS, "{count} widgets");
+}
+
+#[test]
+fn a_menu_scrolls_to_its_last_ref() {
+    let fixture = with_tags();
+    let mut stage = opened(&fixture);
+    open_tags(&mut stage);
+    let inside = stage.find_all("v009").pop().expect("a tag").center();
+    stage.send(Event::PointerMoved(inside));
+    stage.scroll_at(inside, -1e6);
+    stage.wait_for("v999");
+    stage.click_last("v999");
+    stage.wait_for("“feature” already has all of “v999”.");
+}
+
+#[test]
+fn the_arrow_keys_go_through_a_long_menu() {
+    let fixture = with_tags();
+    let mut stage = opened(&fixture);
+    open_tags(&mut stage);
+    assert!(!stage.shows("v020"));
+    for _ in 0..=20 {
+        press(&mut stage, Key::ArrowDown);
+    }
+    assert!(stage.shows("v020"));
+    for _ in 0..20 {
+        press(&mut stage, Key::ArrowUp);
+    }
+    stage.key(Modifiers::NONE, Key::ArrowDown);
+    stage.key(Modifiers::NONE, Key::Enter);
+    stage.wait_for("“feature” already has all of “v001”.");
+}

@@ -6,6 +6,7 @@ use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
 
 mod branches;
 mod commits;
+mod menus;
 mod pushes;
 mod refspecs;
 mod remotes;
