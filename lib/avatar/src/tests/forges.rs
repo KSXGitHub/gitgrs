@@ -127,11 +127,19 @@ fn gitlab_shows_nobody_else_and_leads_nowhere_else() {
 
 #[test]
 fn an_answer_of_gitlab_that_cannot_be_read_is_an_error() {
-    let cache = Fixture::empty_directory();
-    let (server, _requests) = serve(vec![answer("200 OK", "<html>")]);
-    let avatars = Avatars::new(server, cache.path().to_owned());
-    let error = avatars.find(&key(GITLAB)).expect_err("read no user");
-    assert!(matches!(error, FetchError::Unreadable), "{error}");
+    let answers = [
+        "<html>",
+        r#"{"id":116}"#,
+        r#"[{"id":"116"}]"#,
+        r#"[{"avatar_url":"/uploads/a.png"}]"#,
+    ];
+    for text in answers {
+        let cache = Fixture::empty_directory();
+        let (server, _requests) = serve(vec![answer("200 OK", text)]);
+        let avatars = Avatars::new(server, cache.path().to_owned());
+        let error = avatars.find(&key(GITLAB)).expect_err("read no user");
+        assert!(matches!(error, FetchError::Unreadable), "{text}: {error}");
+    }
 }
 
 #[test]

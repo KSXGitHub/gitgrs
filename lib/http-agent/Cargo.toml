@@ -1,0 +1,16 @@
+[package]
+name = "gitgrs-http-agent"
+description = "How gitgrs talks to a web server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+rustls.workspace = true
+rustls-native-certs.workspace = true
+ureq.workspace = true
+
+[lints]
+workspace = true

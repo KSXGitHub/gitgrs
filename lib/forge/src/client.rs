@@ -1,17 +1,15 @@
 use crate::AskError;
-use rustls::crypto::{CryptoProvider, ring};
+use gitgrs_http_agent::http_agent;
 use serde::de::DeserializeOwned;
 use std::{
-    sync::{Arc, LazyLock},
+    sync::LazyLock,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use ureq::{
     Agent, Body,
     http::{HeaderMap, Response},
-    tls::{Certificate, RootCerts, TlsConfig},
 };
 
-const USER_AGENT: &str = concat!("gitgrs/", env!("CARGO_PKG_VERSION"));
 const PATIENCE: Duration = Duration::from_secs(15);
 /// The details of a commit are far smaller without its files.
 const MOST_BYTES: u64 = 1 << 20;
@@ -19,39 +17,7 @@ const MOST_BYTES: u64 = 1 << 20;
 const MOST_REDIRECTS: usize = 3;
 
 /// Keeps the connections for the next question.
-static AGENT: LazyLock<Agent> = LazyLock::new(|| {
-    let tls = TlsConfig::builder()
-        .unversioned_rustls_crypto_provider(crypto_provider())
-        .root_certs(certificates())
-        .build();
-    let config = Agent::config_builder()
-        .http_status_as_error(false)
-        .max_redirects(0)
-        .max_redirects_will_error(false)
-        .timeout_global(Some(PATIENCE))
-        .user_agent(USER_AGENT)
-        .tls_config(tls);
-    config.build().into()
-});
-
-#[expect(
-    deprecated,
-    reason = "the provider with post-quantum algorithms is aws-lc, which does not link statically"
-)]
-fn crypto_provider() -> Arc<CryptoProvider> {
-    Arc::new(ring::default_provider())
-}
-
-/// The certificates that the system trusts, or else the ones that Mozilla does.
-fn certificates() -> RootCerts {
-    let found = rustls_native_certs::load_native_certs().certs;
-    if found.is_empty() {
-        return RootCerts::WebPki;
-    }
-    let found = found.iter().map(AsRef::as_ref).map(Certificate::from_der);
-    let found: Vec<_> = found.map(|certificate| certificate.to_owned()).collect();
-    found.into()
-}
+static AGENT: LazyLock<Agent> = LazyLock::new(|| http_agent(PATIENCE));
 
 /// What a server said.
 pub(crate) struct Reply {

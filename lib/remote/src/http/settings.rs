@@ -1,23 +1,20 @@
 use crate::{Environment, RemoteError, RemoteResult, RemoteUrl};
 use bstr::{BString, ByteSlice};
+use gitgrs_http_agent::{USER_AGENT, crypto_provider, system_certificates};
 use gix::{
     config::{Source, file::SectionRef},
     sec::Trust,
     url::Scheme,
 };
-use rustls::crypto::{CryptoProvider, ring};
 use std::{
     fs,
     path::{Path, PathBuf},
-    sync::Arc,
 };
 use ureq::{
     Proxy,
     config::Config,
-    tls::{Certificate, PemItem, RootCerts, TlsConfig, parse_pem},
+    tls::{PemItem, RootCerts, TlsConfig, parse_pem},
 };
-
-const USER_AGENT: &str = concat!("gitgrs/", env!("CARGO_PKG_VERSION"));
 
 /// What the configuration says about connections to one URL.
 pub(super) struct Settings {
@@ -217,14 +214,6 @@ fn tls(values: &HttpValues<'_>, environment: &Environment) -> RemoteResult<TlsCo
         .build())
 }
 
-#[expect(
-    deprecated,
-    reason = "the provider with post-quantum algorithms is aws-lc, which does not link statically"
-)]
-fn crypto_provider() -> Arc<CryptoProvider> {
-    Arc::new(ring::default_provider())
-}
-
 fn certificates_in(file: &Path) -> RemoteResult<RootCerts> {
     let content = fs::read(file).map_err(|source| RemoteError::File {
         path: file.to_owned(),
@@ -237,21 +226,6 @@ fn certificates_in(file: &Path) -> RemoteResult<RootCerts> {
         })
         .collect::<Vec<_>>()
         .into())
-}
-
-/// The certificates that the system trusts, or else the ones that Mozilla does.
-fn system_certificates() -> RootCerts {
-    let found = rustls_native_certs::load_native_certs().certs;
-    if found.is_empty() {
-        return RootCerts::WebPki;
-    }
-    found
-        .iter()
-        .map(AsRef::as_ref)
-        .map(Certificate::from_der)
-        .map(|certificate| certificate.to_owned())
-        .collect::<Vec<_>>()
-        .into()
 }
 
 #[cfg(test)]

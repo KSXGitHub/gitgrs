@@ -1,9 +1,9 @@
 use crate::{
-    answer,
     fetch::{Answer, FetchError, fetch, fetch_file},
     key::Account,
     take::take_while,
 };
+use serde::Deserialize;
 
 /// How wide and high a picture should be. It is drawn smaller, except on a dense screen.
 const SIDE: u32 = 128;
@@ -21,6 +21,13 @@ pub(crate) struct Servers {
     pub(crate) github: String,
     pub(crate) gitlab: String,
     pub(crate) codeberg: String,
+}
+
+/// What GitLab says about one of its users, as far as it matters here.
+#[derive(Deserialize)]
+struct User {
+    id: u64,
+    avatar_url: Option<String>,
 }
 
 impl Servers {
@@ -68,10 +75,10 @@ impl Servers {
         let Some(users) = fetch_file(&format!("{server}/api/v4/users?username={name}"))? else {
             return Ok(None);
         };
-        let users = answer::parse(&String::from_utf8_lossy(&users));
-        let mut users = users.ok_or(FetchError::Unreadable)?.into_iter();
+        let users = serde_json::from_slice::<Vec<User>>(&users);
+        let users = users.map_err(|_| FetchError::Unreadable)?;
         // The name may have passed to somebody else.
-        let user = users.find(|user| user.id == number);
+        let user = users.into_iter().find(|user| user.id == number);
         let Some(url) = user.and_then(|user| user.avatar_url) else {
             return Ok(None);
         };

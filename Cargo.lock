@@ -1588,12 +1588,13 @@ version = "0.0.0-rc.1"
 dependencies = [
  "derive_more",
  "gitgrs-fixture",
+ "gitgrs-http-agent",
  "gitgrs-settings",
  "gitgrs-text",
  "md5",
  "pretty_assertions",
- "rustls",
- "rustls-native-certs",
+ "serde",
+ "serde_json",
  "tempfile",
  "ureq",
 ]
@@ -1679,11 +1680,10 @@ version = "0.0.0-rc.1"
 dependencies = [
  "derive_more",
  "gitgrs-fixture",
+ "gitgrs-http-agent",
  "gitgrs-text",
  "percent-encoding",
  "pretty_assertions",
- "rustls",
- "rustls-native-certs",
  "serde",
  "serde_json",
  "ureq",
@@ -1737,6 +1737,15 @@ dependencies = [
 [[package]]
 name = "gitgrs-host"
 version = "0.0.0-rc.1"
+
+[[package]]
+name = "gitgrs-http-agent"
+version = "0.0.0-rc.1"
+dependencies = [
+ "rustls",
+ "rustls-native-certs",
+ "ureq",
+]
 
 [[package]]
 name = "gitgrs-hunk"
@@ -1851,6 +1860,7 @@ dependencies = [
  "gitgrs-fixture",
  "gitgrs-git",
  "gitgrs-host",
+ "gitgrs-http-agent",
  "gitgrs-worker",
  "gix",
  "gix-pack",
@@ -1864,7 +1874,6 @@ dependencies = [
  "russh",
  "rustix",
  "rustls",
- "rustls-native-certs",
  "tempfile",
  "tokio",
  "ureq",

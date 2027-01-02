@@ -22,6 +22,7 @@ gitgrs-git = { path = "lib/git" }
 gitgrs-highlight = { path = "lib/highlight" }
 gitgrs-host = { path = "lib/host" }
 gitgrs-history = { path = "lib/history" }
+gitgrs-http-agent = { path = "lib/http-agent" }
 gitgrs-hunk = { path = "lib/hunk" }
 gitgrs-lanes = { path = "lib/lanes" }
 gitgrs-patch = { path = "lib/patch" }

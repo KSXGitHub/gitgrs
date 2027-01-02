@@ -30,7 +30,6 @@ use std::{
 };
 use tempfile::NamedTempFile;
 
-mod answer;
 mod fetch;
 mod key;
 mod rest;
