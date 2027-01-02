@@ -1,13 +1,14 @@
 use super::Plan;
 use crate::{
+    action::menu::show_lines,
     dialog::{FIRST_FIELD, Form, NameDraft, Readiness, text_field},
     env::Env,
     notice::Notice,
     operation::Outcome,
     repository::Opened,
 };
-use bstr::BString;
-use egui::{ComboBox, ScrollArea, Ui};
+use bstr::{BString, ByteSlice};
+use egui::{ComboBox, Ui};
 use gitgrs_git::{BranchName, InvalidName, RefKind, RefName, RemoteName, RemoteRef, TagName};
 use gitgrs_remote::{PushSource, PushSpec};
 use gitgrs_worker::Task;
@@ -30,10 +31,19 @@ pub(super) struct Target {
     pub(super) name: NameDraft,
 }
 
+/// The refs that are likely to be meant.
+struct Choices {
+    /// What they depend on.
+    kind: TargetKind,
+    remote: Option<RemoteName>,
+    names: Vec<BString>,
+}
+
 pub(super) struct PushForm {
     opened: Arc<Opened>,
     source: PushSource,
     target: Target,
+    choices: Choices,
     /// Whether the user wants the [`follower`](Self::follower) to get an upstream, if there is one.
     sets_upstream: bool,
     force: bool,
@@ -90,10 +100,9 @@ impl Target {
         }
     }
 
-    /// The refs that are likely to be meant.
-    fn choices(&self, opened: &Opened) -> Vec<BString> {
+    fn choices(&self, opened: &Opened) -> Choices {
         let names = opened.snapshot.refs.iter().map(|reference| &reference.name);
-        match (self.kind, &self.remote) {
+        let names = match (self.kind, &self.remote) {
             (TargetKind::Branch, Some(remote)) => {
                 let branches = opened.snapshot.tracking.branches(remote, names);
                 let names = branches.iter().map(BranchName::as_bstr);
@@ -104,6 +113,11 @@ impl Target {
                 tags.map(|tag| tag.as_bstr().to_owned()).collect()
             }
             _ => Vec::new(),
+        };
+        Choices {
+            kind: self.kind,
+            remote: self.remote.clone(),
+            names,
         }
     }
 }
@@ -116,8 +130,10 @@ impl PushForm {
             }
             PushSource::Object(_) => false,
         };
+        let target = suggest(&opened, &source);
         Self {
-            target: suggest(&opened, &source),
+            choices: target.choices(&opened),
+            target,
             opened,
             source,
             sets_upstream: !has_upstream,
@@ -178,21 +194,28 @@ impl PushForm {
             for (kind, label) in kinds {
                 ui.radio_value(&mut self.target.kind, kind, label);
             }
-            let choices = self.target.choices(&self.opened);
-            ui.add_enabled_ui(!choices.is_empty(), |ui| {
-                ui.menu_button("Choose", |ui| self.show_choices(ui, choices));
+            if self.choices.kind != self.target.kind || self.choices.remote != self.target.remote {
+                self.choices = self.target.choices(&self.opened);
+            }
+            ui.add_enabled_ui(!self.choices.names.is_empty(), |ui| {
+                ui.menu_button("Choose", |ui| self.show_choices(ui));
             });
         });
     }
 
-    fn show_choices(&mut self, ui: &mut Ui, choices: Vec<BString>) {
-        ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
-            for choice in choices {
-                if ui.button(choice.to_string()).clicked() {
-                    self.target.name = choice.into();
+    fn show_choices(&mut self, ui: &mut Ui) {
+        let name = &mut self.target.name;
+        let choices = &self.choices.names;
+        show_lines(
+            ui,
+            choices,
+            |choice| choice.as_bstr(),
+            |ui, label, choice| {
+                if ui.button(label).clicked() {
+                    *name = choice.clone().into();
                 }
-            }
-        });
+            },
+        );
     }
 
     fn show_options(&mut self, ui: &mut Ui) {

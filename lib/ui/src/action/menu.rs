@@ -1,3 +1,5 @@
+pub(super) use refs::show_lines;
+
 mod refs;
 
 use super::Action;
@@ -15,7 +17,7 @@ use gitgrs_git::{
 };
 use gitgrs_remote::{PushSource, TagPolicy};
 use gitgrs_settings::Column;
-use refs::{Source, show_lines};
+use refs::Source;
 
 /// The menu that is being drawn.
 struct Menu<'frame> {

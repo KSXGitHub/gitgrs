@@ -85,7 +85,7 @@ pub(super) fn sources<'snapshot>(
 }
 
 /// Draw the lines that are on screen. Each has to be one item as high as a button.
-pub(super) fn show_lines<Line>(
+pub(in crate::action) fn show_lines<Line>(
     ui: &mut Ui,
     lines: &[Line],
     name: impl Fn(&Line) -> &BStr,

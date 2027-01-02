@@ -1,4 +1,4 @@
-use super::{fixture, in_sidebar, opened};
+use super::{choose_in_sidebar, fixture, in_sidebar, opened};
 use crate::testing::Stage;
 use egui::{Event, Key, Modifiers};
 use gitgrs_fixture::Fixture;
@@ -41,6 +41,11 @@ fn a_menu_lays_out_only_the_refs_on_screen() {
     let mut stage = opened(&fixture);
     open_tags(&mut stage);
     assert!(stage.shows("v009"));
+    assert_few_widgets(&stage);
+}
+
+/// Each line that is laid out is a widget.
+fn assert_few_widgets(stage: &Stage) {
     let count = stage.context.viewport(|viewport| {
         let widgets = &viewport.prev_pass.widgets;
         let layers = widgets.layer_ids();
@@ -49,6 +54,20 @@ fn a_menu_lays_out_only_the_refs_on_screen() {
             .sum::<usize>()
     });
     assert!(count < TAGS, "{count} widgets");
+}
+
+#[test]
+fn the_push_dialog_lays_out_only_the_refs_on_screen() {
+    let fixture = with_tags();
+    fixture.git(["remote", "add", "origin", "/nowhere"]);
+    let mut stage = opened(&fixture);
+    choose_in_sidebar(&mut stage, "feature", "Push “feature”…");
+    stage.wait_for("Remote reference");
+    stage.click("Tag");
+    stage.frame();
+    stage.click("Choose");
+    stage.wait_for("v009");
+    assert_few_widgets(&stage);
 }
 
 #[test]
