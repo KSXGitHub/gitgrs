@@ -25,6 +25,7 @@ impl EventLoop<'_> {
             }
             WindowEvent::DesktopChanged => self.desktop_changed()?,
             WindowEvent::RefreshRateChanged(rate) => self.painter.pacer.set_refresh_rate(rate),
+            WindowEvent::PictureShown => self.painter.pacer.picture_shown(),
             WindowEvent::CloseRequested => {
                 // An app that panics when it is asked can still be closed.
                 self.status.is_closing = self.guarded(app, |app| app.may_close()).unwrap_or(true);

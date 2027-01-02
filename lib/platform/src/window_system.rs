@@ -40,6 +40,8 @@ pub(crate) enum WindowEvent {
     /// The scale or the appearance that the desktop is set to may be another one.
     DesktopChanged,
     RefreshRateChanged(RefreshRate),
+    /// The picture that was presented last is on the screen.
+    PictureShown,
     /// The user wants the window to close.
     CloseRequested,
 }

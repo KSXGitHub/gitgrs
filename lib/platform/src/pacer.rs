@@ -43,6 +43,8 @@ impl RefreshRate {
 pub(crate) struct Pacer {
     refresh_rate: RefreshRate,
     is_hidden: bool,
+    /// Whether the window system has said that the picture of the last frame was shown.
+    is_shown: bool,
     last_start: Option<Instant>,
     /// When the next frame is wanted.
     wanted: Option<Instant>,
@@ -53,6 +55,7 @@ impl Pacer {
         Self {
             refresh_rate: RefreshRate::DEFAULT,
             is_hidden: false,
+            is_shown: false,
             last_start: None,
             wanted: None,
         }
@@ -66,6 +69,11 @@ impl Pacer {
         self.is_hidden = is_hidden;
     }
 
+    /// Note that the picture of the last frame was shown, which is when the next one is due.
+    pub(crate) fn picture_shown(&mut self) {
+        self.is_shown = true;
+    }
+
     /// Ask for a frame. Of several wishes, the earliest counts.
     pub(crate) fn want_frame_at(&mut self, time: Instant) {
         self.wanted = Some(self.wanted.map_or(time, |earlier| earlier.min(time)));
@@ -74,15 +82,23 @@ impl Pacer {
     /// Note that a frame starts, which fulfils every wish so far.
     pub(crate) fn frame_starts(&mut self, now: Instant) {
         self.last_start = Some(now);
+        self.is_shown = false;
         self.wanted = None;
     }
 
     /// When the next frame is to start. `None` if none was asked for.
     pub(crate) fn next_start(&self) -> Option<Instant> {
         let wanted = self.wanted?;
-        let interval = match self.is_hidden {
-            true => INTERVAL_WHILE_HIDDEN,
-            false => self.refresh_rate.interval(),
+        let interval = match (self.is_hidden, self.is_shown) {
+            (true, _) => INTERVAL_WHILE_HIDDEN,
+            // Every frame starts a little late. A whole interval from there would be later
+            // each time, until the monitor is missed. Half of it is for a compositor that
+            // says at once that it has shown a picture.
+            (false, true) => {
+                let half = self.refresh_rate.interval().checked_div(2);
+                half.unwrap_or_default()
+            }
+            (false, false) => self.refresh_rate.interval(),
         };
         let earliest = self
             .last_start

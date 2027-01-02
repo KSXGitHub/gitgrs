@@ -70,10 +70,11 @@ impl Dispatch<WlCallback, FrameCallback> for State {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        if let wl_callback::Event::Done { .. } = event
-            && state.pace.shown()
-        {
-            state.events.push_back(WindowEvent::StateChanged);
+        if let wl_callback::Event::Done { .. } = event {
+            state.events.push_back(WindowEvent::PictureShown);
+            if state.pace.shown() {
+                state.events.push_back(WindowEvent::StateChanged);
+            }
         }
     }
 }
