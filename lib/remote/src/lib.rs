@@ -9,7 +9,7 @@
 pub use clone::{CloneOptions, CloneReport, SubmoduleFailure, clone};
 pub use credentials::{
     Credential, Credentials, HostDecision, HostKeyRequest, NoPrompt, PassphraseRequest,
-    PasswordAnswer, PasswordRequest, Prompt, Secret,
+    PasswordAnswer, PasswordRefusal, PasswordRequest, Prompt, Secret,
 };
 pub use environment::Environment;
 pub use error::{RemoteError, RemoteResult};

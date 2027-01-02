@@ -5,8 +5,8 @@ use super::{
     target::Target,
 };
 use crate::{
-    Credential, PassphraseRequest, PasswordAnswer, PasswordRequest, RemoteError, RemoteResult,
-    Secret, Session, credentials::gave_up,
+    Credential, PassphraseRequest, PasswordAnswer, PasswordRefusal, PasswordRequest, RemoteError,
+    RemoteResult, Secret, Session, credentials::gave_up,
 };
 use russh::{
     MethodKind, MethodSet, SendError, Signer,
@@ -277,7 +277,7 @@ impl<'a> Login<'a> {
             url: self.target.url.clone(),
             user: Some(self.target.user.clone()),
             question,
-            refused: self.has_refused,
+            refusal: self.has_refused.then_some(PasswordRefusal::Wrong),
             has_helper: false,
         };
         let answer = self.session.credentials.prompt().user_password(&request);

@@ -482,7 +482,10 @@ fn another_password_is_asked_for_if_the_remembered_one_may_not_push() {
         try_fetch(&local, &session).expect("fetch");
         commit_on_top(&local, size);
         assert_eq!(push_main(&local, &session), PushStatus::Updated);
-        let questions = ["password of anyone", "password of user again"];
+        let questions = [
+            "password of anyone",
+            "password of user, who may not do that",
+        ];
         assert_eq!(script.questions(), questions, "{denies_late} {size}");
         local.commit_file("noise", noise(size + 1), "more noise");
         assert_eq!(push_main(&local, &session), PushStatus::Updated);
@@ -539,4 +542,26 @@ fn a_helper_keeps_a_password_that_may_not_push_until_there_is_a_better_one() {
     let (user, password) = WRITER;
     let stored = format!("store\n{asked}username={user}\npassword={password}\n");
     assert_eq!(helper.calls(), format!("{before}{get}{stored}"));
+}
+
+#[test]
+fn a_wrong_password_after_one_that_may_not_push_is_called_wrong() {
+    let directory = served();
+    let server = with_reader(&directory, false);
+    let local = follower(&server.url("source.git"));
+    let (user, _) = WRITER;
+    let logins = [("user", "right password"), (user, "wrong"), WRITER];
+    let script = Script::default().with_logins(logins);
+    let session = session_with(script.clone());
+    try_fetch(&local, &session).expect("fetch");
+    commit_on_top(&local, 10);
+    assert_eq!(push_main(&local, &session), PushStatus::Updated);
+    assert_eq!(
+        script.questions(),
+        [
+            "password of anyone",
+            "password of user, who may not do that",
+            "password of writer again",
+        ],
+    );
 }

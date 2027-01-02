@@ -1,7 +1,7 @@
 pub(crate) use passwords::{Offer, Passwords, gave_up};
 pub use prompt::{
-    HostDecision, HostKeyRequest, NoPrompt, PassphraseRequest, PasswordAnswer, PasswordRequest,
-    Prompt,
+    HostDecision, HostKeyRequest, NoPrompt, PassphraseRequest, PasswordAnswer, PasswordRefusal,
+    PasswordRequest, Prompt,
 };
 pub use secret::{Credential, Secret};
 
