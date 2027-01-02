@@ -20,6 +20,17 @@ HQYJYIZIAWUDBAEqBBAqs2xaou4V74JvkAO+iEtfBEB4fGZqA0zwLRRnNp3YXySG
 -----END ENCRYPTED PRIVATE KEY-----
 ";
 
+/// Written by `openssl pkcs8 -topk8 -v2 des3`.
+const PBES2_3DES: &str = "\
+-----BEGIN ENCRYPTED PRIVATE KEY-----
+MIHjME4GCSqGSIb3DQEFDTBBMCkGCSqGSIb3DQEFDDAcBAgTu4KL56qJAAICCAAw
+DAYIKoZIhvcNAgkFADAUBggqhkiG9w0DBwQItvlP4Bwq9XYEgZBQ1ZgpDnhqrOsq
+kNh4fJ+oqyhrb34fC2x2f75esiRxr8B5IynR42rID9L5c43qBAk1n2WnfjMEHIit
+IAIB+Ac1bMsxdvYSQYYdd6o9vNKMITUYCv7/K7gjoPYVcSjs8M64MP3izoVKpN0t
+EJilJI/T3IrHKi3iJZCIexlQnBr0zNLjiJNFWalSUJ7Of6/MkbE=
+-----END ENCRYPTED PRIVATE KEY-----
+";
+
 /// Written by `ssh-keygen -t ed25519 -Z 3des-cbc`.
 const OPENSSH_3DES: &str = "\
 -----BEGIN OPENSSH PRIVATE KEY-----
@@ -49,7 +60,8 @@ aQ9K+aAcFcpaU2Cg==
 fn a_key_is_supported_if_its_passphrase_opens_it() {
     for (key, expected) in [
         (PBKDF2_SHA256, true),
-        (PBKDF2_SHA1, false),
+        (PBKDF2_SHA1, true),
+        (PBES2_3DES, false),
         (OPENSSH, true),
         (OPENSSH_3DES, false),
     ] {

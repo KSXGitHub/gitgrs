@@ -4039,6 +4039,7 @@ dependencies = [
  "pbkdf2",
  "rand_core",
  "scrypt",
+ "sha1",
  "sha2",
  "spki",
 ]

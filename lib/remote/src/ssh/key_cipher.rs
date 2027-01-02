@@ -2,10 +2,7 @@
 
 use pkcs8::{
     EncryptedPrivateKeyInfoRef, SecretDocument,
-    pkcs5::{
-        EncryptionScheme,
-        pbes2::{Kdf, Pbkdf2Prf},
-    },
+    pkcs5::{EncryptionScheme, pbes2::Kdf},
 };
 use russh::keys::PrivateKey;
 
@@ -38,9 +35,5 @@ fn is_pkcs8_supported(key: &str) -> bool {
     else {
         return false;
     };
-    match parameters.kdf {
-        Kdf::Pbkdf2(parameters) => parameters.prf != Pbkdf2Prf::HmacWithSha1,
-        Kdf::Scrypt(_) => true,
-        _ => false,
-    }
+    matches!(parameters.kdf, Kdf::Pbkdf2(_) | Kdf::Scrypt(_))
 }
