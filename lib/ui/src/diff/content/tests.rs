@@ -5,6 +5,11 @@ use gitgrs_git::{FileChange, Repository};
 use gitgrs_worker::Cancel;
 use pretty_assertions::assert_eq;
 
+const THREE_LINES: DiffOptions = DiffOptions {
+    context: Some(3),
+    whitespace: Whitespace::Compare,
+};
+
 /// What the last commit changed.
 fn changes(fixture: &Fixture) -> (Repository, Vec<FileChange>) {
     let repository = Repository::open(fixture.path()).expect("open the repository");
@@ -157,5 +162,35 @@ fn a_file_with_very_much_to_show_waits() {
         assert_eq!(read(true), None);
         let is_large = extent(&fixture) == Extent::Large;
         assert_eq!(is_large, expected.is_some_and(|text| text.contains("MB")));
+    }
+}
+
+/// What the configuration says beats what git knows about the language.
+#[test]
+fn a_hunk_is_headed_as_the_attribute_says() {
+    let old = "class A:\n    def first(self):\n        a\n        b\n        c\n        d\n";
+    for (driver, patterns, expected) in [
+        ("python", None, "def first(self):"),
+        ("python", Some("^class .*"), "class A:"),
+        ("own", Some("def ([a-z]+)"), "first"),
+        ("python", Some("("), "def first(self):"),
+        ("unknown", None, "class A:"),
+    ] {
+        let fixture = Fixture::new();
+        if let Some(patterns) = patterns {
+            let key = format!("diff.{driver}.xfuncname");
+            fixture.git(["config", &key, patterns]);
+        }
+        fixture.write(".gitattributes", format!("*.py diff={driver}\n"));
+        fixture.commit_file("file.py", old, "Begin");
+        fixture.commit_file("file.py", format!("{old}        e\n"), "Change it");
+        let (repository, changes) = changes(&fixture);
+        let mut reader = repository.content_reader().expect("read contents");
+        let read = read(&mut reader, &changes[0], THREE_LINES, false);
+        let Ok(Comparison::Text(diff)) = read else {
+            panic!("{read:?}");
+        };
+        let heading = diff.hunks[0].heading.as_slice();
+        assert_eq!(heading, expected.as_bytes(), "{driver} {patterns:?}");
     }
 }

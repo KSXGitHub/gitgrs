@@ -1,4 +1,4 @@
-use crate::{Hunk, Text, Whitespace, compare, hunks};
+use crate::{HeadingRule, Hunk, Text, Whitespace, compare, hunks};
 use pretty_assertions::assert_eq;
 
 fn text(content: &str) -> Text {
@@ -11,7 +11,8 @@ fn numbers(count: u32) -> String {
 
 fn found(old: &str, new: &str, context: u32) -> Vec<Hunk> {
     let (old, new) = (text(old), text(new));
-    hunks(&old, &compare(&old, &new, Whitespace::Compare), context)
+    let blocks = compare(&old, &new, Whitespace::Compare);
+    hunks(&old, &blocks, context, &HeadingRule::default())
 }
 
 fn headers(hunks: &[Hunk]) -> Vec<String> {

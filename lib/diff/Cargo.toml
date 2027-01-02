@@ -14,6 +14,7 @@ gitgrs-changed-part.workspace = true
 gitgrs-hunk.workspace = true
 gitgrs-patch.workspace = true
 gix-imara-diff.workspace = true
+regex.workspace = true
 
 [dev-dependencies]
 gitgrs-fixture.workspace = true

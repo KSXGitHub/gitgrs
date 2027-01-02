@@ -1651,6 +1651,7 @@ dependencies = [
  "gix-imara-diff",
  "pretty_assertions",
  "proptest",
+ "regex",
 ]
 
 [[package]]

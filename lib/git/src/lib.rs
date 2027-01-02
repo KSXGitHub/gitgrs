@@ -15,7 +15,7 @@
 pub use ancestry::{Commits, Ends, merge_bases};
 pub use commit::{Commit, CommitReader, Message, find_commit};
 pub use config::ConfigGroup;
-pub use content::{Content, ContentReader, looks_binary};
+pub use content::{Content, ContentReader, HeadingSource, looks_binary};
 pub use encoding::TextEncoding;
 pub use error::{GitError, GitResult};
 pub use file::{ChangeKind, FileChange, FileMode, FileVersion, Source};

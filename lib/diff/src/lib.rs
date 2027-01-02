@@ -17,12 +17,14 @@
 pub use compare::{LineStat, Whitespace, compare};
 pub use gitgrs_changed_part::changed_part;
 pub use gitgrs_hunk::{Arrangement, Block, Folding, Hunk, Layout, Line, LineRange, Row};
+pub use heading::HeadingRule;
 pub use hunk::hunks;
 pub use selection::{Selection, Version};
 pub use text::{Ending, Text, TooLong};
 pub use unified::write_hunks;
 
 mod compare;
+mod heading;
 mod hunk;
 mod selection;
 mod text;

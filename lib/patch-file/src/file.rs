@@ -1,6 +1,6 @@
 use crate::{binary::write_literal, path::quoted};
 use derive_more::Display;
-use gitgrs_diff::{LineStat, Text, Whitespace, compare, hunks, write_hunks};
+use gitgrs_diff::{HeadingRule, LineStat, Text, Whitespace, compare, hunks, write_hunks};
 use gitgrs_git::{
     ChangeKind, FileChange, FileVersion, GitResult, Repository, Source, looks_binary,
 };
@@ -90,7 +90,7 @@ impl FilePatch {
                     return Ok(());
                 }
                 self.write_names(output)?;
-                let hunks = hunks(old, &blocks, context);
+                let hunks = hunks(old, &blocks, context, &HeadingRule::default());
                 write_hunks(output, (old, new), &hunks, &blocks)
             }
         }
@@ -169,7 +169,12 @@ pub fn write_change(
         return Ok(());
     }
     patch.write_names(output)?;
-    write_hunks(output, (old, new), &hunks(old, &blocks, context), &blocks)
+    write_hunks(
+        output,
+        (old, new),
+        &hunks(old, &blocks, context, &HeadingRule::default()),
+        &blocks,
+    )
 }
 
 /// Write the change of a file whose versions hold these bytes, in a form that `git apply`

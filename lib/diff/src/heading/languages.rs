@@ -1,0 +1,113 @@
+/// The languages that git knows without configuration, each with a value for
+/// `diff.<driver>.xfuncname`.
+pub(super) const LANGUAGES: [(&str, &str); 25] = [
+    (
+        "ada",
+        r"!^\s*(?i:end|is\s+new)\b
+^\s*((?i:procedure|function|package|protected|task|entry)\b.*)",
+    ),
+    (
+        "bash",
+        r"^\s*(function\s+[^\s()]+.*)
+^\s*([^\s()=$]+\s*\(\s*\))",
+    ),
+    ("bibtex", r"^\s*(@[A-Za-z]+\s*[{(]\s*[^\s,]+)"),
+    (
+        "cpp",
+        r"!^\s*[A-Za-z_]\w*\s*:\s*(?:$|/[/*])
+^([A-Za-z_~].*)",
+    ),
+    (
+        "csharp",
+        r"!^\s*(?:do|while|for|foreach|if|else|new|return|switch|throw|catch|using|lock|await)\b
+^\s*((?:(?:public|private|protected|internal|static|virtual|override|abstract|sealed|async|extern|unsafe|new|partial|readonly)\s+)*(?:namespace|class|struct|interface|enum|record)\b.*)
+^\s*((?:[\w<>\[\],.?@]+\s+)+[\w<>,.]+\s*\([^;]*)$",
+    ),
+    (
+        "css",
+        r"![:;]\s*$
+^\s*([A-Za-z.#@:\[*&_-].*)",
+    ),
+    (
+        "dts",
+        r"!;
+!=
+^\s*((?:/|&?\w[\w,./@:&+\s-]*)\s*\{.*)",
+    ),
+    (
+        "elixir",
+        r"^\s*((?:def(?:macrop?|delegate|guardp?|impl|module|p|protocol|struct|exception|overridable)?|describe|test)\s.*)",
+    ),
+    (
+        "fortran",
+        r"!^(?:[Cc*]|\s*!)
+!^\s*(?i:end)\b
+!^\s*(?i:module\s+procedure)\b
+^\s*((?i:(?:[a-z][\w(),=* ]*\s)?(?:program|module|submodule|subroutine|function|block\s+data)\b).*)",
+    ),
+    (
+        "fountain",
+        r"^((?:\.[^.]|(?i:int|ext|est|int\.?/ext|i/e)[. ]).*)",
+    ),
+    (
+        "golang",
+        r"^\s*(func\b.*)
+^\s*(type\s.*(?:struct|interface)\s*\{.*)",
+    ),
+    ("html", r"^\s*(<[Hh][1-6](?:\s.*)?>.*)"),
+    (
+        "java",
+        r"!^\s*(?:assert|case|catch|do|else|for|if|new|return|switch|throw|while)\b
+^\s*((?:[a-z-]+\s+)*(?:class|enum|interface|record|@interface)\s.*)
+^\s*((?:[\w<>\[\],.?&]+\s+)+\w+\s*\([^;]*)$",
+    ),
+    (
+        "kotlin",
+        r"^\s*((?:[a-z]+\s+)*(?:fun|class|interface|object)\b.*)",
+    ),
+    ("markdown", r"^ {0,3}(#{1,6}(?:\s.*)?)$"),
+    (
+        "matlab",
+        r"^\s*((?:classdef|function)\b.*)
+^\s*(%%%?\s.*)",
+    ),
+    (
+        "objc",
+        r"!^\s*(?:do|for|if|else|return|switch|while)\b
+^\s*([-+]\s*\(.*)
+^\s*(@(?:implementation|interface|protocol)\b.*)
+^([A-Za-z_][\w\s*]*\([^;]*)$",
+    ),
+    (
+        "pascal",
+        r"^\s*((?i:(?:class\s+)?(?:procedure|function|constructor|destructor)|interface|implementation|initialization|finalization)\b.*)
+^\s*(\w+\s*=\s*(?i:class|record)\b.*)",
+    ),
+    (
+        "perl",
+        r"^(package\s.*)
+^(sub\s.*)
+^((?:BEGIN|END|INIT|CHECK|UNITCHECK)\s*\{.*)
+^(=head[0-9]\s.*)",
+    ),
+    (
+        "php",
+        r"^\s*((?:(?:public|protected|private|static|abstract|final)\s+)*function\b.*)
+^\s*((?:(?:abstract|final|readonly)\s+)*(?:class|enum|interface|trait)\b.*)",
+    ),
+    ("python", r"^\s*((?:async\s+def|def|class)\s.*)"),
+    ("ruby", r"^\s*((?:class|module|def)\s.*)"),
+    (
+        "rust",
+        r#"^\s*((?:pub(?:\([^)]*\))?\s+)?(?:(?:async|const|unsafe|default|extern(?:\s+"[^"]*")?)\s+)*(?:fn|struct|enum|union|trait|impl|mod)\b.*)
+^\s*(macro_rules!.*)"#,
+    ),
+    (
+        "scheme",
+        r"^\s*(\((?:define\S*|def\w*|library|module|struct|class)[\s*(].*)",
+    ),
+    (
+        "tex",
+        r"^(\\(?:(?:sub)*section|chapter|part|(?:sub)?paragraph)\*?[\[{].*)",
+    ),
+];

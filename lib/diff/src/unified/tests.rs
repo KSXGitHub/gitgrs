@@ -1,5 +1,5 @@
 use super::write_hunks;
-use crate::{Text, Whitespace, compare, hunks};
+use crate::{HeadingRule, Text, Whitespace, compare, hunks};
 use gitgrs_fixture::Fixture;
 use pretty_assertions::assert_eq;
 
@@ -7,7 +7,7 @@ fn written(old: &str, new: &str, context: u32) -> String {
     let text = |content: &str| Text::try_from(content.as_bytes().to_vec()).expect("it is short");
     let (old, new) = (text(old), text(new));
     let blocks = compare(&old, &new, Whitespace::Compare);
-    let hunks = hunks(&old, &blocks, context);
+    let hunks = hunks(&old, &blocks, context, &HeadingRule::default());
     let mut output = Vec::new();
     write_hunks(&mut output, (&old, &new), &hunks, &blocks).expect("a `Vec` takes everything");
     String::from_utf8(output).expect("it is text")
@@ -54,7 +54,7 @@ fn a_heading_keeps_its_bytes() {
     let old = text(b"caf\xe9()\n 1\n 2\n 3\n 4\n");
     let new = text(b"caf\xe9()\n 1\n 2\n 3\n");
     let blocks = compare(&old, &new, Whitespace::Compare);
-    let hunks = hunks(&old, &blocks, 1);
+    let hunks = hunks(&old, &blocks, 1, &HeadingRule::default());
     let mut output = Vec::new();
     write_hunks(&mut output, (&old, &new), &hunks, &blocks).expect("write to memory");
     assert!(output.starts_with(b"@@ -4,2 +4 @@ caf\xe9()\n"));

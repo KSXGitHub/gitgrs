@@ -1,7 +1,8 @@
 use crate::picture::format_of;
+use bstr::ByteSlice;
 use gitgrs_diff::{
-    Arrangement, Block, Folding, Hunk, Layout, Line, LineStat, Text, Version, Whitespace, compare,
-    hunks,
+    Arrangement, Block, Folding, HeadingRule, Hunk, Layout, Line, LineStat, Text, Version,
+    Whitespace, compare, hunks,
 };
 use gitgrs_git::{
     ChangeKind, Content, ContentReader, FileChange, FileVersion, GitResult, TextEncoding,
@@ -105,11 +106,11 @@ impl TextDiff {
         }
     }
 
-    fn new(old: Text, new: Text, options: DiffOptions) -> Self {
+    fn new(old: Text, new: Text, options: DiffOptions, rule: &HeadingRule) -> Self {
         let blocks = compare(&old, &new, options.whitespace);
         let context = options.context.unwrap_or(u32::MAX);
         Self {
-            hunks: hunks(&old, &blocks, context),
+            hunks: hunks(&old, &blocks, context, rule),
             is_converted: false,
             encodings: Encodings::default(),
             old,
@@ -203,19 +204,16 @@ pub(crate) fn read(
         (Ok(old), Ok(new)) => (old, new),
         (Err(error), _) | (_, Err(error)) => return notice(&error.to_string()),
     };
-    let encoding = |version: Option<&FileVersion>, text: &Text| match version {
-        // The encoding is that of the file, and not of what a program has made of it.
-        Some(version) if !is_converted => reader.text_encoding(&version.path, text.bytes()),
-        _ => Ok(TextEncoding::default()),
+    // The encoding is that of the file, and not of what a program has made of it.
+    let encodings = match is_converted {
+        true => Encodings::default(),
+        false => encodings(reader, change, [&old, &new])?,
     };
-    let encodings = Encodings {
-        old: encoding(change.old.as_ref(), &old)?,
-        new: encoding(change.new.as_ref(), &new)?,
-    };
+    let rule = heading_rule(reader, change)?;
     let diff = TextDiff {
         is_converted,
         encodings,
-        ..TextDiff::new(old, new, options)
+        ..TextDiff::new(old, new, options, &rule)
     };
     if diff.blocks.is_empty() {
         return notice(&explain(change, &diff));
@@ -225,6 +223,35 @@ pub(crate) fn read(
         return Ok(Comparison::Large(format!("{changed} lines differ.")));
     }
     Ok(Comparison::Text(diff))
+}
+
+fn encodings(
+    reader: &ContentReader,
+    change: &FileChange,
+    [old, new]: [&Text; 2],
+) -> GitResult<Encodings> {
+    let encoding = |version: Option<&FileVersion>, text: &Text| match version {
+        Some(version) => reader.text_encoding(&version.path, text.bytes()),
+        None => Ok(TextEncoding::default()),
+    };
+    Ok(Encodings {
+        old: encoding(change.old.as_ref(), old)?,
+        new: encoding(change.new.as_ref(), new)?,
+    })
+}
+
+/// Which lines head the hunks of a file. A pattern that makes no sense counts as not there.
+fn heading_rule(reader: &mut ContentReader, change: &FileChange) -> GitResult<HeadingRule> {
+    let Some(source) = reader.heading_source(change)? else {
+        return Ok(HeadingRule::default());
+    };
+    let patterns = source
+        .patterns
+        .as_ref()
+        .map(|patterns| patterns.to_str_lossy());
+    let configured = patterns.and_then(|patterns| HeadingRule::parse(&patterns));
+    let rule = configured.or_else(|| HeadingRule::of_language(source.driver.to_str().ok()?));
+    Ok(rule.unwrap_or_default())
 }
 
 /// Say what is different about a file whose lines are all the same.

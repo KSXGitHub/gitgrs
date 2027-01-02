@@ -1,3 +1,5 @@
+pub use driver::HeadingSource;
+
 use crate::{
     FileChange, FileVersion, GitError, GitResult, RepoPath, Repository, Source, TextEncoding,
     encoding::encoding_of, error::system_error, regular_file::check_git_files,

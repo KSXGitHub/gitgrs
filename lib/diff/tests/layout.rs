@@ -8,7 +8,8 @@
 )]
 
 use gitgrs_diff::{
-    Arrangement, Block, Folding, Hunk, Layout, Line, Row, Text, Whitespace, compare, hunks,
+    Arrangement, Block, Folding, HeadingRule, Hunk, Layout, Line, Row, Text, Whitespace, compare,
+    hunks,
 };
 use pretty_assertions::assert_eq;
 use std::collections::BTreeSet;
@@ -20,7 +21,11 @@ fn text(content: &str) -> Text {
 fn layout(old: &str, new: &str, context: u32, arrangement: Arrangement) -> Layout {
     let (old, new) = (text(old), text(new));
     let blocks = compare(&old, &new, Whitespace::Compare);
-    Layout::new(&hunks(&old, &blocks, context), &blocks, arrangement)
+    Layout::new(
+        &hunks(&old, &blocks, context, &HeadingRule::default()),
+        &blocks,
+        arrangement,
+    )
 }
 
 fn rows(layout: &Layout) -> Vec<Row> {
@@ -131,7 +136,7 @@ fn folded(context: u32, open: &[usize]) -> Vec<Row> {
     };
     let (old, new) = (lines("4"), lines("four"));
     let blocks = compare(&old, &new, Whitespace::Compare);
-    let hunks = hunks(&old, &blocks, u32::MAX);
+    let hunks = hunks(&old, &blocks, u32::MAX, &HeadingRule::default());
     let open: BTreeSet<_> = open.iter().copied().collect();
     let folding = Folding {
         context,
