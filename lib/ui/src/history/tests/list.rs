@@ -377,3 +377,26 @@ fn the_open_bar_says_that_the_filter_is_at_work() {
     stage.wait_until("the filter to end", |stage| !stage.shows("Filtering"));
     assert_eq!(stage.find("All commits"), place);
 }
+
+#[test]
+fn a_click_on_a_label_selects_its_commit() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    stage.wait_until("the details", |stage| shows_details(stage, "Merge side"));
+    // The sidebar has the branch as well.
+    let in_list = |stage: &Stage| {
+        let places = stage.find_all("old").into_iter();
+        let place = places.max_by(|one, other| one.left().total_cmp(&other.left()));
+        place.expect("the label is there").center()
+    };
+    stage.click_at(in_list(&stage));
+    stage.wait_until("the details", |stage| {
+        shows_details(stage, "Add the first file")
+    });
+    stage.key(Modifiers::NONE, Key::ArrowUp);
+    stage.wait_until("the keys to work in the list", |stage| {
+        !shows_details(stage, "Add the first file")
+    });
+    stage.secondary_click_at(in_list(&stage));
+    stage.wait_for("Rename…");
+}
