@@ -7,11 +7,11 @@ use kbvm::{
     xkb::{Context, diagnostic::WriteToStderr},
 };
 
-/// An English and a Russian layout. In the first, the key of the digit 2 writes `é`, and
-/// the key that is labelled B elsewhere writes `x`.
+/// An English and a Russian layout. In the first, the key of the digit 2 writes `é`, the key
+/// that is labelled B elsewhere writes `x`, and the one of Backspace writes `ứ`.
 pub(crate) const LAYOUTS: &str = r#"
 xkb_keymap {
-  xkb_keycodes { <AE02> = 11; <AD03> = 26; <RTRN> = 36; <AC01> = 38; <AB03> = 54; <AB04> = 55; <AB05> = 56; <KPAD> = 86; <DELE> = 119; };
+  xkb_keycodes { <AE02> = 11; <BKSP> = 22; <AD03> = 26; <RTRN> = 36; <AC01> = 38; <AB03> = 54; <AB04> = 55; <AB05> = 56; <KPAD> = 86; <DELE> = 119; };
   xkb_types {
     type "ONE_LEVEL" { modifiers = none; };
     type "ALPHABETIC" { modifiers = Shift+Lock; map[Shift] = 2; map[Lock] = 2; };
@@ -21,6 +21,7 @@ xkb_keymap {
   xkb_compat { };
   xkb_symbols {
     key <AE02> { [ eacute ] };
+    key <BKSP> { [ U1EE9 ] };
     key <AD03> { type = "THREE_LEVEL", [ e, E, EuroSign ] };
     key <RTRN> { [ Return ] };
     key <AC01> {
@@ -46,6 +47,7 @@ xkb_keymap {
 "#;
 
 pub(crate) const KEY_2: u8 = 11;
+pub(crate) const KEY_BACKSPACE: u8 = 22;
 pub(crate) const KEY_E: u8 = 26;
 pub(crate) const KEY_RETURN: u8 = 36;
 pub(crate) const KEY_A: u8 = 38;

@@ -1,8 +1,8 @@
 use super::{
     KeyMeaning, KeyState, Keyboard,
     fixture::{
-        ENGLISH, KEY_2, KEY_A, KEY_C, KEY_E, KEY_PLUS, KEY_RETURN, KEY_UNBOUND, KEY_X, RUSSIAN,
-        key, layouts,
+        ENGLISH, KEY_2, KEY_A, KEY_BACKSPACE, KEY_C, KEY_E, KEY_PLUS, KEY_RETURN, KEY_UNBOUND,
+        KEY_X, RUSSIAN, key, layouts,
     },
     modifiers,
 };
@@ -92,6 +92,13 @@ fn a_key_without_a_name_in_any_layout_is_named_after_its_place() {
         press(KEY_2, ModifierMask::NONE),
         meaning(Key::Num2, Some(Key::Num2), "é"),
     );
+}
+
+/// An on-screen keyboard has its letters in any place.
+#[test]
+fn a_letter_in_the_place_of_backspace_deletes_nothing() {
+    let pressed = press(KEY_BACKSPACE, ModifierMask::NONE);
+    assert_eq!((pressed.key, pressed.text.as_str()), (None, "ứ"));
 }
 
 #[test]

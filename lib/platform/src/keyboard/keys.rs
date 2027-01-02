@@ -138,6 +138,19 @@ const TYPING_BLOCK: [Key; 52] = [
     Key::Slash,
 ];
 
+/// Whether the key writes a character. An on-screen keyboard puts its letters in any place,
+/// so that one of them can be where others have Backspace.
+pub(super) fn writes_character(key: Key) -> bool {
+    let others = [
+        Key::Backspace,
+        Key::Tab,
+        Key::Enter,
+        Key::ControlLeft,
+        Key::ShiftLeft,
+    ];
+    !others.contains(&key)
+}
+
 /// The key that an American keyboard has in this place. `None` outside the block
 /// of letters, digits and punctuation.
 pub(super) fn physical_key(keycode: Keycode) -> Option<Key> {

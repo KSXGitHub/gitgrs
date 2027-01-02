@@ -6,7 +6,7 @@ pub(crate) use compose::{IgnoreProblems, load_in_background as load_compose_file
 use compose::{Composed, Composer};
 use egui::{Key, Modifiers};
 use kbvm::{GroupIndex, Keycode, Keysym, ModifierMask, builder::Builder, lookup::LookupTable};
-use keys::{logical_key, physical_key};
+use keys::{logical_key, physical_key, writes_character};
 use std::sync::Arc;
 
 mod compose;
@@ -92,7 +92,7 @@ impl Keyboard {
             key: self
                 .key(state)
                 .or_else(|| self.key_of_another_layout(state))
-                .or(physical_key),
+                .or_else(|| physical_key.filter(|key| writes_character(*key))),
             physical_key,
             text: String::new(),
         }
