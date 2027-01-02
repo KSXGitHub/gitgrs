@@ -35,13 +35,15 @@ fn a_commit_changes_the_index_and_the_refs() {
 fn changes_that_follow_each_other_are_reported_as_one() {
     let (sender, events) = unbounded();
     let (reports, changes) = unbounded();
-    let (refs, index) = (true, true);
-    for change in [
-        Change::default(),
-        Change { refs, index: false },
-        Change { refs: false, index },
-        Change { refs, index: false },
-    ] {
+    let refs = Change {
+        refs: true,
+        ..Change::default()
+    };
+    let index = Change {
+        index: true,
+        ..Change::default()
+    };
+    for change in [Change::default(), refs, index, refs] {
         sender.send(change).unwrap();
     }
     drop(sender);

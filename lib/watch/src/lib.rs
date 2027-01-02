@@ -14,6 +14,7 @@
 
 pub use change::Change;
 
+use change::watched_roots;
 use crossbeam_channel::{Receiver, Sender, unbounded};
 use derive_more::{Display, Error};
 use gitgrs_git::Location;
@@ -60,17 +61,16 @@ impl Watch {
     pub fn start(location: Location, waker: Waker) -> Result<Self, WatchError> {
         let (sender, events) = unbounded();
         let (reports, changes) = unbounded();
-        let refs = [&location.common_dir, &location.git_dir].map(|parent| parent.join("refs"));
-        let roots = [location.common_dir.clone(), location.git_dir.clone()];
+        let [common_dir, git_dir, refs, own_refs] = watched_roots(&location);
         let mut watcher = notify::recommended_watcher(move |event: notify::Result<Event>| {
             // It fails if the thread has ended, which it does once nobody reads its reports.
             sender.send(Change::of(event, &location)).ok();
         })
         .map_err(WatchError::System)?;
-        for root in &roots {
+        for root in &[common_dir, git_dir] {
             watch(&mut watcher, root, RecursiveMode::NonRecursive)?;
         }
-        for root in refs.iter().filter(|root| root.is_dir()) {
+        for root in [refs, own_refs].iter().filter(|root| root.is_dir()) {
             watch(&mut watcher, root, RecursiveMode::Recursive)?;
         }
         thread::Builder::new()

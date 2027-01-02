@@ -21,6 +21,27 @@ fn what_another_program_does_is_shown() {
 }
 
 #[test]
+fn a_repository_that_is_made_again_at_the_same_place_is_watched_again() {
+    let fixture = Fixture::new();
+    fixture.commit_file("file", "1", "Old history");
+    let mut stage = Stage::open(&fixture);
+    stage.wait_until("the repository to be watched", Stage::is_watching);
+    stage.wait_for("Old history");
+    fs::remove_dir_all(fixture.join(".git")).unwrap();
+    stage.wait_until("the end of the watch", |stage| !stage.is_watching());
+    fixture.git(["init", "--quiet"]);
+    for (key, value) in [("user.name", "A"), ("user.email", "a@example.com")] {
+        fixture.git(["config", key, value]);
+    }
+    fixture.commit("New history");
+    stage.key(Modifiers::NONE, Key::F5);
+    stage.wait_for("New history");
+    stage.wait_until("the new repository to be watched", Stage::is_watching);
+    fixture.commit("Later still");
+    stage.wait_for("Later still");
+}
+
+#[test]
 fn reading_the_repository_ends_even_if_changes_do_not() {
     let fixture = Fixture::new();
     let opened = || Opened::read(Repository::open(fixture.path()).unwrap()).unwrap();

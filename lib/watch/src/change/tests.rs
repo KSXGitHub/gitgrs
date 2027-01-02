@@ -2,17 +2,19 @@ use super::Change;
 use gitgrs_git::Location;
 use notify::{
     Event, EventKind,
-    event::{AccessKind, Flag, ModifyKind},
+    event::{AccessKind, Flag, ModifyKind, RemoveKind, RenameMode},
 };
 use std::path::PathBuf;
 
 const REFS: Change = Change {
     refs: true,
     index: false,
+    is_lost: false,
 };
 const INDEX: Change = Change {
     refs: false,
     index: true,
+    is_lost: false,
 };
 const MODIFIED: EventKind = EventKind::Modify(ModifyKind::Any);
 
@@ -58,4 +60,21 @@ fn what_was_missed_could_be_anything() {
     assert_eq!(Change::of(Ok(overflow), &location()), Change::EVERYTHING);
     let failure = notify::Error::generic("lost");
     assert_eq!(Change::of(Err(failure), &location()), Change::EVERYTHING);
+}
+
+#[test]
+fn a_directory_that_is_deleted_or_moved_away_is_lost() {
+    let removal = EventKind::Remove(RemoveKind::Any);
+    let moving = EventKind::Modify(ModifyKind::Name(RenameMode::From));
+    for kind in [removal, moving] {
+        for path in [
+            "/repo/.git",
+            "/repo/.git/worktrees/linked",
+            "/repo/.git/refs",
+        ] {
+            assert!(change(kind, path).is_lost, "{kind:?} {path}");
+        }
+        assert!(!change(kind, "/repo/.git/refs/heads").is_lost);
+    }
+    assert!(!change(MODIFIED, "/repo/.git").is_lost);
 }

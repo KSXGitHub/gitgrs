@@ -45,8 +45,14 @@ enum Reason {
 /// Whether the repository is watched for what other programs do to it.
 enum Watching {
     Off,
-    Starting(Task<Watch, WatchError>),
+    Starting {
+        job: Task<Watch, WatchError>,
+        /// Whether an earlier watch was lost, so that something can have been missed.
+        is_renewed: bool,
+    },
     On(Watch),
+    /// What was watched is gone. There may be a repository again once one can be read.
+    Lost,
     Failed,
 }
 
@@ -214,6 +220,7 @@ impl Workspace {
         }
         match result {
             Ok(opened) => {
+                let has_lost = matches!(self.watching, Watching::Lost);
                 if reason == Reason::AskedFor || opened.differs_from(&self.opened) {
                     self.opened = Arc::new(opened);
                     self.activity = possible(self.activity, &self.opened);
@@ -222,6 +229,9 @@ impl Workspace {
                     self.commit.update(Arc::clone(&self.opened));
                 } else {
                     self.commit.refresh();
+                }
+                if has_lost {
+                    self.start_to_watch(true, env);
                 }
             }
             Err(error) => {
@@ -254,6 +264,16 @@ impl Workspace {
         &self.opened
     }
 
+    fn start_to_watch(&mut self, is_renewed: bool, env: &Env<'_>) {
+        let location = self.opened.repository.location();
+        let waker = env.spawner.waker().clone();
+        let start = move |_: &_, _: &_| Watch::start(location, waker);
+        self.watching = Watching::Starting {
+            job: env.spawner.spawn(start),
+            is_renewed,
+        };
+    }
+
     /// Notice what other programs do to the repository, if the preferences ask for it.
     fn watch(&mut self, env: &mut Env<'_>) {
         if !env.preferences.interface.watch_repository {
@@ -261,14 +281,15 @@ impl Workspace {
             return;
         }
         match &mut self.watching {
-            Watching::Off => {
-                let location = self.opened.repository.location();
-                let waker = env.spawner.waker().clone();
-                let start = move |_: &_, _: &_| Watch::start(location, waker);
-                self.watching = Watching::Starting(env.spawner.spawn(start));
-            }
-            Watching::Starting(task) => match task.poll() {
-                Some(Ok(watch)) => self.watching = Watching::On(watch),
+            Watching::Off => self.start_to_watch(false, env),
+            Watching::Starting { job, is_renewed } => match job.poll() {
+                Some(Ok(watch)) => {
+                    let is_renewed = *is_renewed;
+                    self.watching = Watching::On(watch);
+                    if is_renewed {
+                        self.read_again(env, Reason::Noticed);
+                    }
+                }
                 Some(Err(error)) => {
                     self.watching = Watching::Failed;
                     let title = "Changes made by other programs will not be noticed";
@@ -276,9 +297,16 @@ impl Workspace {
                 }
                 None => {}
             },
-            Watching::On(watch) if watch.poll().is_empty() => {}
-            Watching::On(_) => self.read_again(env, Reason::Noticed),
-            Watching::Failed => {}
+            Watching::On(watch) => {
+                let change = watch.poll();
+                if change.is_lost {
+                    self.watching = Watching::Lost;
+                }
+                if !change.is_empty() {
+                    self.read_again(env, Reason::Noticed);
+                }
+            }
+            Watching::Lost | Watching::Failed => {}
         }
     }
 
