@@ -76,7 +76,7 @@ impl SurfaceScale {
     }
 
     /// The pixels that a length takes. The compositor rounds a half up as well.
-    pub(super) fn pixels(self, length: u32) -> u32 {
+    fn pixels(self, length: u32) -> u32 {
         length.saturating_mul(self.0).saturating_add(ONE / 2) / ONE
     }
 
