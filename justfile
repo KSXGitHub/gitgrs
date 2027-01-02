@@ -88,17 +88,8 @@ coverage-holes *range:
   {{python}} tools/coverage_holes.py target/coverage/lcov.info {{range}}
 
 # Mutate the lines a range of commits changes, and list what no test notices
-mutants *range:
-  #!/usr/bin/env bash
-  set -euo pipefail
-  if [ -n "{{range}}" ]; then
-    diff=$(mktemp)
-    trap 'rm -f "$diff"' EXIT
-    git diff "{{range}}" -- '*.rs' > "$diff"
-    cargo mutants --workspace --in-diff "$diff"
-  else
-    cargo mutants --workspace
-  fi
+mutants *args:
+  {{python}} tools/mutants.py {{args}}
 
 # Build the standalone release binary
 build-release:
