@@ -7,7 +7,7 @@ use gix::{
     actor::Signature,
     lock::acquire::Fail,
     refs::{
-        FullName, Target,
+        Target,
         file::{
             Transaction,
             transaction::prepare::{MustNotExist, ReferenceOutOfDate},
@@ -15,7 +15,7 @@ use gix::{
         transaction::{Change, LogChange, PreviousValue, RefEdit, RefLog},
     },
 };
-use std::{path::PathBuf, time::Duration};
+use std::time::Duration;
 
 /// How long to wait for another program to let go of a reference.
 pub(crate) const LOCK_PATIENCE: Fail = Fail::AfterDurationWithBackoff(Duration::from_millis(100));
@@ -127,39 +127,4 @@ pub(crate) fn branch_commit(
         .try_find_reference(name.full_name())?
         .ok_or_else(|| ChangeError::NoSuchBranch(branch.clone()))?;
     Ok(reference.peel_to_commit()?.id.into())
-}
-
-/// Where else the branch is checked out, in a worktree of its own.
-pub(crate) fn other_worktree(
-    local: &gix::Repository,
-    branch: &BranchName,
-) -> ChangeResult<Option<PathBuf>> {
-    let name: FullName = branch.ref_name()?.into();
-    let linked = local.worktrees()?;
-    if linked.is_empty() {
-        return Ok(None);
-    }
-    for other in local.worktrees_including_main()? {
-        // One that was deleted without telling git is no reason to fail.
-        let Ok(other) = other else { continue };
-        let is_this = other.git_dir() == local.git_dir();
-        if !is_this && other.head_name()? == Some(name.clone()) {
-            let directory = other.workdir().unwrap_or(other.git_dir());
-            return Ok(Some(directory.to_owned()));
-        }
-    }
-    Ok(None)
-}
-
-pub(crate) fn refuse_other_worktree(
-    local: &gix::Repository,
-    branch: &BranchName,
-) -> ChangeResult<()> {
-    match other_worktree(local, branch)? {
-        None => Ok(()),
-        Some(work_dir) => Err(ChangeError::BranchInUse {
-            branch: branch.clone(),
-            work_dir,
-        }),
-    }
 }

@@ -2,6 +2,7 @@
 
 use crate::{
     ChangeError, ChangeResult, Committed, HookCall, HookName, HookOutcome, Signing,
+    branch_use::refuse_use,
     commit::{CommitHooks, read_back, refuse_empty, write_message},
     commit_object::{Draft, is_signing_configured},
     conflict::{Stopped, forget},
@@ -9,7 +10,7 @@ use crate::{
     hook::{is_there, run_afterwards},
     index::{LockedIndex, refuse_staged_changes, refuse_unresolved},
     message::{Encoded, decode, encode},
-    refs::{branch_commit, prepare, refuse_other_worktree, update},
+    refs::{branch_commit, prepare, update},
     transition::{LocalChanges, Transition, check},
     unfinished::{self, MERGE_MSG, ORIG_HEAD},
 };
@@ -47,7 +48,7 @@ impl Place {
         let head = Head::read(local)?;
         match destination {
             Destination::Branch(branch) if !head.is_on(branch) => {
-                refuse_other_worktree(local, branch)?;
+                refuse_use(local, branch)?;
                 Ok(Self {
                     branch: Some(branch.clone()),
                     is_head: false,

@@ -10,6 +10,7 @@ pub use branch::{
     MergeState, create_branch, delete_branch, merge_state, rename_branch, set_upstream,
     unset_upstream,
 };
+pub use branch_use::BranchUse;
 pub use checkout::{CheckoutTarget, checkout};
 pub use commit::{
     CommitRequest, Committed, InitialMessage, Position, TemplateFailure, commit, initial_message,
@@ -39,6 +40,7 @@ pub use unfinished::unfinished;
 
 mod abort;
 mod branch;
+mod branch_use;
 mod checkout;
 mod commit;
 mod commit_object;

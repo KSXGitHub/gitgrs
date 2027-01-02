@@ -1,4 +1,4 @@
-use crate::HookFailure;
+use crate::{BranchUse, HookFailure};
 use derive_more::{Display, Error, From};
 use gitgrs_git::{
     BranchName, CommitId, GitError, InvalidName, MissingIdentity, RefName, RemoteName, RepoPath,
@@ -84,10 +84,11 @@ pub enum ChangeError {
     #[display("there is no branch {_0}")]
     #[error(ignore)]
     NoSuchBranch(BranchName),
-    #[display("the branch {branch} is checked out in {}", work_dir.display())]
+    #[display("the branch {branch} is {by} in {}", work_dir.display())]
     #[error(ignore)]
     BranchInUse {
         branch: BranchName,
+        by: BranchUse,
         work_dir: PathBuf,
     },
     #[display("there is already a tag {_0}")]

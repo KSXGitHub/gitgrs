@@ -1,9 +1,10 @@
 use crate::{
-    ChangeError, ChangeResult,
+    BranchUse, ChangeError, ChangeResult,
+    branch_use::refuse_use,
     config::{Section, lock_local},
     head::LockedHead,
     reflog,
-    refs::{branch_commit, edit, refuse_other_worktree, target, update},
+    refs::{branch_commit, edit, target, update},
     rename::{refuse_obstacles, rename_refs},
 };
 use bstr::BString;
@@ -70,7 +71,7 @@ pub fn rename_branch(
     branch_commit(&local, from)?;
     let old = from.ref_name()?;
     let new = refuse_taken(&local, to, |name| *name == old)?;
-    refuse_other_worktree(&local, from)?;
+    refuse_use(&local, from)?;
     let author = reflog::author(repository)?;
     let head = LockedHead::acquire(&local)?;
     let mut config = lock_local(&local)?;
@@ -132,6 +133,7 @@ pub fn merge_state(repository: &Repository, branch: &BranchName) -> ChangeResult
 /// Delete a branch with its log and its configuration, merged or not.
 pub fn delete_branch(repository: &Repository, branch: &BranchName) -> ChangeResult<()> {
     let mut local = repository.local();
+    refuse_use(&local, branch)?;
     let name = branch.ref_name()?;
     let target = target(&local, &name)?.ok_or_else(|| ChangeError::NoSuchBranch(branch.clone()))?;
     local
@@ -139,6 +141,7 @@ pub fn delete_branch(repository: &Repository, branch: &BranchName) -> ChangeResu
         .map_err(|error| match error.downcast_any_ref::<CheckedOutError>() {
             Some(CheckedOutError { worktree_dirs, .. }) => ChangeError::BranchInUse {
                 branch: branch.clone(),
+                by: BranchUse::CheckedOut,
                 work_dir: worktree_dirs.first().cloned().unwrap_or_default(),
             },
             None => error.into(),

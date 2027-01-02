@@ -1,10 +1,11 @@
 use crate::{
     ChangeResult, HookCall, HookName, HookOutcome,
+    branch_use::refuse_use_elsewhere,
     head::{Destination, LockedHead, tree_of},
     hook::run_afterwards,
     index::{LockedIndex, refuse_unresolved},
     reflog,
-    refs::{branch_commit, refuse_other_worktree},
+    refs::branch_commit,
     transition::{LocalChanges, Transition},
     unfinished,
     worktree::FsEdit,
@@ -44,7 +45,7 @@ pub(crate) fn checkout_on<Sys: FsEdit>(
     unfinished::refuse(&local)?;
     let destination = match target {
         CheckoutTarget::Branch(branch) => {
-            refuse_other_worktree(&local, branch)?;
+            refuse_use_elsewhere(&local, branch)?;
             Destination {
                 branch: Some(branch.clone()),
                 commit: branch_commit(&local, branch)?,
