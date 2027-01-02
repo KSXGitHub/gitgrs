@@ -114,6 +114,13 @@ fn the_narrower_of_two_dates_counts() {
 }
 
 #[test]
+fn a_date_counts_for_nothing_until_it_has_a_kind() {
+    let now = ZonedDateTime::now();
+    let nonsense = bound(DateKind::None, "nonsense").seconds(&now);
+    assert!(nonsense.is_ok_and(|seconds| seconds.is_none()));
+}
+
+#[test]
 fn a_date_without_a_text_leaves_nothing_out() {
     let mut criteria = Criteria {
         dates: [bound(DateKind::Since, " "), DateBound::default()],

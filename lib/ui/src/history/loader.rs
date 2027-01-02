@@ -108,3 +108,6 @@ impl Loader {
         progress
     }
 }
+
+#[cfg(test)]
+mod tests;
