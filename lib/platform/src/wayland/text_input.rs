@@ -56,7 +56,7 @@ impl TextInput {
         let [was_secret, is_secret] =
             [before, field].map(|field| field.is_some_and(|field| field.is_secret));
         if was_secret != is_secret {
-            return self.enable();
+            return self.start_anew();
         }
         self.send_cursor();
         self.input.commit();
@@ -73,14 +73,23 @@ impl TextInput {
         self.composition.forget_written();
         match wants_text {
             true => self.enable(),
-            false if self.is_entered => {
-                self.input.disable();
-                self.input.commit();
-            }
+            false if self.is_entered => self.disable(),
             // The protocol takes a window that was left for one without a text field.
             false => {}
         }
         true
+    }
+
+    /// Some compositors do not tell the input method when a text field that is enabled already
+    /// is enabled again.
+    fn start_anew(&self) {
+        self.disable();
+        self.enable();
+    }
+
+    fn disable(&self) {
+        self.input.disable();
+        self.input.commit();
     }
 
     fn enable(&self) {
@@ -114,7 +123,7 @@ impl TextInput {
     pub(super) fn interrupt(&mut self) {
         self.composition = Composition::default();
         if self.is_enabled {
-            self.enable();
+            self.start_anew();
         }
     }
 

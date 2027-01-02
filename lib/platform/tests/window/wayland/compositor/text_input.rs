@@ -24,7 +24,7 @@ pub(crate) struct InputMethod {
     pub(crate) field: Field,
     /// How many changes were committed.
     commits: u32,
-    /// How often a text field asked for a new start.
+    /// How often the input method began anew.
     pub(crate) starts: u32,
 }
 
@@ -79,7 +79,6 @@ impl Dispatch<ZwpTextInputV3, ()> for State {
         let method = &mut state.input_method;
         match request {
             zwp_text_input_v3::Request::Enable => {
-                method.starts += 1;
                 method.pending = Field {
                     is_enabled: true,
                     ..Field::default()
@@ -97,6 +96,10 @@ impl Dispatch<ZwpTextInputV3, ()> for State {
                 purpose: WEnum::Value(purpose),
             } => method.pending.content = Some((purpose, hint)),
             zwp_text_input_v3::Request::Commit => {
+                // Real ones do not notice when a field is enabled again.
+                if method.pending.is_enabled && !method.field.is_enabled {
+                    method.starts += 1;
+                }
                 method.field = method.pending;
                 method.commits += 1;
             }
