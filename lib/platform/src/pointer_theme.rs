@@ -1,6 +1,10 @@
 //! The shapes of the pointer as the themes have them.
 
-use crate::{appearance::PortalSettings, panics::caught};
+use crate::{
+    appearance::PortalSettings,
+    panics::caught,
+    take::{ByteOrder, take_bytes, take_u32},
+};
 use egui::CursorIcon;
 use std::{
     fs::File,
@@ -14,6 +18,12 @@ use xcursor::{
 
 #[cfg(test)]
 mod tests;
+
+/// The first bytes of the file of a shape.
+const MAGIC: &[u8] = b"Xcur";
+
+/// Marks a part of such a file that is a picture.
+const PICTURE: u32 = 0xfffd_0002;
 
 /// The theme that stands for the one of the system.
 const SYSTEM_THEME: &str = "default";
@@ -80,11 +90,41 @@ impl PointerTheme {
 /// Find the picture that is closest to a height, and the larger of two that are as close. Of
 /// a shape that moves, this is the first picture.
 fn closest_picture(file: &[u8], height: u32) -> Option<Image> {
-    let pictures = caught(|| parse_xcursor(file)).ok()??;
-    pictures
+    let (_, offset) = pictures(file)?
         .into_iter()
-        .filter(|picture| picture.size > 0)
-        .min_by_key(|picture| (picture.size.abs_diff(height), picture.size < height))
+        .min_by_key(|(size, _)| (size.abs_diff(height), *size < height))?;
+    let (_, picture) = take_bytes(file, usize::try_from(offset).ok()?)?;
+    // The library would load every picture that the file names, however often it names it.
+    let alone = [
+        MAGIC,
+        &[16, 0x1_0000, 1, PICTURE, height, 28]
+            .map(u32::to_le_bytes)
+            .concat(),
+        picture,
+    ];
+    let pictures = caught(|| parse_xcursor(&alone.concat())).ok()??;
+    let mut pictures = pictures.into_iter();
+    pictures.find(|picture| picture.size > 0)
+}
+
+/// Read the height and the place of every picture from the table at the start of a file.
+fn pictures(file: &[u8]) -> Option<Vec<(u32, u32)>> {
+    let take = |input| take_u32(input, ByteOrder::Little);
+    let rest = file.strip_prefix(MAGIC)?;
+    let (_, rest) = take(rest)?;
+    let (_, rest) = take(rest)?;
+    let (count, mut rest) = take(rest)?;
+    let mut pictures = Vec::new();
+    for _ in 0..count {
+        let (kind, after) = take(rest)?;
+        let (height, after) = take(after)?;
+        let (offset, after) = take(after)?;
+        rest = after;
+        if kind == PICTURE && height > 0 {
+            pictures.push((height, offset));
+        }
+    }
+    Some(pictures)
 }
 
 fn read(path: &Path) -> io::Result<Vec<u8>> {

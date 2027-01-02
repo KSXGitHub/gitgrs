@@ -86,6 +86,15 @@ fn a_damaged_file_has_no_picture() {
     assert_eq!(closest_picture(&file(&[]), 24), None);
 }
 
+#[test]
+fn only_the_picture_that_is_wanted_is_looked_at() {
+    let mut file = file(&[(24, 1), (48, 2)]);
+    // The second picture is cut off.
+    file.truncate(file.len() - 1);
+    assert_eq!(closest_picture(&file, 24).unwrap().pixels_rgba, [1; 16]);
+    assert_eq!(closest_picture(&file, 48), None);
+}
+
 /// A path finds a theme as well as a name does.
 fn theme(directory: &Path) -> PointerTheme {
     PointerTheme {
