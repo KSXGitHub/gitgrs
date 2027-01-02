@@ -1,5 +1,5 @@
 use crate::{
-    ChangeError, ChangeResult, HookCall, HookOutcome, Unrestored,
+    ChangeError, ChangeResult, HookCall, HookOutcome, Unfinished, Unrestored,
     content::{Content, Sides},
     head::{Destination as NewHead, LockedHead},
     hook::run_afterwards,
@@ -14,8 +14,10 @@ use crate::{
         REVERT_HEAD,
     },
 };
-use bstr::{BString, ByteSlice, ByteVec};
-use gitgrs_git::{CommitId, Conflict, FileMode, FileVersion, RepoPath, Repository, Source};
+use bstr::{BStr, BString, ByteSlice, ByteVec};
+use gitgrs_git::{
+    CommitId, Conflict, FileMode, FileVersion, RefName, RepoPath, Repository, Source, TreeId,
+};
 use gitgrs_host::Host;
 use gitgrs_worker::Cancel;
 use gix::index::entry::Mode;
@@ -44,6 +46,75 @@ pub(crate) enum Stopped {
     },
     CherryPick(CommitId),
     Revert(CommitId),
+}
+
+impl Stopped {
+    /// Tell the next commit, of this program or of git, what it ends. What makes the
+    /// operation one in progress comes last.
+    pub(crate) fn write_state(
+        &self,
+        local: &gix::Repository,
+        tip: CommitId,
+        tree: TreeId,
+        message: &BStr,
+    ) -> ChangeResult<()> {
+        unfinished::write(local, MERGE_MSG, message)?;
+        unfinished::write_id(local, AUTO_MERGE, tree)?;
+        match self {
+            Stopped::Merge {
+                commit,
+                may_fast_forward,
+            } => {
+                let mode = if *may_fast_forward { "" } else { "no-ff" };
+                unfinished::write(local, MERGE_MODE, mode)?;
+                unfinished::write_id(local, ORIG_HEAD, tip)?;
+                unfinished::write_id(local, MERGE_HEAD, commit)
+            }
+            Stopped::CherryPick(commit) => unfinished::write_id(local, CHERRY_PICK_HEAD, commit),
+            Stopped::Revert(commit) => unfinished::write_id(local, REVERT_HEAD, commit),
+        }
+    }
+
+    /// Whether the operation still waits, and nobody has ended it since
+    /// [`Self::write_state`].
+    pub(crate) fn is_waiting(&self, local: &gix::Repository) -> ChangeResult<bool> {
+        let (name, commit) = self.mark();
+        Ok(unfinished::read_commits(local, name)? == [commit])
+    }
+
+    /// The file that makes the operation one in progress, and the commit that it names.
+    fn mark(&self) -> (&'static str, CommitId) {
+        match self {
+            Self::Merge { commit, .. } => (MERGE_HEAD, *commit),
+            Self::CherryPick(commit) => (CHERRY_PICK_HEAD, *commit),
+            Self::Revert(commit) => (REVERT_HEAD, *commit),
+        }
+    }
+
+    /// What to say if the operation is over before its commit is made.
+    pub(crate) fn ended_by_others(&self) -> ChangeError {
+        let (name, _) = self.mark();
+        match RefName::new(name) {
+            Ok(name) => ChangeError::RefMoved(name),
+            Err(error) => error.into(),
+        }
+    }
+
+    /// The second parent of the commit, if it is a merge.
+    pub(crate) fn merged(&self) -> Option<CommitId> {
+        match self {
+            Self::Merge { commit, .. } => Some(*commit),
+            Self::CherryPick(_) | Self::Revert(_) => None,
+        }
+    }
+
+    pub(crate) fn operation(&self) -> Unfinished {
+        match self {
+            Self::Merge { .. } => Unfinished::Merge,
+            Self::CherryPick(_) => Unfinished::CherryPick,
+            Self::Revert(_) => Unfinished::Revert,
+        }
+    }
 }
 
 impl Conflicts {
@@ -128,7 +199,7 @@ pub fn checkout_conflicts(
     };
     Transition::to_merged(&local, old, &conflicts.merged, &index)?
         .apply::<Host>(&local, index, LocalChanges::Protect, cancel)?
-        .commit_after::<Host, _>(|| finish().map_err(|cause| forget(&local, cause)))?;
+        .commit_after::<Host>(|| finish().map_err(|cause| forget(&local, cause)))?;
     if place.is_head {
         return Ok(HookOutcome::Absent);
     }
@@ -137,7 +208,7 @@ pub fn checkout_conflicts(
 }
 
 /// Take back what says that an operation waits.
-fn forget(local: &gix::Repository, cause: ChangeError) -> ChangeError {
+pub(crate) fn forget(local: &gix::Repository, cause: ChangeError) -> ChangeError {
     match unfinished::clean_up(local) {
         Ok(()) => cause,
         Err(source) => cause.with_unrestored(vec![Unrestored {
@@ -149,25 +220,14 @@ fn forget(local: &gix::Repository, cause: ChangeError) -> ChangeError {
 }
 
 impl Conflicts {
-    /// Tell the next commit, of this program or of git, what it ends. What makes the
-    /// operation one in progress comes last.
     fn write_state(&self, local: &gix::Repository) -> ChangeResult<()> {
         let message = message::encode(local, &self.message_with_list())?;
-        unfinished::write(local, MERGE_MSG, &message.bytes)?;
-        unfinished::write_id(local, AUTO_MERGE, self.merged.tree)?;
-        match &self.stopped {
-            Stopped::Merge {
-                commit,
-                may_fast_forward,
-            } => {
-                let mode = if *may_fast_forward { "" } else { "no-ff" };
-                unfinished::write(local, MERGE_MODE, mode)?;
-                unfinished::write_id(local, ORIG_HEAD, self.place.tip)?;
-                unfinished::write_id(local, MERGE_HEAD, commit)
-            }
-            Stopped::CherryPick(commit) => unfinished::write_id(local, CHERRY_PICK_HEAD, commit),
-            Stopped::Revert(commit) => unfinished::write_id(local, REVERT_HEAD, commit),
-        }
+        self.stopped.write_state(
+            local,
+            self.place.tip,
+            self.merged.tree,
+            message.bytes.as_bstr(),
+        )
     }
 
     fn message_with_list(&self) -> BString {

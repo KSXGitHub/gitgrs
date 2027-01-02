@@ -60,6 +60,12 @@ impl Draft<'_> {
     }
 }
 
+/// Whether [`Signing::AsConfigured`] starts a program that signs.
+pub(crate) fn is_signing_configured(local: &gix::Repository) -> ChangeResult<bool> {
+    let options = local.commit_signing_options_if_enabled();
+    Ok(options.map_err(|error| refused(&error))?.is_some())
+}
+
 fn sign(commit: objs::Commit, options: Options) -> ChangeResult<objs::Commit> {
     commit.sign(options).map_err(|error| refused(&error))
 }

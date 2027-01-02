@@ -1,11 +1,13 @@
 use super::{PickOutcome, cherry_pick, revert};
 use crate::{
-    ChangeError, Destination, HookName, HookOutcome, checkout_conflicts,
-    testing::{branch, log, new_fixture, open, revision, state},
+    ChangeError, Destination, HookOutcome, Unfinished, checkout_conflicts,
+    testing::{branch, copy, log, new_fixture, open, revision, state},
+    unfinished,
 };
 use gitgrs_fixture::Fixture;
 use gitgrs_worker::Cancel;
 use pretty_assertions::assert_eq;
+use std::fs;
 
 const WHO: &str = "A U Thor <author@example.com>";
 
@@ -171,16 +173,88 @@ fn the_message_hook_can_change_a_cherry_pick_and_a_revert() {
     ]));
 }
 
+/// What git would take for an operation in progress, and the message of the next commit.
+fn waiting(fixture: &Fixture) -> String {
+    let read = |name: &str| fs::read_to_string(fixture.join(".git").join(name)).ok();
+    let files = ["AUTO_MERGE", "CHERRY_PICK_HEAD", "MERGE_MSG"].map(read);
+    format!("{}{files:?}", state(fixture, fixture.path()))
+}
+
+/// The hook that git runs for this is `prepare-commit-msg`.
 #[test]
-fn the_message_hook_can_refuse_a_cherry_pick() {
+fn a_cherry_pick_or_a_revert_that_a_hook_refuses_waits_as_with_git() {
+    for operation in ["cherry-pick", "revert"] {
+        let fixture = diverged();
+        fixture.hook("prepare-commit-msg", "echo work > c; exit 1");
+        fixture.write("a", "by the user\n");
+        fixture.git(["tag", "picked", "theirs"]);
+        let reference = Fixture::empty_directory();
+        copy(&fixture, &reference);
+        let (outcome, expected) = if operation == "revert" {
+            reference.try_git_in(reference.path(), ["revert", "--no-edit", "HEAD"]);
+            (undo(&fixture, "HEAD"), Unfinished::Revert)
+        } else {
+            reference.try_git_in(reference.path(), ["cherry-pick", "picked"]);
+            (
+                pick(&fixture, "picked", &Destination::Head),
+                Unfinished::CherryPick,
+            )
+        };
+        assert!(
+            matches!(
+                &outcome,
+                Err(ChangeError::Uncommitted { cause, operation })
+                    if *operation == expected && matches!(**cause, ChangeError::Hook(_)),
+            ),
+            "{outcome:?}",
+        );
+        assert_eq!(waiting(&fixture), waiting(&reference), "{operation}");
+        // Git itself forgets that it was a revert.
+        assert_eq!(unfinished(&open(&fixture)), Some(expected));
+    }
+}
+
+#[test]
+fn the_message_hooks_see_a_cherry_pick_and_a_revert_as_with_git() {
+    for operation in ["cherry-pick", "revert"] {
+        let fixture = diverged();
+        let script = r#"echo "$(basename "$1") $2 $(git diff --cached --name-only)" > .git/seen
+                        cat "$1" >> .git/seen; echo "hook" >> "$1""#;
+        fixture.hook("prepare-commit-msg", script);
+        let reference = Fixture::empty_directory();
+        copy(&fixture, &reference);
+        let outcome = if operation == "revert" {
+            reference.git(["revert", "--no-edit", "HEAD"]);
+            undo(&fixture, "HEAD")
+        } else {
+            reference.git(["cherry-pick", "theirs"]);
+            pick(&fixture, "theirs", &Destination::Head)
+        };
+        assert!(matches!(outcome, Ok(PickOutcome::Committed(_))));
+        assert_eq!(fixture.read(".git/seen"), reference.read(".git/seen"));
+        let describe = |fixture: &Fixture| fixture.git(["log", "-1", "--format=%an %ad %T %P %B|"]);
+        if operation == "cherry-pick" {
+            assert_eq!(describe(&fixture), describe(&reference));
+        }
+        assert_eq!(unfinished(&open(&fixture)), None);
+        assert_eq!(fixture.git(["status", "--porcelain"]), "");
+    }
+}
+
+/// Git runs no `commit-msg` for these. Here it can refuse, and the next commit has the
+/// author and the message all the same.
+#[test]
+fn a_cherry_pick_that_was_refused_keeps_its_author() {
     let fixture = diverged();
     fixture.hook("commit-msg", "exit 1");
-    let before = state(&fixture, fixture.path());
     let outcome = pick(&fixture, "theirs", &Destination::Head);
     assert!(
-        matches!(outcome, Err(ChangeError::Hook(failure)) if failure.hook == HookName::CommitMsg),
+        matches!(outcome, Err(ChangeError::Uncommitted { .. })),
+        "{outcome:?}",
     );
-    assert_eq!(state(&fixture, fixture.path()), before);
+    fixture.git(["commit", "--quiet", "--no-verify", "--no-edit"]);
+    let describe = |name: &str| fixture.git(["log", "-1", "--format=%an %ad %B", name]);
+    assert_eq!(describe("HEAD"), describe("theirs"));
 }
 
 /// Revert three times over, here and with git.

@@ -1,4 +1,4 @@
-use super::{ChangeError, Collision, Collisions, LocalChange, Unrestored};
+use super::{ChangeError, Collision, Collisions, LocalChange, Unfinished, Unrestored};
 use pretty_assertions::assert_eq;
 
 fn message(paths: &[(&str, LocalChange)]) -> String {
@@ -28,6 +28,19 @@ fn a_long_list_of_collisions_is_cut_short() {
     let change = ("file", LocalChange::Unstaged);
     assert!(message(&[change; 10]).ends_with("file, file"));
     assert!(message(&[change; 12]).ends_with("file, file and 2 more"));
+}
+
+#[test]
+fn an_operation_that_waits_says_what_to_do() {
+    let error = ChangeError::Uncommitted {
+        cause: Box::new(ChangeError::EmptyMessage),
+        operation: Unfinished::CherryPick,
+    };
+    assert_eq!(
+        error.to_string(),
+        "the commit message is empty\n\n\
+         Everything is staged, and the cherry-pick in progress has to be committed or aborted.",
+    );
 }
 
 #[test]

@@ -8,13 +8,15 @@ use crate::{
 use bstr::{BString, ByteSlice};
 use gitgrs_git::{Repository, Signature};
 use gitgrs_worker::Cancel;
-use std::{ffi::OsString, fs, path::PathBuf};
+use std::{
+    ffi::OsString,
+    fs,
+    path::{Path, PathBuf},
+};
 
 pub(crate) struct CommitHooks<'run> {
     pub(crate) repository: &'run Repository,
     pub(crate) local: &'run gix::Repository,
-    /// The file with the index that is committed.
-    pub(crate) index: PathBuf,
     pub(crate) author: &'run Signature,
     pub(crate) cancel: &'run Cancel,
 }
@@ -38,8 +40,28 @@ impl CommitHooks<'_> {
     /// cleaned. A message that it leaves alone is not, because a cherry-pick keeps every byte.
     pub(crate) fn commit_msg(&self, message: Encoded) -> ChangeResult<Encoded> {
         let path = write_message(self.local, &message)?;
-        self.run(self.call(HookName::CommitMsg, Some(path.clone())))?;
-        let written = fs::read(&path).map_err(ChangeError::file(&path))?;
+        self.pass(&path, message)
+    }
+
+    /// Let the hooks see and change the message of an operation that is prepared. `source`
+    /// says where it comes from.
+    pub(crate) fn prepared_message(
+        &self,
+        path: &Path,
+        message: Encoded,
+        source: &str,
+    ) -> ChangeResult<Encoded> {
+        fs::write(path, &message.bytes).map_err(ChangeError::file(path))?;
+        let mut call = self.call(HookName::PrepareCommitMsg, Some(path.to_owned()));
+        call.arguments.push(source.into());
+        self.run(call)?;
+        self.pass(path, message)
+    }
+
+    /// Run `commit-msg`, and take what the hooks have made of the message.
+    fn pass(&self, path: &Path, message: Encoded) -> ChangeResult<Encoded> {
+        self.run(self.call(HookName::CommitMsg, Some(path.to_owned())))?;
+        let written = fs::read(path).map_err(ChangeError::file(path))?;
         let bytes = if message.bytes == written {
             message.bytes
         } else {
@@ -64,9 +86,10 @@ impl CommitHooks<'_> {
         let bytes = |text: &BString| OsString::from(text.to_os_str_lossy());
         let variable = |name: &str, value: OsString| (OsString::from(name), value);
         let author = self.author;
+        let index = self.local.current_dir().join(self.local.index_path());
         HookCall {
             environment: vec![
-                variable("GIT_INDEX_FILE", self.index.clone().into_os_string()),
+                variable("GIT_INDEX_FILE", index.into_os_string()),
                 // No terminal is there to edit anything in.
                 variable("GIT_EDITOR", ":".into()),
                 variable("GIT_AUTHOR_NAME", bytes(&author.identity.name)),
@@ -88,7 +111,7 @@ pub(super) fn write_message(local: &gix::Repository, message: &Encoded) -> Chang
 }
 
 /// The file that the hooks find the message in.
-pub(super) fn message_path(local: &gix::Repository) -> PathBuf {
+pub(crate) fn message_path(local: &gix::Repository) -> PathBuf {
     let path = local.git_dir().join("COMMIT_EDITMSG");
     local.current_dir().join(path)
 }

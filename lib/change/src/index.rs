@@ -22,7 +22,6 @@ use gix::{
 use std::{
     collections::{BTreeMap, HashSet},
     fs, io,
-    path::PathBuf,
     time::Duration,
 };
 
@@ -82,7 +81,9 @@ impl LockedIndex {
                 .filter_map(|cause| cause.downcast_ref::<io::Error>())
                 .any(|cause| cause.kind() == io::ErrorKind::AlreadyExists);
             if is_held || error.is_conflict() {
-                ChangeError::IndexLocked(lock_path(path.clone()))
+                let mut lock = path.clone().into_os_string();
+                lock.push(".lock");
+                ChangeError::IndexLocked(lock.into())
             } else {
                 error.into()
             }
@@ -250,16 +251,16 @@ impl LockedIndex {
 
     /// Replace the index file, unless an error gives the lock up.
     pub(crate) fn commit<Sys: IoCopy>(self, repository: &gix::Repository) -> ChangeResult<()> {
-        self.commit_after::<Sys, _>(repository, || Ok(()))
+        self.commit_after::<Sys>(repository, || Ok(()))
     }
 
     /// Do `last_step`, and then replace the index file. Neither happens if the step fails
     /// or there is no room for the new index, because that is written first.
-    pub(crate) fn commit_after<Sys: IoCopy, Done>(
+    pub(crate) fn commit_after<Sys: IoCopy>(
         mut self,
         repository: &gix::Repository,
-        last_step: impl FnOnce() -> ChangeResult<Done>,
-    ) -> ChangeResult<Done> {
+        last_step: impl FnOnce() -> ChangeResult<()>,
+    ) -> ChangeResult<()> {
         self.expose_racy_changes(repository)?;
         let path = self.file.path().to_owned();
         let options = write::Options {
@@ -269,28 +270,15 @@ impl LockedIndex {
         let mut bytes = Vec::new();
         self.file.write_to(&mut bytes, options)?;
         Sys::copy(&mut bytes.as_slice(), &mut self.lock).map_err(ChangeError::file(&path))?;
-        confirm_lock(path.clone())?;
-        let done = last_step()?;
+        // Somebody can have deleted the lock by hand.
+        let lock_path = self.lock.lock_path();
+        fs::symlink_metadata(lock_path).map_err(ChangeError::file(lock_path))?;
+        last_step()?;
         self.lock
             .commit()
             .map_err(|error| ChangeError::file(&path)(error.error))?;
-        Ok(done)
+        Ok(())
     }
-}
-
-/// The file that is to replace an index file. It holds the new index from the moment that
-/// the last step of [`LockedIndex::commit_after`] begins.
-pub(crate) fn lock_path(index: PathBuf) -> PathBuf {
-    let mut path = index.into_os_string();
-    path.push(".lock");
-    path.into()
-}
-
-/// Fail if somebody has deleted the lock of an index file by hand.
-pub(crate) fn confirm_lock(index: PathBuf) -> ChangeResult<()> {
-    let path = lock_path(index);
-    fs::symlink_metadata(&path).map_err(ChangeError::file(&path))?;
-    Ok(())
 }
 
 /// The paths that have conflicts, each one once.

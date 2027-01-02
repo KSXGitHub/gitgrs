@@ -248,7 +248,7 @@ fn a_hook_can_refuse_or_change_the_message_and_another_one_runs_at_the_end() {
     let fixture = diverged();
     let before = state(&fixture, fixture.path());
     fixture.hook("commit-msg", "echo no; exit 1");
-    let Err(ChangeError::Hook(failure)) = into(&fixture, &Destination::Head) else {
+    let Err(ChangeError::Hook(failure)) = into(&fixture, &other()) else {
         panic!("the hook is ignored");
     };
     assert_eq!(failure.hook, HookName::CommitMsg);

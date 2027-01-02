@@ -77,13 +77,13 @@ pub(crate) fn reset_on<Sys: FsEdit>(
                 .map(|(path, content)| (path, Staged::of(content)));
             replace_staged(&local, &mut index, staged.collect())?;
             check(cancel)?;
-            index.commit_after::<Sys, _>(&local, move_tip)?;
+            index.commit_after::<Sys>(&local, move_tip)?;
         }
         ResetMode::Hard => {
             let steps = overwrite(&local, tree, &index, cancel)?;
             Transition::from(steps)
                 .apply::<Sys>(&local, index, LocalChanges::Overwrite, cancel)?
-                .commit_after::<Sys, _>(move_tip)?;
+                .commit_after::<Sys>(move_tip)?;
         }
     }
     match mode {

@@ -1,7 +1,6 @@
 use crate::{
     ChangeError, ChangeResult, Committed, Conflicts, Destination,
     conflict::Stopped,
-    head::tree_of,
     message,
     place::{Addition, Advance, Log, Place, after_merge},
     reflog,
@@ -41,7 +40,8 @@ pub enum MergeOutcome {
 /// Merge a commit into a branch.
 ///
 /// A merge without conflicts is committed, with the message that git would give it.
-/// It fails with [`ChangeError::Collisions`] if it would overwrite local changes.
+/// It fails with [`ChangeError::Collisions`] if it would overwrite local changes, and with
+/// [`ChangeError::Uncommitted`] if it is prepared and a hook, say, refuses the commit.
 /// After a merge with conflicts nothing has changed.
 pub fn merge(
     repository: &Repository,
@@ -64,15 +64,14 @@ pub fn merge(
     let name = source.log_name();
     if fast_forward == FastForward::Allow && is_base(place.tip) {
         let author = reflog::author(repository)?;
+        let log = source.log("Fast-forward");
         let advance = Advance {
             to: theirs,
-            log: source.log("Fast-forward"),
+            log,
             author: &author,
             is_merge: true,
         };
-        place.advance(&local, tree_of(&local, theirs)?, cancel, || {
-            place.move_to(&local, advance)
-        })?;
+        place.advance(&local, advance, cancel)?;
         return Ok(MergeOutcome::FastForwarded(Committed {
             commit: theirs,
             hook: place.run_afterwards(repository, after_merge(), cancel),
@@ -81,18 +80,18 @@ pub fn merge(
     let text = source.message(&local, &place)?;
     let merged = merge_commits(&local, place.tip, theirs, name.as_bstr())?;
     check(cancel)?;
+    let stopped = Stopped::Merge {
+        commit: theirs,
+        may_fast_forward: fast_forward == FastForward::Allow,
+    };
     if !merged.is_clean {
-        let stopped = Stopped::Merge {
-            commit: theirs,
-            may_fast_forward: fast_forward == FastForward::Allow,
-        };
         return Ok(MergeOutcome::Conflicts(Conflicts::new(
             place, merged, stopped, text,
         )));
     }
     let addition = Addition {
         tree: merged.tree,
-        merged: Some(theirs),
+        operation: stopped,
         author: None,
         message: message::encode(&local, &text)?,
         // The words that git's own log has, which other programs look for.

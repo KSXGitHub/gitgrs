@@ -10,7 +10,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// Why an operation left the repository as it was.
+/// Why an operation left the repository as it was, unless it is [`Self::Uncommitted`].
 #[derive(Debug, Display, Error, From)]
 #[non_exhaustive]
 pub enum ChangeError {
@@ -152,6 +152,13 @@ pub enum ChangeError {
         #[error(source)]
         cause: Box<Self>,
         unrestored: Vec<Unrestored>,
+    },
+    /// The operation is in the index and in the working directory, and waits for a commit.
+    #[display("{cause}\n\nEverything is staged, and {operation} has to be committed or aborted.")]
+    Uncommitted {
+        #[error(source)]
+        cause: Box<Self>,
+        operation: Unfinished,
     },
     #[display("{cause}; the stash was kept, and has all of the changes")]
     StashKept {

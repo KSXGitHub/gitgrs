@@ -217,6 +217,30 @@ fn conflicts_are_written_when_the_user_says_so() {
 }
 
 #[test]
+fn a_merge_that_a_hook_refuses_waits_for_a_commit_or_the_way_back() {
+    let fixture = fixture();
+    fixture.git(["switch", "--quiet", "feature"]);
+    fixture.commit_file("new.txt", "theirs\n", "Add it there");
+    fixture.git(["switch", "--quiet", "main"]);
+    fixture.hook("commit-msg", "echo No ticket; exit 1");
+    let mut stage = opened(&fixture);
+    stage.secondary_click("HEAD -> main");
+    stage.wait_for("Merge into “main”");
+    stage.click("Merge into “main”");
+    stage.frame();
+    stage.click_last("feature");
+    stage.wait_for("Failed to merge");
+    stage.picture("refused-merge");
+    assert!(stage.shows("No ticket"));
+    assert!(stage.shows("Everything is staged, and the merge in progress has to be committed"));
+    assert_eq!(
+        fixture.git(["status", "--porcelain", "new.txt"]),
+        "A  new.txt",
+    );
+    assert!(fixture.join(".git/MERGE_HEAD").exists());
+}
+
+#[test]
 fn many_conflicts_are_counted_rather_than_named() {
     for (count, rest) in [(8, None), (10, Some("and 2 more"))] {
         let fixture = fixture();

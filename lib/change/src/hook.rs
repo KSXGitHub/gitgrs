@@ -186,6 +186,12 @@ pub fn run_hook(
     }
 }
 
+/// Whether the repository has a hook that would run.
+pub(crate) fn is_there(local: &gix::Repository, name: HookName) -> ChangeResult<bool> {
+    let directory = absolute(local, local.workdir().unwrap_or(local.git_dir()));
+    Ok(find(local, &directory, name)?.is_some())
+}
+
 /// Run a hook that reports on something already done, which its failure cannot
 /// stop any more.
 pub(crate) fn run_afterwards(

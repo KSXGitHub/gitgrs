@@ -1,4 +1,4 @@
-pub(crate) use hooks::CommitHooks;
+pub(crate) use hooks::{CommitHooks, message_path};
 pub(crate) use initial_message::message_of;
 pub use initial_message::{InitialMessage, TemplateFailure, initial_message};
 
@@ -214,7 +214,6 @@ impl<'run> Run<'run> {
         CommitHooks {
             repository: self.repository,
             local: self.local,
-            index: self.local.current_dir().join(self.local.index_path()),
             author: &self.author,
             cancel: self.cancel,
         }

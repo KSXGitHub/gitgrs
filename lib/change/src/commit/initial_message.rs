@@ -89,7 +89,6 @@ pub fn initial_message(
     let hooks = CommitHooks {
         repository,
         local: &local,
-        index: local.current_dir().join(local.index_path()),
         author: &author,
         cancel,
     };

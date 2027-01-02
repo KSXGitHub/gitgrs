@@ -64,7 +64,7 @@ pub(crate) fn checkout_on<Sys: FsEdit>(
     let author = reflog::author(repository)?;
     Transition::between_trees(&local, old, new, &index)?
         .apply::<Sys>(&local, index, LocalChanges::Protect, cancel)?
-        .commit_after::<Sys, _>(|| head.switch(&local, &destination, &author))?;
+        .commit_after::<Sys>(|| head.switch(&local, &destination, &author))?;
     let call = HookCall::after_checkout(before, destination.commit);
     Ok(run_afterwards(repository, call, cancel))
 }

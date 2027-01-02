@@ -213,22 +213,19 @@ impl Applied<'_> {
 
     /// Replace the index file.
     pub(crate) fn commit<Sys: FsEdit>(self) -> ChangeResult<()> {
-        self.commit_after::<Sys, _>(|| Ok(()))
+        self.commit_after::<Sys>(|| Ok(()))
     }
 
     /// Do `last_step`, which makes a ref name the new commit, and then replace the index
     /// file. The files are put back if either fails.
-    pub(crate) fn commit_after<Sys: FsEdit, Done>(
+    pub(crate) fn commit_after<Sys: FsEdit>(
         self,
-        last_step: impl FnOnce() -> ChangeResult<Done>,
-    ) -> ChangeResult<Done> {
-        match self
-            .index
-            .commit_after::<Sys, _>(self.repository, last_step)
-        {
-            Ok(done) => {
+        last_step: impl FnOnce() -> ChangeResult<()>,
+    ) -> ChangeResult<()> {
+        match self.index.commit_after::<Sys>(self.repository, last_step) {
+            Ok(()) => {
                 self.journal.close::<Sys>();
-                Ok(done)
+                Ok(())
             }
             Err(cause) => Err(self.journal.take_back::<Sys>(cause)),
         }

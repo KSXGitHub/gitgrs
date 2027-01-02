@@ -23,7 +23,8 @@ pub enum PickOutcome {
 /// Make the change of a commit on another branch, as a new commit in the name of
 /// the same author.
 ///
-/// It fails with [`ChangeError::Collisions`] if it would overwrite local changes.
+/// It fails with [`ChangeError::Collisions`] if it would overwrite local changes, and with
+/// [`ChangeError::Uncommitted`] if it is prepared and a hook, say, refuses the commit.
 /// After a cherry-pick with conflicts nothing has changed.
 pub fn cherry_pick(
     repository: &Repository,
@@ -41,10 +42,9 @@ pub fn cherry_pick(
         base: before,
         theirs: after,
         names: [before_name(repository, commit, &name)?, name],
-        stopped: Stopped::CherryPick(commit),
         addition: Addition {
             tree: after,
-            merged: None,
+            operation: Stopped::CherryPick(commit),
             author: Some(repository.commit(commit)?.author),
             // The bytes stay as they are, whatever encoding is configured here.
             message: Encoded {
@@ -62,7 +62,8 @@ pub fn cherry_pick(
 
 /// Undo the change of a commit in a new one.
 ///
-/// It fails with [`ChangeError::Collisions`] if it would overwrite local changes.
+/// It fails with [`ChangeError::Collisions`] if it would overwrite local changes, and with
+/// [`ChangeError::Uncommitted`] if it is prepared and a hook, say, refuses the commit.
 /// After a revert with conflicts nothing has changed.
 pub fn revert(
     repository: &Repository,
@@ -80,10 +81,9 @@ pub fn revert(
         base: after,
         theirs: before,
         names: [name.clone(), before_name(repository, commit, &name)?],
-        stopped: Stopped::Revert(commit),
         addition: Addition {
             tree: before,
-            merged: None,
+            operation: Stopped::Revert(commit),
             author: None,
             message: message::encode(&local, text.as_bytes())?,
             log: Log::Subject {
@@ -144,7 +144,6 @@ struct Pick {
     theirs: TreeId,
     /// What the markers call the two trees.
     names: [String; 2],
-    stopped: Stopped,
     /// The commit to add, whose tree is yet to be found.
     addition: Addition,
     text: String,
@@ -169,7 +168,8 @@ impl Pick {
         let merged = merge_trees(local, self.base, ours, self.theirs, names)?;
         check(cancel)?;
         if !merged.is_clean {
-            let conflicts = Conflicts::new(place, merged, self.stopped, self.text.into());
+            let conflicts =
+                Conflicts::new(place, merged, self.addition.operation, self.text.into());
             return Ok(PickOutcome::Conflicts(conflicts));
         }
         if merged.tree == ours {
