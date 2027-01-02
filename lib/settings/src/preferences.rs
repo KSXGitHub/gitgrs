@@ -105,6 +105,8 @@ pub enum TextDiffMode {
 pub struct HistoryPreferences {
     pub default_selection: DefaultSelection,
     pub ref_order: RefOrder,
+    /// Put branches whose names are the same up to the first slash under one header.
+    pub group_branches: bool,
     /// Select the upstream of a local branch along with it.
     pub show_upstream: bool,
     /// Hide what is neither a branch nor a tag.
@@ -245,6 +247,7 @@ impl Default for HistoryPreferences {
         Self {
             default_selection: DefaultSelection::default(),
             ref_order: RefOrder::default(),
+            group_branches: true,
             show_upstream: true,
             hide_unknown_refs: false,
             collapse_lanes: true,

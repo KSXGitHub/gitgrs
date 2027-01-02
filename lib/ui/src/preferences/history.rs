@@ -27,6 +27,11 @@ pub(super) fn show(page: &mut Page<'_, '_>) {
             preferences.history.ref_order = order;
         });
         page.check(
+            "Group branches by prefix, such as “fix/”",
+            history.group_branches,
+            |preferences, is_on| preferences.history.group_branches = is_on,
+        );
+        page.check(
             "Show the upstream of a selected branch along with it",
             history.show_upstream,
             |preferences, is_on| preferences.history.show_upstream = is_on,

@@ -1,9 +1,9 @@
-use super::{Arrangement, Mark, RowKey, Section, divergence_text, rows, tips};
+use super::{Arrangement, Group, Mark, RowKey, Section, divergence_text, rows, tips};
 use gitgrs_fixture::Fixture;
 use gitgrs_git::{CommitId, Divergence, RefName, RefSnapshot, RemoteName, Repository};
 use gitgrs_settings::RefOrder;
 use pretty_assertions::assert_eq;
-use std::collections::HashSet;
+use std::{collections::HashSet, fs};
 
 fn read(fixture: &Fixture) -> (Repository, RefSnapshot) {
     let repository = Repository::open(fixture.path()).expect("open the repository");
@@ -50,6 +50,7 @@ fn arrangement(open: impl IntoIterator<Item = RowKey>) -> Arrangement {
     Arrangement {
         order: RefOrder::Name,
         hide_unknown: false,
+        has_groups: true,
         main_remote: Some(remote("origin")),
         open: open.into_iter().collect::<HashSet<_>>(),
     }
@@ -75,7 +76,8 @@ fn outline(snapshot: &RefSnapshot, arrangement: &Arrangement) -> Vec<String> {
             Some(Mark::Broken) => "!",
             None => "",
         };
-        format!("{indent}{}{mark}", row.label)
+        let count = row.count.map(|count| format!(" ({count})"));
+        format!("{indent}{}{mark}{}", row.label, count.unwrap_or_default())
     })
     .collect()
 }
@@ -239,4 +241,220 @@ fn every_remote_branch_has_one_row() {
     let rows = rows(&snapshot, &arrangement);
     let keys: HashSet<_> = rows.iter().map(|row| &row.key).collect();
     assert_eq!(keys.len(), rows.len());
+}
+
+/// Branches with prefixes, here and in two remotes. `fixes/one` is checked out.
+fn with_prefixes() -> (Fixture, Repository, RefSnapshot) {
+    let fixture = Fixture::new();
+    fixture.commit("Begin");
+    for name in ["fix/two/three", "Fix/one", "lonely/one", "fix"] {
+        let name = name.replace("fix/", "fixes/");
+        fixture.git(["branch", &name]);
+    }
+    fixture.git(["switch", "--quiet", "--create", "fixes/one"]);
+    for remote in ["origin", "Backup"] {
+        fixture.git(["remote", "add", remote, "."]);
+    }
+    for name in ["origin/fixes/a", "origin/fixes/b", "Backup/fixes/c"] {
+        fixture.git(["update-ref", &format!("refs/remotes/{name}"), "HEAD"]);
+    }
+    let (repository, snapshot) = read(&fixture);
+    (fixture, repository, snapshot)
+}
+
+fn group_of(snapshot: &RefSnapshot, name: &str) -> Option<Group> {
+    let name = RefName::new(name).expect("a valid name");
+    Group::of(&name, snapshot)
+}
+
+fn open_headers() -> Vec<RowKey> {
+    let remotes = ["origin", "Backup"].map(|name| RowKey::Remote(remote(name)));
+    sections().into_iter().chain(remotes).collect()
+}
+
+#[test]
+fn branches_with_the_same_prefix_are_under_a_header_of_their_own() {
+    let (_fixture, _, snapshot) = with_prefixes();
+    let closed = [
+        "Branches",
+        "  fix",
+        "  main",
+        "  Fix/one",
+        "  fixes/* (2)",
+        "  lonely/one",
+        "Remotes",
+        "  Backup",
+        "    fixes/c",
+        "  origin*",
+        "    fixes/ (2)",
+        "Tags",
+        "Stash",
+    ];
+    assert_eq!(
+        outline(&snapshot, &arrangement(open_headers()))[1..],
+        closed,
+    );
+    let groups = [
+        group_of(&snapshot, "refs/heads/fixes/one"),
+        group_of(&snapshot, "refs/remotes/origin/fixes/a"),
+    ];
+    let groups = groups.map(|group| RowKey::Group(group.expect("two branches share it")));
+    let open = arrangement(open_headers().into_iter().chain(groups));
+    let rows = outline(&snapshot, &open);
+    assert_eq!(rows[5..8], ["  fixes/ (2)", "    one*", "    two/three"]);
+    assert_eq!(rows[13..16], ["    fixes/ (2)", "      a", "      b"]);
+}
+
+#[test]
+fn every_branch_is_on_its_own_without_groups() {
+    let (_fixture, _, snapshot) = with_prefixes();
+    let arrangement = Arrangement {
+        has_groups: false,
+        ..arrangement(open_headers())
+    };
+    let rows = outline(&snapshot, &arrangement);
+    let expected = [
+        "  Fix/one",
+        "  fixes/one*",
+        "  fixes/two/three",
+        "  lonely/one",
+    ];
+    assert_eq!(rows[4..8], expected);
+    assert!(rows.contains(&"    fixes/b".to_owned()));
+}
+
+#[test]
+fn a_branch_in_a_group_says_its_whole_name() {
+    let (_fixture, _, snapshot) = with_prefixes();
+    let group = group_of(&snapshot, "refs/heads/fixes/one").expect("it is in one");
+    let open = arrangement([RowKey::Section(Section::Branches), RowKey::Group(group)]);
+    let hint = |label: &str| {
+        let mut rows = rows(&snapshot, &open).into_iter();
+        rows.find(|row| row.label == label).expect("a row").hint
+    };
+    assert_eq!(hint("two/three").as_deref(), Some("fixes/two/three"));
+    assert_eq!(hint("lonely/one"), None);
+}
+
+#[test]
+fn a_group_stands_where_its_latest_branch_would() {
+    let (_fixture, _, mut snapshot) = with_prefixes();
+    let activities = [("main", 5), ("fixes/two/three", 9), ("lonely/one", 7)];
+    for (name, activity) in activities {
+        let name = RefName::new(format!("refs/heads/{name}")).expect("a valid name");
+        let mut refs = snapshot.refs.iter_mut();
+        let reference = refs.find(|reference| reference.name == name);
+        reference.expect("it exists").last_activity = Some(activity);
+    }
+    for reference in &mut snapshot.refs {
+        let is_dated = activities
+            .iter()
+            .any(|(name, _)| reference.name.short() == *name);
+        reference.last_activity = reference.last_activity.filter(|_| is_dated);
+    }
+    let group = group_of(&snapshot, "refs/heads/fixes/one").expect("it is in one");
+    let arrangement = Arrangement {
+        order: RefOrder::LastActivity,
+        ..arrangement([RowKey::Section(Section::Branches), RowKey::Group(group)])
+    };
+    let expected = [
+        "  fixes/ (2)",
+        "    two/three",
+        "    one*",
+        "  lonely/one",
+        "  main",
+    ];
+    assert_eq!(outline(&snapshot, &arrangement)[2..7], expected);
+}
+
+#[test]
+fn a_group_starts_from_its_branches() {
+    let (fixture, _, _) = with_prefixes();
+    let tip = |name: &str| {
+        fixture.git(["switch", "--quiet", "--detach", "main"]);
+        fixture.commit(name);
+        fixture.git(["branch", "--force", name]);
+    };
+    for name in ["fixes/one", "fixes/two/three", "lonely/one"] {
+        tip(name);
+    }
+    let (repository, snapshot) = read(&fixture);
+    let group = group_of(&snapshot, "refs/heads/fixes/one").expect("it is in one");
+    let commits = ["fixes/one", "fixes/two/three"]
+        .map(|name| repository.resolve(name.into()).expect("it exists"));
+    assert_eq!(tips(&snapshot, &RowKey::Group(group), true), commits);
+}
+
+#[test]
+fn a_prefix_is_bytes() {
+    let fixture = Fixture::new();
+    fixture.commit("Begin");
+    let id = fixture.git(["rev-parse", "HEAD"]);
+    let refs = [&b"caf\xE9/a"[..], b"caf\xE9/b", b"caf\xE8/a"];
+    let lines = refs.map(|name| [id.as_bytes(), b" refs/heads/", name, b"\n"].concat());
+    fs::write(fixture.join(".git/packed-refs"), lines.concat()).expect("write the refs");
+    let (_, snapshot) = read(&fixture);
+    let rows = outline(
+        &snapshot,
+        &arrangement([RowKey::Section(Section::Branches)]),
+    );
+    assert_eq!(rows[2..5], ["  main*", "  caf�/a", "  caf�/ (2)"]);
+}
+
+/// Of a remote whose name begins with that of another, and of no remote that is configured.
+#[test]
+fn a_group_has_only_the_branches_of_its_place() {
+    let fixture = Fixture::new();
+    fixture.commit("Begin");
+    for name in ["team", "team/one"] {
+        fixture.git(["config", &format!("remote.{name}.url"), "/nowhere"]);
+    }
+    let names = [
+        "heads/svn/a",
+        "remotes/team/svn/a",
+        "remotes/team/one/svn/a",
+        "remotes/team/one/svn/b",
+        "remotes/svn/a",
+        "remotes/svn/b",
+        "remotes/svn/c",
+    ];
+    for name in names {
+        fixture.git(["update-ref", &format!("refs/{name}"), "HEAD"]);
+    }
+    let (_, snapshot) = read(&fixture);
+    let remotes = ["team", "team/one"].map(|name| RowKey::Remote(remote(name)));
+    assert_eq!(group_of(&snapshot, "refs/heads/svn/a"), None);
+    let group = group_of(&snapshot, "refs/remotes/svn/a").expect("it is in one");
+    let headers = remotes.into_iter().chain([RowKey::Group(group)]);
+    let arrangement = arrangement(headers.chain(sections()));
+    let expected = [
+        "  svn/a",
+        "Remotes",
+        "  team",
+        "    svn/a",
+        "  team/one",
+        "    svn/ (2)",
+        "  svn/ (3)",
+        "    a",
+        "    b",
+        "    c",
+        "Tags",
+    ];
+    assert_eq!(outline(&snapshot, &arrangement)[3..14], expected);
+}
+
+#[test]
+fn a_broken_branch_in_a_group_is_marked() {
+    let fixture = Fixture::new();
+    fixture.commit("Begin");
+    fixture.git(["branch", "fix/one"]);
+    fixture.write(".git/refs/heads/fix/two", format!("{}\n", "1".repeat(40)));
+    let (_, snapshot) = read(&fixture);
+    let group = group_of(&snapshot, "refs/heads/fix/two").expect("it is in one");
+    let arrangement = arrangement([RowKey::Section(Section::Branches), RowKey::Group(group)]);
+    let mut rows = rows(&snapshot, &arrangement).into_iter();
+    let broken = rows.find(|row| row.label == "two").expect("a row");
+    assert_eq!(broken.mark, Some(Mark::Broken));
+    let hint = broken.hint.expect("it has one");
+    assert!(hint.starts_with("fix/two\nThis leads to no commit: "));
 }

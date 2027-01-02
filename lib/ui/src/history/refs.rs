@@ -1,10 +1,12 @@
 use super::{
-    sidebar::{Arrangement, Row, RowKey, Section, rows},
+    sidebar::{Arrangement, Group, Row, RowKey, Section, rows},
     sidebar_view::{HEIGHT, Sidebar, SidebarAction},
 };
 use crate::{env::Env, repository::Opened, scroll::Scroll};
 use egui::{Rect, Response, Stroke, Ui};
-use gitgrs_git::{Divergence, GitError, Ref, RefKind, RefName, RefSnapshot, Repository};
+use gitgrs_git::{
+    BranchName, Divergence, GitError, Ref, RefKind, RefName, RefSnapshot, Repository,
+};
 use gitgrs_settings::HistoryPreferences;
 use gitgrs_viewport::Rows;
 use gitgrs_worker::{Cancel, Stream};
@@ -29,8 +31,15 @@ pub(crate) struct RefList {
 
 impl RefList {
     pub(crate) fn new(selected: RowKey, opened: &Opened, env: &Env<'_>) -> Self {
-        let mut open = HashSet::from([RowKey::Section(Section::Branches)]);
-        open.extend(headers(&selected, opened));
+        let has_groups = env.preferences.history.group_branches;
+        let head = opened.snapshot.head.branch().map(BranchName::ref_name);
+        let head = head.and_then(Result::ok).map(RowKey::Ref);
+        let shown = head.iter().chain([&selected]);
+        let headers = shown.flat_map(|row| headers(row, opened, has_groups));
+        let open = [RowKey::Section(Section::Branches)]
+            .into_iter()
+            .chain(headers);
+        let open = open.collect();
         let mut list = Self {
             rows: Vec::new(),
             selected,
@@ -75,10 +84,9 @@ impl RefList {
         if let Some([from, to]) = self.renamed.take_if(is_done)
             && self.selected == from
         {
+            let has_groups = env.preferences.history.group_branches;
+            self.open.extend(headers(&to, opened, has_groups));
             self.selected = to;
-        }
-        if !exists(&opened.snapshot, &self.selected) {
-            self.selected = RowKey::AllCommits;
         }
         let followers = followers(&opened.snapshot).into_iter();
         let followers: HashSet<_> = followers.map(|(branch, _)| &branch.name).collect();
@@ -101,10 +109,34 @@ impl RefList {
         has_changed
     }
 
+    /// Put the rows in order. What is selected stays in sight if a group has taken it in.
     fn arrange(&mut self, opened: &Opened, env: &Env<'_>) {
+        let has_groups = env.preferences.history.group_branches;
+        let is_gone = match &self.selected {
+            RowKey::Group(_) if !has_groups => true,
+            selected => !exists(&opened.snapshot, selected),
+        };
+        if is_gone {
+            self.selected = RowKey::AllCommits;
+        }
+        let was_shown = self.is_shown(&self.selected);
+        self.list(opened, env);
+        if was_shown && !self.is_shown(&self.selected) {
+            self.open
+                .extend(headers(&self.selected, opened, has_groups));
+            self.list(opened, env);
+        }
+    }
+
+    fn is_shown(&self, key: &RowKey) -> bool {
+        self.rows.iter().any(|row| row.key == *key)
+    }
+
+    fn list(&mut self, opened: &Opened, env: &Env<'_>) {
         let arrangement = Arrangement {
             order: env.preferences.history.ref_order,
             hide_unknown: env.preferences.history.hide_unknown_refs,
+            has_groups: env.preferences.history.group_branches,
             main_remote: opened.settings.main_remote.clone(),
             open: self.open.clone(),
         };
@@ -146,7 +178,7 @@ impl RefList {
             if !self.open.remove(key) {
                 self.open.insert(key.clone());
             }
-            self.arrange(opened, env);
+            self.list(opened, env);
         }
         if let Some(key) = &action.selected {
             self.selected.clone_from(key);
@@ -160,6 +192,7 @@ fn exists(snapshot: &RefSnapshot, key: &RowKey) -> bool {
     match key {
         RowKey::AllCommits | RowKey::Section(_) => true,
         RowKey::Remote(name) => snapshot.remotes.contains(name),
+        RowKey::Group(group) => group.exists(snapshot),
         RowKey::DetachedHead => snapshot.head.branch().is_none(),
         RowKey::Ref(name) => {
             let others = snapshot.others.iter().map(|other| &other.name);
@@ -171,9 +204,9 @@ fn exists(snapshot: &RefSnapshot, key: &RowKey) -> bool {
 }
 
 /// The headers that a row is under.
-fn headers(row: &RowKey, opened: &Opened) -> Vec<RowKey> {
+fn headers(row: &RowKey, opened: &Opened, has_groups: bool) -> Vec<RowKey> {
     let section = match row {
-        RowKey::AllCommits | RowKey::Section(_) => return Vec::new(),
+        RowKey::AllCommits | RowKey::Section(_) | RowKey::Group(_) => return Vec::new(),
         RowKey::DetachedHead => Section::Branches,
         RowKey::Stash(_) => Section::Stashes,
         RowKey::Remote(_) => Section::Remotes,
@@ -189,10 +222,13 @@ fn headers(row: &RowKey, opened: &Opened) -> Vec<RowKey> {
         _ => None,
     };
     let remote = remote.map(|(remote, _)| RowKey::Remote(remote.clone()));
-    [RowKey::Section(section)]
-        .into_iter()
-        .chain(remote)
-        .collect()
+    let group = match row {
+        RowKey::Ref(name) if has_groups => Group::of(name, &opened.snapshot),
+        _ => None,
+    };
+    let section = Some(RowKey::Section(section));
+    let headers = [section, remote, group.map(RowKey::Group)];
+    headers.into_iter().flatten().collect()
 }
 
 /// Every branch whose upstream is there, along with that.

@@ -1,12 +1,18 @@
+pub(crate) use group::Group;
+
+use bstr::BStr;
 use gitgrs_git::{
     CommitId, Divergence, Head, OtherTarget, RefKind, RefName, RefSnapshot, RemoteName,
 };
 use gitgrs_settings::RefOrder;
 use gitgrs_text::spell_controls;
+use group::{Item, Place, group, split_prefix};
 use std::{
     cmp::Reverse,
     collections::{HashMap, HashSet},
 };
+
+mod group;
 
 /// What a row of the sidebar stands for.
 #[derive(Clone, Debug, Default, Eq, Hash, PartialEq)]
@@ -15,6 +21,7 @@ pub(crate) enum RowKey {
     AllCommits,
     Section(Section),
     Remote(RemoteName),
+    Group(Group),
     /// A commit that is checked out without a branch.
     DetachedHead,
     Ref(RefName),
@@ -28,6 +35,7 @@ impl RowKey {
         match self {
             Self::Section(section) => Some(section.says_it_is_empty()),
             Self::Remote(_) => Some("Nothing has been fetched from this remote yet"),
+            Self::Group(_) => Some("The branches of this group lead to no commit"),
             Self::Ref(_) => Some("This leads to no commit"),
             Self::AllCommits | Self::DetachedHead | Self::Stash(_) => None,
         }
@@ -61,6 +69,8 @@ pub(crate) struct Row {
     pub(crate) label: String,
     /// What there is to say about it while the pointer is over it.
     pub(crate) hint: Option<String>,
+    /// How many branches are in a group.
+    pub(crate) count: Option<usize>,
     /// How many headers it is under.
     pub(crate) depth: u8,
     /// Whether the rows under a header are shown. Nothing for a row that is no header.
@@ -82,6 +92,8 @@ pub(crate) enum Mark {
 pub(crate) struct Arrangement {
     pub(crate) order: RefOrder,
     pub(crate) hide_unknown: bool,
+    /// Whether branches with the same prefix are under a header of their own.
+    pub(crate) has_groups: bool,
     pub(crate) main_remote: Option<RemoteName>,
     pub(crate) open: HashSet<RowKey>,
 }
@@ -104,6 +116,9 @@ struct RefEntry<'snapshot> {
     /// What it leads to, if that is no commit.
     target: Option<&'snapshot OtherTarget>,
 }
+
+/// What a branch is called in its place, such as `main` in a remote, and the branch.
+type Branch<'snapshot> = (&'snapshot BStr, RefEntry<'snapshot>);
 
 /// Collects the rows from top to bottom.
 struct Builder<'snapshot> {
@@ -132,6 +147,7 @@ pub(crate) fn rows(snapshot: &RefSnapshot, arrangement: &Arrangement) -> Vec<Row
                 key: RowKey::Stash(stash.commit),
                 label: format!("stash@{{{}}}", stash.index),
                 hint: Some(stash.message.clone()),
+                count: None,
                 depth: 1,
                 is_open: None,
                 mark: None,
@@ -147,6 +163,7 @@ impl<'snapshot> Builder<'snapshot> {
             key,
             label,
             hint: None,
+            count: None,
             depth,
             is_open: None,
             mark: None,
@@ -170,6 +187,7 @@ impl<'snapshot> Builder<'snapshot> {
             key: RowKey::Section(section),
             label: section.name().to_owned(),
             hint: None,
+            count: None,
             depth: 0,
             is_open: None,
             mark: None,
@@ -182,7 +200,9 @@ impl<'snapshot> Builder<'snapshot> {
             if matches!(builder.snapshot.head, Head::Detached(_)) {
                 builder.leaf(RowKey::DetachedHead, "HEAD".to_owned(), 1);
             }
-            builder.refs(RefKind::Branch, 1);
+            let branches = builder.sorted(RefKind::Branch).into_iter();
+            let branches = branches.map(|entry| (entry.name.short(), entry));
+            builder.branches_of(&Place::Here, branches.collect(), 1);
         });
     }
 
@@ -194,53 +214,91 @@ impl<'snapshot> Builder<'snapshot> {
             for entry in builder.sorted(RefKind::RemoteBranch) {
                 match snapshot.split_remote(entry.name) {
                     Some((remote, rest)) => {
-                        let label = rest.to_string();
-                        branches.entry(remote).or_default().push((entry, label));
+                        branches.entry(remote).or_default().push((rest, entry));
                     }
-                    None => others.push(entry),
+                    None => others.push((entry.name.short(), entry)),
                 }
             }
             for remote in sorted_remotes(snapshot) {
                 let branches = branches.remove(remote).unwrap_or_default();
-                builder.remote(remote, &branches);
+                builder.remote(remote, branches);
             }
             // Of another program, or of a remote that is no longer configured.
-            builder.entries(&others, 1);
+            builder.branches_of(&Place::NoRemote, others, 1);
         });
     }
 
-    fn remote(&mut self, remote: &RemoteName, branches: &[(RefEntry<'_>, String)]) {
+    fn remote(&mut self, remote: &RemoteName, branches: Vec<Branch<'snapshot>>) {
         let is_main = self.arrangement.main_remote.as_ref() == Some(remote);
         let header = Row {
             label: remote.to_string(),
             hint: None,
+            count: None,
             depth: 1,
             is_open: None,
             mark: is_main.then_some(Mark::Chosen),
             key: RowKey::Remote(remote.clone()),
         };
         self.header(header, |builder| {
-            for (entry, label) in branches {
-                builder.reference(entry, label.clone(), 2);
+            builder.branches_of(&Place::Remote(remote.clone()), branches, 2);
+        });
+    }
+
+    /// Add the branches of one place, in groups if the user wants that.
+    fn branches_of(&mut self, place: &Place, branches: Vec<Branch<'snapshot>>, depth: u8) {
+        let items = if self.arrangement.has_groups {
+            group(place, branches, |(name, _)| name)
+        } else {
+            branches.into_iter().map(Item::Single).collect()
+        };
+        for item in items {
+            match item {
+                Item::Single((name, entry)) => self.reference(&entry, label(name), None, depth),
+                Item::Group(group, members) => self.group(group, &members, depth),
+            }
+        }
+    }
+
+    fn group(&mut self, group: Group, members: &[Branch<'_>], depth: u8) {
+        let prefix = label(group.prefix());
+        let key = RowKey::Group(group);
+        let mut names = members.iter().map(|(_, entry)| entry.name);
+        // Under an open header the branch itself has the mark.
+        let is_hidden = !self.arrangement.open.contains(&key);
+        let holds_head = is_hidden && names.any(|name| self.is_checked_out(name));
+        let header = Row {
+            key,
+            label: prefix,
+            hint: None,
+            count: Some(members.len()),
+            depth,
+            is_open: None,
+            mark: holds_head.then_some(Mark::Chosen),
+        };
+        self.header(header, |builder| {
+            for (name, entry) in members {
+                let rest = split_prefix(name).map(|(_, rest)| rest).unwrap_or(name);
+                let depth = depth.saturating_add(1);
+                builder.reference(entry, label(rest), Some(label(name)), depth);
             }
         });
     }
 
-    fn refs(&mut self, kind: RefKind, depth: u8) {
-        self.entries(&self.sorted(kind), depth);
+    fn is_checked_out(&self, name: &RefName) -> bool {
+        let branch = name.branch();
+        branch.is_some() && branch.as_ref() == self.snapshot.head.branch()
     }
 
-    fn entries(&mut self, entries: &[RefEntry<'_>], depth: u8) {
-        for entry in entries {
-            let label = spell_controls(&entry.name.short().to_string()).into_owned();
-            self.reference(entry, label, depth);
+    fn refs(&mut self, kind: RefKind, depth: u8) {
+        for entry in self.sorted(kind) {
+            self.reference(&entry, label(entry.name.short()), None, depth);
         }
     }
 
-    fn reference(&mut self, entry: &RefEntry<'_>, label: String, depth: u8) {
-        let branch = entry.name.branch();
-        let is_checked_out = branch.is_some() && branch.as_ref() == self.snapshot.head.branch();
-        let (hint, is_broken) = match entry.target {
+    /// Add a ref. `whole` is its name if the label is only a part of that.
+    fn reference(&mut self, entry: &RefEntry<'_>, label: String, whole: Option<String>, depth: u8) {
+        let is_checked_out = self.is_checked_out(entry.name);
+        let (problem, is_broken) = match entry.target {
             None => (None, false),
             Some(OtherTarget::File(id)) => (Some(format!("Points at the file {id}")), false),
             Some(OtherTarget::Directory(id)) => {
@@ -259,10 +317,15 @@ impl<'snapshot> Builder<'snapshot> {
         } else {
             is_checked_out.then_some(Mark::Chosen)
         };
+        let hints = [whole, problem];
         self.rows.push(Row {
             key: RowKey::Ref(entry.name.clone()),
             label,
-            hint,
+            hint: hints
+                .into_iter()
+                .flatten()
+                .reduce(|one, other| format!("{one}\n{other}")),
+            count: None,
             depth,
             is_open: None,
             mark,
@@ -288,6 +351,11 @@ impl<'snapshot> Builder<'snapshot> {
         }
         refs
     }
+}
+
+/// A name as a row shows it.
+fn label(name: &BStr) -> String {
+    spell_controls(&name.to_string()).into_owned()
 }
 
 /// Names without a slash come first, and the case does not count unless nothing else differs.
@@ -324,9 +392,13 @@ pub(crate) fn tips(snapshot: &RefSnapshot, key: &RowKey, with_upstream: bool) ->
         RowKey::Section(Section::Tags) => of_kind(RefKind::Tag),
         RowKey::Section(Section::Stashes) => stashes(),
         RowKey::Remote(remote) => ref_tips(snapshot, false, |name| {
-            let split = snapshot.split_remote(name);
-            split.is_some_and(|(owner, _)| owner == remote)
+            snapshot
+                .split_remote(name)
+                .is_some_and(|(owner, _)| owner == remote)
         }),
+        RowKey::Group(group) => {
+            ref_tips(snapshot, with_upstream, |name| group.holds(name, snapshot))
+        }
         RowKey::DetachedHead => head(),
         RowKey::Ref(name) => ref_tips(snapshot, with_upstream, |other| other == name),
         RowKey::Stash(commit) => vec![*commit],

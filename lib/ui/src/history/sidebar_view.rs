@@ -13,8 +13,10 @@ use std::collections::HashMap;
 
 pub(super) const HEIGHT: u32 = 36;
 const INDENT: f32 = 12.0;
-/// What is left of the label of a row that is under no header.
+/// What is left of a row that is under no header.
 const MARGIN: f32 = 24.0;
+/// How much room the arrow of a header takes.
+const ARROW: f32 = 22.0;
 
 pub(crate) struct Sidebar<'frame> {
     pub(crate) rows: &'frame [Row],
@@ -31,6 +33,11 @@ pub(crate) struct SidebarAction {
     pub(crate) activated: Option<RowKey>,
     /// A header that was opened or closed.
     pub(crate) toggled: Option<RowKey>,
+}
+
+/// How far a row is from the left.
+fn indentation(row: &Row) -> f32 {
+    MARGIN + INDENT * f32::from(row.depth)
 }
 
 impl Branch for Row {
@@ -71,7 +78,7 @@ impl Sidebar<'_> {
             entry.describe(&row.label);
             self.paint(ui, entry, row);
             menu(row, &entry.response);
-            if row.is_open.is_some() && self.is_on_arrow(entry) {
+            if row.is_open.is_some() && self.is_on_arrow(entry, row) {
                 toggled = Some(row.key.clone());
             }
         });
@@ -92,10 +99,10 @@ impl Sidebar<'_> {
     }
 
     /// Whether the arrow of a header was clicked.
-    fn is_on_arrow(&self, entry: &Entry) -> bool {
+    fn is_on_arrow(&self, entry: &Entry, row: &Row) -> bool {
         let position = entry.response.interact_pointer_pos();
-        let label = entry.rect.left() + MARGIN + 2.0 * INDENT;
-        let is_left = position.is_some_and(|position| position.x < label);
+        let end = entry.rect.left() + indentation(row) + ARROW;
+        let is_left = position.is_some_and(|position| position.x < end);
         // The second click of two has toggled the header as well.
         entry.response.clicked() && !entry.response.double_clicked() && is_left
     }
@@ -119,7 +126,7 @@ impl Sidebar<'_> {
             painter.rect_filled(rect, radius, fill);
         }
         let left = self.paint_icons(&painter, rect, row, ink);
-        let right = self.paint_divergence(ui, entry, row);
+        let right = self.paint_remark(ui, entry, row);
         let font = FontId::proportional(TEXT_SIZE);
         let label = elide_middle(&painter, &row.label, &font, right - left);
         let whole = (label != row.label).then_some(&row.label);
@@ -130,18 +137,16 @@ impl Sidebar<'_> {
         }
     }
 
-    /// Say at the right how far a branch is from its upstream. Returns what is left of that.
-    fn paint_divergence(&self, ui: &Ui, entry: &Entry, row: &Row) -> f32 {
+    /// Say at the right how far a branch is from its upstream, or how many branches a group has.
+    /// Returns what is left of that.
+    fn paint_remark(&self, ui: &Ui, entry: &Entry, row: &Row) -> f32 {
         let right = entry.rect.right() - 10.0;
-        let RowKey::Ref(name) = &row.key else {
-            return right;
+        let divergence = match &row.key {
+            RowKey::Ref(name) => self.divergences.get(name).copied(),
+            _ => None,
         };
-        let text = self
-            .divergences
-            .get(name)
-            .copied()
-            .and_then(divergence_text);
-        let Some(text) = text else {
+        let count = row.count.map(|count| count.to_string());
+        let Some(text) = divergence.and_then(divergence_text).or(count) else {
             return right;
         };
         let font = FontId::proportional(SMALL_TEXT_SIZE);
@@ -157,12 +162,12 @@ impl Sidebar<'_> {
 
     /// Draw the arrow of a header and the mark of a row. Returns where the label begins.
     fn paint_icons(&self, painter: &Painter, rect: Rect, row: &Row, ink: Color32) -> f32 {
-        let mut left = rect.left() + MARGIN + INDENT * f32::from(row.depth);
+        let mut left = rect.left() + indentation(row);
         if let Some(is_open) = row.is_open {
             let icon = if is_open { Icon::Open } else { Icon::Closed };
             let arrow = Rect::from_center_size(pos2(left + 2.0, rect.center().y), vec2(14.0, 14.0));
             icon.paint(painter, arrow, ink);
-            left += 22.0;
+            left += ARROW;
         }
         if let Some(mark) = row.mark {
             let (icon, colour) = match mark {
