@@ -50,6 +50,8 @@ pub(super) struct Behaviour {
     pub(super) shows: bool,
     /// Whether it names a size when a window asks for one.
     pub(super) configures: bool,
+    /// The room on its monitor.
+    pub(super) bounds: (i32, i32),
 }
 
 impl Default for Behaviour {
@@ -60,6 +62,7 @@ impl Default for Behaviour {
             releases: true,
             shows: true,
             configures: true,
+            bounds: (1366, 960),
         }
     }
 }

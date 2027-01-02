@@ -133,6 +133,22 @@ impl SurfaceScale {
 }
 
 impl LogicalSize {
+    /// The sides that are the smaller ones.
+    pub(super) fn smaller(self, other: Self) -> Self {
+        Self {
+            width: self.width.min(other.width),
+            height: self.height.min(other.height),
+        }
+    }
+
+    /// The sides that are the larger ones.
+    pub(super) fn larger(self, other: Self) -> Self {
+        Self {
+            width: self.width.max(other.width),
+            height: self.height.max(other.height),
+        }
+    }
+
     /// Take the sides that a compositor names. `None` for a side of zero, which leaves the
     /// size to the window.
     pub(super) fn new(width: i32, height: i32) -> Option<Self> {

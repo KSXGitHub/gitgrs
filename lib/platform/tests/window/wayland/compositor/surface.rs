@@ -152,10 +152,12 @@ impl State {
         states: &[ToplevelState],
     ) {
         let serial = self.next_serial();
+        let bounds = self.behaviour.bounds;
         let window = self.surface_of(surface);
         let states = states.iter().map(|state| u32::from(*state));
         let states = states.flat_map(u32::to_ne_bytes).collect();
         let toplevel = window.toplevel.as_ref().unwrap();
+        toplevel.configure_bounds(bounds.0, bounds.1);
         toplevel.configure(size.0, size.1, states);
         window.shell.as_ref().unwrap().configure(serial);
         window.configure.unacknowledged.push(serial);

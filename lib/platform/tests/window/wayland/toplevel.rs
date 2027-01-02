@@ -62,6 +62,29 @@ fn a_window_begins_as_its_options_say() {
     window.close();
 }
 
+#[test]
+fn a_window_begins_no_larger_than_the_room_on_the_screen() {
+    for (bounds, scale, expected) in [
+        ((380, 250), 120, (380, 250)),
+        ((1000, 250), 180, (600, 375)),
+        ((0, 0), 120, (400, 300)),
+        // The window does not become smaller than it can be.
+        ((100, 100), 120, (360, 240)),
+    ] {
+        let compositor = Compositor::start(Behaviour {
+            bounds,
+            scale,
+            ..Behaviour::default()
+        });
+        let window = open(&compositor);
+        compositor.wait_for(&format!("window of {expected:?}"), |state| {
+            let shown = &state.window().shown;
+            ((shown.width, shown.height) == expected).then_some(())
+        });
+        window.close();
+    }
+}
+
 /// A size of zero lets the window choose, which takes the size that it had before.
 #[test]
 fn a_window_returns_to_the_size_it_had_before_it_was_maximized() {

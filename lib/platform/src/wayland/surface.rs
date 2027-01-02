@@ -85,6 +85,8 @@ pub(super) struct Surface {
     size: LogicalSize,
     /// The size of the window while it is neither maximised nor tiled.
     floating_size: LogicalSize,
+    /// The room that there is on the screen. `None` if the compositor does not say.
+    bounds: Option<LogicalSize>,
     wish: Wish,
     states: States,
     /// The wishes that the next picture fulfils.
@@ -164,6 +166,7 @@ impl Surface {
             points,
             size,
             floating_size: size,
+            bounds: None,
             wish: Wish::default(),
             states: States::default(),
             unacknowledged: None,
@@ -230,10 +233,19 @@ impl Surface {
             self.send_min_size();
             if let Some(size) = self.points.size {
                 self.floating_size = self.points.logical_size(size, scale);
-                self.size = self.floating_size;
+                self.size = self.own_size();
             }
         }
         is_new
+    }
+
+    /// The size that the window has where the compositor does not decide.
+    fn own_size(&self) -> LogicalSize {
+        let Some(bounds) = self.bounds else {
+            return self.floating_size;
+        };
+        let least = self.points.logical_size(self.points.min_size, self.scale);
+        self.floating_size.smaller(bounds).larger(least)
     }
 
     /// Commit what is attached, with the size that the window has now.
@@ -314,7 +326,7 @@ impl Surface {
         if size.is_some() {
             self.points.size = None;
         }
-        self.size = size.unwrap_or(self.floating_size);
+        self.size = size.unwrap_or_else(|| self.own_size());
         self.states = states;
         self.unacknowledged = Some(serial);
         self.status.is_configured = true;
@@ -400,6 +412,9 @@ impl Dispatch<XdgToplevel, ()> for State {
                     size: LogicalSize::new(width, height),
                     states: States::parse(&states),
                 };
+            }
+            xdg_toplevel::Event::ConfigureBounds { width, height } => {
+                state.surface.bounds = LogicalSize::new(width, height);
             }
             xdg_toplevel::Event::Close => state.events.push_back(WindowEvent::CloseRequested),
             xdg_toplevel::Event::WmCapabilities { capabilities } => {
