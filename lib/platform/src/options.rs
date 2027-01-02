@@ -24,7 +24,8 @@ pub enum Decorations {
 pub struct Patience {
     /// For each step of a copy or a paste, before the text is given up.
     pub clipboard: Duration,
-    /// For a Wayland compositor to answer a new window, before X11 is tried.
+    /// For each of the two steps in which a Wayland compositor answers a new window, before it
+    /// is given up.
     pub compositor: Duration,
 }
 
