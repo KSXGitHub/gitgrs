@@ -8,7 +8,7 @@ use crate::{
     transition::check,
 };
 use bstr::{BStr, BString, ByteSlice, ByteVec};
-use gitgrs_git::{CommitId, RefKind, RefName, Repository};
+use gitgrs_git::{CommitId, RefKind, RefName, Repository, merge_bases};
 use gitgrs_worker::Cancel;
 use gix::glob::wildmatch;
 
@@ -53,8 +53,8 @@ pub fn merge(
     let local = repository.local();
     let place = Place::resolve(&local, destination)?;
     let theirs = source.commit(&local)?;
-    let bases = local.merge_bases_many(place.tip.object_id(), &[theirs.object_id()])?;
-    let is_base = |commit: CommitId| bases.iter().any(|base| *base == commit.object_id());
+    let bases = merge_bases(&local, place.tip, theirs)?;
+    let is_base = |commit: CommitId| bases.contains(&commit);
     if bases.is_empty() {
         return Err(ChangeError::Unrelated);
     }
@@ -78,7 +78,7 @@ pub fn merge(
         }));
     }
     let text = source.message(&local, &place)?;
-    let merged = merge_commits(&local, place.tip, theirs, name.as_bstr())?;
+    let merged = merge_commits(&local, [place.tip, theirs], &bases, name.as_bstr())?;
     check(cancel)?;
     let stopped = Stopped::Merge {
         commit: theirs,

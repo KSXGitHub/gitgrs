@@ -9,7 +9,7 @@ use crate::{
     transition::check,
 };
 use bstr::BString;
-use gitgrs_git::{CommitId, Repository, TreeId};
+use gitgrs_git::{CommitId, Repository, TreeId, find_commit};
 use gitgrs_worker::Cancel;
 
 #[derive(Clone, Debug)]
@@ -35,7 +35,7 @@ pub fn cherry_pick(
     let local = repository.local();
     let (before, after) = change(&local, repository, commit)?;
     let text = message_of(&local, commit)?;
-    let original = local.find_commit(commit.object_id())?;
+    let original = find_commit(&local, commit)?;
     let original = original.decode()?;
     let name = name(&local, commit, &text)?;
     let pick = Pick {

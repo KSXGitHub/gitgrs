@@ -7,7 +7,7 @@ use crate::{
 };
 use bstr::ByteSlice;
 use derive_more::{Display, Error};
-use gitgrs_git::{CommitId, Repository, Role};
+use gitgrs_git::{CommitId, Repository, Role, find_commit};
 use gitgrs_worker::Cancel;
 use std::{collections::HashSet, ffi::OsString, fs};
 
@@ -112,7 +112,7 @@ pub fn initial_message(
 }
 
 pub(crate) fn message_of(local: &gix::Repository, commit: CommitId) -> ChangeResult<String> {
-    let commit = local.find_commit(commit.object_id())?;
+    let commit = find_commit(local, commit)?;
     let commit = commit.decode()?;
     Ok(decode(commit.message, commit.encoding))
 }

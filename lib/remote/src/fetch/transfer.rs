@@ -128,7 +128,7 @@ impl Transfer<'_> {
         session: &Session,
     ) -> RemoteResult<Vec<RefUpdate>> {
         let commit_graph = commit_graph(self.remote.repo());
-        let mut ancestry = Ancestry::new(self.remote.repo(), commit_graph.as_ref(), session);
+        let mut ancestry = Ancestry::new(self.remote.repo(), commit_graph.as_ref(), session)?;
         let mut updates = Vec::new();
         for (update, mapping) in outcome.updates.iter().zip(&ref_map.mappings) {
             let is_tag_on_the_side = matches!(mapping.spec_index, SpecIndex::Implicit(_))

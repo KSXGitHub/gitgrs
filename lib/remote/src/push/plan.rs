@@ -49,7 +49,7 @@ impl Plan {
         session: &Session,
     ) -> RemoteResult<Self> {
         let commit_graph = commit_graph(repository);
-        let mut ancestry = Ancestry::new(repository, commit_graph.as_ref(), session);
+        let mut ancestry = Ancestry::new(repository, commit_graph.as_ref(), session)?;
         specs
             .iter()
             .map(|spec| Planned::new(repository, spec, advertisement, &mut ancestry))

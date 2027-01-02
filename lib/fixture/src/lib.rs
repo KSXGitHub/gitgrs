@@ -147,6 +147,32 @@ impl Fixture {
         self.commit(message)
     }
 
+    /// Write these bytes as a commit, even if git would not write one like it, and return its id.
+    /// No ref leads to it.
+    pub fn write_commit(&self, bytes: impl AsRef<[u8]>) -> String {
+        let directory = TempDir::new().expect("make a directory");
+        let path = directory.path().join("commit");
+        fs::write(&path, bytes).expect("write the file");
+        let arguments = ["hash-object", "-t", "commit", "--literally", "-w"].map(AsRef::as_ref);
+        self.git(arguments.into_iter().chain([path.as_os_str()]))
+    }
+
+    /// Replace the signatures of the commit at `HEAD` by these, which git need not be able to
+    /// write, and return the id of the new commit.
+    pub fn sign(&self, author: &str, committer: &str) -> String {
+        let commit = self.git(["cat-file", "commit", "HEAD"]);
+        let (header, message) = commit.split_once("\n\n").unwrap_or((&commit, ""));
+        let lines = header.lines().map(|line| match line.split_once(' ') {
+            Some(("author", _)) => format!("author {author}\n"),
+            Some(("committer", _)) => format!("committer {committer}\n"),
+            _ => format!("{line}\n"),
+        });
+        let header: String = lines.collect();
+        let commit = self.write_commit(format!("{header}\n{message}\n"));
+        self.git(["reset", "--quiet", "--soft", &commit]);
+        commit
+    }
+
     /// Install an executable hook, whose script runs in `sh`.
     pub fn hook(&self, name: &str, script: &str) {
         let git_dir = Some(self.join(".git")).filter(|path| path.exists());

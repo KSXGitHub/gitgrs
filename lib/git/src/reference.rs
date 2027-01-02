@@ -1,6 +1,6 @@
 use crate::{
     BlobId, BranchName, CommitId, GitError, GitResult, Message, RefKind, RefName, RemoteName,
-    Repository, Signature, TagObjectId, TreeId, commit::signature,
+    Repository, Signature, TagObjectId, TreeId, ancestry::divergence, commit::signature,
 };
 use bstr::BStr;
 use gitgrs_worker::Cancel;
@@ -166,12 +166,7 @@ impl Repository {
         if cancel.is_cancelled() {
             return Err(GitError::Cancelled);
         }
-        let local = self.local();
-        let counts = local.ahead_behind_counts(branch.object_id(), upstream.object_id())?;
-        Ok(Divergence {
-            ahead: counts.ahead,
-            behind: counts.behind,
-        })
+        divergence(&self.local(), branch, upstream)
     }
 
     pub fn tag(&self, id: TagObjectId) -> GitResult<Tag> {

@@ -1,3 +1,5 @@
+pub(crate) use repair::{repaired, without_parents};
+
 use crate::{CommitId, GitResult, Identity, Repository, Signature, TreeId, encoding::decode};
 use bstr::{BStr, BString, ByteSlice};
 use gix::objs::CommitRef;
@@ -86,6 +88,19 @@ impl Commit {
     }
 }
 
+/// A commit that can be decoded, even if it has a signature that git would not write.
+///
+/// # Errors
+///
+/// If the commit cannot be read.
+pub fn find_commit(local: &gix::Repository, id: CommitId) -> GitResult<gix::Commit<'_>> {
+    let mut commit = local.find_commit(id.object_id())?;
+    if let Some(repaired) = repaired(&commit.data) {
+        commit.data = repaired;
+    }
+    Ok(commit)
+}
+
 /// Reads one commit after another.
 pub struct CommitReader(gix::Repository);
 
@@ -94,7 +109,7 @@ impl CommitReader {
     ///
     /// If the commit cannot be read.
     pub fn read(&self, id: CommitId) -> GitResult<Commit> {
-        let commit = self.0.find_commit(id.object_id())?;
+        let commit = find_commit(&self.0, id)?;
         let mut commit = Commit::read(id, &commit.decode()?);
         if !commit.parents.is_empty() && self.is_cut(id)? {
             commit.parents.clear();
@@ -130,6 +145,8 @@ impl Repository {
         Ok(object.peel_to_commit()?.id.into())
     }
 }
+
+mod repair;
 
 #[cfg(test)]
 mod tests;

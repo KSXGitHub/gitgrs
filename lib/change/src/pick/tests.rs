@@ -85,6 +85,25 @@ fn a_cherry_pick_keeps_the_author_the_date_and_the_message() {
 }
 
 #[test]
+fn a_commit_with_an_odd_signature_can_be_picked_and_reverted() {
+    let fixture = diverged();
+    fixture.git(["switch", "--quiet", "theirs"]);
+    let odd = "Some Body <some@example.com 1234567890 +0300";
+    fixture.sign(odd, odd);
+    fixture.git(["switch", "--quiet", "main"]);
+    let parent = fixture.git(["rev-parse", "main"]);
+    let outcome = pick(&fixture, "theirs", &Destination::Head).unwrap();
+    assert!(matches!(outcome, PickOutcome::Committed(_)), "{outcome:?}");
+    let person = "Some Body <some@example.com> 1234567890 +0300";
+    let expected = format!("{parent}|{person}|A U Thor|Add c\n\nBecause.");
+    assert_eq!(show(&fixture, "HEAD"), expected);
+    fixture.sign(odd, odd);
+    let outcome = undo(&fixture, "HEAD").unwrap();
+    assert!(matches!(outcome, PickOutcome::Committed(_)), "{outcome:?}");
+    assert_eq!(fixture.git(["ls-files"]), "a\nb");
+}
+
+#[test]
 fn a_cherry_pick_onto_another_branch_leaves_the_working_directory_alone() {
     let fixture = diverged();
     fixture.hook("post-commit", "echo done");

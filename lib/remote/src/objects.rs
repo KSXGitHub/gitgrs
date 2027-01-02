@@ -1,6 +1,7 @@
 //! Which objects one repository has and another lacks.
 
 use crate::{RemoteResult, Session};
+use gitgrs_git::Ends;
 use gix::{
     ObjectId,
     hashtable::HashSet,
@@ -139,9 +140,13 @@ impl Walk<'_> {
     }
 
     fn add_commits(&mut self, wanted: Vec<ObjectId>, known: Vec<ObjectId>) -> RemoteResult<()> {
+        let ends = Ends {
+            tips: wanted,
+            hidden: known,
+        };
         let mut commits = HashSet::<ObjectId>::default();
         let mut parents = HashSet::<ObjectId>::default();
-        for info in self.repository.rev_walk(wanted).with_hidden(known).all()? {
+        for info in ends.newest_first(self.repository)? {
             self.session.check_cancelled()?;
             let info = info?;
             commits.insert(info.id);

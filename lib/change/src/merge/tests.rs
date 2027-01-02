@@ -236,6 +236,24 @@ fn branches_without_a_common_commit_are_not_merged() {
 }
 
 #[test]
+fn commits_with_odd_signatures_can_be_merged() {
+    let fixture = diverged();
+    let odd = "A B <a@b 1700000000 +0700";
+    for (name, file) in [("theirs", "d"), ("main", "e")] {
+        fixture.git(["switch", "--quiet", name]);
+        fixture.sign(odd, odd);
+        fixture.commit_file(file, "1", "above it");
+        fixture.sign(odd, odd);
+    }
+    let outcome = into(&fixture, &Destination::Head);
+    assert!(
+        matches!(outcome, Ok(MergeOutcome::Merged(_))),
+        "{outcome:?}",
+    );
+    assert_eq!(fixture.git(["ls-files"]), "a\nb\nc\nd\ne");
+}
+
+#[test]
 fn nothing_can_be_merged_before_the_first_commit() {
     let fixture = diverged();
     fixture.git(["switch", "--quiet", "--orphan", "new"]);

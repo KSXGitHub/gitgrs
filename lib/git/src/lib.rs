@@ -12,7 +12,8 @@
     )
 )]
 
-pub use commit::{Commit, CommitReader, Message};
+pub use ancestry::{Commits, Ends, merge_bases};
+pub use commit::{Commit, CommitReader, Message, find_commit};
 pub use config::ConfigGroup;
 pub use content::{Content, ContentReader, looks_binary};
 pub use error::{GitError, GitResult};
@@ -31,6 +32,7 @@ pub use symbolic::{mend_symbolic_ref, pointer_to};
 pub use tree::TreeEntry;
 pub use walk::{CommitSummary, WalkEvent, WalkOrder, WalkRequest};
 
+mod ancestry;
 mod commit;
 mod config;
 mod content;

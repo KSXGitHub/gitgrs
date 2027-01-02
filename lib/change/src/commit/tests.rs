@@ -305,6 +305,20 @@ fn amending_a_merge_keeps_its_parents_and_its_other_headers() {
 }
 
 #[test]
+fn a_commit_with_an_odd_signature_can_be_amended() {
+    let fixture = new_fixture();
+    fixture.commit("first");
+    let odd = "A B <a@b 1700000000 +0700";
+    fixture.sign(odd, odd);
+    fixture.git(["config", "fsck.badEmail", "ignore"]);
+    run(&fixture, &amend(&fixture, "new")).unwrap();
+    assert_eq!(
+        show(&fixture, "%an <%ae> %ad|%B"),
+        "A B <a@b> Wed Nov 15 05:13:20 2023 +0700|new",
+    );
+}
+
+#[test]
 fn there_has_to_be_a_finished_commit_to_amend() {
     let elsewhere = new_fixture();
     elsewhere.commit("first");

@@ -1,6 +1,7 @@
 //! Whether a commit is among the ancestors of another.
 
 use crate::{RemoteError, RemoteResult, Session};
+use gitgrs_git::Commits;
 use gix::{
     Error, ObjectId, Repository, Result, commitgraph,
     objs::{Data, Find},
@@ -24,8 +25,9 @@ impl<'a> Ancestry<'a> {
         repository: &'a Repository,
         commit_graph: Option<&'a commitgraph::Graph>,
         session: &'a Session,
-    ) -> Self {
-        Self::over(&repository.objects, commit_graph, session)
+    ) -> RemoteResult<Self> {
+        let commits = Commits::of(repository)?;
+        Ok(Self::over(commits, commit_graph, session))
     }
 
     fn over(

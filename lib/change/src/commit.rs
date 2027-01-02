@@ -15,7 +15,7 @@ use crate::{
     unfinished::{self, CHERRY_PICK_HEAD, MERGE_HEAD},
 };
 use bstr::BString;
-use gitgrs_git::{CommitId, RefName, Repository, Role, Signature, TreeId};
+use gitgrs_git::{CommitId, RefName, Repository, Role, Signature, TreeId, find_commit};
 use gitgrs_worker::Cancel;
 use gix::actor;
 
@@ -271,7 +271,7 @@ fn extra_headers(
     local: &gix::Repository,
     commit: CommitId,
 ) -> ChangeResult<Vec<(BString, BString)>> {
-    let commit = local.find_commit(commit.object_id())?;
+    let commit = find_commit(local, commit)?;
     let headers = commit.decode()?.extra_headers;
     Ok(headers
         .into_iter()

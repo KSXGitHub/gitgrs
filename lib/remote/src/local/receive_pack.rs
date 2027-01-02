@@ -145,7 +145,7 @@ impl ReceivePack {
             request.refuse_all("pre-receive hook declined");
         }
         let commit_graph = commit_graph(repository);
-        let mut ancestry = Ancestry::new(repository, commit_graph.as_ref(), &self.session);
+        let mut ancestry = Ancestry::new(repository, commit_graph.as_ref(), &self.session)?;
         for received in request.accepted() {
             let Command { name, .. } = &received.command;
             received.refusal = rules::refusal(repository, &mut ancestry, &received.command)?;

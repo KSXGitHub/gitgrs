@@ -1,11 +1,12 @@
 use crate::{
     CommitId, GitError, GitResult, Identity, Repository, Timestamp,
-    commit::{signature, split_message},
+    ancestry::Ends,
+    commit::{find_commit, signature, split_message},
     encoding::decode,
 };
 use bstr::ByteSlice;
 use gitgrs_worker::Cancel;
-use gix::{revision::walk::Sorting, traverse::commit::simple::CommitTimeOrder};
+use gix::traverse::commit::{Info, topo};
 use std::{
     collections::HashSet,
     mem,
@@ -49,6 +50,19 @@ pub struct WalkRequest {
     pub order: WalkOrder,
 }
 
+impl WalkRequest {
+    fn ends(&self) -> Ends {
+        let ids = |commits: &[CommitId]| {
+            let ids = commits.iter().map(|commit| commit.object_id());
+            ids.collect()
+        };
+        Ends {
+            tips: ids(&self.tips),
+            hidden: ids(&self.hidden),
+        }
+    }
+}
+
 /// What a walk has to say while it is under way.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum WalkEvent {
@@ -71,27 +85,28 @@ impl Repository {
         cancel: &Cancel,
         mut emit: impl FnMut(WalkEvent) -> GitResult<()>,
     ) -> GitResult<()> {
+        let local = self.local();
         let mut walker = Walker {
-            repository: self.local(),
-            request,
+            local: local.clone(),
             cancel,
-            identities: HashSet::new(),
+            identities: Identities::default(),
         };
         let sorting = match request.order {
-            WalkOrder::Topology => Sorting::TopoOrder,
+            WalkOrder::Topology => topo::Sorting::TopoOrder,
             // This one order needs no look at the whole history before the first commit. It
             // goes wrong where a clock did.
             WalkOrder::Time => {
-                let newest_first = Sorting::ByCommitTime(CommitTimeOrder::NewestFirst);
-                match walker.list(newest_first, &mut emit)? {
+                let walk = request.ends().newest_first(&local)?;
+                match walker.list(walk, &mut emit)? {
                     Listing::Complete => return Ok(()),
                     Listing::OutOfOrder => {}
                 }
                 emit(WalkEvent::Restarted)?;
-                Sorting::DateOrder
+                topo::Sorting::DateOrder
             }
         };
-        walker.list(sorting, &mut emit)?;
+        let walk = request.ends().children_first(&local, sorting)?;
+        walker.list(walk, &mut emit)?;
         Ok(())
     }
 }
@@ -104,29 +119,32 @@ enum Listing {
 }
 
 struct Walker<'request> {
-    repository: gix::Repository,
-    request: &'request WalkRequest,
+    local: gix::Repository,
     cancel: &'request Cancel,
-    /// Most histories are the work of few people.
-    identities: HashSet<Arc<Identity>>,
+    identities: Identities,
+}
+
+/// The people of a history, each of them once, as most histories are the work of few.
+#[derive(Default)]
+struct Identities(HashSet<Arc<Identity>>);
+
+impl Identities {
+    fn intern(&mut self, identity: Identity) -> Arc<Identity> {
+        if let Some(known) = self.0.get(&identity) {
+            return Arc::clone(known);
+        }
+        let identity = Arc::new(identity);
+        self.0.insert(Arc::clone(&identity));
+        identity
+    }
 }
 
 impl Walker<'_> {
     fn list(
         &mut self,
-        sorting: Sorting,
+        walk: impl Iterator<Item = gix::Result<Info>>,
         emit: &mut impl FnMut(WalkEvent) -> GitResult<()>,
     ) -> GitResult<Listing> {
-        let repository = self.repository.clone();
-        let ids = |commits: &[CommitId]| {
-            let ids = commits.iter().map(|commit| commit.object_id());
-            ids.collect::<Vec<_>>()
-        };
-        let walk = repository
-            .rev_walk(ids(&self.request.tips))
-            .with_hidden(ids(&self.request.hidden))
-            .sorting(sorting)
-            .all()?;
         let mut listed = gix::hashtable::HashSet::default();
         let mut batch = Batch::default();
         for commit in walk {
@@ -158,14 +176,15 @@ impl Walker<'_> {
         Ok(Listing::Complete)
     }
 
-    fn summary(&mut self, info: &gix::revision::walk::Info<'_>) -> GitResult<CommitSummary> {
-        let object = info.object()?;
-        let commit = object.decode()?;
+    fn summary(&mut self, info: &Info) -> GitResult<CommitSummary> {
+        let id = CommitId::from(info.id);
+        let commit = find_commit(&self.local, id)?;
+        let commit = commit.decode()?;
         let (subject, _) = split_message(commit.message);
         let author = signature(commit.author(), commit.encoding);
         let committer = signature(commit.committer(), commit.encoding);
         Ok(CommitSummary {
-            id: info.id.into(),
+            id,
             // Those of the walk, because a shallow clone lacks the ones the commit names.
             parents: info
                 .parent_ids
@@ -174,20 +193,11 @@ impl Walker<'_> {
                 .map(CommitId::from)
                 .collect(),
             subject: decode(subject.as_bstr(), commit.encoding).into(),
-            author: self.intern(author.identity),
+            author: self.identities.intern(author.identity),
             authored: author.timestamp,
-            committer: self.intern(committer.identity),
+            committer: self.identities.intern(committer.identity),
             committed: committer.timestamp,
         })
-    }
-
-    fn intern(&mut self, identity: Identity) -> Arc<Identity> {
-        if let Some(known) = self.identities.get(&identity) {
-            return Arc::clone(known);
-        }
-        let identity = Arc::new(identity);
-        self.identities.insert(Arc::clone(&identity));
-        identity
     }
 }
 

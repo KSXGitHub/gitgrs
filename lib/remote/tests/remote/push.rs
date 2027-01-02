@@ -129,6 +129,22 @@ fn only_what_the_remote_lacks_is_sent() {
 }
 
 #[test]
+fn commits_with_odd_signatures_are_pushed_as_they_are() {
+    let pair = Pair::published();
+    pair.remote.git(["config", "fsck.badEmail", "ignore"]);
+    let odd = "A B <a@b 1700000000 +0700";
+    for message in ["two", "three"] {
+        for _ in 0..2 {
+            pair.local.commit(message);
+            pair.local.sign(odd, odd);
+        }
+        let report = pair.push(&[spec(MAIN, MAIN)]);
+        assert_eq!(statuses(&report), [PushStatus::Updated]);
+        assert_eq!(pair.remote_tip("main"), pair.local_tip("main"));
+    }
+}
+
+#[test]
 fn what_is_there_already_is_up_to_date() {
     let pair = Pair::published();
     pair.local

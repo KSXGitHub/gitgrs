@@ -1,4 +1,4 @@
-use crate::{CommitId, GitResult, Repository};
+use crate::{CommitId, GitResult, Repository, merge_bases};
 use bstr::{BString, ByteSlice};
 
 /// The commits between two revisions.
@@ -40,11 +40,9 @@ impl Repository {
                 hidden: vec![left],
             });
         };
-        let local = self.local();
-        let bases = local.merge_bases_many(left.object_id(), &[right.object_id()])?;
+        let bases = merge_bases(&self.local(), left, right)?;
         let mut hidden = Vec::new();
         for base in bases {
-            let base = CommitId::from(base.detach());
             if with_merge_bases {
                 hidden.extend(self.commit(base)?.parents);
             } else {
