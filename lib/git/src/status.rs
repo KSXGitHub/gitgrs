@@ -12,7 +12,7 @@ use gix::{
     },
 };
 use scan::scan;
-use std::collections::HashSet;
+use std::{collections::HashSet, path::Path};
 
 mod scan;
 
@@ -79,14 +79,21 @@ impl Repository {
 }
 
 impl Status {
-    fn add(&mut self, item: WorkDirItem) {
+    fn add(&mut self, item: WorkDirItem, root: &Path) {
         match item {
             WorkDirItem::Modification {
                 entry,
                 rela_path,
                 status,
                 ..
-            } => self.add_tracked(rela_path.into(), entry.mode, entry.id, status),
+            } => match status {
+                EntryStatus::IntentToAdd => {
+                    let path = RepoPath::from(rela_path);
+                    let kind = announced_kind(&root.join(path.as_path()));
+                    self.add_untracked(path, Some(kind));
+                }
+                status => self.add_tracked(rela_path.into(), entry.mode, entry.id, status),
+            },
             WorkDirItem::DirectoryContents { entry, .. } => {
                 self.add_untracked(entry.rela_path.into(), entry.disk_kind);
             }
@@ -125,8 +132,7 @@ impl Status {
             EntryStatus::Conflict { entries, .. } => {
                 return self.conflicts.push(read_conflict(path, *entries));
             }
-            EntryStatus::NeedsUpdate(_) => return,
-            EntryStatus::IntentToAdd => return self.add_untracked(path, Some(Kind::File)),
+            EntryStatus::NeedsUpdate(_) | EntryStatus::IntentToAdd => return,
             EntryStatus::Change(change) => change,
         };
         let Some(old) = tracked(path, mode, id) else {
@@ -177,6 +183,15 @@ impl Status {
         self.unstaged
             .retain(|change| change.path().is_some_and(is_shown));
         self.dirty_submodules.retain(is_shown);
+    }
+}
+
+/// What was announced with `git add --intent-to-add`. The index calls it a regular file,
+/// whatever it is.
+fn announced_kind(path: &Path) -> Kind {
+    match path.symlink_metadata() {
+        Ok(metadata) if metadata.is_symlink() => Kind::Symlink,
+        _ => Kind::File,
     }
 }
 

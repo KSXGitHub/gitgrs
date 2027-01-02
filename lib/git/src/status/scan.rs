@@ -96,7 +96,10 @@ fn compare_work_dir(
         pattern.extend_from_slice(directory.as_bstr());
         pattern
     });
-    let mut visitor = Visitor::default();
+    let mut visitor = Visitor {
+        status: Status::default(),
+        root: local.workdir().ok_or(GitError::Bare)?,
+    };
     local.index_worktree_status(
         index,
         patterns,
@@ -107,7 +110,7 @@ fn compare_work_dir(
         cancel.flag(),
         options,
     )?;
-    Ok(visitor.0)
+    Ok(visitor.status)
 }
 
 /// The directories above tracked files that the user may not enter. Nothing if the working
@@ -152,10 +155,12 @@ fn is_denied(error: &gix::Error) -> bool {
     cause.is_some_and(|cause| cause.kind() == io::ErrorKind::PermissionDenied)
 }
 
-#[derive(Default)]
-struct Visitor(Status);
+struct Visitor<'root> {
+    status: Status,
+    root: &'root Path,
+}
 
-impl<'index> VisitEntry<'index> for Visitor {
+impl<'index> VisitEntry<'index> for Visitor<'_> {
     type ContentChange = ();
     type SubmoduleStatus = gix::submodule::Status;
 
@@ -163,7 +168,7 @@ impl<'index> VisitEntry<'index> for Visitor {
         &mut self,
         entry: with_renames::Entry<'index, Self::ContentChange, Self::SubmoduleStatus>,
     ) {
-        self.0.add(entry.into());
+        self.status.add(entry.into(), self.root);
     }
 }
 

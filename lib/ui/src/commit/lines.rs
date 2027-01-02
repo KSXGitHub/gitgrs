@@ -98,7 +98,7 @@ fn mode_of_untracked(repository: &Repository, file: &FileVersion) -> ChangeResul
         return Ok(file.mode);
     }
     let path = repository.work_dir()?.join(file.path.as_path());
-    let metadata = fs::metadata(&path).map_err(|source| GitError::File { path, source })?;
+    let metadata = fs::symlink_metadata(&path).map_err(|source| GitError::File { path, source })?;
     let is_executable = metadata.permissions().mode() & 0o100 != 0;
     Ok(if is_executable {
         FileMode::Executable

@@ -6,6 +6,7 @@ use std::{fs, path::Path};
 
 mod deletion;
 mod lines;
+mod links;
 
 const TEXT: &str = "one\ntwo\nthree\nfour\nfive\n";
 

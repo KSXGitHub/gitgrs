@@ -235,3 +235,14 @@ fn a_cancelled_scan_says_so() {
         Err(GitError::Cancelled)
     ));
 }
+
+/// Its content is the path that it points at, and not what is there.
+#[test]
+fn a_link_that_is_to_be_added_is_a_link() {
+    let fixture = Fixture::new();
+    symlink("secret", fixture.join("link")).expect("make a link");
+    fixture.git(["add", "--intent-to-add", "link"]);
+    let status = status(&fixture);
+    let link = status.untracked[0].new.as_ref().expect("the link");
+    assert_eq!(link.mode, FileMode::Symlink);
+}
