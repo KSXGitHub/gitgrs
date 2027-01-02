@@ -8,6 +8,7 @@ mod ime;
 mod keyboard;
 mod picture;
 mod pointer;
+mod portal;
 mod scale;
 mod toplevel;
 mod touch;
