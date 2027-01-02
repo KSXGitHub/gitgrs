@@ -1,13 +1,8 @@
 //! The devices of a user.
 
 use super::{
-    State,
-    keyboard::Keyboard,
-    outputs::GlobalName,
-    pointer::{Cursor, Pointer},
-    serial::Serial,
-    text_input::TextInput,
-    touch::Touch,
+    State, keyboard::Keyboard, outputs::GlobalName, pointer::Pointer, serial::Serial,
+    text_input::TextInput, touch::Touch,
 };
 use crate::window_system::{InputEvent, WindowEvent};
 use egui::PointerButton;
@@ -160,7 +155,7 @@ impl Dispatch<WlSeat, ()> for State {
         match capabilities.contains(Capability::Pointer) {
             true if state.seat.pointer.is_none() => {
                 let pointer = seat.get_pointer(queue, ());
-                let cursor = Cursor::new(state.globals.cursors.as_ref(), &pointer, queue);
+                let cursor = state.new_cursor(&pointer);
                 state.seat.pointer = Some(Pointer::new(pointer, cursor));
             }
             true => {}

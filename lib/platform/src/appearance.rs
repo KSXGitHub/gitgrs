@@ -26,6 +26,9 @@ pub(crate) struct PortalSettings {
     pub(crate) enable_animations: Option<bool>,
     pub(crate) font_name: Option<String>,
     pub(crate) monospace_font_name: Option<String>,
+    pub(crate) cursor_theme: Option<String>,
+    /// The height of the pointer in logical pixels.
+    pub(crate) cursor_size: Option<u32>,
 }
 
 /// What the desktop says in another way than through the portal, which beats it.

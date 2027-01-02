@@ -134,7 +134,7 @@ impl TestSurface {
 }
 
 impl State {
-    fn surface_of(&mut self, surface: &WlSurface) -> &mut TestSurface {
+    pub(crate) fn surface_of(&mut self, surface: &WlSurface) -> &mut TestSurface {
         let mut surfaces = self.surfaces.iter_mut();
         surfaces.find(|known| known.surface == *surface).unwrap()
     }

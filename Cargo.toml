@@ -123,6 +123,7 @@ x11rb = { version = "0.14.0", default-features = false, features = [
   "xinput",
   "xkb",
 ] }
+xcursor = "0.3.12"
 xim = { version = "0.6.0", default-features = false, features = ["x11rb-client"] }
 zeroize = "1.9.2"
 

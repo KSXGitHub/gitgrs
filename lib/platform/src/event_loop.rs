@@ -210,6 +210,7 @@ impl<'window> EventLoop<'window> {
             self.painter.context.set_font_providers(vec![fonts]);
         }
         if let Some(settings) = news.portal_settings {
+            self.system.follow_desktop(&settings);
             self.painter.portal = settings;
             self.desktop_changed()?;
         }

@@ -1,35 +1,37 @@
-use crate::wayland::{State, serial::Serial};
+use crate::{
+    pointer_theme::PointerTheme,
+    wayland::{State, scale::SurfaceScale, serial::Serial},
+};
 use egui::CursorIcon;
-use wayland_client::{QueueHandle, delegate_noop, protocol::wl_pointer::WlPointer};
+use themed::ThemedCursor;
+use wayland_client::{delegate_noop, protocol::wl_pointer::WlPointer};
 use wayland_protocols::wp::cursor_shape::v1::client::{
     wp_cursor_shape_device_v1::{Shape, WpCursorShapeDeviceV1},
     wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
 };
 
+mod themed;
+
 /// The shape of the pointer over the window.
 pub(crate) struct Cursor {
-    /// `None` where the compositor does not draw the shapes itself.
-    device: Option<WpCursorShapeDeviceV1>,
+    artist: Artist,
     icon: CursorIcon,
     /// The event with which the pointer came into the window. `None` while it is outside.
     entered: Option<Serial>,
 }
 
-impl Cursor {
-    pub(in crate::wayland) fn new(
-        manager: Option<&WpCursorShapeManagerV1>,
-        pointer: &WlPointer,
-        queue: &QueueHandle<State>,
-    ) -> Self {
-        Self {
-            device: manager.map(|manager| manager.get_pointer(pointer, queue, ())),
-            icon: CursorIcon::Default,
-            entered: None,
-        }
-    }
+/// Who draws the shapes.
+enum Artist {
+    Compositor(WpCursorShapeDeviceV1),
+    Window(ThemedCursor),
+}
 
-    pub(super) fn release(&self) {
-        self.device.iter().for_each(WpCursorShapeDeviceV1::destroy);
+impl Cursor {
+    pub(super) fn release(&mut self) {
+        match &mut self.artist {
+            Artist::Compositor(device) => device.destroy(),
+            Artist::Window(themed) => themed.destroy(),
+        }
     }
 
     /// The pointer has no shape until the window gives it one.
@@ -49,14 +51,44 @@ impl Cursor {
         }
     }
 
-    fn draw(&self, pointer: &WlPointer) {
+    pub(super) fn set_theme(&mut self, theme: PointerTheme, pointer: &WlPointer) {
+        if let Artist::Window(themed) = &mut self.artist
+            && themed.set_theme(theme)
+        {
+            self.draw(pointer);
+        }
+    }
+
+    pub(super) fn set_scale(&mut self, scale: SurfaceScale, pointer: &WlPointer) {
+        if let Artist::Window(themed) = &mut self.artist
+            && themed.set_scale(scale)
+        {
+            self.draw(pointer);
+        }
+    }
+
+    fn draw(&mut self, pointer: &WlPointer) {
         let Some(Serial(serial)) = self.entered else {
             return;
         };
-        match (shape(self.icon), &self.device) {
+        match (shape(self.icon), &mut self.artist) {
             (None, _) => pointer.set_cursor(serial, None, 0, 0),
-            (Some(shape), Some(device)) => device.set_shape(serial, shape),
-            (Some(_), None) => {}
+            (Some(shape), Artist::Compositor(device)) => device.set_shape(serial, shape),
+            (Some(_), Artist::Window(themed)) => themed.draw(self.icon, serial, pointer),
+        }
+    }
+}
+
+impl State {
+    pub(in crate::wayland) fn new_cursor(&self, pointer: &WlPointer) -> Cursor {
+        let artist = match &self.globals.cursors {
+            Some(manager) => Artist::Compositor(manager.get_pointer(pointer, &self.queue, ())),
+            None => Artist::Window(ThemedCursor::new(self)),
+        };
+        Cursor {
+            artist,
+            icon: CursorIcon::Default,
+            entered: None,
         }
     }
 }

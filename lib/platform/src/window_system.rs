@@ -114,6 +114,9 @@ pub(crate) trait WindowSystem {
     /// How the desktop wants windows to look, in its portal and elsewhere.
     fn appearance(&self, portal: &PortalSettings) -> Appearance;
 
+    /// Take what the desktop is set to that is not for the app.
+    fn follow_desktop(&mut self, _: &PortalSettings) {}
+
     /// The window as the desktop portal names it.
     /// <https://flatpak.github.io/xdg-desktop-portal/docs/window-identifiers.html>
     fn portal_name(&self) -> String;

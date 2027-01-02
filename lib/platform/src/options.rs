@@ -1,4 +1,4 @@
-use crate::scale::Scale;
+use crate::{pointer_theme::PointerTheme, scale::Scale};
 use egui::{ColorImage, Vec2, vec2};
 use std::{
     env,
@@ -98,6 +98,7 @@ pub struct Environment {
     /// `XDG_ACTIVATION_TOKEN`: lets the window come to the front, from the program that
     /// started this one.
     pub activation_token: Option<String>,
+    pub pointer_theme: PointerTheme,
     /// Use Wayland where the desktop offers X11 as well.
     pub prefers_wayland: bool,
 }
@@ -121,6 +122,7 @@ impl Environment {
             session_bus: variable("DBUS_SESSION_BUS_ADDRESS")
                 .or_else(|| Some(format!("unix:path={}/bus", runtime_directory?))),
             activation_token: variable("XDG_ACTIVATION_TOKEN"),
+            pointer_theme: PointerTheme::new(&variable),
             prefers_wayland: false,
         }
     }

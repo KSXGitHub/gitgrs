@@ -11,6 +11,7 @@ use wayland_server::{
         wl_keyboard::{self, KeyState, KeymapFormat, WlKeyboard},
         wl_pointer::{self, ButtonState, WlPointer},
         wl_seat::{Capability, WlSeat},
+        wl_surface::WlSurface,
         wl_touch::{self, WlTouch},
     },
 };
@@ -53,6 +54,8 @@ pub(crate) struct Devices {
     pub(crate) touch: Option<WlTouch>,
     /// What the window wants the pointer to look like, with the serial that it named.
     pub(crate) cursor: Option<(u32, Option<Shape>)>,
+    /// The pointer that the window draws itself, and the pixel of it that points.
+    pub(crate) drawn_cursor: Option<(u32, WlSurface, [i32; 2])>,
     pub(crate) keymap: Vec<u8>,
     /// The repetitions in a second, and the delay before in milliseconds.
     pub(crate) rhythm: (i32, i32),
@@ -67,6 +70,7 @@ impl Default for Devices {
             keyboard: None,
             touch: None,
             cursor: None,
+            drawn_cursor: None,
             keymap: KEYMAP.into(),
             rhythm: (0, 0),
             has_any: true,
@@ -216,11 +220,16 @@ impl Dispatch<WlPointer, ()> for State {
     ) {
         if let wl_pointer::Request::SetCursor {
             serial,
-            surface: None,
-            ..
+            surface,
+            hotspot_x,
+            hotspot_y,
         } = request
         {
-            state.devices.cursor = Some((serial, None));
+            if surface.is_none() {
+                state.devices.cursor = Some((serial, None));
+            }
+            state.devices.drawn_cursor =
+                surface.map(|surface| (serial, surface, [hotspot_x, hotspot_y]));
         }
     }
 }

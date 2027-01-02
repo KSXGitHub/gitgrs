@@ -30,6 +30,7 @@ pub(super) struct Globals {
     pub(super) scaling: Option<Scaling>,
     pub(super) decorations: Option<ZxdgDecorationManagerV1>,
     pub(super) cursors: Option<WpCursorShapeManagerV1>,
+    pub(super) viewports: Option<WpViewporter>,
     pub(super) clipboards: Managers,
     pub(super) text_inputs: Option<ZwpTextInputManagerV3>,
     pub(super) desktop: Desktop,
@@ -54,8 +55,8 @@ impl Globals {
         queue: &QueueHandle<State>,
     ) -> Result<Self, PlatformError> {
         let fractions = optional(list, queue);
-        let viewports = optional(list, queue);
-        let scaling = fractions.zip(viewports);
+        let viewports: Option<WpViewporter> = optional(list, queue);
+        let scaling = fractions.zip(viewports.clone());
         Ok(Self {
             // `damage_buffer` came with version 4.
             compositor: required(list, queue, 4, 6)?,
@@ -67,6 +68,7 @@ impl Globals {
             }),
             decorations: optional(list, queue),
             cursors: optional(list, queue),
+            viewports,
             clipboards: Managers {
                 clipboard: list.bind(queue, 1..=3, ()).ok(),
                 primary: optional(list, queue),

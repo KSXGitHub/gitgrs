@@ -65,16 +65,19 @@ impl SurfaceScale {
         self.0 as f32 / ONE as f32
     }
 
-    /// The pixels that the compositor expects for a size. It rounds a half up.
+    /// The pixels that the compositor expects for a size.
     pub(super) fn pixel_size(self, size: LogicalSize) -> PixelSize {
         let side = |length: u16| {
-            let parts = u32::from(length).saturating_mul(self.0);
-            let pixels = parts.saturating_add(ONE / 2) / ONE;
-            u16::try_from(pixels)
+            u16::try_from(self.pixels(length.into()))
                 .unwrap_or(u16::MAX)
                 .clamp(1, LONGEST_SIDE)
         };
         PixelSize::new(side(size.width), side(size.height))
+    }
+
+    /// The pixels that a length takes. The compositor rounds a half up as well.
+    pub(super) fn pixels(self, length: u32) -> u32 {
+        length.saturating_mul(self.0).saturating_add(ONE / 2) / ONE
     }
 
     pub(super) fn pixel_position(self, left: f64, top: f64) -> PixelPosition {

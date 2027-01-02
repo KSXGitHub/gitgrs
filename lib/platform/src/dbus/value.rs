@@ -12,6 +12,7 @@ pub(crate) enum Value {
     Byte(u8),
     Boolean(bool),
     U32(u32),
+    I32(i32),
     /// A string, an object path or a signature.
     Text(String),
     Array(Vec<Value>),
@@ -102,6 +103,7 @@ impl<'bytes> Reader<'bytes> {
             b'y' => Value::Byte(self.byte()?),
             b'b' => Value::Boolean(self.u32()? != 0),
             b'u' => Value::U32(self.u32()?),
+            b'i' => Value::I32(self.u32()?.cast_signed()),
             b's' | b'o' => {
                 let length = self.length()?;
                 Value::Text(self.text(length)?)

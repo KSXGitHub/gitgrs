@@ -6,6 +6,7 @@ use crate::{
     error::PlatformError,
     handle::WindowHandle,
     options::WindowOptions,
+    pointer_theme::PointerTheme,
     scale::Scale,
     window::ResizeEdge,
     window_system::{
@@ -44,6 +45,7 @@ mod globals;
 mod icon;
 mod keyboard;
 mod link;
+mod memory;
 mod outputs;
 mod pace;
 mod pointer;
@@ -57,6 +59,8 @@ mod touch;
 pub(crate) struct WaylandWindow {
     link: Link,
     state: State,
+    /// What the environment says about the pointer, which beats the desktop.
+    pointer_theme: PointerTheme,
 }
 
 /// What the events of the compositor change.
@@ -84,6 +88,7 @@ struct Status {
     portal_name: String,
     /// What lets the window come to the front once it has a picture.
     activation_token: Option<String>,
+    pointer_theme: PointerTheme,
 }
 
 impl WaylandWindow {
@@ -112,6 +117,7 @@ impl WaylandWindow {
                 is_focused: false,
                 portal_name: String::new(),
                 activation_token: options.environment.activation_token.clone(),
+                pointer_theme: options.environment.pointer_theme.clone(),
             },
             events: VecDeque::new(),
         };
@@ -119,7 +125,11 @@ impl WaylandWindow {
         state.export();
         // Most compositors name the size right away, and the first picture has it then.
         link.round_trip(&mut state, options.patience.compositor)?;
-        Ok(Self { link, state })
+        Ok(Self {
+            link,
+            state,
+            pointer_theme: options.environment.pointer_theme.clone(),
+        })
     }
 }
 
@@ -242,6 +252,14 @@ impl WindowSystem for WaylandWindow {
     /// A desktop with Wayland says everything through its portal.
     fn appearance(&self, portal: &PortalSettings) -> Appearance {
         Appearance::new(portal, OtherSettings::default())
+    }
+
+    fn follow_desktop(&mut self, portal: &PortalSettings) {
+        let theme = self.pointer_theme.or_desktop(portal);
+        if let Some(pointer) = &mut self.state.seat.pointer {
+            pointer.set_theme(theme.clone());
+        }
+        self.state.status.pointer_theme = theme;
     }
 
     fn portal_name(&self) -> String {

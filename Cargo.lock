@@ -1794,6 +1794,7 @@ dependencies = [
  "wayland-protocols",
  "wayland-server",
  "x11rb",
+ "xcursor",
  "xim",
 ]
 

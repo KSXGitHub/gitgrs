@@ -1,5 +1,5 @@
 use super::{Environment, input_method};
-use crate::scale::Scale;
+use crate::{pointer_theme::PointerTheme, scale::Scale};
 use pretty_assertions::assert_eq;
 use std::path::PathBuf;
 
@@ -20,6 +20,8 @@ fn every_variable_is_read() {
         ("DBUS_SESSION_BUS_ADDRESS", "unix:abstract=bus"),
         ("XDG_RUNTIME_DIR", "/run/user/1000"),
         ("XDG_ACTIVATION_TOKEN", "token"),
+        ("XCURSOR_THEME", "Breeze"),
+        ("XCURSOR_SIZE", "32"),
     ]);
     let expected = Environment {
         display: Some(":1".to_owned()),
@@ -28,6 +30,10 @@ fn every_variable_is_read() {
         scale: Scale::new(1.25),
         session_bus: Some("unix:abstract=bus".to_owned()),
         activation_token: Some("token".to_owned()),
+        pointer_theme: PointerTheme {
+            name: Some("Breeze".to_owned()),
+            size: Some(32),
+        },
         prefers_wayland: false,
     };
     assert_eq!(environment, expected);

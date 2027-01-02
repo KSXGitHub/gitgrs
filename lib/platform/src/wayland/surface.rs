@@ -340,6 +340,9 @@ impl State {
     /// Take another scale of the window, and have everything drawn again.
     pub(super) fn rescale(&mut self, scale: SurfaceScale) {
         if self.surface.set_scale(scale) {
+            if let Some(pointer) = &mut self.seat.pointer {
+                pointer.set_scale(scale);
+            }
             self.events.push_back(WindowEvent::DesktopChanged);
             self.events.push_back(WindowEvent::StateChanged);
         }

@@ -1,16 +1,13 @@
 //! The icon of a window, for a desktop that finds no launcher with the name of the window.
 
-use super::{State, globals::Globals};
-use egui::ColorImage;
-use rustix::fs::{MemfdFlags, memfd_create};
-use std::{fs::File, io::Write, os::fd::AsFd};
-use wayland_client::{
-    Connection, Dispatch, QueueHandle, delegate_noop,
-    protocol::{
-        wl_buffer::{self, WlBuffer},
-        wl_shm::Format,
-    },
+use super::{
+    State,
+    globals::Globals,
+    memory::{FixedPicture, share},
 };
+use egui::ColorImage;
+use std::os::fd::AsFd;
+use wayland_client::{QueueHandle, delegate_noop, protocol::wl_shm::Format};
 use wayland_protocols::xdg::{
     shell::client::xdg_toplevel::XdgToplevel,
     toplevel_icon::v1::client::{
@@ -24,9 +21,6 @@ mod tests;
 
 /// The widest picture that is offered as an icon.
 const WIDEST: usize = 256;
-
-/// Marks the picture of an icon, which never changes.
-struct IconPicture;
 
 /// Where a picture is in the memory with all of them.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -59,18 +53,12 @@ pub(super) fn show(
     for Place { offset, side } in places {
         let stride = side.saturating_mul(4);
         let format = Format::Argb8888;
-        let picture = pool.create_buffer(offset, side, side, stride, format, queue, IconPicture);
+        let picture = pool.create_buffer(offset, side, side, stride, format, queue, FixedPicture);
         icon.add_buffer(&picture, 1);
     }
     manager.set_icon(toplevel, Some(&icon));
     icon.destroy();
     pool.destroy();
-}
-
-fn share(bytes: &[u8]) -> Option<(File, i32)> {
-    let mut memory = File::from(memfd_create("gitgrs-icon", MemfdFlags::CLOEXEC).ok()?);
-    memory.write_all(bytes).ok()?;
-    Some((memory, i32::try_from(bytes.len()).ok()?))
 }
 
 /// Put the square pictures one after the other, as the protocol has their pixels: blue
@@ -93,18 +81,6 @@ fn lay_out(pictures: &[ColorImage]) -> (Vec<u8>, Vec<Place>) {
         }));
     }
     (bytes, places)
-}
-
-impl Dispatch<WlBuffer, IconPicture> for State {
-    fn event(
-        _: &mut Self,
-        _: &WlBuffer,
-        _: wl_buffer::Event,
-        _: &IconPicture,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
 }
 
 delegate_noop!(State: ignore XdgToplevelIconManagerV1);

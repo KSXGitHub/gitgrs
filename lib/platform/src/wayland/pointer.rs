@@ -1,7 +1,6 @@
-pub(super) use cursor::Cursor;
-
-use super::{State, serial::Serial};
-use crate::window_system::InputEvent;
+use super::{State, scale::SurfaceScale, serial::Serial};
+use crate::{pointer_theme::PointerTheme, window_system::InputEvent};
+use cursor::Cursor;
 use egui::{CursorIcon, PointerButton};
 use scroll::Scroll;
 use wayland_client::{
@@ -30,7 +29,7 @@ impl Pointer {
         }
     }
 
-    pub(super) fn release(&self) {
+    pub(super) fn release(&mut self) {
         self.cursor.release();
         if self.pointer.version() >= 3 {
             self.pointer.release();
@@ -39,6 +38,14 @@ impl Pointer {
 
     pub(super) fn show_cursor(&mut self, icon: CursorIcon) {
         self.cursor.show(icon, &self.pointer);
+    }
+
+    pub(super) fn set_theme(&mut self, theme: PointerTheme) {
+        self.cursor.set_theme(theme, &self.pointer);
+    }
+
+    pub(super) fn set_scale(&mut self, scale: SurfaceScale) {
+        self.cursor.set_scale(scale, &self.pointer);
     }
 
     /// The compositor took a drag over, and will not say when the button goes up.
