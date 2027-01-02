@@ -150,15 +150,17 @@ fn a_repository_differs_by_its_refs_and_by_its_settings() {
 }
 
 #[test]
-fn the_main_remote_is_origin_unless_the_configuration_names_one() {
+fn the_main_remote_is_the_one_that_the_configuration_names() {
     let fixture = with_commit();
     let remote = || {
         let remote = open(&fixture).settings.main_remote;
         remote.map(|remote| remote.as_bstr().to_string())
     };
-    assert_eq!(remote().as_deref(), Some("origin"));
+    assert_eq!(remote(), None);
     fixture.git(["config", "gitg.main-remote", "upstream"]);
     assert_eq!(remote().as_deref(), Some("upstream"));
+    fixture.git(["config", "gitg.main-remote", ""]);
+    assert_eq!(remote(), None);
 }
 
 #[test]

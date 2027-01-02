@@ -191,15 +191,25 @@ fn a_remote_is_removed_once_the_user_agrees() {
     assert!(!remote.git(["branch", "--list", "main"]).is_empty());
 }
 
-/// Unless the configuration names one, `origin` is the main one.
+#[test]
+fn the_menu_of_a_remote_says_what_the_main_one_is_for() {
+    let (_fixture, _remote, mut stage) = with_branches();
+    stage.secondary_click("origin");
+    stage.wait_for("Main remote");
+    stage.hover("Main remote");
+    stage.wait_for("Picked for a push, unless the branch has an upstream");
+    stage.settled_picture("main-remote");
+}
+
 #[test]
 fn a_remote_becomes_the_main_one_and_ceases_to_be() {
     let (fixture, _remote, mut stage) = with_branches();
     fixture.git(["remote", "add", "mirror", "/nowhere"]);
     stage.key(Modifiers::NONE, Key::F5);
     stage.wait_for("mirror");
-    for expected in ["mirror", ""] {
-        choose(&mut stage, "mirror", "Main remote");
+    // No name is special, so that the user can choose `origin` as well.
+    for (remote, expected) in [("mirror", "mirror"), ("mirror", ""), ("origin", "origin")] {
+        choose(&mut stage, remote, "Main remote");
         let main = || ask_git(&fixture, &["config", "gitg.main-remote"]);
         stage.wait_until("the change", |_| main().unwrap_or_default() == expected);
         stage.finish_jobs();

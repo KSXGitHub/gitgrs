@@ -234,15 +234,23 @@ impl Menu<'_> {
     }
 
     /// An item that is either on or off.
-    fn check(&mut self, ui: &mut Ui, label: &str, is_on: bool, action: impl FnOnce() -> Action) {
+    fn check(
+        &mut self,
+        ui: &mut Ui,
+        label: &str,
+        is_on: bool,
+        action: impl FnOnce() -> Action,
+    ) -> Response {
         let mut is_ticked = is_on;
         let show = |ui: &mut Ui| {
             outline_boxes(ui);
             ui.checkbox(&mut is_ticked, label)
         };
-        if ui.scope(show).inner.clicked() {
+        let item = ui.scope(show).inner;
+        if item.clicked() {
             *self.chosen = Some(action());
         }
+        item
     }
 
     fn reference(&mut self, ui: &mut Ui, reference: &Ref) {
@@ -422,9 +430,10 @@ impl Menu<'_> {
         });
         ui.separator();
         let is_main = self.opened.settings.main_remote.as_ref() == Some(remote);
-        self.check(ui, "Main remote", is_main, || {
+        let item = self.check(ui, "Main remote", is_main, || {
             Action::SetMainRemote((!is_main).then(|| remote.clone()))
         });
+        item.on_hover_text("Picked for a push, unless the branch has an upstream");
     }
 
     fn stash(&mut self, ui: &mut Ui, stash: &Stash) {

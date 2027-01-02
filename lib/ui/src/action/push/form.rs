@@ -42,8 +42,8 @@ pub(super) struct PushForm {
 /// Guess where the user wants to push to.
 ///
 /// A branch goes where it came from, and any other ref to the only remote, under the name that it
-/// has here. Of several remotes the user chooses one, because a wrong guess could publish the ref
-/// in the wrong place.
+/// has here. Of several remotes it is the one that the user has made the main one. Without that, the
+/// user chooses, because a wrong guess could publish the ref in the wrong place.
 fn suggest(opened: &Opened, source: &PushSource) -> Target {
     let name = match source {
         PushSource::Ref(name) => Some(name),
@@ -64,12 +64,13 @@ fn suggest(opened: &Opened, source: &PushSource) -> Target {
     };
     // `short` leaves the name of a ref of another kind whole.
     let same_name = name.map(RefName::short);
+    let main = opened.settings.main_remote.as_ref();
     let remote = match opened.snapshot.remotes.as_slice() {
-        [only] => Some(only.clone()),
-        _ => None,
+        [only] => Some(only),
+        several => several.iter().find(|remote| Some(*remote) == main),
     };
     Target {
-        remote,
+        remote: remote.cloned(),
         kind,
         name: same_name.unwrap_or_default().into(),
     }

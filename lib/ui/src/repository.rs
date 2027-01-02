@@ -25,6 +25,7 @@ pub(crate) struct Opened {
 /// What the configuration of the repository tells this program.
 #[derive(Debug, Default, PartialEq)]
 pub(crate) struct RepositorySettings {
+    /// The one that the user has made the main one.
     pub(crate) main_remote: Option<RemoteName>,
     /// The refs whose history stays in the first lanes.
     pub(crate) mainline: Vec<RefName>,
@@ -166,7 +167,7 @@ impl RepositorySettings {
 
     fn read(repository: &Repository) -> Self {
         let value = |key: &str| repository.config_value(key);
-        let main_remote = value("gitg.main-remote").unwrap_or_else(|| BString::from("origin"));
+        let main_remote = value("gitg.main-remote");
         let default_branch = || {
             let name = value("init.defaultBranch")?;
             Some(BString::from(format!("refs/heads/{name}")))
@@ -176,7 +177,7 @@ impl RepositorySettings {
             .unwrap_or_default();
         let names = mainline.split_str(",").map(ByteSlice::trim);
         Self {
-            main_remote: RemoteName::new(main_remote).ok(),
+            main_remote: main_remote.map(RemoteName::new).and_then(Result::ok),
             links: MessageLinks::read(repository),
             actions: CustomActions::read(repository),
             filter: KeptFilter::read(repository),

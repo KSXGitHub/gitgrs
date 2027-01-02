@@ -343,6 +343,43 @@ fn one_of_several_remotes_is_chosen_by_the_user() {
 }
 
 #[test]
+fn the_main_remote_is_chosen_from_the_start_among_several() {
+    let (fixture, remote) = with_remote();
+    fixture.git(["remote", "add", "another", "/nowhere"]);
+    fixture.git(["config", "gitg.main-remote", "origin"]);
+    let mut stage = opened(&fixture);
+    pushing(&mut stage, "feature");
+    stage.key(Modifiers::NONE, Key::Enter);
+    stage.wait_for("Pushed to");
+    assert!(ask_git(&remote, &["rev-parse", "--verify", "feature"]).is_some());
+    assert_eq!(upstream_of(&fixture), origin_feature());
+}
+
+#[test]
+fn an_upstream_goes_before_the_main_remote() {
+    let (fixture, remote) = with_origin();
+    fixture.git(["remote", "add", "another", "/nowhere"]);
+    fixture.git(["config", "gitg.main-remote", "another"]);
+    fixture.git(["config", "branch.feature.remote", "origin"]);
+    fixture.git(["config", "branch.feature.merge", "refs/heads/shared"]);
+    let mut stage = opened(&fixture);
+    pushing(&mut stage, "feature");
+    stage.key(Modifiers::NONE, Key::Enter);
+    stage.wait_for("Pushed to");
+    assert!(ask_git(&remote, &["rev-parse", "--verify", "shared"]).is_some());
+}
+
+#[test]
+fn a_main_remote_that_is_gone_is_not_chosen() {
+    let (fixture, _remote) = with_remote();
+    fixture.git(["remote", "add", "another", "/nowhere"]);
+    fixture.git(["config", "gitg.main-remote", "gone"]);
+    let mut stage = opened(&fixture);
+    pushing(&mut stage, "feature");
+    assert!(stage.shows("Choose a remote"));
+}
+
+#[test]
 fn what_a_server_says_about_a_push_that_it_takes_can_be_read() {
     let (fixture, remote) = with_remote();
     remote.hook("post-receive", "echo 'deployed to staging'");
