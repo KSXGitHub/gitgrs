@@ -19,6 +19,9 @@ const FIRST_BATCH: usize = 128;
 const LARGEST_BATCH: usize = 4096;
 /// How long a batch may take to fill.
 const BATCH_TIME: Duration = Duration::from_millis(100);
+/// Enough for the commits that a walk reads twice. Eight times as much was no faster with
+/// git.git, with a million commits or with 50,000 branches.
+const OBJECT_CACHE_BYTES: usize = 2 << 20;
 
 /// What a list of commits says about one of them.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -85,7 +88,8 @@ impl Repository {
         cancel: &Cancel,
         mut emit: impl FnMut(WalkEvent) -> GitResult<()>,
     ) -> GitResult<()> {
-        let local = self.local();
+        let mut local = self.local();
+        local.object_cache_size(OBJECT_CACHE_BYTES);
         let mut walker = Walker {
             local: local.clone(),
             cancel,
