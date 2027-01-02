@@ -6,10 +6,10 @@ use super::{
     open, start,
 };
 use crate::probe::TestWindow;
-use egui::{Event, Key};
+use egui::{Event, Key, Modifiers};
 use pretty_assertions::assert_eq;
 use std::time::Duration;
-use wayland_server::protocol::wl_keyboard::KeyState;
+use wayland_server::protocol::{wl_keyboard::KeyState, wl_pointer::Axis, wl_seat::Capability};
 
 const RUSSIAN: u32 = 1;
 
@@ -98,6 +98,47 @@ fn a_key_stops_repeating_with_the_focus() {
     compositor.act(|state| state.focus(false));
     window.wait_for("no focus", |report| !report.state.is_focused);
     assert!(!is_repeating(&window));
+    window.close();
+}
+
+/// Turn the wheel, and look at the modifiers that count for it.
+fn modifiers_of_wheel(compositor: &Compositor, window: &TestWindow) -> Modifiers {
+    compositor.act(|state| {
+        let pointer = state.devices.pointer.as_ref().unwrap();
+        pointer.axis(0, Axis::VerticalScroll, 15.0);
+        pointer.frame();
+    });
+    let is_wheel = |event: &Event| matches!(event, Event::MouseWheel { .. });
+    match window.events_until("the wheel", is_wheel).pop() {
+        Some(Event::MouseWheel { modifiers, .. }) => modifiers,
+        event => panic!("{event:?}"),
+    }
+}
+
+/// The compositor does not say when a key goes up in another window.
+#[test]
+fn modifiers_are_held_no_longer_than_the_focus() {
+    let compositor = start();
+    let window = open(&compositor);
+    compositor.act(|state| {
+        state.point(30.0, 40.0);
+        state.hold(CONTROL, 0);
+    });
+    let control = Modifiers::CTRL | Modifiers::COMMAND;
+    assert_eq!(modifiers_of_wheel(&compositor, &window), control);
+    compositor.act(|state| state.focus(false));
+    assert_eq!(modifiers_of_wheel(&compositor, &window), Modifiers::NONE);
+    compositor.act(|state| {
+        state.focus(true);
+        state.hold(CONTROL, 0);
+    });
+    assert_eq!(modifiers_of_wheel(&compositor, &window), control);
+    // The keyboard is pulled out.
+    compositor.act(|state| {
+        let seats = state.devices.seats.iter();
+        seats.for_each(|seat| seat.capabilities(Capability::Pointer));
+    });
+    assert_eq!(modifiers_of_wheel(&compositor, &window), Modifiers::NONE);
     window.close();
 }
 

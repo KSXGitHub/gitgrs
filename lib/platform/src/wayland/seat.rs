@@ -112,7 +112,8 @@ impl State {
     }
 
     fn remove_keyboard(&mut self) {
-        if let Some(keyboard) = self.seat.keyboard.take() {
+        if let Some(mut keyboard) = self.seat.keyboard.take() {
+            self.push_input(keyboard.left());
             keyboard.release();
             self.update_focus();
         }

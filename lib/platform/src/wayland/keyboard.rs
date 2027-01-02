@@ -3,6 +3,7 @@ use crate::{
     keyboard::{KeyState, modifiers},
     window_system::InputEvent,
 };
+use egui::Modifiers;
 use kbvm::{Components, GroupIndex, Keycode, ModifierMask, lookup::LookupTable};
 use keymap::read_keymap;
 use repeat::Repeat;
@@ -69,9 +70,17 @@ impl Keyboard {
         layouts.is_some_and(|layouts| layouts.repeats(keycode))
     }
 
-    fn focus_changed(&mut self, is_focused: bool) {
-        self.is_focused = is_focused;
+    fn entered(&mut self) {
+        self.is_focused = true;
         self.repeat.stop();
+    }
+
+    /// The window has the focus no more. What happens to the keys from now on is not told.
+    pub(super) fn left(&mut self) -> InputEvent {
+        self.is_focused = false;
+        self.repeat.stop();
+        self.held = Components::default();
+        InputEvent::ModifiersChanged(Modifiers::NONE)
     }
 
     fn key_changed(&mut self, key: u32, state: wl_keyboard::KeyState) -> Option<InputEvent> {
@@ -128,8 +137,8 @@ impl Keyboard {
                 let held = [mods_depressed, mods_latched, mods_locked].map(ModifierMask);
                 return Some(self.hold(held, group));
             }
-            wl_keyboard::Event::Enter { .. } => self.focus_changed(true),
-            wl_keyboard::Event::Leave { .. } => self.focus_changed(false),
+            wl_keyboard::Event::Enter { .. } => self.entered(),
+            wl_keyboard::Event::Leave { .. } => return Some(self.left()),
             wl_keyboard::Event::RepeatInfo { rate, delay } => self.repeat.set_rhythm(rate, delay),
             _ => {}
         }
