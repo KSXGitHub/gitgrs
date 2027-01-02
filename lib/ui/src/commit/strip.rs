@@ -39,6 +39,9 @@ fn text(unfinished: Unfinished, files: &Files) -> String {
         "gitgrs cannot finish it, so go on with it in git."
     } else if files.has_conflicts() {
         "Resolve the conflicts, stage the files and commit."
+    } else if unfinished != Unfinished::Merge && !files.can_be_stashed() {
+        // Git makes no commit without a change either, unless it ends a merge.
+        "Nothing of it is left to commit, so abort it."
     } else {
         "Commit to finish it."
     };
@@ -89,3 +92,6 @@ fn ask_to_abort(unfinished: Unfinished, opened: &Opened, env: &mut Env<'_>) {
     };
     question.then("Abort", run).destructive().ask(env);
 }
+
+#[cfg(test)]
+mod tests;

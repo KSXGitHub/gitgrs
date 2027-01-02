@@ -73,3 +73,25 @@ fn only_a_finished_commit_can_be_amended() {
         assert!(can_amend(&fixture), "{abort:?}");
     }
 }
+
+#[test]
+fn an_operation_of_which_nothing_is_left_can_be_aborted() {
+    for operation in ["cherry-pick", "revert"] {
+        let fixture = Fixture::new();
+        fixture.commit_file("file", "1\n", "Begin");
+        fixture.commit_file("file", "2\n", "Change it");
+        fixture.commit_file("file", "3\n", "Change it again");
+        let output = fixture.try_git_in(fixture.path(), [operation, "HEAD~1"]);
+        assert!(!output.status.success());
+        fixture.write("file", "3\n");
+        fixture.git(["add", "file"]);
+        let repository = Repository::open(fixture.path()).expect("open the repository");
+        let basis = Basis::read(&repository, &Cancel::default()).expect("read the basis");
+        let obstacle = basis.obstacle(false).expect("nothing to commit");
+        assert!(
+            obstacle.ends_with(&format!("abort the {operation}.")),
+            "{obstacle}",
+        );
+        assert_eq!(basis.obstacle(true), None);
+    }
+}

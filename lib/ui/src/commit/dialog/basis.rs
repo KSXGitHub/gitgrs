@@ -42,6 +42,8 @@ impl Basis {
             Some("Some files still have conflicts. Resolve them and stage the files first.")
         } else if !is_empty || amends {
             None
+        } else if let Some(advice) = self.unfinished.and_then(advice_on_nothing) {
+            Some(advice)
         } else if self.can_amend() {
             Some("Nothing is staged. Amend the previous commit to change only its message.")
         } else {
@@ -55,6 +57,18 @@ impl Basis {
             Some(Unfinished::Merge | Unfinished::CherryPick),
         );
         self.head.is_some() && !is_refused
+    }
+}
+
+/// What to do about an operation that the user resolved to no change, which git does not
+/// commit either.
+fn advice_on_nothing(unfinished: Unfinished) -> Option<&'static str> {
+    match unfinished {
+        Unfinished::CherryPick => {
+            Some("Nothing is staged. Stage some changes, or abort the cherry-pick.")
+        }
+        Unfinished::Revert => Some("Nothing is staged. Stage some changes, or abort the revert."),
+        _ => None,
     }
 }
 
