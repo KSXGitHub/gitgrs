@@ -1,4 +1,4 @@
-use crate::{GitError, GitResult, TreeId, check_format};
+use crate::{GitError, GitResult, TreeId, check_format, person::clean_identities};
 use bstr::BString;
 use gix::{ThreadSafeRepository, config::Source, create, sec::Trust};
 use std::{
@@ -160,6 +160,7 @@ impl Repository {
     #[must_use]
     pub fn local(&self) -> gix::Repository {
         let mut local = self.shared.to_thread_local();
+        clean_identities(&mut local);
         local.object_cache_size_if_unset(OBJECT_CACHE_BYTES);
         local
     }

@@ -1,5 +1,5 @@
 use crate::{GitResult, Repository};
-use bstr::{BString, ByteSlice};
+use bstr::{BStr, BString, ByteSlice};
 use derive_more::{Display, Error};
 use gitgrs_host::{Clock, EnvVar, Host};
 use gix::date::Time;
@@ -143,6 +143,43 @@ impl MissingPart {
             (false, true) => Some(Self::Email),
             (true, true) => Some(Self::Both),
         }
+    }
+}
+
+/// Whether git leaves a character out at the start and at the end of a name or an address.
+fn is_marginal(character: char) -> bool {
+    character <= ' ' || r#",:;"\'"#.contains(character)
+}
+
+/// A configured name or address as git writes it to a commit. The characters `<` and `>` and
+/// the end of a line separate the parts of a signature there, so git leaves them out.
+fn cleaned(configured: &BStr) -> BString {
+    let bytes = configured.iter().copied();
+    let kept: BString = bytes.filter(|byte| !b"<>\n".contains(byte)).collect();
+    kept.trim_with(is_marginal).into()
+}
+
+/// Replace the configured names and addresses in memory by what git writes for them. The
+/// library fails to write a commit or a log with a name that holds the characters that git
+/// leaves out. What [`Repository::local`] returns has the replaced names already.
+pub fn clean_identities(local: &mut gix::Repository) {
+    let mut settings = Vec::new();
+    for (section, person) in [("author", local.author()), ("committer", local.committer())] {
+        let Some(Ok(person)) = person else { continue };
+        for (key, value) in [("name", person.name), ("email", person.email)] {
+            let cleaned = cleaned(value);
+            if cleaned != value {
+                settings.push((format!("{section}.{key}"), cleaned));
+            }
+        }
+    }
+    if settings.is_empty() {
+        return;
+    }
+    let mut config = local.config_snapshot_mut();
+    for (key, value) in settings {
+        // Without it, what needs the identity fails and says why.
+        let _ = config.set_raw_value(key.as_str(), value.as_bstr());
     }
 }
 

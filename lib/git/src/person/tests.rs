@@ -137,3 +137,57 @@ fn an_empty_identity_is_missing() {
     assert_eq!(missing, Err(expected));
     assert_eq!(expected.to_string(), "the committer has no name");
 }
+
+/// Check that the identity is the one that `git var` prints.
+fn assert_like_git(fixture: &Fixture, role: Role) {
+    let variable = match role {
+        Role::Author => "GIT_AUTHOR_IDENT",
+        Role::Committer => "GIT_COMMITTER_IDENT",
+    };
+    let expected = fixture.git(["var", variable]);
+    let repository = Repository::open(fixture.path()).expect("open the repository");
+    let signature = repository.signature(role).expect("read the configuration");
+    let identity = signature.expect("an identity").identity.to_string();
+    assert!(
+        expected.starts_with(&format!("{identity} ")),
+        "{identity}: {expected}",
+    );
+}
+
+#[test]
+fn an_identity_loses_the_characters_that_git_leaves_out() {
+    for name in [
+        "John <J> Smith",
+        ".John J., ",
+        r#""John""#,
+        "'x' y'",
+        r"a\b\",
+        " :;,. Zoë .",
+        "A\nB",
+        "(J) -",
+        "\u{1}J\tK\u{2}",
+        "J #1!",
+    ] {
+        for (key, role) in [("user", Role::Author), ("committer", Role::Committer)] {
+            let fixture = Fixture::new();
+            fixture.git(["config", &format!("{key}.name"), name]);
+            fixture.git(["config", &format!("{key}.email"), "<j>@example.com,"]);
+            assert_like_git(&fixture, role);
+            assert_like_git(&fixture, Role::Committer);
+        }
+    }
+}
+
+#[test]
+fn a_name_without_anything_else_is_missing() {
+    let fixture = Fixture::new();
+    fixture.git(["config", "user.name", "<>"]);
+    let repository = Repository::open(fixture.path()).expect("open the repository");
+    let missing = repository
+        .signature(Role::Author)
+        .expect("read the configuration");
+    assert_eq!(
+        missing.map_err(|missing| missing.part),
+        Err(MissingPart::Name)
+    );
+}

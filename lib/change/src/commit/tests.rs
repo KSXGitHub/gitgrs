@@ -195,6 +195,15 @@ fn the_author_can_be_somebody_else() {
 }
 
 #[test]
+fn a_name_with_reserved_characters_commits_as_with_git() {
+    let fixture = new_fixture();
+    fixture.git(["config", "user.name", "John <J> Smith"]);
+    stage(&fixture, "a", "1");
+    run(&fixture, &request("first")).unwrap();
+    assert_eq!(show(&fixture, "%an|%cn"), "John J Smith|John J Smith");
+}
+
+#[test]
 fn nobody_can_commit_without_a_name() {
     let fixture = new_fixture();
     stage(&fixture, "a", "1");

@@ -2,6 +2,7 @@ use super::tips;
 use crate::{
     HookCall, HookRunner, RemoteError, RemoteResult, Session,
     ancestry::{Ancestry, commit_graph},
+    config::name_committer,
     hook::{self, HookOutcome},
     keep_file::KeepFile,
     objects::{Selection, missing_objects},
@@ -58,7 +59,7 @@ impl ReceivePack {
         input: impl Read,
         output: &mut impl Write,
     ) -> RemoteResult<()> {
-        repository.committer_or_set_generic_fallback()?;
+        name_committer(&mut repository)?;
         advertise(&repository, output)?;
         let mut lines = StreamingPeekableIter::new(input, &[PacketLineRef::Flush], false);
         let Some(lines_of_request) = read_message(&mut lines)? else {

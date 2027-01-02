@@ -4,6 +4,7 @@ pub use status::{PushAttempt, PushReport, PushStatus, PushedRef, Rejection};
 
 use crate::{
     HookCall, RemoteError, RemoteResult, RemoteUrl, Session,
+    config::name_committer,
     fetch::find_remote,
     hook::{self, HookRunner},
     transport::{ChosenBy, Link, Purpose, check_allowed, connect},
@@ -51,7 +52,7 @@ pub fn push(
     session: &Session,
 ) -> RemoteResult<Vec<PushAttempt>> {
     let mut local = repository.local();
-    local.committer_or_set_generic_fallback()?;
+    name_committer(&mut local)?;
     let configured = find_remote(&local, remote)?;
     let push = Push {
         remote: &configured,

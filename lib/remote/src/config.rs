@@ -1,4 +1,5 @@
 use crate::RemoteResult;
+use gitgrs_git::clean_identities;
 use gix::{
     bstr::{BStr, BString},
     config::Source,
@@ -27,6 +28,12 @@ pub(crate) fn write<'a>(
     }
     file.commit()?;
     repository.reload()?;
+    name_committer(repository)
+}
+
+/// Make sure, in memory, that there is a committer whose name can be written to a log.
+pub(crate) fn name_committer(repository: &mut gix::Repository) -> RemoteResult<()> {
+    clean_identities(repository);
     repository.committer_or_set_generic_fallback()?;
     Ok(())
 }

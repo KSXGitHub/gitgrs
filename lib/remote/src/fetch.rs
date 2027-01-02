@@ -2,6 +2,7 @@ pub(crate) use transfer::{Received, Transfer, Transferred};
 
 use crate::{
     RemoteError, RemoteResult, RemoteUrl, Session,
+    config::name_committer,
     transport::{ChosenBy, check_allowed},
 };
 use derive_more::Display;
@@ -124,7 +125,7 @@ pub fn fetch(
     let session = &session.for_operation();
     session.check_cancelled()?;
     let mut local = repository.local();
-    local.committer_or_set_generic_fallback()?;
+    name_committer(&mut local)?;
     local.object_cache_size(OBJECT_CACHE_BYTES);
     let prune = options.prune || prunes_by_itself(&local, remote);
     let configured = find_remote(&local, remote)?;
