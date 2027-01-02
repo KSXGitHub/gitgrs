@@ -187,14 +187,29 @@ impl<'snapshot> Builder<'snapshot> {
 
     fn remotes(&mut self) {
         self.section(Section::Remotes, |builder| {
-            for remote in sorted_remotes(builder.snapshot) {
-                builder.remote(remote);
+            let snapshot = builder.snapshot;
+            let mut branches: HashMap<_, Vec<_>> = HashMap::new();
+            let mut others = Vec::new();
+            for entry in builder.sorted(RefKind::RemoteBranch) {
+                match snapshot.split_remote(entry.name) {
+                    Some((remote, rest)) => {
+                        let label = rest.to_string();
+                        branches.entry(remote).or_default().push((entry, label));
+                    }
+                    None => others.push(entry),
+                }
             }
+            for remote in sorted_remotes(snapshot) {
+                let branches = branches.remove(remote).unwrap_or_default();
+                builder.remote(remote, &branches);
+            }
+            // Of another program, or of a remote that is no longer configured.
+            builder.entries(&others, 1);
         });
     }
 
-    fn remote(&mut self, remote: RemoteName) {
-        let is_main = self.arrangement.main_remote.as_ref() == Some(&remote);
+    fn remote(&mut self, remote: &RemoteName, branches: &[(RefEntry<'_>, String)]) {
+        let is_main = self.arrangement.main_remote.as_ref() == Some(remote);
         let header = Row {
             label: remote.to_string(),
             hint: None,
@@ -204,19 +219,20 @@ impl<'snapshot> Builder<'snapshot> {
             key: RowKey::Remote(remote.clone()),
         };
         self.header(header, |builder| {
-            for entry in builder.sorted(RefKind::RemoteBranch) {
-                if let Some(branch) = remote.tracked_branch(entry.name) {
-                    let label = branch.to_string();
-                    builder.reference(&entry, label, 2);
-                }
+            for (entry, label) in branches {
+                builder.reference(entry, label.clone(), 2);
             }
         });
     }
 
     fn refs(&mut self, kind: RefKind, depth: u8) {
-        for entry in self.sorted(kind) {
+        self.entries(&self.sorted(kind), depth);
+    }
+
+    fn entries(&mut self, entries: &[RefEntry<'_>], depth: u8) {
+        for entry in entries {
             let label = spell_controls(&entry.name.short().to_string()).into_owned();
-            self.reference(&entry, label, depth);
+            self.reference(entry, label, depth);
         }
     }
 
@@ -282,8 +298,8 @@ fn name_key(name: &RefName) -> (bool, String, RefName) {
     (has_slash, short.to_lowercase(), name.clone())
 }
 
-fn sorted_remotes(snapshot: &RefSnapshot) -> Vec<RemoteName> {
-    let mut remotes = snapshot.remotes.clone();
+fn sorted_remotes(snapshot: &RefSnapshot) -> Vec<&RemoteName> {
+    let mut remotes: Vec<_> = snapshot.remotes.iter().collect();
     remotes.sort_by_cached_key(|remote| remote.to_string().to_lowercase());
     remotes
 }
@@ -308,7 +324,8 @@ pub(crate) fn tips(snapshot: &RefSnapshot, key: &RowKey, with_upstream: bool) ->
         RowKey::Section(Section::Tags) => of_kind(RefKind::Tag),
         RowKey::Section(Section::Stashes) => stashes(None),
         RowKey::Remote(remote) => ref_tips(snapshot, false, |name| {
-            remote.tracked_branch(name).is_some()
+            let split = snapshot.split_remote(name);
+            split.is_some_and(|(owner, _)| owner == remote)
         }),
         RowKey::DetachedHead => head(),
         RowKey::Ref(name) => ref_tips(snapshot, with_upstream, |other| other == name),

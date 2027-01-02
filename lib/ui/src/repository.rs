@@ -7,8 +7,8 @@ use crate::{
 use bstr::{BString, ByteSlice};
 use gitgrs_custom_action::CustomActions;
 use gitgrs_git::{
-    BranchName, CommitId, GitResult, Head, Ref, RefKind, RefName, RefSnapshot, RemoteName,
-    RemoteRef, Repository, Timestamp,
+    CommitId, GitResult, Head, Ref, RefKind, RefName, RefSnapshot, RemoteName, RemoteRef,
+    Repository, Timestamp,
 };
 use gitgrs_text::ZonedDateTime;
 use links::MessageLinks;
@@ -101,24 +101,11 @@ impl Opened {
         is_known.then_some(followed)
     }
 
-    /// The remote that the name of a ref begins with, and the rest of the name.
-    ///
-    /// The remote itself may have another name for the ref, which the
-    /// [`Tracking`](gitgrs_git::Tracking) of the snapshot knows.
-    pub(crate) fn split_remote(&self, name: &RefName) -> Option<(RemoteName, BranchName)> {
-        let remotes = self.snapshot.remotes.iter();
-        let split =
-            remotes.filter_map(|remote| Some((remote.clone(), remote.tracked_branch(name)?)));
-        // One remote can have a name that another one begins with.
-        split.max_by_key(|(remote, _)| remote.as_bstr().len())
-    }
-
     /// What a branch of a remote is called without the name of the remote.
     pub(crate) fn local_name(&self, name: &RefName) -> BString {
-        match self.split_remote(name) {
-            Some((_, branch)) => branch.as_bstr().to_owned(),
-            None => name.short().to_owned(),
-        }
+        let split = self.snapshot.split_remote(name);
+        let branch = split.map(|(_, branch)| branch);
+        branch.unwrap_or(name.short()).to_owned()
     }
 
     pub(crate) fn heading(&self, user: &User) -> Heading {

@@ -68,9 +68,9 @@ pub(super) fn merge_sources(opened: &Opened, into: &Ref) -> Sources {
             RefKind::Branch => sources.branches.push(name),
             RefKind::Tag => sources.tags.push(name),
             RefKind::RemoteBranch => {
-                let remote = opened.split_remote(&name).map(|(remote, _)| remote);
+                let remote = snapshot.split_remote(&name).map(|(remote, _)| remote);
                 let mut remotes = sources.remotes.iter_mut();
-                let group = remotes.find(|(known, _)| Some(known) == remote.as_ref());
+                let group = remotes.find(|(known, _)| Some(known) == remote);
                 if let Some((_, branches)) = group {
                     branches.push(name);
                 }
@@ -357,8 +357,8 @@ impl Menu<'_> {
         let remote = match origin {
             Some(origin) => Some(origin.remote),
             None => followed
-                .and_then(|name| self.opened.split_remote(name))
-                .map(|(remote, _)| remote),
+                .and_then(|name| self.opened.snapshot.split_remote(name))
+                .map(|(remote, _)| remote.clone()),
         };
         if let Some(remote) = remote {
             self.fetch(ui, &remote);

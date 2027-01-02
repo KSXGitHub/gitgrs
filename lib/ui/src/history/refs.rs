@@ -185,10 +185,10 @@ fn headers(row: &RowKey, opened: &Opened) -> Vec<RowKey> {
         },
     };
     let remote = match row {
-        RowKey::Ref(name) => opened.split_remote(name),
+        RowKey::Ref(name) => opened.snapshot.split_remote(name),
         _ => None,
     };
-    let remote = remote.map(|(remote, _)| RowKey::Remote(remote));
+    let remote = remote.map(|(remote, _)| RowKey::Remote(remote.clone()));
     [RowKey::Section(section)]
         .into_iter()
         .chain(remote)

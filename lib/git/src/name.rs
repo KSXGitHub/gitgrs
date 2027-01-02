@@ -155,22 +155,6 @@ short_name!(
     RemoteName in REMOTE_PREFIX
 );
 
-impl RemoteName {
-    /// The rest of a name such as `refs/remotes/origin/main` that begins with that of this
-    /// remote. The branch of the remote may be called something else, which
-    /// [`Tracking`](crate::Tracking) knows.
-    #[must_use]
-    pub fn tracked_branch(&self, tracking: &RefName) -> Option<BranchName> {
-        (tracking.kind() == RefKind::RemoteBranch)
-            .then(|| tracking.short().strip_prefix(self.0.as_slice()))
-            .flatten()
-            .and_then(|rest| rest.strip_prefix(b"/"))
-            .filter(|branch| !branch.is_empty())
-            .map(BString::from)
-            .map(BranchName)
-    }
-}
-
 /// A path inside a repository: bytes, relative to its root, separated by `/`.
 ///
 /// It is displayed on one line, with its control characters spelled out.

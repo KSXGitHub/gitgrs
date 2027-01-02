@@ -208,3 +208,35 @@ fn a_ref_that_leads_to_no_commit_is_a_row() {
     assert!(hint("broken").starts_with("This leads to no commit: "));
     assert!(hint("file").starts_with("Points at the file "));
 }
+
+/// Whether or not a remote is configured for them, and each of them once.
+#[test]
+fn every_remote_branch_has_one_row() {
+    let fixture = Fixture::new();
+    fixture.commit("first");
+    for name in ["team", "team/one"] {
+        fixture.git(["config", &format!("remote.{name}.url"), "/nowhere"]);
+    }
+    for name in ["team/main", "team/one/main", "svn/trunk", "trunk"] {
+        fixture.git(["update-ref", &format!("refs/remotes/{name}"), "HEAD"]);
+    }
+    let (_, snapshot) = read(&fixture);
+    let remotes = ["team", "team/one"].map(|name| RowKey::Remote(remote(name)));
+    let open = remotes.into_iter().chain(sections());
+    let arrangement = arrangement(open);
+    let expected = [
+        "Remotes",
+        "  team",
+        "    main",
+        "  team/one",
+        "    main",
+        "  svn/trunk",
+        "  trunk",
+        "Tags",
+    ];
+    assert_eq!(outline(&snapshot, &arrangement)[3..11], expected);
+    // The arrow keys find the way by the keys, and would go round in a circle.
+    let rows = rows(&snapshot, &arrangement);
+    let keys: HashSet<_> = rows.iter().map(|row| &row.key).collect();
+    assert_eq!(keys.len(), rows.len());
+}

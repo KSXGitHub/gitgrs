@@ -31,7 +31,7 @@ pub use partial::{
 };
 pub use pick::{PickOutcome, cherry_pick, revert};
 pub use place::Destination;
-pub use remote::{add_remote, remove_remote, rename_remote, set_remote_url};
+pub use remote::{add_remote, forget_remote_branch, remove_remote, rename_remote, set_remote_url};
 pub use reset::{ResetMode, reset};
 pub use staging::{record_submodule, stage, unstage};
 pub use stash::{StashOutcome, apply_stash, drop_stash, pop_stash, save_stash};

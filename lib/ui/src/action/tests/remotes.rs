@@ -1,6 +1,6 @@
 use super::{
-    ask_git, cafe, choose, choose_in_sidebar, commit_of_cafe, expand, fixture, in_sidebar, opened,
-    wait_to_close, with_origin,
+    ask_git, cafe, choose, choose_in_sidebar, commit_of_cafe, expand, fixture, in_sidebar,
+    is_branch, opened, wait_to_close, with_origin,
 };
 use crate::testing::Stage;
 use egui::{Event, Key, Modifiers, Pos2, vec2};
@@ -363,4 +363,34 @@ fn a_fetch_says_why_it_leaves_a_branch_alone() {
     stage.finish_jobs();
     choose(&mut stage, "origin", "Fetch from origin");
     stage.wait_for("main (not updated, because it is checked out)");
+}
+
+/// Another program fetched the branch, or its remote is gone.
+#[test]
+fn a_branch_that_no_remote_fetches_can_be_checked_out() {
+    let (fixture, _remote, mut stage) = with_branches();
+    fixture.git(["update-ref", "refs/remotes/svn/trunk", "feature"]);
+    stage.key(Modifiers::NONE, Key::F5);
+    stage.wait_until("the branch", |stage| stage.find_all("svn/trunk").len() > 1);
+    choose_in_sidebar(&mut stage, "svn/trunk", "Check out…");
+    stage.wait_for("Check out remote branch");
+    stage.click_last("Check out");
+    stage.wait_for("“svn/trunk” is checked out.");
+    let arguments = ["rev-parse", "--abbrev-ref", "svn/trunk@{upstream}"];
+    assert_eq!(ask_git(&fixture, &arguments), None);
+}
+
+#[test]
+fn a_branch_that_no_remote_fetches_is_deleted_here_alone() {
+    let (fixture, remote, mut stage) = with_branches();
+    fixture.git(["update-ref", "refs/remotes/svn/trunk", "feature"]);
+    remote.git(["branch", "trunk", "feature"]);
+    stage.key(Modifiers::NONE, Key::F5);
+    stage.wait_until("the branch", |stage| stage.find_all("svn/trunk").len() > 1);
+    choose_in_sidebar(&mut stage, "svn/trunk", "Delete…");
+    stage.wait_for("nothing changes on a server.");
+    stage.click("Delete");
+    stage.wait_until("the end", |stage| !stage.shows("svn/trunk"));
+    assert_eq!(fixture.git(["for-each-ref", "refs/remotes/svn"]), "");
+    assert!(is_branch(&remote, "trunk"));
 }

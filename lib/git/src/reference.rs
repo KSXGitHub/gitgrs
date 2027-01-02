@@ -3,7 +3,7 @@ use crate::{
     RemoteRef, Repository, Signature, TagObjectId, Tracking, TreeId, ancestry::divergence,
     commit::signature,
 };
-use bstr::BStr;
+use bstr::{BStr, ByteSlice};
 use gitgrs_worker::Cancel;
 use gix::{ObjectId, object::Kind, refs::file::find::ReferenceDecode, remote::Direction};
 use std::{collections::BTreeSet, os::unix::ffi::OsStrExt};
@@ -112,6 +112,27 @@ pub struct Tag {
     pub id: TagObjectId,
     pub tagger: Option<Signature>,
     pub message: Message,
+}
+
+impl RefSnapshot {
+    /// The configured remote that the name of a ref such as `refs/remotes/origin/main` begins
+    /// with, and the rest of the name. Of `team` and `team/one` it is the longer one.
+    ///
+    /// The remote itself may have another name for the ref, which [`Tracking`] knows.
+    #[must_use]
+    pub fn split_remote<'name>(&self, name: &'name RefName) -> Option<(&RemoteName, &'name BStr)> {
+        if name.kind() != RefKind::RemoteBranch {
+            return None;
+        }
+        let short = name.short();
+        short.rfind_iter("/").find_map(|slash| {
+            let (remote, rest) = (short.get(..slash)?, short.get(slash.checked_add(1)?..)?);
+            let position = self
+                .remotes
+                .binary_search_by(|known| known.as_bstr().cmp(remote.as_bstr()));
+            Some((self.remotes.get(position.ok()?)?, rest.as_bstr()))
+        })
+    }
 }
 
 impl Repository {

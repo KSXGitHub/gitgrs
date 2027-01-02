@@ -10,7 +10,8 @@ use bstr::BString;
 use egui::{ComboBox, Ui};
 use gitgrs_change::{
     ChangeResult, CheckoutTarget, ConfigFile, MergeState, create_branch, delete_branch, delete_tag,
-    merge_state, rename_branch, rename_tag, set_config_value, set_upstream, unset_upstream,
+    forget_remote_branch, merge_state, rename_branch, rename_tag, set_config_value, set_upstream,
+    unset_upstream,
 };
 use gitgrs_git::{BranchName, CommitId, GitResult, RefKind, RefName, Repository, TagName};
 use gitgrs_worker::Task;
@@ -265,6 +266,15 @@ pub(super) fn delete(opened: &Opened, name: &RefName, env: &mut Env<'_>) {
         let text = format!("The tag “{tag}” will be deleted here. The remotes keep theirs.");
         let delete = move |repository: &Repository| delete_tag(repository, &tag);
         return ask_to_delete("Confirm tag deletion", text, repository, delete).ask(env);
+    }
+    if name.kind() == RefKind::RemoteBranch {
+        let text = format!(
+            "The branch “{}” will be deleted here. No remote is configured to fetch it, and \
+             nothing changes on a server.",
+            name.short(),
+        );
+        let delete = move |repository: &Repository| forget_remote_branch(repository, &name);
+        return ask_to_delete("Confirm branch deletion", text, repository, delete).ask(env);
     }
     let Some(branch) = name.branch() else {
         return;

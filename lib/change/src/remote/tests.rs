@@ -1,11 +1,11 @@
-use super::{add_remote, remove_remote, rename_remote, set_remote_url};
+use super::{add_remote, forget_remote_branch, remove_remote, rename_remote, set_remote_url};
 use crate::{
     ChangeError,
     testing::{log, new_fixture, open},
 };
 use bstr::ByteSlice;
 use gitgrs_fixture::Fixture;
-use gitgrs_git::RemoteName;
+use gitgrs_git::{RefName, RemoteName};
 use pretty_assertions::assert_eq;
 use std::{ffi::OsStr, fs, os::unix::ffi::OsStrExt};
 
@@ -261,4 +261,16 @@ fn the_main_branch_of_a_renamed_remote_keeps_a_name_that_is_not_utf_8() {
         b"ref: refs/remotes/other/caf\xE9\n".as_bstr(),
     );
     fixture.git(["rev-parse", "--verify", "other/HEAD"]);
+}
+
+#[test]
+fn one_branch_of_a_remote_is_forgotten_with_its_log() {
+    let fixture = cloned();
+    let main = RefName::new("refs/remotes/origin/main").unwrap();
+    forget_remote_branch(&open(&fixture), &main).unwrap();
+    let names = ["for-each-ref", "--format=%(refname)", "refs/remotes"];
+    assert_eq!(fixture.git(names), "refs/remotes/origin/topic");
+    assert!(!fixture.join(".git/logs/refs/remotes/origin/main").exists());
+    let again = forget_remote_branch(&open(&fixture), &main);
+    assert!(matches!(again, Err(ChangeError::RefMoved(name)) if name == main));
 }

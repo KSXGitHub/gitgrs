@@ -1,6 +1,6 @@
 //! Pushing, and what follows from it.
 
-use super::{because, hooks::Hooks};
+use super::{because, branch, hooks::Hooks};
 use crate::{
     dialog::{FormDialog, Question},
     env::{Effect, Env},
@@ -12,7 +12,7 @@ use crate::{
 use attempts::{is_pushed, messages_of, problem_of, urls_of};
 use form::PushForm;
 use gitgrs_change::follow_remote_ref;
-use gitgrs_git::{BranchName, RefName, RemoteName, RemoteRef, Repository};
+use gitgrs_git::{BranchName, RefName, RemoteName, RemoteRef, Repository, UnknownOrigin};
 use gitgrs_remote::{PushOptions, PushSource, PushSpec, RemoteError, Session};
 use gitgrs_worker::{Cancel, Progress};
 use std::sync::Arc;
@@ -37,6 +37,7 @@ pub(super) fn push(opened: &Arc<Opened>, source: PushSource, env: &mut Env<'_>) 
 pub(super) fn delete_remote_branch(opened: &Opened, name: &RefName, env: &mut Env<'_>) {
     let RemoteRef { remote, name } = match opened.snapshot.tracking.origin(name) {
         Ok(origin) => origin,
+        Err(UnknownOrigin::Untracked(name)) => return branch::delete(opened, &name, env),
         Err(unknown) => {
             let title = format!("Failed to delete “{}”", name.short());
             return env.report(Notice::error(title, &unknown));

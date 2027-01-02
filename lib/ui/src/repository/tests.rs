@@ -34,21 +34,9 @@ fn with_remotes() -> Fixture {
 }
 
 #[test]
-fn a_branch_belongs_to_the_remote_with_the_longest_name() {
+fn a_remote_branch_suggests_a_name_without_that_of_the_remote() {
     let fixture = with_remotes();
     let opened = open(&fixture);
-    let split = |branch| {
-        let (remote, branch) = opened.split_remote(&name(branch))?;
-        Some((remote.to_string(), branch.to_string()))
-    };
-    let pair = |remote: &str, branch: &str| Some((remote.to_owned(), branch.to_owned()));
-    assert_eq!(split("refs/remotes/team/main"), pair("team", "main"));
-    assert_eq!(
-        split("refs/remotes/team/fork/topic"),
-        pair("team/fork", "topic"),
-    );
-    assert_eq!(split("refs/remotes/other/main"), None);
-    assert_eq!(split("refs/heads/main"), None);
     assert_eq!(opened.local_name(&name("refs/remotes/team/main")), "main");
     assert_eq!(
         opened.local_name(&name("refs/remotes/other/main")),

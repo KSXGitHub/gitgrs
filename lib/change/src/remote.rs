@@ -140,6 +140,15 @@ pub fn remove_remote(repository: &Repository, remote: &RemoteName) -> ChangeResu
     Ok(())
 }
 
+/// Delete a branch of a remote as it is known here. Nothing changes on the remote, and a
+/// fetch brings the branch again if it is still there.
+pub fn forget_remote_branch(repository: &Repository, name: &RefName) -> ChangeResult<()> {
+    let local = repository.local();
+    let target = target(&local, name)?.ok_or_else(|| ChangeError::RefMoved(name.clone()))?;
+    let deletion = delete(name.clone(), target);
+    edit(&local, [deletion], &reflog::author(repository)?)
+}
+
 /// The branches of a remote as they are known here, without those of another remote
 /// whose name continues this one's.
 fn tracking_refs(local: &gix::Repository, remote: &RemoteName) -> ChangeResult<Vec<RefName>> {

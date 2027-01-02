@@ -1,4 +1,4 @@
-use crate::{BranchName, InvalidName, RefKind, RefName, RemoteName, RepoPath, TagName};
+use crate::{BranchName, InvalidName, RefKind, RefName, RepoPath, TagName};
 use bstr::BString;
 use pretty_assertions::assert_eq;
 use std::{ffi::OsStr, os::unix::ffi::OsStrExt, path::Path};
@@ -52,22 +52,6 @@ fn a_name_need_not_be_utf8() {
     assert_eq!(name.to_string(), "caf�");
     let full = name.ref_name().expect("a valid name");
     assert_eq!(full.as_bstr(), &b"refs/heads/caf\xe9"[..]);
-}
-
-#[test]
-fn a_remote_knows_its_own_tracking_refs() {
-    let origin = RemoteName::new("origin").expect("a valid name");
-    let branch = BranchName::new("feature/a").expect("a valid name");
-    let tracking = ref_name("refs/remotes/origin/feature/a");
-    assert_eq!(origin.tracked_branch(&tracking), Some(branch));
-    for other in [
-        "refs/remotes/origin2/a",
-        "refs/remotes/origin",
-        "refs/heads/origin/a",
-        "refs/remotes/fork/origin/a",
-    ] {
-        assert_eq!(origin.tracked_branch(&ref_name(other)), None, "{other}");
-    }
 }
 
 #[test]

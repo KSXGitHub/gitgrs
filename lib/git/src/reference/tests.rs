@@ -1,6 +1,6 @@
 use crate::{
-    BranchName, CommitId, Divergence, GitError, Head, Message, OtherTarget, Ref, RefSnapshot,
-    RemoteName, Repository,
+    BranchName, CommitId, Divergence, GitError, Head, Message, OtherTarget, Ref, RefName,
+    RefSnapshot, RemoteName, Repository,
 };
 use gitgrs_fixture::Fixture;
 use gitgrs_worker::Cancel;
@@ -345,4 +345,29 @@ fn a_ref_with_a_damaged_file_is_not_forgotten() {
     let expected = ["refs/heads/a/b", "refs/heads/empty", "refs/heads/packed"];
     assert_eq!(others.collect::<Vec<_>>(), expected);
     assert_eq!(names(&snapshot), ["refs/heads/main"]);
+}
+
+#[test]
+fn a_ref_belongs_to_the_remote_with_the_longest_name() {
+    let fixture = Fixture::new();
+    for remote in ["team", "team-2", "team/fork", "z"] {
+        fixture.git(["config", &format!("remote.{remote}.url"), "/nowhere"]);
+    }
+    let snapshot = refs(&fixture);
+    for (name, expected) in [
+        ("refs/remotes/team/main", Some(("team", "main"))),
+        ("refs/remotes/team/a/b", Some(("team", "a/b"))),
+        ("refs/remotes/team/fork/topic", Some(("team/fork", "topic"))),
+        ("refs/remotes/team/fork", Some(("team", "fork"))),
+        ("refs/remotes/team-2/a", Some(("team-2", "a"))),
+        ("refs/remotes/tea/m", None),
+        ("refs/remotes/z", None),
+        ("refs/heads/team/main", None),
+    ] {
+        let name = RefName::new(name).expect("a valid name");
+        let split = snapshot.split_remote(&name);
+        let split = split.map(|(remote, rest)| (remote.to_string(), rest.to_string()));
+        let expected = expected.map(|(remote, rest)| (remote.to_owned(), rest.to_owned()));
+        assert_eq!(split, expected, "{name}");
+    }
 }

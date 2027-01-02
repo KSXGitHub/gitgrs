@@ -62,6 +62,14 @@ pub(super) fn checkout_remote(opened: &Arc<Opened>, name: &RefName, env: &mut En
     FormDialog::open(form, env);
 }
 
+impl CheckoutRemote {
+    /// Whether the chosen branch is fetched from a remote, which a local one can follow.
+    fn can_track(&self) -> bool {
+        let chosen = self.chosen.as_ref();
+        chosen.is_some_and(|name| self.opened.snapshot.tracking.origin(name).is_ok())
+    }
+}
+
 impl Form for CheckoutRemote {
     fn title(&self) -> String {
         "Check out remote branch".to_owned()
@@ -75,7 +83,15 @@ impl Form for CheckoutRemote {
         let before = self.chosen.clone();
         let is_entered = text_field(ui, "Local branch name", &mut self.name.text, *FIRST_FIELD);
         ref_field(ui, "Remote branch", None, &self.choices, &mut self.chosen);
-        ui.checkbox(&mut self.tracks, "Track remote branch");
+        let can_track = self.can_track();
+        let mut is_ticked = self.tracks && can_track;
+        ui.add_enabled_ui(can_track, |ui| {
+            let checkbox = ui.checkbox(&mut is_ticked, "Track remote branch");
+            if checkbox.changed() {
+                self.tracks = is_ticked;
+            }
+            checkbox.on_disabled_hover_text("No remote is configured to fetch this branch");
+        });
         if let Some(chosen) = self.chosen.as_ref().filter(|_| before != self.chosen) {
             let suggested = self.opened.local_name(chosen);
             if self.name.name() == self.suggested {
@@ -94,7 +110,7 @@ impl Form for CheckoutRemote {
         let branch = BranchName::new(self.name.name()).ok()?;
         let chosen = self.chosen.clone()?;
         let at = self.opened.commit_of(&chosen)?;
-        let upstream = self.tracks.then_some(chosen);
+        let upstream = (self.tracks && self.can_track()).then_some(chosen);
         let opened = Arc::clone(&self.opened);
         let failure = "Failed to create branch";
         Some(in_form(
