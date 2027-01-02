@@ -31,6 +31,10 @@ pub(crate) struct Arguments {
     #[arg(long = "init")]
     pub(crate) creates: bool,
 
+    /// The value of GIT_WORK_TREE, which this program hands on to itself
+    #[arg(long, value_name = "DIRECTORY", hide = true)]
+    pub(crate) work_tree: Option<OsString>,
+
     #[command(flatten)]
     selection: Selection,
 
@@ -70,6 +74,7 @@ impl Arguments {
             repository,
             activity: self.activity(),
             selection: self.selection(),
+            work_tree: None,
         }
     }
 

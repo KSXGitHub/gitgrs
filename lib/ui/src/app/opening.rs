@@ -7,9 +7,12 @@ use crate::{
     workspace::{StartSelection, Workspace},
 };
 use egui::{Align, Layout, Rect, RichText, Spinner, Ui, UiBuilder, vec2};
-use gitgrs_git::{GitError, Repository};
+use gitgrs_git::{GitError, GitResult, Repository};
 use gitgrs_worker::{JobFailure, Task};
-use std::{mem, path::PathBuf};
+use std::{
+    mem,
+    path::{Path, PathBuf},
+};
 
 /// How many seconds to wait before saying that a repository is being opened.
 const PATIENCE: f64 = 0.3;
@@ -39,16 +42,28 @@ impl Openings {
         }
     }
 
-    /// Open the repository that holds a directory. Nothing happens if it is open already.
-    pub(super) fn start(&mut self, path: PathBuf, opened: Option<&Opened>, env: &Env<'_>) {
-        let before = opened.map(|opened| opened.repository.location().git_dir);
+    /// Open the repository that `find` finds with a path. Nothing happens if it is open
+    /// already.
+    pub(super) fn start(
+        &mut self,
+        path: PathBuf,
+        find: fn(&Path) -> GitResult<Repository>,
+        opened: Option<&Opened>,
+        env: &Env<'_>,
+    ) {
+        let before = opened.map(|opened| opened.repository.location());
         let from = path.clone();
         // A repository that is opened later starts as the preferences say.
         let selection = mem::take(&mut self.start.selection);
+        let work_tree = self.start.work_tree.take();
         // On a thread of its own, because a server that is gone can take minutes to fail.
         let task = env.spawner.spawn_waiting(move |_, _| {
-            let repository = Repository::discover(&from)?;
-            if Some(repository.location().git_dir) == before {
+            let repository = find(&from)?;
+            let repository = match work_tree {
+                Some(work_tree) => repository.with_work_dir(&work_tree)?,
+                None => repository,
+            };
+            if Some(repository.location()) == before {
                 return Ok(None);
             }
             let opened = Opened::read(repository)?;
@@ -66,7 +81,7 @@ impl Openings {
     /// Take over a repository that has been opened.
     pub(super) fn poll(&mut self, env: &mut Env<'_>) -> Option<Workspace> {
         if let Some(path) = self.start.repository.take() {
-            self.start(path, None, env);
+            self.start(path, Repository::open, None, env);
         }
         let opening = self.current.as_mut()?;
         if opening.is_cancelled {
@@ -91,10 +106,10 @@ impl Openings {
     }
 
     fn show(&mut self, opened: Opened, selection: &StartSelection, env: &mut Env<'_>) -> Workspace {
-        let root = opened.repository.location().root().to_owned();
+        let address = opened.repository.address().to_owned();
         env.files
             .projects
-            .update(move |projects| projects.touch(&root, now()));
+            .update(move |projects| projects.touch(&address, now()));
         let activity = self.start.activity.take();
         let activity = activity.unwrap_or(env.preferences.interface.start_with);
         Workspace::new(opened, activity, selection, env)

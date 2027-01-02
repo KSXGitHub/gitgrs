@@ -32,9 +32,11 @@ mod arguments;
 mod edge;
 mod file_uri;
 mod font;
+mod restart;
 mod startup;
 mod window;
 mod windows;
+mod work_tree;
 
 /// Colouring a large file on four threads takes more than twice as long with the allocator of
 /// musl, on which the threads wait for each other.
@@ -43,6 +45,7 @@ static ALLOCATOR: MiMalloc = MiMalloc;
 
 fn main() -> ExitCode {
     appimage::keep_to_itself();
+    work_tree::take_out_of_environment();
     let arguments = match Arguments::try_parse() {
         Ok(arguments) => arguments,
         Err(answer) => {

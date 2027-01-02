@@ -24,7 +24,7 @@ pub(crate) fn choose(env: &mut Env<'_>) {
 /// Let the user choose a repository to open in this window.
 pub(crate) fn choose_to_open(env: &mut Env<'_>) {
     DirectoryDialog::new("Open repository", "Open", env.user.home.clone())
-        .then(|chosen, env| env.emit(Effect::Open(chosen.path)), env);
+        .then(|chosen, env| env.emit(Effect::OpenAround(chosen.path)), env);
 }
 
 fn add(chosen: Chosen, env: &mut Env<'_>) {
@@ -56,10 +56,10 @@ fn add(chosen: Chosen, env: &mut Env<'_>) {
 fn add_to(files: &Files, path: &Path) -> Result<(), Notice> {
     let repository = Repository::open(path)
         .map_err(|error| Notice::error("Failed to add repository", &error))?;
-    let root = repository.location().root().to_owned();
+    let address = repository.address().to_owned();
     files
         .projects
-        .update(move |projects| projects.touch(&root, now()));
+        .update(move |projects| projects.touch(&address, now()));
     Ok(())
 }
 

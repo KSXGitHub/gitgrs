@@ -41,12 +41,15 @@ pub(crate) fn prepare(arguments: &Arguments, place: &Place<'_>) -> Startup {
     } else {
         &arguments.repositories
     };
+    let work_tree = arguments.work_tree.as_deref().map(Path::new);
+    // It belongs to the repository that is not named, as with git.
+    let work_tree = work_tree.filter(|_| arguments.repositories.is_empty());
     let mut startup = Startup::default();
     for argument in named {
-        startup.add(path_of(argument), arguments);
+        startup.add(path_of(argument), work_tree, arguments);
     }
     if named.is_empty() && arguments.creates {
-        startup.add(place.directory.to_owned(), arguments);
+        startup.add(place.directory.to_owned(), None, arguments);
     }
     if !named.is_empty() || arguments.creates {
         if startup.windows.is_empty() && !place.has_terminal {
@@ -59,22 +62,36 @@ pub(crate) fn prepare(arguments: &Arguments, place: &Place<'_>) -> Startup {
     let here = Repository::discover(place.directory)
         .ok()
         .filter(|_| !arguments.ignores_directory);
-    let here = here.map(|repository| repository.location().root().to_owned());
-    startup.windows.push(arguments.start_on(here));
+    match here {
+        Some(here) => startup.add(here.address().to_owned(), work_tree, arguments),
+        None => startup.windows.push(arguments.start_on(None)),
+    }
     startup
 }
 
 impl Startup {
-    fn add(&mut self, path: PathBuf, arguments: &Arguments) {
-        let root = match self.find(&path, arguments.creates) {
-            Ok(repository) => repository.location().root().to_owned(),
+    /// Without a `work_tree`, the repository says where its working directory is.
+    fn add(&mut self, path: PathBuf, work_tree: Option<&Path>, arguments: &Arguments) {
+        let found = self.find(&path, arguments.creates);
+        let found = found.and_then(|repository| match work_tree {
+            Some(work_tree) => repository.with_work_dir(work_tree),
+            None => Ok(repository),
+        });
+        let (address, work_tree) = match found {
+            Ok(repository) => (
+                repository.address().to_owned(),
+                repository.chosen_work_dir().map(Path::to_owned),
+            ),
             Err(source) => return self.failures.push(StartupError { path, source }),
         };
         let mut windows = self.windows.iter();
-        if windows.any(|window| window.repository.as_ref() == Some(&root)) {
+        if windows.any(|window| window.repository.as_ref() == Some(&address)) {
             return;
         }
-        self.windows.push(arguments.start_on(Some(root)));
+        self.windows.push(Start {
+            work_tree,
+            ..arguments.start_on(Some(address))
+        });
     }
 
     /// What the first window says about the failures, if there are any.

@@ -389,6 +389,52 @@ fn a_program_that_is_killed_has_written_the_size_of_its_window() {
     program.wait().unwrap();
 }
 
+/// The end of a path.
+fn name(path: &Path) -> &str {
+    path.file_name().unwrap().to_str().unwrap()
+}
+
+/// Start the program with variables of git that are relative to `files`, and close its window,
+/// which has to show `title`. Returns the list of projects.
+fn start_in(files: &Path, git_dir: &Path, argument: Option<&Path>, title: &str) -> Option<String> {
+    let server = XServer::start()?;
+    let home = Fixture::empty_directory();
+    let mut program = gitgrs(home.path())
+        .with_env("DISPLAY", server.display())
+        .with_env("GIT_DIR", git_dir)
+        .with_env("GIT_WORK_TREE", ".")
+        .with_args(argument)
+        .with_current_dir(files)
+        .spawn()
+        .unwrap();
+    let (connection, _) = RustConnection::connect(Some(server.display())).unwrap();
+    let window = wait_for_window(&connection, &format!("{title} - gitgrs"));
+    close(&connection, window);
+    assert!(program.wait().unwrap().success());
+    fs::read_to_string(home.join(".local/share/gitgrs/projects.toml")).ok()
+}
+
+/// As `vcsh enter` starts it, with a bare repository whose files lie in another one. A
+/// repository that is named does not get those files.
+#[test]
+fn the_variables_of_git_choose_a_repository_and_its_files() {
+    let [outer, named] = [Fixture::new(), Fixture::new()];
+    outer.write("files/rc", "");
+    let bare = Fixture::empty_directory();
+    bare.git(["init", "--quiet", "--bare"]);
+    let git_dir = Path::new("../..").join(name(bare.path()));
+    for (argument, title, listed) in [
+        (None, "files", bare.path()),
+        (Some(named.path()), name(named.path()), named.path()),
+    ] {
+        let Some(projects) = start_in(&outer.join("files"), &git_dir, argument, title) else {
+            return;
+        };
+        assert!(projects.contains(name(listed)), "{projects}");
+        assert!(!projects.contains(name(outer.path())), "{projects}");
+    }
+}
+
 #[test]
 fn every_repository_gets_a_window_and_the_last_one_ends_the_program() {
     let Some(server) = XServer::start() else {

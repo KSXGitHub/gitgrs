@@ -1,4 +1,4 @@
-use crate::{Start, WindowCommand, testing::Stage};
+use crate::{Start, WindowCommand, env::Effect, testing::Stage};
 use egui::{Key, Modifiers, vec2};
 use gitgrs_fixture::Fixture;
 use pretty_assertions::assert_eq;
@@ -178,14 +178,25 @@ fn a_project_opens_in_a_window_of_its_own() {
 #[test]
 fn a_repository_of_the_command_line_is_recorded() {
     let fixture = repository();
-    fs::create_dir(fixture.join("below")).expect("make a directory");
-    let mut stage = Stage::start(Start {
-        repository: Some(fixture.join("below")),
-        ..Start::default()
-    });
+    let mut stage = Stage::open(&fixture);
     stage.wait_for("Add the first file");
     assert_eq!(paths(&stage), [fixture.path()]);
     stage.wait_until("the list to be saved", |stage| stage.files.is_saved());
+}
+
+/// The user would otherwise work on the outer repository without noticing it.
+#[test]
+fn a_repository_that_is_gone_is_not_replaced_by_the_one_around_it() {
+    let outer = repository();
+    let inner = outer.join("inner");
+    fs::create_dir(&inner).expect("make a directory");
+    let mut stage = Stage::start(Start::default());
+    stage.add_project(&inner, 1);
+    stage.act(|env| env.emit(Effect::Open(inner.clone())));
+    stage.wait_for("could not be opened");
+    assert!(!stage.shows("Add the first file"));
+    stage.act(|env| env.emit(Effect::OpenAround(inner.clone())));
+    stage.wait_for("Add the first file");
 }
 
 #[test]

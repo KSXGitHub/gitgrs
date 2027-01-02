@@ -22,6 +22,8 @@ const DOT_GIT: &str = ".git";
 pub struct Repository {
     shared: Arc<ThreadSafeRepository>,
     address: Arc<Path>,
+    /// What takes the place of the working directory that the repository says.
+    chosen_work_dir: Option<Arc<Path>>,
 }
 
 impl fmt::Debug for Repository {
@@ -75,6 +77,25 @@ impl Repository {
         Self::new(ThreadSafeRepository::open(&*path)?, &path)
     }
 
+    /// Open the same repository with another working directory, as git does for
+    /// `GIT_WORK_TREE`.
+    pub fn with_work_dir(&self, work_dir: &Path) -> GitResult<Self> {
+        let work_dir = fs::canonicalize(work_dir).map_err(at(work_dir))?;
+        let mut local = self.shared.to_thread_local();
+        local.set_workdir(work_dir.clone())?;
+        Ok(Self {
+            shared: Arc::new(local.into_sync()),
+            address: Arc::clone(&self.address),
+            chosen_work_dir: Some(work_dir.into()),
+        })
+    }
+
+    /// The directory that [`Self::with_work_dir`] was given, if it was called.
+    #[must_use]
+    pub fn chosen_work_dir(&self) -> Option<&Path> {
+        self.chosen_work_dir.as_deref()
+    }
+
     /// Create a repository with a working directory at `path`, along with any
     /// parent directory that is missing.
     pub fn init(path: &Path) -> GitResult<Self> {
@@ -103,6 +124,7 @@ impl Repository {
         Ok(Self {
             shared: Arc::new(local.into_sync()),
             address: address.into(),
+            chosen_work_dir: None,
         })
     }
 
@@ -117,6 +139,10 @@ impl Repository {
     /// Read the same repository again, with its current configuration.
     pub fn reopen(&self) -> GitResult<Self> {
         let reopened = Self::open(&self.address)?;
+        let reopened = match self.chosen_work_dir() {
+            Some(work_dir) => reopened.with_work_dir(work_dir)?,
+            None => reopened,
+        };
         let git_dir = self.shared.path();
         if is_same(reopened.shared.path(), git_dir) {
             Ok(reopened)

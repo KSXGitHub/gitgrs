@@ -64,8 +64,10 @@ pub(crate) enum Effect {
     /// Go on with the outcome of a job that is too short to be shown.
     Await(Task<Outcome, Notice>),
     ShowProjects,
-    /// Open the repository that holds a directory, in this window.
+    /// Open the repository at a path, in this window.
     Open(PathBuf),
+    /// Open the repository that holds a directory, in this window.
+    OpenAround(PathBuf),
     /// Show the dialog for the name and the e-mail address, of the open repository if there
     /// is one.
     ShowAuthorDetails,

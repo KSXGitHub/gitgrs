@@ -1,11 +1,11 @@
 use super::{record_submodule, stage, unstage};
 use crate::{
-    ChangeError,
-    testing::{commit_id, copy, nest, new_fixture, open, paths},
+    ChangeError, CommitRequest, commit,
+    testing::{commit_id, copy, nest, new_fixture, open, paths, state},
 };
 use bstr::ByteSlice;
 use gitgrs_fixture::Fixture;
-use gitgrs_git::RepoPath;
+use gitgrs_git::{RepoPath, Repository};
 use gitgrs_worker::Cancel;
 use pretty_assertions::assert_eq;
 use std::{
@@ -444,4 +444,27 @@ fn a_change_in_the_instant_of_the_old_index_is_not_hidden_by_the_new_one() {
     run(stage, &fixture, &["new"]).unwrap();
     assert_eq!(fixture.git(["diff-files", "--name-only"]), "file");
     assert_eq!(short(&fixture), [".M file", "A. new"]);
+}
+
+/// As `GIT_DIR` and `GIT_WORK_TREE` do it. The files lie in another repository, which has to
+/// stay as it is.
+#[test]
+fn files_elsewhere_are_staged_and_committed_in_the_repository_that_was_opened() {
+    let bare = new_fixture();
+    bare.git(["config", "core.bare", "true"]);
+    let outer = new_fixture();
+    outer.commit_file("files/a", "1", "outer");
+    let before = state(&outer, outer.path());
+    let repository = Repository::open(&bare.join(".git")).unwrap();
+    let repository = repository.with_work_dir(&outer.join("files")).unwrap();
+    let cancel = Cancel::default();
+    stage(&repository, &paths(&["a"]), &cancel).unwrap();
+    let request = CommitRequest {
+        message: "inner".to_owned(),
+        ..CommitRequest::default()
+    };
+    commit(&repository, &request, &cancel).unwrap();
+    assert_eq!(bare.git(["log", "--format=%s"]), "inner");
+    assert_eq!(bare.git(["ls-tree", "--name-only", "HEAD"]), "a");
+    assert_eq!(state(&outer, outer.path()), before);
 }

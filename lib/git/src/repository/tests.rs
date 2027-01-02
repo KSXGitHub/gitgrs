@@ -124,8 +124,10 @@ fn assert_stays(repository: &Repository) {
     let reopened = repository.reopen().expect("read it again");
     assert_eq!(reopened.location(), location);
     assert_eq!(reopened.address(), repository.address());
-    let opened = Repository::open(repository.address()).expect("open the address");
-    assert_eq!(opened.location(), location);
+    if repository.chosen_work_dir().is_none() {
+        let opened = Repository::open(repository.address()).expect("open the address");
+        assert_eq!(opened.location(), location);
+    }
 }
 
 fn found(path: PathBuf) -> Repository {
@@ -193,6 +195,20 @@ fn a_repository_whose_files_are_elsewhere_is_not_mistaken_for_the_one_around_the
         assert!(repository.address().starts_with(inner.path()));
         assert_stays(&repository);
     }
+}
+
+#[test]
+fn another_working_directory_can_be_chosen_for_a_bare_repository() {
+    let bare = Fixture::empty_directory();
+    bare.git(["init", "--quiet", "--bare"]);
+    let files = Fixture::new();
+    let repository = found(bare.path().to_owned());
+    let chosen = repository.with_work_dir(files.path()).expect("open it");
+    assert_eq!(chosen.location().git_dir, bare.path());
+    let work_dir = chosen.location().work_dir.expect("it has one");
+    assert_eq!(work_dir, files.path());
+    assert_stays(&chosen);
+    assert!(chosen.with_work_dir(&bare.join("gone")).is_err());
 }
 
 #[test]

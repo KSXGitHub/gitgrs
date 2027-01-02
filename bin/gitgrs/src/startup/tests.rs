@@ -175,3 +175,55 @@ fn a_repository_cannot_take_the_place_of_a_file() {
     assert_eq!(startup.failures.len(), 1);
     assert_eq!(fixture.read("file"), b"kept");
 }
+
+/// Two directories with files, of which the first is in a repository, and a bare repository.
+fn outer_and_bare() -> (Fixture, Fixture) {
+    let outer = Fixture::new();
+    outer.write("files/file", "");
+    let bare = Fixture::empty_directory();
+    bare.git(["init", "--quiet", "--bare"]);
+    (outer, bare)
+}
+
+/// The files lead to the repository around them, which is not the one that was named.
+#[test]
+fn a_repository_whose_files_are_in_another_one_is_handed_on_itself() {
+    let (outer, bare) = outer_and_bare();
+    let files = outer.join("files");
+    bare.git(["config", "core.bare", "false"]);
+    bare.git(["config", "core.worktree", files.to_str().unwrap()]);
+    let named = start_in(Path::new("/"), &[bare.path().as_ref()]);
+    assert_eq!(shown(&named), [Some(bare.path())]);
+    let none = Arguments::parse_from(["gitgrs"]);
+    let place = Place {
+        directory: &files,
+        git_dir: Some(bare.path().into()),
+        has_terminal: true,
+    };
+    assert_eq!(shown(&prepare(&none, &place)), [Some(bare.path())]);
+}
+
+#[test]
+fn another_working_directory_is_for_the_repository_that_is_not_named() {
+    let (outer, bare) = outer_and_bare();
+    let files = outer.join("files");
+    let option = OsStr::new("--work-tree").to_owned();
+    let program = [OsStr::new("gitgrs"), &option, files.as_ref()];
+    let start = |named: &[&OsStr], git_dir: Option<&Path>| {
+        let arguments = Arguments::parse_from(program.iter().chain(named));
+        let place = Place {
+            directory: outer.path(),
+            git_dir: git_dir.map(Into::into),
+            has_terminal: true,
+        };
+        let startup = prepare(&arguments, &place);
+        assert!(startup.failures.is_empty(), "{startup:?}");
+        let [window] = startup.windows.try_into().unwrap();
+        (window.repository.unwrap(), window.work_tree)
+    };
+    let chosen = Some(files.clone());
+    let bare = bare.path();
+    assert_eq!(start(&[], Some(bare)), (bare.to_owned(), chosen.clone()));
+    assert_eq!(start(&[], None), (outer.path().to_owned(), chosen));
+    assert_eq!(start(&[bare.as_ref()], None), (bare.to_owned(), None));
+}

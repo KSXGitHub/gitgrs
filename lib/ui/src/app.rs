@@ -18,12 +18,19 @@ use crate::{
 };
 use egui::{Context, Rect, Stroke, StrokeKind, Ui, UiBuilder};
 use gitgrs_avatar::Avatars;
-use gitgrs_git::RefName;
+use gitgrs_git::{GitResult, RefName, Repository};
 use gitgrs_remote::Credentials;
 use gitgrs_settings::{Activity, Files, StoreError, ThemeChoice};
 use gitgrs_worker::{JobFailure, SpawnError, Spawner, Task, Waker};
 use opening::Openings;
-use std::{fmt::Display, mem, num::NonZeroUsize, path::PathBuf, sync::Arc, thread};
+use std::{
+    fmt::Display,
+    mem,
+    num::NonZeroUsize,
+    path::{Path, PathBuf},
+    sync::Arc,
+    thread,
+};
 
 mod keys;
 mod menu;
@@ -36,6 +43,9 @@ const BACKGROUND_THREADS: NonZeroUsize = NonZeroUsize::new(2).unwrap();
 pub struct Start {
     /// The repository to open. Without one the window lists the projects.
     pub repository: Option<PathBuf>,
+    /// What takes the place of the working directory of that repository, as `GIT_WORK_TREE`
+    /// does for git.
+    pub work_tree: Option<PathBuf>,
     pub activity: Option<Activity>,
     pub selection: StartSelection,
 }
@@ -219,11 +229,11 @@ impl App {
         self.overlay.notices.push(Notice::warning(title, reason));
     }
 
-    /// The directory of the repository that is open.
+    /// The path that the repository that is open can be opened with again.
     #[must_use]
     pub fn repository(&self) -> Option<PathBuf> {
         let opened = self.screen.opened()?;
-        Some(opened.repository.location().root().to_owned())
+        Some(opened.repository.address().to_owned())
     }
 
     /// Whether a repository is on its way to the screen.
@@ -369,12 +379,10 @@ impl App {
                 }
                 Effect::Reload => self.reload(),
                 Effect::FollowRename(names) => self.screen.follow_rename(names),
-                Effect::Open(path) => {
-                    self.overlay.notices.clear();
-                    self.with_env(WindowInfo::default(), |app, env| {
-                        app.openings.start(path, app.screen.opened(), env);
-                    });
-                }
+                // A directory above is not searched, because the user would then work on
+                // another repository than the one in the list.
+                Effect::Open(path) => self.open(path, Repository::open),
+                Effect::OpenAround(path) => self.open(path, Repository::discover),
                 Effect::ShowAuthorDetails => {
                     self.with_env(WindowInfo::default(), |app, env| {
                         author::show(app.screen.opened(), env);
@@ -389,6 +397,13 @@ impl App {
             }
         }
         commands
+    }
+
+    fn open(&mut self, path: PathBuf, find: fn(&Path) -> GitResult<Repository>) {
+        self.overlay.notices.clear();
+        self.with_env(WindowInfo::default(), |app, env| {
+            app.openings.start(path, find, app.screen.opened(), env);
+        });
     }
 
     fn reload(&mut self) {

@@ -188,13 +188,13 @@ impl Clone {
                 Err(RemoteError::Cancelled) => return Ok(Outcome::default()),
                 Err(error) => return Err(Notice::error("Failed to clone repository", &error)),
             };
-            let root = report.repository.location().root().to_owned();
+            let address = report.repository.address().to_owned();
             let message = describe(&report);
-            let added = root.clone();
+            let added = address.clone();
             files
                 .projects
                 .update(move |projects| projects.touch(&added, now()));
-            let open = move |env: &mut Env<'_>| env.emit(Effect::Open(root));
+            let open = move |env: &mut Env<'_>| env.emit(Effect::Open(address));
             Ok(Outcome::done(message).with_offer("Open", open))
         });
     }
