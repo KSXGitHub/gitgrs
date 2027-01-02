@@ -205,6 +205,10 @@ fn a_window_wakes_up_when_the_pause_is_over() {
     stage.stand_still();
     stage.click_right_of("Author");
     stage.finish_jobs();
+    stage.context.all_styles_mut(|style| {
+        // It wakes the window as often.
+        style.visuals.text_cursor.blink = false;
+    });
     let is_asked = Arc::new(AtomicBool::new(false));
     let asked = Arc::clone(&is_asked);
     stage.context.set_request_repaint_callback(move |info| {
