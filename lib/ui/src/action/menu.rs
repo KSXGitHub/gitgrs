@@ -7,7 +7,10 @@ use crate::{
 };
 use egui::{Button, Response, ScrollArea, Ui};
 use gitgrs_change::CheckoutTarget;
-use gitgrs_git::{BranchName, CommitSummary, Head, Ref, RefKind, RefName, RemoteName, Stash};
+use gitgrs_git::{
+    BranchName, CommitSummary, Head, OtherRef, OtherTarget, Ref, RefKind, RefName, RemoteName,
+    Stash,
+};
 use gitgrs_remote::{PushSource, TagPolicy};
 use gitgrs_settings::Column;
 
@@ -155,8 +158,8 @@ impl Menu<'_> {
                 let mut others = snapshot.others.iter();
                 if let Some(found) = found {
                     context_menu(response, |ui| self.reference(ui, found));
-                } else if others.any(|other| other.name == *name) {
-                    context_menu(response, |ui| self.other_ref(ui, name));
+                } else if let Some(other) = others.find(|other| other.name == *name) {
+                    context_menu(response, |ui| self.other_ref(ui, other));
                 }
             }
             RowKey::Stash(index) => {
@@ -281,9 +284,15 @@ impl Menu<'_> {
     }
 
     /// The menu of a ref that leads to no commit.
-    fn other_ref(&mut self, ui: &mut Ui, name: &RefName) {
+    fn other_ref(&mut self, ui: &mut Ui, other: &OtherRef) {
+        let name = &other.name;
         let is_ours = matches!(name.kind(), RefKind::Branch | RefKind::Tag);
-        let obstacle = (!is_ours).then_some("Only local branches and tags can be deleted here");
+        let obstacle = match other.target {
+            _ if !is_ours => Some("Only local branches and tags can be deleted here"),
+            // Git cannot delete it either.
+            OtherTarget::Damaged(_) => Some("It goes away once you delete its damaged file"),
+            _ => None,
+        };
         self.item(ui, "Delete…", obstacle, || Action::Delete(name.clone()));
         self.item(ui, "Copy name", None, || {
             Action::CopyName(name.short().to_string())

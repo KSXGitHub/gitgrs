@@ -232,6 +232,10 @@ impl<'snapshot> Builder<'snapshot> {
             Some(OtherTarget::Broken(reason)) => {
                 (Some(format!("This leads to no commit: {reason}")), true)
             }
+            Some(OtherTarget::Damaged(reason)) => (
+                Some(format!("The file of this ref is damaged: {reason}")),
+                true,
+            ),
         };
         let mark = if is_broken {
             Some(Mark::Broken)

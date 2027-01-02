@@ -106,7 +106,7 @@ fn a_ref_that_leads_to_no_commit_says_what_it_leads_to() {
         let target = match &other.target {
             OtherTarget::File(id) => format!("file {id}"),
             OtherTarget::Directory(id) => format!("directory {id}"),
-            OtherTarget::Broken(reason) => reason.clone(),
+            OtherTarget::Broken(reason) | OtherTarget::Damaged(reason) => reason.clone(),
         };
         (other.name.to_string(), target)
     });
@@ -325,4 +325,24 @@ fn the_divergence_in_a_shallow_clone_is_that_of_git() {
             check_divergence(&clone, &depth);
         }
     }
+}
+
+/// A crash can leave such a file behind.
+#[test]
+fn a_ref_with_a_damaged_file_is_not_forgotten() {
+    let fixture = Fixture::new();
+    fixture.commit("first");
+    fixture.git(["branch", "packed"]);
+    fixture.git(["pack-refs", "--all"]);
+    for name in ["empty", "a/b", "packed"] {
+        fixture.write(format!(".git/refs/heads/{name}"), "");
+    }
+    let snapshot = refs(&fixture);
+    let others = snapshot.others.iter().map(|other| {
+        assert!(matches!(other.target, OtherTarget::Damaged(_)), "{other:?}");
+        other.name.to_string()
+    });
+    let expected = ["refs/heads/a/b", "refs/heads/empty", "refs/heads/packed"];
+    assert_eq!(others.collect::<Vec<_>>(), expected);
+    assert_eq!(names(&snapshot), ["refs/heads/main"]);
 }

@@ -4,8 +4,8 @@ use crate::{
 };
 use bstr::BStr;
 use gitgrs_worker::Cancel;
-use gix::{ObjectId, object::Kind, remote::Direction};
-use std::collections::BTreeSet;
+use gix::{ObjectId, object::Kind, refs::file::find::ReferenceDecode, remote::Direction};
+use std::{collections::BTreeSet, os::unix::ffi::OsStrExt};
 
 /// The refs of a repository at one moment.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -81,6 +81,8 @@ pub enum OtherTarget {
     Directory(TreeId),
     /// Nothing that the ref could stand for, and why.
     Broken(String),
+    /// What the file of the ref says is no id and no other ref. This is why.
+    Damaged(String),
 }
 
 /// An entry of the stash, where 0 is the newest.
@@ -118,11 +120,12 @@ impl Repository {
     pub fn refs(&self) -> GitResult<RefSnapshot> {
         let local = self.local();
         let (mut refs, mut others) = (Vec::new(), Vec::new());
-        for reference in local.references()?.all()?.flatten() {
-            match read_ref(&local, reference) {
-                Some(Ok(reference)) => refs.push(reference),
-                Some(Err(other)) => others.push(other),
-                None => {}
+        for reference in local.references()?.all()? {
+            match reference.map(|reference| read_ref(&local, reference)) {
+                Ok(Some(Ok(reference))) => refs.push(reference),
+                Ok(Some(Err(other))) => others.push(other),
+                Ok(None) => {}
+                Err(error) => others.extend(damaged_ref(error)),
             }
         }
         refs.sort_by(|left, right| left.name.cmp(&right.name));
@@ -218,6 +221,18 @@ fn read_ref(
         last_activity: last_activity.map(|time| time.seconds),
         upstream,
     }))
+}
+
+/// A ref whose file could be read, but not understood. Nothing if the error is another one.
+fn damaged_ref(error: gix::Error) -> Option<OtherRef> {
+    let damaged = error.downcast_any_ref::<ReferenceDecode>()?;
+    let path = damaged.relative_path.as_os_str().as_bytes();
+    let name = RefName::new(path).ok()?;
+    let reason = GitError::from(error).to_string();
+    (name.kind() != RefKind::Stash).then_some(OtherRef {
+        name,
+        target: OtherTarget::Damaged(reason),
+    })
 }
 
 /// What a ref leads to that leads to no commit.

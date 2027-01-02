@@ -360,3 +360,17 @@ fn a_broken_branch_says_why_and_can_be_deleted() {
     stage.wait_until("the branch to go", |stage| !stage.shows("broken"));
     assert!(!fixture.join(".git/refs/heads/broken").exists());
 }
+
+#[test]
+fn a_branch_with_a_damaged_file_can_only_be_named() {
+    let fixture = fixture();
+    fixture.write(".git/refs/heads/damaged", "");
+    let mut stage = opened(&fixture);
+    stage.secondary_click("damaged");
+    stage.wait_for("Copy name");
+    stage.hover("Delete…");
+    stage.wait_for("It goes away once you delete its damaged file");
+    stage.click("Copy name");
+    stage.wait_until("the name", |stage| stage.copied.is_some());
+    assert_eq!(stage.copied.as_deref(), Some("damaged"));
+}
