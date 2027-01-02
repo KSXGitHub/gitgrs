@@ -3,6 +3,8 @@
 pub(crate) mod lines;
 pub(crate) mod pictures;
 
+pub(crate) use pictures::rgb;
+
 use crate::{
     App, Start, WindowCommand, WindowInfo, app::job_threads, avatar, credentials::Questions,
     env::Env, user::User,
@@ -10,7 +12,7 @@ use crate::{
 use clock::Clock;
 use egui::{
     Color32, Context, CursorIcon, Event, Key, Modifiers, MouseWheelUnit, OutputCommand,
-    PointerButton, Pos2, RawInput, Rect, Shape, TouchPhase, Vec2, ViewportInfo,
+    PointerButton, Pos2, RawInput, Rect, Shape, TouchPhase, Vec2, ViewportInfo, WidgetInfo,
     epaint::ClippedShape, pos2, vec2,
 };
 use gitgrs_avatar::Avatars;
@@ -87,6 +89,8 @@ pub(crate) struct Screen {
     lines: Vec<Line>,
     /// What the pointer on it looks like.
     pub(crate) cursor: CursorIcon,
+    /// What a screen reader was last told about.
+    pub(crate) told: Option<WidgetInfo>,
 }
 
 impl Stage {
@@ -189,6 +193,7 @@ impl Stage {
                 size: vec2(WIDTH.into(), HEIGHT.into()),
                 lines: Vec::new(),
                 cursor: CursorIcon::default(),
+                told: None,
             },
             input: Input {
                 clock: Clock::start(),
@@ -374,6 +379,9 @@ impl Stage {
         });
         self.commands.extend(commands);
         self.screen.cursor = output.platform_output.cursor_icon;
+        if let Some(event) = output.platform_output.events.last() {
+            self.screen.told = Some(event.widget_info().clone());
+        }
         for command in output.platform_output.commands {
             if let OutputCommand::CopyText(text) = command {
                 self.copied = Some(text);
@@ -615,12 +623,6 @@ impl Stage {
         let file = directory.join(name).with_extension("ppm");
         fs::write(file, picture).expect("write the picture");
     }
-}
-
-/// A colour of the theme as it is on screen.
-pub(crate) fn rgb(colour: Color32) -> [u8; 3] {
-    let [red, green, blue, _] = colour.to_array();
-    [red, green, blue]
 }
 
 fn texts(shape: &ClippedShape) -> Vec<Shown> {

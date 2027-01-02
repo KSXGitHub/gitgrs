@@ -199,3 +199,6 @@ impl ImageDiff {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

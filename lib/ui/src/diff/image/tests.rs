@@ -447,9 +447,11 @@ fn a_picture_is_sharp_where_a_point_has_several_pixels() {
     fixture.commit_file("a.png", striped_png(301, 100), "Draw");
     let caption = "added (301 x 100)";
     let mut stage = opened(&fixture, caption);
-    stage.context.set_zoom_factor(2.0);
-    let size = stage.screen.size / 2.0;
-    resize(&mut stage, size);
-    stage.picture("image-fine");
-    assert!(is_sharp(&stage, caption, 2.0));
+    let size = stage.screen.size;
+    for pixels in [2.0, 2.5] {
+        stage.context.set_zoom_factor(pixels);
+        resize(&mut stage, size / pixels);
+        stage.picture("image-fine");
+        assert!(is_sharp(&stage, caption, pixels), "{pixels}");
+    }
 }

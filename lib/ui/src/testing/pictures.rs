@@ -1,3 +1,4 @@
+use egui::Color32;
 use image::{ImageFormat, Rgb, RgbImage};
 use std::io::Cursor;
 
@@ -32,4 +33,10 @@ fn encoded(image: &RgbImage) -> Vec<u8> {
         .write_to(&mut bytes, ImageFormat::Png)
         .expect("encode a picture");
     bytes.into_inner()
+}
+
+/// A colour of the theme as it is on screen.
+pub(crate) fn rgb(colour: Color32) -> [u8; 3] {
+    let [red, green, blue, _] = colour.to_array();
+    [red, green, blue]
 }

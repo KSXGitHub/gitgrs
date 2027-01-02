@@ -65,7 +65,10 @@ fn the_changes_to_commit_have_options_of_their_own() {
 fn is_marked(stage: &Stage, line: &str) -> bool {
     let edge = stage.find("one").left() - 114.0;
     let place = pos2(edge + 1.0, stage.find(line).center().y);
-    stage.colour_at(place) == rgb(Theme::dark().ink.link)
+    let link = rgb(Theme::dark().ink.link);
+    // The mark is narrow, and hides neither the numbers nor the text.
+    assert_ne!(stage.colour_at(place + vec2(8.0, 0.0)), link);
+    stage.colour_at(place) == link
 }
 
 #[test]
@@ -149,6 +152,7 @@ fn only_a_fold_has_a_button() {
 #[test]
 fn the_keyboard_goes_from_the_first_change_to_the_commits() {
     let (_fixture, mut stage, _) = with_one_change();
+    stage.key(Modifiers::ALT, Key::ArrowLeft);
     stage.key(Modifiers::ALT, Key::ArrowDown);
     stage.key(Modifiers::ALT, Key::ArrowUp);
     stage.key(Modifiers::NONE, Key::ArrowDown);
@@ -190,4 +194,18 @@ fn a_long_file_that_is_closed_halfway_stays_in_sight() {
     stage.wait_for("three line");
     assert!(!stage.shows("one line"));
     assert_eq!(stage.find("one"), header);
+}
+
+#[test]
+fn the_button_for_many_lines_is_beside_what_is_said_about_them() {
+    let fixture = Fixture::new();
+    fixture.commit_file("large", "line\n".repeat(10_001), "Begin");
+    let mut stage = Stage::open(&fixture);
+    stage.wait_for("10001 lines differ.");
+    let (reason, button) = (
+        stage.find("10001 lines differ."),
+        stage.find("Show the changes"),
+    );
+    // The frame of the button is wider than what is written on it.
+    assert!(reason.right() + 15.0 < button.left(), "{reason} {button}");
 }
