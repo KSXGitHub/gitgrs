@@ -450,3 +450,93 @@ fn a_password_is_kept_after_a_redirect_to_a_server_that_needs_none() {
             .all(|request| !request.headers.contains_key("authorization")),
     );
 }
+
+const MAIN: &str = "refs/heads/main";
+const WRITER: (&str, &str) = ("writer", "may push");
+
+/// A server where the user of [`LOGIN`] can only fetch.
+fn with_reader(directory: &Fixture, denies_late: bool) -> HttpServer {
+    let options = Options {
+        login: LOGIN,
+        push_login: Some(WRITER),
+        denies_late,
+        ..Options::default()
+    };
+    HttpServer::with_options(directory.path(), options)
+}
+
+/// Commit something on top of what was fetched, of at least `size` bytes.
+fn commit_on_top(local: &Fixture, size: usize) {
+    local.git(["reset", "--quiet", "--hard", "origin/main"]);
+    local.commit_file("noise", noise(size), "noise");
+}
+
+#[test]
+fn another_password_is_asked_for_if_the_remembered_one_may_not_push() {
+    for (denies_late, size) in [(false, 10), (true, 10), (true, 3_000_000)] {
+        let directory = served();
+        let server = with_reader(&directory, denies_late);
+        let local = follower(&server.url("source.git"));
+        let script = Script::default().with_logins([("user", "right password"), WRITER]);
+        let session = session_with(script.clone());
+        try_fetch(&local, &session).expect("fetch");
+        commit_on_top(&local, size);
+        assert_eq!(push_main(&local, &session), PushStatus::Updated);
+        let questions = ["password of anyone", "password of user again"];
+        assert_eq!(script.questions(), questions, "{denies_late} {size}");
+        local.commit_file("noise", noise(size + 1), "more noise");
+        assert_eq!(push_main(&local, &session), PushStatus::Updated);
+        assert_eq!(script.questions(), questions, "{denies_late} {size}");
+    }
+}
+
+#[test]
+fn a_user_who_may_not_push_either_is_not_asked_again_in_the_same_push() {
+    let directory = served();
+    let server = with_reader(&directory, false);
+    let local = follower(&server.url("source.git"));
+    let reader = ("user", "right password");
+    let script = Script::default().with_logins([reader, reader, reader]);
+    let session = session_with(script.clone());
+    try_fetch(&local, &session).expect("fetch");
+    commit_on_top(&local, 10);
+    for count in [2, 3] {
+        let error = try_push(&local, MAIN, &session).expect_err("the user can only fetch");
+        assert!(matches!(&error, RemoteError::Server { message } if message == "read only"));
+        assert_eq!(script.questions().len(), count);
+    }
+    // Nobody answers any more, and the password is still right for this.
+    try_push(&local, MAIN, &session).expect_err("the user can only fetch");
+    assert_eq!(script.questions().len(), 4);
+    try_fetch(&local, &session).expect("fetch");
+    assert_eq!(script.questions().len(), 4);
+}
+
+/// git leaves the helpers alone after such an answer as well.
+#[test]
+fn a_helper_keeps_a_password_that_may_not_push_until_there_is_a_better_one() {
+    let directory = served();
+    let server = with_reader(&directory, false);
+    let local = follower(&server.url("source.git"));
+    let helper = Helper { repository: &local };
+    helper.knows("right password");
+    try_fetch(&local, &session()).expect("fetch");
+    commit_on_top(&local, 10);
+    let asked = format!("protocol=http\nhost={}\n", server.address());
+    let fetched = helper.calls();
+    let get = format!("get\n{asked}");
+    try_push(&local, MAIN, &session()).expect_err("nobody answers");
+    assert_eq!(helper.calls(), format!("{fetched}{get}"));
+    let by_git = local.try_git_in(local.path(), ["push", "--quiet", "origin", "main"]);
+    assert!(!by_git.status.success());
+    assert!(!helper.calls().contains("erase"), "{}", helper.calls());
+    let before = helper.calls();
+    let script = Script::default().with_logins([WRITER]);
+    assert_eq!(
+        push_main(&local, &session_with(script)),
+        PushStatus::Updated,
+    );
+    let (user, password) = WRITER;
+    let stored = format!("store\n{asked}username={user}\npassword={password}\n");
+    assert_eq!(helper.calls(), format!("{before}{get}{stored}"));
+}

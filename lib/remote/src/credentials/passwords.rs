@@ -71,6 +71,25 @@ impl Passwords {
         }
     }
 
+    /// Ask the user for another credential than `denied`, whose account may not do something.
+    /// Nothing if the user gives up, or has just given that one, so that the questions end.
+    pub(crate) fn after_denial(
+        &mut self,
+        session: &Session,
+        denied: &Offer,
+    ) -> RemoteResult<Option<Offer>> {
+        if let Source::User { .. } = denied.source {
+            return Ok(None);
+        }
+        self.next = Step::User;
+        self.refused_user = Some(denied.credential.user.clone());
+        match self.offer_of_user(session) {
+            Ok(offer) => Ok(Some(offer)),
+            Err(RemoteError::AuthenticationFailed { .. }) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
     /// Keep a credential that the server accepted.
     pub(crate) fn accept(&self, session: &Session, offer: Offer) -> RemoteResult<()> {
         let Offer { credential, source } = offer;
