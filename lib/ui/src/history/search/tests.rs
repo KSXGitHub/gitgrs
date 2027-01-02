@@ -24,6 +24,25 @@ fn a_search_goes_from_match_to_match() {
 }
 
 #[test]
+fn the_button_in_the_header_is_marked_while_the_search_is_open() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    let header = |stage: &Stage| {
+        // Through the buttons, above their icons.
+        let start = pos2(0.0, 14.0);
+        stage.colours_between(start, start + vec2(stage.screen.size.x, 0.0))
+    };
+    let closed = header(&stage);
+    stage.key(Modifiers::COMMAND, Key::F);
+    stage.wait_for("Filter…");
+    stage.wait_for_rest();
+    assert_ne!(header(&stage), closed);
+    stage.key(Modifiers::NONE, Key::Escape);
+    stage.wait_for_rest();
+    assert_eq!(header(&stage), closed);
+}
+
+#[test]
 fn a_search_starts_with_what_is_typed() {
     let fixture = fixture();
     let mut stage = opened(&fixture);
