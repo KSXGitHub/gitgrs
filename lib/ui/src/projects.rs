@@ -27,6 +27,7 @@ use gitgrs_viewport::Rows;
 use row::Row;
 use std::{
     collections::BTreeSet,
+    mem::take,
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -262,12 +263,7 @@ impl ProjectsView {
 
     fn show_list(&mut self, ui: &mut Ui, body: Rect, env: &mut Env<'_>) {
         if self.shown.is_empty() {
-            let text = "No project has that in its name or its path";
-            let font = FontId::proportional(TEXT_SIZE);
-            let colour = env.theme.ink.dim;
-            let painter = ui.painter();
-            painter.text(body.center(), Align2::CENTER_CENTER, text, font, colour);
-            return;
+            return say_that_none_is_shown(ui, body, env.theme);
         }
         let list = List {
             id: Id::unique("projects"),
@@ -280,11 +276,20 @@ impl ProjectsView {
         let mut scroll = self.scroll;
         let now = Timestamp::now_here();
         let mut chosen = None;
-        let action = list.show(&inside(ui, list.rect), &mut scroll, |ui, entry| {
-            if let Some(action) = self.show_row(ui, entry, now, env) {
+        let shown = take(&mut self.shown);
+        let path = |row: usize| {
+            shown
+                .get(row)
+                .map(|project| AsRef::<Path>::as_ref(&project.path))
+        };
+        let action = list.show(&inside(ui, list.rect), &mut scroll, path, |ui, entry| {
+            let project = shown.get(entry.index);
+            let asked = project.and_then(|project| self.show_row(ui, entry, project, now, env));
+            if let Some(action) = asked {
                 chosen = Some((entry.index, action));
             }
         });
+        self.shown = shown;
         self.scroll = scroll;
         if let Some(row) = action.selected {
             self.select(row);
@@ -303,10 +308,10 @@ impl ProjectsView {
         &mut self,
         ui: &Ui,
         entry: &Entry,
+        project: &Project,
         now: Timestamp,
         env: &Env<'_>,
     ) -> Option<RowAction> {
-        let project = self.shown.get(entry.index)?;
         let path: &Path = project.path.as_ref();
         let known = self.details.of(path, env);
         let row = Row {
@@ -388,6 +393,16 @@ impl ProjectsView {
             self.checked = None;
         }
     }
+}
+
+fn say_that_none_is_shown(ui: &Ui, body: Rect, theme: &Theme) {
+    ui.painter().text(
+        body.center(),
+        Align2::CENTER_CENTER,
+        "No project has that in its name or its path",
+        FontId::proportional(TEXT_SIZE),
+        theme.ink.dim,
+    );
 }
 
 /// Where the list goes, which is as high as its rows if there is room for them.

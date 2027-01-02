@@ -105,9 +105,9 @@ impl Menu<'_> {
                     context_menu(response, |ui| self.other_ref(ui, other));
                 }
             }
-            RowKey::Stash(index) => {
+            RowKey::Stash(commit) => {
                 let mut stashes = snapshot.stashes.iter();
-                let found = stashes.find(|stash| stash.index == *index);
+                let found = stashes.find(|stash| stash.commit == *commit);
                 if let Some(found) = found {
                     context_menu(response, |ui| self.stash(ui, found));
                 }

@@ -4,7 +4,7 @@ use crate::{
     theme::Theme,
     widget::{describe_choice, is_menu_wanted, open_context_menu, take_focus_back},
 };
-use egui::{EventFilter, Id, Key, Modifiers, Popup, Rect, Response, Sense, Ui};
+use egui::{AsIdSalt, EventFilter, Id, Key, Modifiers, Popup, Rect, Response, Sense, Ui};
 use gitgrs_viewport::Rows;
 
 /// A list of rows of the same height, of which one may be selected.
@@ -80,10 +80,14 @@ impl ListAction {
 
 impl List<'_> {
     /// Draw the rows that are on screen, each of them with `draw`.
-    pub(crate) fn show(
+    ///
+    /// `key` says what a row stands for. An open menu follows it when the list shifts, and closes
+    /// once it is gone.
+    pub(crate) fn show<Key: AsIdSalt>(
         &self,
         ui: &Ui,
         scroll: &mut Scroll,
+        key: impl Fn(usize) -> Key,
         mut draw: impl FnMut(&Ui, &Entry),
     ) -> ListAction {
         let mut action = ListAction::default();
@@ -99,7 +103,7 @@ impl List<'_> {
         let content = self.rows.total_height();
         let view = scroll.view(ui, self.rect, content);
         for index in view.visible(self.rows) {
-            let entry = self.entry(ui, &view, index);
+            let entry = self.entry(ui, &view, index, key(index));
             if entry.response.clicked() || entry.response.secondary_clicked() {
                 list.request_focus();
                 action.selected = Some(index).filter(|index| Some(*index) != self.selected);
@@ -118,10 +122,10 @@ impl List<'_> {
         action
     }
 
-    fn entry(&self, ui: &Ui, view: &View, index: usize) -> Entry {
+    fn entry(&self, ui: &Ui, view: &View, index: usize, key: impl AsIdSalt) -> Entry {
         let rect = view.row(self.rows, index);
         let shown = rect.intersect(self.rect);
-        let id = self.id.with(index);
+        let id = self.id.with(key);
         Entry {
             index,
             rect,

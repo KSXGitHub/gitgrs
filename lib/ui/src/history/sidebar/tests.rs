@@ -169,7 +169,7 @@ fn a_row_starts_from_what_it_stands_for() {
         (RowKey::Remote(remote("Backup")), true, &[]),
         (RowKey::Remote(remote("origin")), true, &[upstream]),
         (RowKey::Section(Section::Tags), true, &[one]),
-        (RowKey::Stash(0), true, &[stash]),
+        (RowKey::Stash(stash), true, &[stash]),
     ];
     for (key, with_upstream, expected) in cases {
         assert_eq!(tips(&snapshot, &key, with_upstream), expected, "{key:?}");

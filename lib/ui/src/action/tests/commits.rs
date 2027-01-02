@@ -149,3 +149,21 @@ fn a_stash_among_the_commits_has_the_menu_of_a_stash() {
     stage.wait_for("The changes are back");
     assert_eq!(fixture.read("one.txt"), b"stashed\n");
 }
+
+/// A commit that another program makes takes the first row.
+#[test]
+fn an_open_menu_stays_with_its_commit() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    let wanted = fixture.git(["rev-parse", "HEAD"]);
+    stage.secondary_click("Add the third file");
+    stage.wait_for("Create branch…");
+    fixture.commit("Newer");
+    stage.wait_for("Newer");
+    stage.click("Create branch…");
+    stage.wait_for("Create branch");
+    stage.write("here");
+    stage.key(Modifiers::NONE, Key::Enter);
+    stage.wait_until("the branch", |_| super::is_branch(&fixture, "here"));
+    assert_eq!(fixture.git(["rev-parse", "here"]), wanted);
+}

@@ -90,7 +90,7 @@ pub(crate) fn labels(snapshot: &RefSnapshot) -> Labels {
     }
     for stash in &snapshot.stashes {
         let label = Label {
-            key: RowKey::Stash(stash.index),
+            key: RowKey::Stash(stash.commit),
             kind: Kind::Stash,
             text: format!("stash@{{{}}}", stash.index),
             is_head: false,

@@ -2,7 +2,7 @@ use super::{Kind, Label, MOST_OF_ROW, MOST_WIDTH, labels, show_labels};
 use crate::{history::sidebar::RowKey, theme::Theme};
 use egui::{Context, Id, RawInput, Rect, pos2, vec2};
 use gitgrs_fixture::Fixture;
-use gitgrs_git::Repository;
+use gitgrs_git::{RefName, Repository};
 use pretty_assertions::assert_eq;
 
 fn texts(fixture: &Fixture) -> Vec<String> {
@@ -50,7 +50,7 @@ fn every_kind_has_a_colour_of_its_own() {
 /// Where the labels with these names end, in a row that begins at 10.
 fn ends(context: &Context, names: &[&str], width: f32) -> Vec<f32> {
     let label = |(index, name): (usize, &&str)| Label {
-        key: RowKey::Stash(index),
+        key: RowKey::Ref(RefName::new(format!("refs/heads/{index}")).expect("a valid name")),
         kind: Kind::Branch,
         text: (*name).to_owned(),
         is_head: false,

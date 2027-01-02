@@ -16,6 +16,14 @@ pub(super) enum Row {
     Placeholder(Section),
 }
 
+/// What a row stands for, which stays the same when other rows come or go.
+#[derive(Debug, Hash)]
+pub(super) enum RowKey<'listing> {
+    Header(Section),
+    File(Section, &'listing RepoPath),
+    Placeholder(Section),
+}
+
 /// The changed files that the filter lets through, and the chosen ones among them.
 #[derive(Default)]
 pub(super) struct Listing {
@@ -102,6 +110,14 @@ impl Listing {
             rest = below.saturating_sub(self.rows_of(section));
         }
         None
+    }
+
+    pub(super) fn key(&self, index: usize) -> Option<RowKey<'_>> {
+        Some(match self.row(index)? {
+            Row::Header(section) => RowKey::Header(section),
+            Row::Item(section, index) => RowKey::File(section, &self.item(section, index)?.path),
+            Row::Placeholder(section) => RowKey::Placeholder(section),
+        })
     }
 
     /// Where a row is, unless the filter leaves it out.

@@ -131,7 +131,13 @@ impl CommitTable {
         let ui = &inside(ui, rect);
         let mut graph = GraphWindow::default();
         let mut labelled = None;
-        let mut action = list.show(ui, &mut self.scroll, |ui, entry| {
+        let key = |row: usize| {
+            contents
+                .history
+                .commit(CommitRow(row))
+                .map(|commit| commit.id)
+        };
+        let mut action = list.show(ui, &mut self.scroll, key, |ui, entry| {
             let row = CommitRow(entry.index);
             graph.load(contents.history, row, list.rows_on_screen());
             let Some(commit) = contents.history.commit(row) else {

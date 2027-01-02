@@ -166,7 +166,7 @@ fn exists(snapshot: &RefSnapshot, key: &RowKey) -> bool {
             let refs = snapshot.refs.iter().map(|reference| &reference.name);
             refs.chain(others).any(|known| known == name)
         }
-        RowKey::Stash(index) => snapshot.stashes.iter().any(|stash| stash.index == *index),
+        RowKey::Stash(commit) => snapshot.stashes.iter().any(|stash| stash.commit == *commit),
     }
 }
 

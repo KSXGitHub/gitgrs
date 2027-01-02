@@ -1,6 +1,6 @@
 use super::{
-    ask_git, choose, choose_in_sidebar, expand, fixture, is_branch, opened, wait_to_close,
-    with_origin,
+    ask_git, choose, choose_in_sidebar, expand, fixture, in_sidebar, is_branch, opened,
+    wait_to_close, with_origin,
 };
 use crate::{env::WindowCommand, testing::Stage};
 use egui::{Key, Modifiers};
@@ -373,4 +373,18 @@ fn a_branch_with_a_damaged_file_can_only_be_named() {
     stage.click("Copy name");
     stage.wait_until("the name", |stage| stage.copied.is_some());
     assert_eq!(stage.copied.as_deref(), Some("damaged"));
+}
+
+#[test]
+fn an_open_menu_stays_with_its_branch() {
+    let fixture = fixture();
+    let mut stage = opened(&fixture);
+    stage.secondary_click_at(in_sidebar(&stage, "feature"));
+    stage.wait_for("Copy name");
+    fixture.git(["branch", "another"]);
+    stage.wait_for("another");
+    stage.click("Copy name");
+    stage.wait_until("the name", |stage| {
+        stage.copied.as_deref() == Some("feature")
+    });
 }

@@ -64,3 +64,33 @@ fn another_program_can_take_a_stash_away() {
     stage.click("Drop");
     stage.wait_for("Failed to drop stash");
 }
+
+/// The list shifts when another program stashes something.
+#[test]
+fn an_open_menu_stays_with_its_stash() {
+    let (fixture, mut stage) = with_stash(|_| {});
+    stage.secondary_click("stash@{0}");
+    stage.wait_for("Pop");
+    fixture.write("one.txt", "newer\n");
+    fixture.git(["stash", "push", "--quiet", "--message", "Newer"]);
+    stage.wait_for("stash@{1}");
+    stage.click("Pop");
+    stage.wait_until("the end", |_| stashes(&fixture) == 1);
+    assert_eq!(
+        fixture.git(["stash", "list", "--format=%s"]),
+        "On main: Newer",
+    );
+}
+
+#[test]
+fn a_menu_closes_when_its_stash_is_gone() {
+    let (fixture, mut stage) = with_stash(|fixture| {
+        fixture.write("one.txt", "newer\n");
+        fixture.git(["stash", "push", "--quiet", "--message", "Newer"]);
+    });
+    stage.secondary_click("stash@{0}");
+    stage.wait_for("Pop");
+    fixture.git(["stash", "drop", "--quiet"]);
+    stage.wait_until("the menu to close", |stage| !stage.shows("Pop"));
+    assert!(stage.shows("stash@{0}"));
+}

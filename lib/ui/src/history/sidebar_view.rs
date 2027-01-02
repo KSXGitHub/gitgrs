@@ -63,7 +63,8 @@ impl Sidebar<'_> {
             theme: self.theme,
         };
         let mut toggled = None;
-        let mut action = list.show(&inside(ui, rect), scroll, |ui, entry| {
+        let key = |row: usize| self.rows.get(row).map(|row| &row.key);
+        let mut action = list.show(&inside(ui, rect), scroll, key, |ui, entry| {
             let Some(row) = self.rows.get(entry.index) else {
                 return;
             };
@@ -78,7 +79,7 @@ impl Sidebar<'_> {
         if let Some(row) = action.selected {
             scroll.reveal_row(list.rows, row);
         }
-        let key = |row: usize| self.rows.get(row).map(|row| row.key.clone());
+        let key = |row: usize| key(row).cloned();
         let toggled = toggled.or_else(|| turned.and_then(key));
         let activated = action.activated.and_then(|row| self.rows.get(row));
         let is_header = activated.is_some_and(|row| row.is_open.is_some());

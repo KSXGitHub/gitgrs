@@ -103,7 +103,8 @@ impl FilesPanel {
         let mut toggled = None;
         let mut asked = None;
         let mut is_clicked_twice = false;
-        let mut action = list.show(&inside(ui, rect), &mut self.scroll, |ui, entry| {
+        let path = |row: usize| self.tree.nodes().get(row).map(|node| node.entry.path());
+        let mut action = list.show(&inside(ui, rect), &mut self.scroll, path, |ui, entry| {
             let Some(node) = self.tree.nodes().get(entry.index) else {
                 return;
             };

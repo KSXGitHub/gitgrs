@@ -198,7 +198,8 @@ impl Sidebar {
         let mut clicked = None;
         let mut request = None;
         let list = self.list(rect, theme);
-        list.show(&inside(ui, rect), &mut scroll, |ui, entry| {
+        let key = |index: usize| self.listing.key(index);
+        list.show(&inside(ui, rect), &mut scroll, key, |ui, entry| {
             let Some(row) = self.listing.row(entry.index) else {
                 return;
             };

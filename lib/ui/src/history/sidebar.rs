@@ -18,7 +18,8 @@ pub(crate) enum RowKey {
     /// A commit that is checked out without a branch.
     DetachedHead,
     Ref(RefName),
-    Stash(usize),
+    /// The place of a stash in the list changes with every other one that comes or goes.
+    Stash(CommitId),
 }
 
 impl RowKey {
@@ -128,7 +129,7 @@ pub(crate) fn rows(snapshot: &RefSnapshot, arrangement: &Arrangement) -> Vec<Row
     builder.section(Section::Stashes, |builder| {
         for stash in &builder.snapshot.stashes {
             builder.rows.push(Row {
-                key: RowKey::Stash(stash.index),
+                key: RowKey::Stash(stash.commit),
                 label: format!("stash@{{{}}}", stash.index),
                 hint: Some(stash.message.clone()),
                 depth: 1,
@@ -309,27 +310,26 @@ pub(crate) fn tips(snapshot: &RefSnapshot, key: &RowKey, with_upstream: bool) ->
     let head = || snapshot.head.commit().into_iter().collect();
     let of_kind =
         |kind: RefKind| ref_tips(snapshot, with_upstream, move |name| name.kind() == kind);
-    let stashes = |index: Option<usize>| -> Vec<CommitId> {
+    let stashes = || -> Vec<_> {
         let stashes = snapshot.stashes.iter();
-        let stashes = stashes.filter(|stash| index.is_none_or(|index| stash.index == index));
         stashes.map(|stash| stash.commit).collect()
     };
     let tips = match key {
         RowKey::AllCommits => {
             let refs = ref_tips(snapshot, false, |_| true);
-            [head(), refs, stashes(None)].concat()
+            [head(), refs, stashes()].concat()
         }
         RowKey::Section(Section::Branches) => of_kind(RefKind::Branch),
         RowKey::Section(Section::Remotes) => of_kind(RefKind::RemoteBranch),
         RowKey::Section(Section::Tags) => of_kind(RefKind::Tag),
-        RowKey::Section(Section::Stashes) => stashes(None),
+        RowKey::Section(Section::Stashes) => stashes(),
         RowKey::Remote(remote) => ref_tips(snapshot, false, |name| {
             let split = snapshot.split_remote(name);
             split.is_some_and(|(owner, _)| owner == remote)
         }),
         RowKey::DetachedHead => head(),
         RowKey::Ref(name) => ref_tips(snapshot, with_upstream, |other| other == name),
-        RowKey::Stash(index) => stashes(Some(*index)),
+        RowKey::Stash(commit) => vec![*commit],
     };
     let mut seen = HashSet::new();
     tips.into_iter().filter(|tip| seen.insert(*tip)).collect()

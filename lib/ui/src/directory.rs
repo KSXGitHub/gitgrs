@@ -210,21 +210,21 @@ impl DirectoryDialog {
             self.explain_empty_list(ui, rect, env);
             return;
         }
-        let names = visible.iter().map(|entry| &entry.name);
+        let mut names = visible.iter().map(|entry| &entry.name);
         let list = List {
             id: Id::unique("directories"),
             rect,
             rows: self.rows(),
-            selected: names.clone().position(|name| name == self.place.name()),
+            selected: names.position(|name| name == self.place.name()),
             theme: env.theme,
         };
+        let name = |row: usize| visible.get(row).map(|entry| entry.name.clone());
         let mut scroll = self.scroll;
-        let action = list.show(&inside(ui, rect), &mut scroll, |ui, row| {
+        let action = list.show(&inside(ui, rect), &mut scroll, name, |ui, row| {
             if let Some(entry) = visible.get(row.index) {
                 paint(ui, row, entry, env);
             }
         });
-        let name = |row: usize| names.clone().nth(row).cloned();
         let selected = action.selected.and_then(name);
         let entered = action.activated.and_then(name);
         self.scroll = scroll;
