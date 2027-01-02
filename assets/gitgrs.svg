@@ -1,33 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 64 64">
-  <!-- A quipu: the Inca kept records as knots on coloured cords. -->
-  <clipPath id="tile">
-    <rect x="2" y="2" width="60" height="60" rx="14"/>
-  </clipPath>
-  <g clip-path="url(#tile)">
-    <rect width="64" height="64" fill="#3b1f4a"/>
-    <path d="M15 14C15 26 11 38 14.5 54" fill="none" stroke="#ff7a59" stroke-width="6" stroke-linecap="round"/>
-    <g transform="translate(13.7 29.4) rotate(6)">
-      <ellipse rx="7.6" ry="5.2" fill="#ff7a59"/>
-      <path d="M-4.6 -1.2Q0 1.4 4.6 -2.6M-4.6 2.6Q0 4 4.6 1.2" fill="none" stroke="#b8452f" stroke-width="1.3" stroke-linecap="round"/>
-    </g>
-    <g transform="translate(13.2 44) rotate(-3)">
-      <ellipse rx="7.6" ry="5.2" fill="#ff7a59"/>
-      <path d="M-4.6 -1.2Q0 1.4 4.6 -2.6M-4.6 2.6Q0 4 4.6 1.2" fill="none" stroke="#b8452f" stroke-width="1.3" stroke-linecap="round"/>
-    </g>
-    <path d="M32 13C32 22 34 36 31.5 48" fill="none" stroke="#ffd166" stroke-width="6" stroke-linecap="round"/>
-    <g transform="translate(32.7 35.3) rotate(0.9)">
-      <ellipse rx="7.6" ry="5.2" fill="#ffd166"/>
-      <path d="M-4.6 -1.2Q0 1.4 4.6 -2.6M-4.6 2.6Q0 4 4.6 1.2" fill="none" stroke="#c48a1f" stroke-width="1.3" stroke-linecap="round"/>
-    </g>
-    <path d="M49 14C49 28 53 42 49.5 56" fill="none" stroke="#63d8b8" stroke-width="6" stroke-linecap="round"/>
-    <g transform="translate(50.2 30.8) rotate(-5.5)">
-      <ellipse rx="7.6" ry="5.2" fill="#63d8b8"/>
-      <path d="M-4.6 -1.2Q0 1.4 4.6 -2.6M-4.6 2.6Q0 4 4.6 1.2" fill="none" stroke="#2a8f78" stroke-width="1.3" stroke-linecap="round"/>
-    </g>
-    <g transform="translate(50.8 47.2) rotate(3.5)">
-      <ellipse rx="7.6" ry="5.2" fill="#63d8b8"/>
-      <path d="M-4.6 -1.2Q0 1.4 4.6 -2.6M-4.6 2.6Q0 4 4.6 1.2" fill="none" stroke="#2a8f78" stroke-width="1.3" stroke-linecap="round"/>
-    </g>
-    <path d="M0 17Q32 9 64 17" fill="none" stroke="#fff0d6" stroke-width="9.5"/>
+  <!-- A stag, for the stage of git. Each antler is a branch. -->
+  <rect x="4" y="4" width="56" height="56" rx="13" fill="#17453b"/>
+  <g fill="none" stroke-width="5.5" stroke-linecap="round">
+    <path d="M30 39C20 37 14.5 29 14.5 14M16.5 26C22.5 26 26 22 26 14" stroke="#ffc145"/>
+    <path d="M34 39C44 37 49.5 29 49.5 14M47.5 26C41.5 26 38 22 38 14" stroke="#5cc8b4"/>
   </g>
+  <path d="M12 36C19 33 26 34.5 32 34.5S45 33 52 36C48.5 42 43.5 42.5 40.5 42L36.2 53C34.7 56.8 29.3 56.8 27.8 53L23.5 42C20.5 42.5 15.5 42 12 36Z" fill="#fdf0d5"/>
 </svg>
