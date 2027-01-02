@@ -77,7 +77,7 @@ fn as_many_labels_are_shown_as_fit_beside_the_subject() {
         let width = f32::from(width);
         let limit = 10.0 + width * MOST_OF_ROW;
         let fitting = all.iter().filter(|end| **end <= limit).count();
-        let (expected, _) = all.split_at(fitting);
+        let expected: Vec<_> = all.iter().copied().take(fitting).collect();
         assert_eq!(ends(&context, &names, width), expected, "{width}");
     }
 }
@@ -91,7 +91,7 @@ fn a_long_name_is_cut_to_the_room_for_it() {
         let taken = ends(&context, &[&name], width)[0] - 10.0;
         assert!(
             (room - 16.0..=room + 1.0).contains(&taken),
-            "{taken} {room}"
+            "{taken} {room}",
         );
     }
 }
