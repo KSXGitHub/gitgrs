@@ -27,7 +27,7 @@ fn an_address_ends_before_the_punctuation_around_it() {
         (r#""https://a.example/"..."#, "https://a.example/"),
         ("[https://a.example/x]", "https://a.example/x"),
         ("{https://a.example/x}", "https://a.example/x"),
-        ("me@my-host.example.", "me@my-host.example"),
+        ("me@my-host.dev.", "me@my-host.dev"),
         ("HTTPS://A.example!", "HTTPS://A.example"),
         ("Việt: https://a.example/đường,", "https://a.example/đường"),
     ];
@@ -71,25 +71,25 @@ fn the_punctuation_of_other_languages_ends_an_address() {
 #[test]
 fn an_email_address_can_be_in_brackets_or_after_a_colon() {
     for text in [
-        "Reported by Jane (jane@example.com)",
-        "[jane@example.com]",
-        "cc:jane@example.com",
-        "jane@example.com:",
-        "（jane@example.com）",
-        "mail=jane@example.com;",
+        "Reported by Jane (jane@a.dev)",
+        "[jane@a.dev]",
+        "cc:jane@a.dev",
+        "jane@a.dev:",
+        "（jane@a.dev）",
+        "mail=jane@a.dev;",
     ] {
-        assert_eq!(addresses(text), ["jane@example.com"], "{text}");
+        assert_eq!(addresses(text), ["jane@a.dev"], "{text}");
     }
-    let text = "(jane@example.com,joe@example.com)";
-    assert_eq!(addresses(text), ["jane@example.com", "joe@example.com"]);
+    let text = "(jane@a.dev,joe@a.dev)";
+    assert_eq!(addresses(text), ["jane@a.dev", "joe@a.dev"]);
 }
 
 #[test]
 fn several_addresses_are_found_in_order() {
-    let text = "ébauche https://a.example x@b.example, ftp://c.example/d";
-    let expected = ["https://a.example", "x@b.example", "ftp://c.example/d"];
+    let text = "ébauche https://a.example x@b.dev, ftp://c.example/d";
+    let expected = ["https://a.example", "x@b.dev", "ftp://c.example/d"];
     assert_eq!(addresses(text), expected);
-    assert_eq!(found(text, &[])[1].1, "mailto:x@b.example");
+    assert_eq!(found(text, &[])[1].1, "mailto:x@b.dev");
 }
 
 #[test]
@@ -120,6 +120,28 @@ fn what_only_looks_like_an_address_is_not_one() {
     ] {
         assert_eq!(addresses(text), [""; 0], "{text}");
     }
+}
+
+#[test]
+fn an_address_that_nobody_reads_is_not_one() {
+    for text in [
+        "Co-Authored-By: Somebody <noreply@anthropic.com>",
+        "Co-authored-by: A <1+a@users.noreply.github.com>",
+        "mailto:noreply@github.com",
+        "mailto:noreply@github.com?subject=a",
+        "mail=do-not-reply@a.dev",
+        "you@example.com",
+        "ann@laptop.local",
+    ] {
+        assert_eq!(addresses(text), [""; 0], "{text}");
+    }
+    let text = "noreply@github.com,jane@a.dev https://a.example/noreply@b.dev";
+    let expected = ["jane@a.dev", "https://a.example/noreply@b.dev"];
+    assert_eq!(addresses(text), expected);
+    assert_eq!(
+        addresses("mailto:jane@a.dev?cc=b"),
+        ["mailto:jane@a.dev?cc=b"],
+    );
 }
 
 fn custom(pattern: &str, replacement: &str) -> CustomLink {

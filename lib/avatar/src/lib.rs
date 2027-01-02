@@ -1,7 +1,9 @@
-//! The pictures that people have at gravatar.com, and copies of them on the disk.
+//! The pictures that people have at Gravatar and at the forges that give out addresses
+//! which receive no mail, and copies of them on the disk.
 //!
 //! Whoever asks for a picture tells the server whose commits are being read, so that the
-//! user has to allow it first.
+//! user has to allow it first. No server is asked because a commit names it: there is a
+//! fixed list.
 
 #![cfg_attr(
     test,
@@ -13,50 +15,42 @@
 )]
 
 pub use fetch::FetchError;
+pub use key::AvatarKey;
 
 use derive_more::{Display, Error};
-use fetch::fetch;
 use gitgrs_settings::{UnknownHome, cache_directory};
+use rest::Rests;
+use servers::Servers;
 use std::{
     fs, io,
     io::Write,
     path::{Path, PathBuf},
-    time::Duration,
+    sync::Arc,
+    time::{Duration, Instant},
 };
 use tempfile::NamedTempFile;
 
+mod answer;
 mod fetch;
+mod key;
+mod rest;
+mod servers;
+mod take;
 
-const SERVER: &str = "https://www.gravatar.com/avatar";
-/// How wide and high a picture should be. It is drawn smaller, except on a dense screen.
-const SIDE: u32 = 128;
 /// People change their pictures, and get one that they did not have.
 const FRESH: Duration = Duration::from_hours(7 * 24);
 
 /// Finds the pictures of people.
 #[derive(Clone, Debug)]
 pub struct Avatars {
-    server: String,
+    servers: Servers,
     directory: PathBuf,
+    rests: Arc<Rests>,
 }
-
-/// What the picture of a person is called. It is the same for every way to write their
-/// e-mail address.
-#[derive(Clone, Debug, Display, Eq, Hash, PartialEq)]
-pub struct AvatarKey(String);
 
 #[derive(Debug, Display, Error)]
 #[display("The picture could not be kept: {_0}")]
 pub struct KeepError(io::Error);
-
-impl AvatarKey {
-    /// Nothing for an empty address.
-    #[must_use]
-    pub fn of(email: &str) -> Option<Self> {
-        let email = email.trim().to_lowercase();
-        (!email.is_empty()).then(|| Self(format!("{:x}", md5::compute(email))))
-    }
-}
 
 #[derive(Debug)]
 pub struct Found {
@@ -67,20 +61,28 @@ pub struct Found {
 }
 
 impl Avatars {
-    /// The ones of gravatar.com, with copies in the cache directory of the user.
+    /// The ones of the real servers, with copies in the cache directory of the user.
     ///
     /// # Errors
     ///
     /// If the home directory of the user is not known.
     pub fn of_user() -> Result<Self, UnknownHome> {
         let directory = cache_directory()?.join("avatars");
-        Ok(Self::new(SERVER.to_owned(), directory))
+        Ok(Self::with(Servers::real(), directory))
     }
 
-    /// The ones of another server, with the copies in `directory`.
+    /// The ones of a server that stands for all of them, with the copies in `directory`.
     #[must_use]
     pub fn new(server: String, directory: PathBuf) -> Self {
-        Self { server, directory }
+        Self::with(Servers::all_at(server), directory)
+    }
+
+    fn with(servers: Servers, directory: PathBuf) -> Self {
+        Self {
+            servers,
+            directory,
+            rests: Arc::default(),
+        }
     }
 
     /// Find the picture of a person. This waits for the server unless there is a copy.
@@ -89,7 +91,7 @@ impl Avatars {
     ///
     /// If the server does not answer, and there is not even an old copy.
     pub fn find(&self, key: &AvatarKey) -> Result<Found, FetchError> {
-        let file = self.directory.join(&key.0);
+        let file = self.directory.join(key.to_string());
         let copy = fs::read(&file).ok();
         let kept = |copy: Vec<u8>| Found {
             // An empty file says that there is no picture.
@@ -101,8 +103,7 @@ impl Avatars {
         {
             return Ok(kept(copy.clone()));
         }
-        let url = format!("{}/{key}?s={SIDE}&d=404", self.server);
-        match (fetch(&url), copy) {
+        match (self.ask(key), copy) {
             (Ok(picture), _) => Ok(Found {
                 problem: keep(&file, picture.as_deref().unwrap_or_default()).err(),
                 picture,
@@ -110,6 +111,19 @@ impl Avatars {
             (Err(_), Some(copy)) => Ok(kept(copy)),
             (Err(error), None) => Err(error),
         }
+    }
+
+    /// Ask the server, unless it has just turned down another question.
+    fn ask(&self, key: &AvatarKey) -> Result<Option<Vec<u8>>, FetchError> {
+        let service = key.0.service();
+        if self.rests.is_resting(service, Instant::now()) {
+            return Err(FetchError::Resting);
+        }
+        let answer = self.servers.find(&key.0);
+        if let Err(FetchError::Status(403 | 429)) = answer {
+            self.rests.begin(service, Instant::now());
+        }
+        answer
     }
 }
 

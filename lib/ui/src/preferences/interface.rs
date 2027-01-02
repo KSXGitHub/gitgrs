@@ -62,11 +62,15 @@ fn show_details(page: &mut Page<'_, '_>) {
         preferences.interface.orientation = place;
     });
     page.check(
-        "Fetch the pictures of authors from gravatar.com",
+        "Fetch the pictures of authors from Gravatar, GitHub, GitLab and Codeberg",
         interface.use_gravatar,
         |preferences, is_on| preferences.interface.use_gravatar = is_on,
     );
-    page.note("The server learns whose commits you look at.");
+    page.note(
+        "Gravatar learns whose commits you look at. Where an author commits with the private \
+         address of their account at GitHub, GitLab or Codeberg, that server learns it \
+         instead. GitLab refers to Gravatar for some of its users.",
+    );
 }
 
 fn show_font(page: &mut Page<'_, '_>) {

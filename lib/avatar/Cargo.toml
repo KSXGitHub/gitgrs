@@ -1,6 +1,6 @@
 [package]
 name = "gitgrs-avatar"
-description = "The pictures that people have at gravatar.com"
+description = "The pictures that people have at Gravatar and at forges"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

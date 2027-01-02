@@ -50,7 +50,7 @@ pub struct InterfacePreferences {
     pub start_with: Activity,
     pub orientation: Orientation,
     pub theme: ThemeChoice,
-    /// Fetch pictures of people from gravatar.com.
+    /// Fetch pictures of people from Gravatar, GitHub, GitLab and Codeberg.
     pub use_gravatar: bool,
     /// Notice what other programs do to the repository.
     pub watch_repository: bool,
