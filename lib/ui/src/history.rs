@@ -219,9 +219,9 @@ impl HistoryView {
             }
             _ => {}
         }
-        let found = self
-            .search
-            .poll(env, &self.opened.repository, self.loader.history());
+        let (history, is_loading) = (self.loader.history(), self.loader.is_loading());
+        let repository = &self.opened.repository;
+        let found = self.search.poll(env, repository, history, is_loading);
         if let Some(row) = found {
             self.select_row(row, env);
         }
@@ -291,6 +291,7 @@ impl HistoryView {
         };
         let commit = commit.id;
         self.goal = None;
+        self.search.stay();
         self.selected = Some(Selected { commit, row });
         self.table
             .scroll

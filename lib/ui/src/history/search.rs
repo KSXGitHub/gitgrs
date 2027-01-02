@@ -20,15 +20,23 @@ pub(crate) struct Search {
     query: Option<Arc<SearchQuery>>,
     found: Found,
     job: Option<Stream<Matches, GitError>>,
-    /// How many chunks of the history a job has been given.
-    given: usize,
-    /// How many of them have been looked at.
-    searched: usize,
+    /// Whether more commits may come.
+    is_list_loading: bool,
+    progress: Progress,
     /// Where the user was when they began to type.
     origin: CommitRow,
     /// Whether to go to the first match once there is one.
     is_seeking: bool,
     wants_focus: bool,
+}
+
+/// How far the search is in the chunks of the history.
+#[derive(Default)]
+struct Progress {
+    /// How many a job has been given.
+    given: usize,
+    /// How many of them have been looked at.
+    searched: usize,
 }
 
 #[derive(Default)]
@@ -95,22 +103,25 @@ impl Search {
     pub(crate) fn restart(&mut self) {
         self.found = Found::default();
         self.job = None;
-        self.given = 0;
-        self.searched = 0;
+        self.progress = Progress::default();
     }
 
-    /// Collect what has been found. Returns the row to go to.
+    /// Collect what has been found. Returns the row to go to. More commits may follow those of a
+    /// list that is loading.
     pub(crate) fn poll(
         &mut self,
         env: &Env<'_>,
         repository: &Repository,
         history: &History,
+        is_list_loading: bool,
     ) -> Option<CommitRow> {
+        self.is_list_loading = is_list_loading;
         let query = self.query.clone()?;
         if let Some(job) = &mut self.job {
             for matches in job.drain() {
-                let first = history.first_row(self.searched);
-                self.searched = self.searched.saturating_add(1);
+                let searched = &mut self.progress.searched;
+                let first = history.first_row(*searched);
+                *searched = searched.saturating_add(1);
                 self.found.add(first, &matches);
             }
             if job.poll_end().is_some() {
@@ -118,10 +129,12 @@ impl Search {
             }
         }
         let chunks = history.chunks();
-        if self.job.is_none() && self.given < chunks.len() {
-            let rest: Vec<_> = chunks.iter().skip(self.given).cloned().collect();
-            self.given = chunks.len();
-            self.searched = self.given.saturating_sub(rest.len());
+        if self.job.is_none() && self.progress.given < chunks.len() {
+            let rest: Vec<_> = chunks.iter().skip(self.progress.given).cloned().collect();
+            self.progress = Progress {
+                given: chunks.len(),
+                searched: self.progress.given,
+            };
             let repository = repository.clone();
             self.job = Some(env.spawner.stream(move |cancel, outbox| {
                 search(&repository, &rest, &query, cancel, |matches| {
@@ -132,15 +145,27 @@ impl Search {
         self.seek()
     }
 
+    /// Stop going to the first match, because the user has gone somewhere else.
+    pub(crate) fn stay(&mut self) {
+        self.is_seeking = false;
+    }
+
+    /// Whether more may be found.
+    fn is_running(&self) -> bool {
+        self.job.is_some() || self.is_list_loading
+    }
+
     /// The first match from where the user was, as soon as it is known.
     fn seek(&mut self) -> Option<CommitRow> {
         if !self.is_seeking {
             return None;
         }
+        let is_running = self.is_running();
         let next = self.found.rows.range(self.origin..).next();
-        let next = next.or_else(|| self.found.rows.first().filter(|_| self.job.is_none()));
-        self.is_seeking = next.is_none() && self.job.is_some();
-        next.copied()
+        let next = next.or_else(|| self.found.rows.first().filter(|_| !is_running));
+        let next = next.copied();
+        self.is_seeking = next.is_none() && is_running;
+        next
     }
 
     /// The next match after the selected row, or the first one after the last.
@@ -170,13 +195,13 @@ impl Search {
         let position = position.map(|row| found.range(..=row).count());
         let summary = match position {
             _ if self.query.is_none() => String::new(),
-            _ if count == 0 && self.job.is_some() => "Searching…".to_owned(),
+            _ if count == 0 && self.is_running() => "Searching…".to_owned(),
             _ if count == 0 => "No commit matches".to_owned(),
             Some(position) => format!("{position} of {count}"),
             None => format!("{count} found"),
         };
         match self.found.unreadable {
-            _ if self.job.is_some() => summary,
+            _ if self.is_running() => summary,
             0 => summary,
             1 => format!("{summary}, 1 commit could not be read"),
             unreadable => format!("{summary}, {unreadable} commits could not be read"),

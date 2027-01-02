@@ -1,3 +1,4 @@
+use super::Search;
 use crate::{
     history::tests::{brightest, fixture, opened},
     testing::{Stage, rgb},
@@ -5,8 +6,11 @@ use crate::{
 };
 use egui::{Key, Modifiers, pos2, vec2};
 use gitgrs_fixture::Fixture;
+use gitgrs_git::{Repository, WalkRequest};
+use gitgrs_history::{CommitRow, History, HistoryEvent, HistoryRequest, load};
+use gitgrs_worker::Cancel;
 use pretty_assertions::assert_eq;
-use std::fs;
+use std::{fs, mem::take};
 
 #[test]
 fn a_search_goes_from_match_to_match() {
@@ -188,4 +192,83 @@ fn the_matches_stand_out_in_the_list() {
     assert_eq!(fill("Pick beans"), rgb(surface.accent));
     assert_eq!(fill("Sow beans"), rgb(surface.selected));
     assert_eq!(fill("Sow peas"), rgb(surface.content));
+}
+
+/// The list of the commits of `searching`, and the search for a text in it.
+struct Listed {
+    repository: Repository,
+    history: History,
+    search: Search,
+    _fixture: Fixture,
+    stage: Stage,
+}
+
+impl Listed {
+    /// The user is at the row `origin` and types `text`.
+    fn new(text: &str, origin: usize) -> Self {
+        let (fixture, stage) = searching("");
+        let repository = Repository::open(fixture.path()).expect("open the repository");
+        let request = HistoryRequest {
+            walk: WalkRequest {
+                tips: vec![repository.resolve("HEAD".into()).expect("it exists")],
+                ..WalkRequest::default()
+            },
+            ..HistoryRequest::default()
+        };
+        let mut history = History::default();
+        let add = |event| {
+            if let HistoryEvent::Chunk(chunk) = event {
+                history.push(chunk);
+            }
+        };
+        load(&repository, &request, &Cancel::default(), add).expect("load the list");
+        let mut search = Search::default();
+        search.open(text, Some(CommitRow(origin)));
+        Self {
+            repository,
+            history,
+            search,
+            _fixture: fixture,
+            stage,
+        }
+    }
+
+    /// Search what is there. Returns the row to go to.
+    fn poll(&mut self, is_loading: bool) -> Option<CommitRow> {
+        let mut found = None;
+        for _ in 0..2 {
+            let (search, repository, history) = (&mut self.search, &self.repository, &self.history);
+            self.stage
+                .act(|env| found = found.or(search.poll(env, repository, history, is_loading)));
+            self.stage.finish_jobs();
+        }
+        found
+    }
+}
+
+#[test]
+fn a_search_goes_on_while_the_list_is_loading() {
+    let mut listed = Listed::new("Sow beans", 0);
+    let history = take(&mut listed.history);
+    assert_eq!(listed.poll(true), None);
+    assert_eq!(listed.search.summary(None), "Searching…");
+    listed.history = history;
+    assert_eq!(listed.poll(true), Some(CommitRow(3)));
+    assert_eq!(listed.search.summary(Some(CommitRow(3))), "1 of 1");
+}
+
+#[test]
+fn a_search_goes_back_to_an_earlier_match_only_once_the_list_is_complete() {
+    let mut listed = Listed::new("Pick", 1);
+    assert_eq!(listed.poll(true), None);
+    assert_eq!(listed.poll(false), Some(CommitRow(0)));
+}
+
+#[test]
+fn a_search_leaves_the_user_where_they_have_gone_meanwhile() {
+    let mut listed = Listed::new("Pick", 1);
+    assert_eq!(listed.poll(true), None);
+    listed.search.stay();
+    assert_eq!(listed.poll(false), None);
+    assert_eq!(listed.search.summary(None), "1 found");
 }
