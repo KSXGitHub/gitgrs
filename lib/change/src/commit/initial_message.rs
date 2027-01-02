@@ -6,6 +6,7 @@ use crate::{
     unfinished::{self, MERGE_MSG, SQUASH_MSG},
 };
 use bstr::ByteSlice;
+use derive_more::{Display, Error};
 use gitgrs_git::{CommitId, Repository, Role};
 use gitgrs_worker::Cancel;
 use std::{collections::HashSet, ffi::OsString, fs};
@@ -19,6 +20,25 @@ pub struct InitialMessage {
     /// How the `prepare-commit-msg` hook went. If it failed, `text` is what it would be
     /// without the hook.
     pub hook: HookOutcome,
+    /// Why there is nothing of the template in `text`, although there should be.
+    pub template_failure: Option<TemplateFailure>,
+}
+
+/// The file that `commit.template` names cannot be read.
+#[derive(Clone, Debug, Display, Eq, Error, PartialEq)]
+#[display("{path}: {reason}")]
+pub struct TemplateFailure {
+    path: String,
+    reason: String,
+}
+
+impl TemplateFailure {
+    fn new(path: &impl ToString, reason: &impl ToString) -> Self {
+        Self {
+            path: path.to_string(),
+            reason: reason.to_string(),
+        }
+    }
 }
 
 /// Where a message comes from, in the words that the hook gets.
@@ -53,8 +73,12 @@ pub fn initial_message(
     cancel: &Cancel,
 ) -> ChangeResult<InitialMessage> {
     let local = repository.local();
-    let (text, source) = match amended {
-        Some(commit) => (message_of(&local, commit)?, Source::Commit(commit)),
+    let Proposal {
+        text,
+        source,
+        template_failure,
+    } = match amended {
+        Some(commit) => Proposal::new(message_of(&local, commit)?, Source::Commit(commit)),
         None => proposal(&local)?,
     };
     let path = message_path(&local);
@@ -79,7 +103,11 @@ pub fn initial_message(
     };
     let committed = if amended.is_some() { text.as_str() } else { "" };
     let text = without_comments(&local, &prepared, committed);
-    Ok(InitialMessage { text, hook })
+    Ok(InitialMessage {
+        text,
+        hook,
+        template_failure,
+    })
 }
 
 pub(crate) fn message_of(local: &gix::Repository, commit: CommitId) -> ChangeResult<String> {
@@ -88,19 +116,43 @@ pub(crate) fn message_of(local: &gix::Repository, commit: CommitId) -> ChangeRes
     Ok(decode(commit.message, commit.encoding))
 }
 
-fn proposal(local: &gix::Repository) -> ChangeResult<(String, Source)> {
+/// The message before a hook has seen it.
+struct Proposal {
+    text: String,
+    source: Source,
+    template_failure: Option<TemplateFailure>,
+}
+
+impl Proposal {
+    fn new(text: String, source: Source) -> Self {
+        Self {
+            text,
+            source,
+            template_failure: None,
+        }
+    }
+}
+
+fn proposal(local: &gix::Repository) -> ChangeResult<Proposal> {
     let squash = unfinished::read(local, SQUASH_MSG)?;
     if let Some(merge) = unfinished::read(local, MERGE_MSG)? {
         let mut text = merge;
         text.extend_from_slice(&squash.unwrap_or_default());
-        return Ok((decode_configured(local, text.as_bstr()), Source::Merge));
+        let text = decode_configured(local, text.as_bstr());
+        return Ok(Proposal::new(text, Source::Merge));
     }
     if let Some(squash) = squash {
-        return Ok((decode_configured(local, squash.as_bstr()), Source::Squash));
+        let text = decode_configured(local, squash.as_bstr());
+        return Ok(Proposal::new(text, Source::Squash));
     }
-    Ok(match template(local)? {
-        Some(text) => (text, Source::Template),
-        None => (String::new(), Source::Nowhere),
+    let nothing = Proposal::new(String::new(), Source::Nowhere);
+    Ok(match template(local) {
+        Ok(Some(text)) => Proposal::new(text, Source::Template),
+        Ok(None) => nothing,
+        Err(failure) => Proposal {
+            template_failure: Some(failure),
+            ..nothing
+        },
     })
 }
 
@@ -134,12 +186,18 @@ fn comment_mark(local: &gix::Repository) -> String {
     }
 }
 
-/// The file that `commit.template` names, if it can be read.
-fn template(local: &gix::Repository) -> ChangeResult<Option<String>> {
-    let Some(path) = local.config_snapshot().trusted_path("commit.template")? else {
+/// What is in the file that `commit.template` names.
+fn template(local: &gix::Repository) -> Result<Option<String>, TemplateFailure> {
+    const KEY: &str = "commit.template";
+    let config = local.config_snapshot();
+    let path = config.trusted_path(KEY).map_err(|error| {
+        let value = config.string(KEY).unwrap_or_default();
+        TemplateFailure::new(&value, &error)
+    })?;
+    let Some(path) = path else {
         return Ok(None);
     };
-    let directory = local.workdir().unwrap_or(local.git_dir());
-    let content = fs::read(directory.join(path)).ok();
-    Ok(content.map(|content| content.to_str_lossy().into_owned()))
+    let path = local.workdir().unwrap_or(local.git_dir()).join(path);
+    let content = fs::read(&path).map_err(|error| TemplateFailure::new(&path.display(), &error))?;
+    Ok(Some(content.to_str_lossy().into_owned()))
 }

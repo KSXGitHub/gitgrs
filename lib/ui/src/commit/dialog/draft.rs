@@ -23,12 +23,16 @@ pub(super) struct Draft {
 
 impl Draft {
     fn new(message: InitialMessage, author: Signature, is_dated: bool) -> Self {
-        let problem = match message.hook {
-            HookOutcome::Failed(failure) => {
-                Some(Notice::error("The message may be incomplete", &failure))
-            }
+        let hook = match message.hook {
+            HookOutcome::Failed(failure) => Some(failure.to_string()),
             HookOutcome::Absent | HookOutcome::Passed { .. } => None,
         };
+        let template = message
+            .template_failure
+            .map(|failure| format!("the template could not be read: {failure}"));
+        let problems: Vec<String> = template.into_iter().chain(hook).collect();
+        let problem = (!problems.is_empty())
+            .then(|| Notice::error("The message may be incomplete", &problems.join("\n")));
         Self {
             author,
             is_dated,

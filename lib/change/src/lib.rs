@@ -12,7 +12,8 @@ pub use branch::{
 };
 pub use checkout::{CheckoutTarget, checkout};
 pub use commit::{
-    CommitRequest, Committed, InitialMessage, Position, commit, initial_message, staged_tree,
+    CommitRequest, Committed, InitialMessage, Position, TemplateFailure, commit, initial_message,
+    staged_tree,
 };
 pub use commit_object::Signing;
 pub use config::{ConfigFile, UserConfig, set_config_value, set_config_values};

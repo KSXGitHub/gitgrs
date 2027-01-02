@@ -35,8 +35,32 @@ fn the_template_is_proposed_wherever_it_is() {
     fixture.write("doc/template", "\n\nsubject\n\nbody\n\n");
     fixture.git(["config", "commit.template", "doc/template"]);
     assert_eq!(text(&fixture, false), "subject\n\nbody\n");
-    fs::remove_file(fixture.join("doc/template")).unwrap();
-    assert_eq!(text(&fixture, false), "");
+}
+
+/// git refuses to commit then, where this leaves the decision to the user.
+#[test]
+fn a_template_that_cannot_be_read_is_named_beside_an_empty_proposal() {
+    let fixture = new_fixture();
+    fixture.commit("first");
+    let failure = |amended| {
+        let initial = initial_message(&open(&fixture), amended, &Cancel::default()).unwrap();
+        let text = initial.text;
+        (
+            text,
+            initial.template_failure.map(|failure| failure.to_string()),
+        )
+    };
+    for name in ["doc/missing", ".git", "~nobody-has-this-name/template"] {
+        fixture.git(["config", "commit.template", name]);
+        let refusal = fixture.try_git_in(fixture.path(), ["commit", "--allow-empty"]);
+        assert!(!refusal.status.success(), "{name}");
+        let (text, reason) = failure(None);
+        assert_eq!(text, "", "{name}");
+        let reason = reason.expect("it is no template");
+        assert!(reason.contains(name), "{reason}");
+    }
+    let amended = Some(revision(&fixture, "HEAD"));
+    assert_eq!(failure(amended), ("first\n".to_owned(), None));
 }
 
 #[test]
