@@ -220,3 +220,17 @@ fn a_repository_in_the_place_of_a_file_is_kept() {
     assert_eq!(fixture.read("file/work"), b"2");
     assert!(fixture.join("file/.git/HEAD").exists());
 }
+
+#[test]
+fn an_announced_file_is_deleted_and_forgotten() {
+    let fixture = new_fixture();
+    fixture.commit_file("kept", "1", "first");
+    for name in ["announced", "other"] {
+        fixture.write(name, "1");
+    }
+    fixture.git(["add", "--intent-to-add", "announced"]);
+    run_delete(&fixture, &["announced", "other"]).unwrap();
+    assert_eq!(status(&fixture), "");
+    assert_eq!(fixture.git(["ls-files"]), "kept");
+    assert!(!fixture.join("announced").exists());
+}

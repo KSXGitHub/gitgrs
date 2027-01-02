@@ -63,11 +63,11 @@ pub(crate) fn staged_content(index: &State, path: &RepoPath) -> ChangeResult<Opt
     if entry.mode == Mode::COMMIT {
         return Err(ChangeError::Submodule(path.clone()));
     }
-    let is_announced = entry.flags.contains(Flags::INTENT_TO_ADD);
-    Ok((!is_announced).then(|| entry.into()))
+    Ok((!is_announced(index, path)).then(|| entry.into()))
 }
 
-/// Delete files that git does not track.
+/// Delete files that git does not track. One that was announced with
+/// `git add --intent-to-add` is forgotten by the index as well.
 ///
 /// Of a directory, this deletes what `git clean -d` does: ignored files and other
 /// repositories stay.
@@ -79,16 +79,22 @@ pub fn delete_untracked(
     let local = repository.local();
     let index = snapshot(&local)?;
     let worktree = Worktree::of(&local)?;
+    let mut announced = BTreeMap::new();
     for path in paths {
         worktree.check_name(path, Mode::FILE)?;
-        let is_tracked =
-            index.entry_range(path.as_bstr()).is_some() || !entries_below(&index, path).is_empty();
-        if is_tracked {
+        if is_announced(&index, path) {
+            announced.insert(path.clone(), Staged::Nothing);
+        } else if index.entry_range(path.as_bstr()).is_some()
+            || !entries_below(&index, path).is_empty()
+        {
             return Err(ChangeError::Tracked(path.clone()));
         }
         if worktree.is_repository(path)? {
             return Err(ChangeError::NestedRepository(path.clone()));
         }
+    }
+    if !announced.is_empty() {
+        forget(&local, &announced)?;
     }
     let source = Source::WorktreeThenIdMappingIfNotSkipped;
     let mut sweeper = Sweeper {
@@ -104,6 +110,25 @@ pub fn delete_untracked(
         }
     }
     Ok(())
+}
+
+fn is_announced(index: &State, path: &RepoPath) -> bool {
+    staged_entry(index, path.as_bstr())
+        .is_some_and(|entry| entry.flags.contains(Flags::INTENT_TO_ADD))
+}
+
+/// Take announced files out of the index, unless somebody has added one of them since.
+fn forget(local: &gix::Repository, announced: &BTreeMap<RepoPath, Staged>) -> ChangeResult<()> {
+    let mut index = LockedIndex::acquire(local)?;
+    if let Some(added) = announced
+        .keys()
+        .filter(|path| staged_entry(index.state(), path.as_bstr()).is_some())
+        .find(|path| !is_announced(index.state(), path))
+    {
+        return Err(ChangeError::Tracked(added.clone()));
+    }
+    index.stage(announced);
+    index.commit::<Host>(local)
 }
 
 struct Sweeper<'run> {
