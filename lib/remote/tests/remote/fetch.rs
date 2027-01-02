@@ -2,6 +2,7 @@ mod local;
 mod obstacles;
 mod record;
 mod tags;
+mod unreadable;
 
 use crate::support::{follower, kept_packs, open, origin, refs, session};
 use gitgrs_fixture::Fixture;

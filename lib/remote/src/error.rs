@@ -106,6 +106,14 @@ pub enum RemoteError {
     UnsupportedKey {
         file: PathBuf,
     },
+    #[display(
+        "git can fetch here, and gitgrs cannot, because commit {commit} does not say in the \
+         usual form who made it, or when. {remedy}"
+    )]
+    UnreadableCommit {
+        commit: gix::ObjectId,
+        remedy: &'static str,
+    },
     #[display("there is no repository at {url}")]
     RepositoryNotFound {
         url: String,

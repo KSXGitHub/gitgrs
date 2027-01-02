@@ -1,4 +1,4 @@
-use super::{FetchRejection, RefUpdate, RefUpdateKind, obstacles::Obstacles, prune};
+use super::{FetchRejection, RefUpdate, RefUpdateKind, obstacles::Obstacles, prune, unreadable};
 use crate::{
     RemoteError, RemoteResult, RemoteUrl, Session,
     ancestry::{Ancestry, commit_graph},
@@ -118,7 +118,8 @@ impl Transfer<'_> {
             .with_write_packed_refs_only(self.into_packed_refs)
             .receive(progress.sink(), session.cancel.flag())
             .inspect_err(|_| keep_files.remove_new())
-            .map_err(explain)?;
+            .map_err(explain)
+            .map_err(|error| unreadable::explain(error, repository, &ref_map, session))?;
         let update_refs = updated_refs(outcome.status);
         session.check_cancelled()?;
         updates.extend(self.describe(&update_refs, &ref_map, &before, session)?);

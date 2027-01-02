@@ -21,6 +21,7 @@ mod obstacles;
 mod prune;
 mod to_merge;
 mod transfer;
+mod unreadable;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct FetchOptions {
