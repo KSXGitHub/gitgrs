@@ -1,4 +1,4 @@
-use egui::{Color32, Painter, Pos2, Rect, Stroke, epaint::CubicBezierShape, pos2, vec2};
+use egui::{Color32, Painter, Pos2, Rect, Shape, Stroke, epaint::CubicBezierShape, pos2, vec2};
 use gitgrs_history::GraphRow;
 use gitgrs_lanes::{COLOURS, Edge, LaneIndex};
 
@@ -42,6 +42,38 @@ pub(crate) fn lanes_in_use(above: Option<&GraphRow>, graph: &GraphRow) -> usize 
     let lanes = from.chain(above.map(|edge| edge.to));
     let last = lanes.fold(graph.row.dot, LaneIndex::max);
     last.0.saturating_add(1)
+}
+
+/// How many lanes are drawn in `width` if there are more than fit. They leave room for the mark
+/// of a commit beside them.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a cast of a float saturates, and a width is not negative"
+)]
+pub(crate) fn lanes_within(width: f32) -> usize {
+    let lanes = (width / LANE_WIDTH) as usize;
+    lanes.saturating_sub(1)
+}
+
+/// Draw the place where the lanes of a row are cut off. A commit whose lane is beyond it is an
+/// arrow that points there.
+pub(crate) fn paint_end(
+    painter: &Painter,
+    row: Rect,
+    graph: &GraphRow,
+    lanes: usize,
+    ink: Color32,
+) {
+    let edge = row.left() + LANE_WIDTH * lanes as f32;
+    painter.vline(edge, row.y_range(), Stroke::new(1.0, ink));
+    if graph.row.dot.0 >= lanes {
+        let center = middle(row, LaneIndex(lanes));
+        let corners = [vec2(-4.0, -6.0), vec2(6.0, 0.0), vec2(-4.0, 6.0)];
+        let corners = corners.map(|corner| center + corner).to_vec();
+        let fill = colour(graph.row.colour);
+        painter.add(Shape::convex_polygon(corners, fill, Stroke::NONE));
+    }
 }
 
 /// Draw the lines from a row to the next one.

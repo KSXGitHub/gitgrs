@@ -2,6 +2,7 @@
 
 use super::{fixture, opened, shows_details};
 use crate::{
+    Start, StartSelection,
     history::{HistoryView, RowKey},
     repository::Opened,
     testing::Stage,
@@ -13,6 +14,7 @@ use gitgrs_history::CommitRow;
 use gitgrs_settings::Column;
 use pretty_assertions::assert_eq;
 use std::{
+    collections::BTreeSet,
     fs,
     sync::{Arc, Mutex},
 };
@@ -456,4 +458,38 @@ fn a_change_lets_the_loading_go_on_while_the_user_reads_further_down() {
     finish(&mut stage, &mut view);
     assert_eq!(newest(&view), "Commit 403");
     assert!(!view.loader.is_loading());
+}
+
+/// Each branch has a lane of its own down to the commit that it starts from.
+#[test]
+fn many_lanes_leave_room_for_what_the_commits_are_about() {
+    let fixture = Fixture::new();
+    for number in 10..50 {
+        fixture.commit(&format!("Base {number}"));
+    }
+    for number in 10..50 {
+        let start = format!("main~{}", number - 10);
+        fixture.git(["switch", "--quiet", "--detach", &start]);
+        fixture.commit(&format!("Work {number}"));
+        fixture.git(["branch", &format!("branch{number}")]);
+    }
+    fixture.git(["switch", "--quiet", "main"]);
+    let mut stage = Stage::start(Start {
+        repository: Some(fixture.path().to_owned()),
+        selection: StartSelection::AllCommits,
+        ..Start::default()
+    });
+    stage.wait_for("Work 49");
+    let list = stage.find("Work 49").center();
+    let mut seen = BTreeSet::new();
+    for step in 0..6 {
+        stage.picture(&format!("many-lanes-{step}"));
+        for text in stage.texts() {
+            if text.starts_with("Work ") || text.starts_with("Base ") {
+                seen.insert(text.to_owned());
+            }
+        }
+        stage.scroll_at(list, -600.0);
+    }
+    assert_eq!(seen.len(), 80, "{seen:?}");
 }

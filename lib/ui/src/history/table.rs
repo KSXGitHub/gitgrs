@@ -1,7 +1,7 @@
 pub(crate) use columns::column_title;
 
 use super::{
-    graph::{LANE_WIDTH, lanes_in_use, paint_dot, paint_lines},
+    graph::{LANE_WIDTH, lanes_in_use, lanes_within, paint_dot, paint_end, paint_lines},
     label::{Label, Labels, show_labels},
 };
 use crate::{
@@ -22,6 +22,9 @@ use std::{collections::BTreeSet, ops::Range};
 mod columns;
 
 const PADDING: f32 = 6.0;
+/// What the graph leaves for the labels and the subject, unless that is more than half of the
+/// column.
+const ROOM_FOR_SUBJECT: f32 = 200.0;
 /// How many seconds pass until the dates are written again.
 const DATE_PRECISION: f32 = 30.0;
 
@@ -205,7 +208,7 @@ impl Contents<'_> {
             let across = start + range.start + PADDING..=start + range.end;
             let cell = Rect::from_x_y_ranges(across, entry.rect.y_range());
             if *column == Column::Subject {
-                let cell = graph.paint(ui, cell, row);
+                let cell = graph.paint(ui, cell, row, self.theme);
                 let (rest, is_label) = self.paint_labels(ui, cell, entry, labels, menu);
                 is_clicked |= is_label;
                 self.paint_subject(ui, rest, entry, commit);
@@ -291,20 +294,33 @@ impl GraphWindow {
     }
 
     /// Draw the graph of a row, and return what it leaves of the cell.
-    fn paint(&self, ui: &Ui, cell: Rect, row: CommitRow) -> Rect {
+    fn paint(&self, ui: &Ui, cell: Rect, row: CommitRow, theme: &Theme) -> Rect {
         let Some(graph) = self.get(row) else {
             return cell;
         };
-        let painter = ui.painter_at(cell);
         let above = row.0.checked_sub(1);
         let above = above.and_then(|above| self.get(CommitRow(above)));
+        let most = (cell.width() - ROOM_FOR_SUBJECT).max(cell.width() / 2.0);
+        let most_lanes = lanes_within(most);
+        let lanes = lanes_in_use(above, graph);
+        let is_cut = lanes as f32 * LANE_WIDTH > most;
+        let drawn = if is_cut { most_lanes } else { lanes };
+        // A line from a lane that is cut off in the row above stays behind the same edge.
+        let end = cell.left() + drawn.max(most_lanes) as f32 * LANE_WIDTH;
+        let painter = ui.painter_at(cell.with_max_x(end.min(cell.right())));
         if let Some(above) = above {
             let cell = cell.translate(egui::vec2(0.0, -cell.height()));
             paint_lines(&painter, cell, above);
         }
         paint_lines(&painter, cell, graph);
         paint_dot(&painter, cell, graph);
-        let width = lanes_in_use(above, graph) as f32 * LANE_WIDTH;
+        let mut used = drawn;
+        if is_cut {
+            let ink = theme.surface.outline;
+            paint_end(&ui.painter_at(cell), cell, graph, drawn, ink);
+            used = used.saturating_add(1);
+        }
+        let width = used as f32 * LANE_WIDTH;
         cell.with_min_x((cell.left() + width + 4.0).min(cell.right()))
     }
 }

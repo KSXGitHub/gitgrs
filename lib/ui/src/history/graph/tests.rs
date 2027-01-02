@@ -1,4 +1,4 @@
-use super::{LANE_WIDTH, lanes_in_use, paint_dot, paint_lines};
+use super::{LANE_WIDTH, lanes_in_use, lanes_within, paint_dot, paint_end, paint_lines};
 use egui::{Color32, Context, Painter, Pos2, RawInput, Rect, Shape, epaint::ColorMode, pos2, vec2};
 use gitgrs_history::GraphRow;
 use gitgrs_lanes::{Edge, LaneIndex, Row};
@@ -124,4 +124,22 @@ fn the_subject_begins_after_the_last_lane() {
     assert_eq!(lanes_in_use(None, &dot_alone), 1);
     assert_eq!(lanes_in_use(None, &graph()), 2);
     assert_eq!(lanes_in_use(Some(&coming), &graph()), 4);
+}
+
+#[test]
+fn a_commit_beyond_the_last_lane_is_an_arrow_beside_it() {
+    assert_eq!([0.0, 20.0, 47.0, 48.0].map(lanes_within), [0, 0, 1, 2]);
+    let arrow = |lanes| {
+        let shapes = shapes(|painter| paint_end(painter, ROW, &graph(), lanes, Color32::GRAY));
+        shapes.iter().find_map(|shape| match shape {
+            Shape::Path(path) => Some((path.visual_bounding_rect(), path.fill)),
+            _ => None,
+        })
+    };
+    assert_eq!(arrow(2), None);
+    let (place, fill) = arrow(1).expect("there is an arrow");
+    assert!(place.left() > ROW.left() + LANE_WIDTH);
+    assert!(place.right() < ROW.left() + 2.0 * LANE_WIDTH);
+    let commit = dot(&shapes(|painter| paint_dot(painter, ROW, &graph())));
+    assert_eq!(fill, commit.1);
 }
