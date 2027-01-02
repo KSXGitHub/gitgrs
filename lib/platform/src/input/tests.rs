@@ -205,6 +205,29 @@ fn a_button_that_the_window_manager_took_over_goes_up() {
 }
 
 #[test]
+fn a_press_that_was_taken_is_no_click_and_drags_nothing() {
+    let mut input = input();
+    input.handle(moved((2, 2)));
+    input.handle(InputEvent::ButtonPressed(PointerButton::Primary));
+    input.take_events();
+    input.handle(InputEvent::ButtonTaken(PointerButton::Primary));
+    input.handle(InputEvent::PointerLeft);
+    let events = input.take_events();
+    let [
+        Event::PointerMoved(away),
+        Event::PointerMoved(back),
+        release,
+        Event::PointerGone,
+    ] = events.as_slice()
+    else {
+        panic!("{events:?}");
+    };
+    assert!(away.distance(pos2(1.0, 1.0)) > 1000.0);
+    assert_eq!(*back, pos2(1.0, 1.0));
+    assert_eq!(*release, click((1.0, 1.0), PointerButton::Primary, false));
+}
+
+#[test]
 fn a_wheel_scrolls_by_lines_and_a_touchpad_by_points() {
     let mut input = input();
     let down = vec2(0.0, -1.0);

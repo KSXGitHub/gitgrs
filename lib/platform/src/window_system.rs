@@ -59,6 +59,8 @@ pub(crate) enum InputEvent {
     PointerLeft,
     ButtonPressed(PointerButton),
     ButtonReleased(PointerButton),
+    /// The window system took a press over, which is no click then.
+    ButtonTaken(PointerButton),
     Scrolled(ScrollDelta),
 }
 

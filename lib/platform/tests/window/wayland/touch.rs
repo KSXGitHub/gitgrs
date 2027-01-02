@@ -1,5 +1,9 @@
-use super::{compositor::surface::Wish, open, start};
-use egui::{Event, Modifiers, PointerButton, pos2};
+use super::{
+    compositor::{Compositor, surface::Wish},
+    open, open_with, start,
+};
+use crate::probe::{Beginning, TestWindow};
+use egui::{Button, Event, Id, Modifiers, PointerButton, Rect, Slider, Ui, pos2, vec2};
 use pretty_assertions::assert_eq;
 
 fn button(pressed: bool, (left, top): (f32, f32)) -> Event {
@@ -54,6 +58,70 @@ fn a_cancelled_touch_ends_and_the_next_finger_points() {
         let events = window.events_until("the end", |event| *event == Event::PointerGone);
         assert!(events.contains(&button(true, (30.0, 40.0))), "{events:?}");
     }
+    window.close();
+}
+
+/// How often the button was clicked, and where the slider is.
+type Widgets = (u32, f32);
+
+fn draw_widgets(ui: &mut Ui) {
+    let (mut clicks, mut value) = ui.data(|data| data.get_temp(Id::NULL).unwrap_or_default());
+    let area = |top| Rect::from_min_size(pos2(10.0, top), vec2(200.0, 40.0));
+    if ui.put(area(10.0), Button::new("Delete")).clicked() {
+        clicks += 1;
+    }
+    ui.put(area(60.0), Slider::new(&mut value, 0.0..=100.0));
+    ui.data_mut(|data| data.insert_temp::<Widgets>(Id::NULL, (clicks, value)));
+}
+
+fn widgets(window: &TestWindow) -> Widgets {
+    window.settle();
+    window.ask(|ui| ui.data(|data| data.get_temp(Id::NULL).unwrap()))
+}
+
+fn open_widgets(compositor: &Compositor) -> TestWindow {
+    let beginning = Beginning {
+        scene: Some(draw_widgets),
+        ..Beginning::default()
+    };
+    open_with(compositor, compositor.options("Widgets"), beginning)
+}
+
+#[test]
+fn a_cancelled_touch_is_no_click() {
+    let compositor = start();
+    let window = open_widgets(&compositor);
+    for (is_cancelled, clicks) in [(true, 0), (false, 1)] {
+        compositor.act(|state| state.touch(1, 50.0, 30.0));
+        assert_eq!(widgets(&window).0, 0);
+        compositor.act(|state| {
+            let touch = state.devices.touch.as_ref().unwrap();
+            match is_cancelled {
+                true => touch.cancel(),
+                false => touch.up(0, 0, 1),
+            }
+            touch.frame();
+        });
+        assert_eq!(widgets(&window).0, clicks);
+    }
+    window.close();
+}
+
+#[test]
+fn what_is_dragged_stays_where_it_is_when_the_touch_is_cancelled() {
+    let compositor = start();
+    let window = open_widgets(&compositor);
+    compositor.act(|state| state.touch(1, 50.0, 80.0));
+    window.settle();
+    compositor.act(|state| {
+        let touch = state.devices.touch.as_ref().unwrap();
+        touch.motion(0, 1, 70.0, 80.0);
+        touch.frame();
+    });
+    let (_, before) = widgets(&window);
+    assert!((10.0..90.0).contains(&before), "{before}");
+    compositor.act(|state| state.devices.touch.as_ref().unwrap().cancel());
+    assert_eq!(widgets(&window), (0, before));
     window.close();
 }
 

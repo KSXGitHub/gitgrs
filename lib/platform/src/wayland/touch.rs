@@ -1,7 +1,7 @@
 //! A finger on the screen, which does what the first button of a mouse does.
 
 use super::{State, serial::Serial};
-use crate::window_system::InputEvent;
+use crate::window_system::{InputEvent, WindowEvent};
 use egui::PointerButton;
 use wayland_client::{
     Connection, Dispatch, Proxy, QueueHandle,
@@ -31,15 +31,10 @@ impl Touch {
         }
     }
 
-    /// The finger went up, or there is none any more.
-    pub(super) fn lift(&mut self) -> impl Iterator<Item = InputEvent> {
+    /// The finger went up, or the touch was not meant for the window. The event says which.
+    pub(super) fn end(&mut self, event: InputEvent) -> impl Iterator<Item = InputEvent> + use<> {
         let finger = self.finger.take();
-        let events = finger.map(|_| {
-            [
-                InputEvent::ButtonReleased(PointerButton::Primary),
-                InputEvent::PointerLeft,
-            ]
-        });
+        let events = finger.map(|_| [event, InputEvent::PointerLeft]);
         events.into_iter().flatten()
     }
 
@@ -69,10 +64,11 @@ impl State {
         touch.is_some_and(|touch| touch.finger == Some(finger))
     }
 
-    fn lift_finger(&mut self) {
-        let touch = self.seat.touch.iter_mut();
-        let events: Vec<_> = touch.flat_map(Touch::lift).collect();
-        events.into_iter().for_each(|event| self.push_input(event));
+    fn end_touch(&mut self, event: InputEvent) {
+        if let Some(touch) = &mut self.seat.touch {
+            let events = touch.end(event);
+            self.events.extend(events.map(WindowEvent::Input));
+        }
     }
 }
 
@@ -92,8 +88,12 @@ impl Dispatch<WlTouch, ()> for State {
             wl_touch::Event::Motion { id, x, y, .. } if state.is_pointing(id) => {
                 state.pointer_moved(x, y);
             }
-            wl_touch::Event::Up { id, .. } if state.is_pointing(id) => state.lift_finger(),
-            wl_touch::Event::Cancel => state.lift_finger(),
+            wl_touch::Event::Up { id, .. } if state.is_pointing(id) => {
+                state.end_touch(InputEvent::ButtonReleased(PointerButton::Primary));
+            }
+            wl_touch::Event::Cancel => {
+                state.end_touch(InputEvent::ButtonTaken(PointerButton::Primary));
+            }
             _ => {}
         }
     }

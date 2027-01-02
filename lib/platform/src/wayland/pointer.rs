@@ -64,7 +64,7 @@ impl Pointer {
         self.cursor.left();
         self.held
             .drain(..)
-            .map(InputEvent::ButtonReleased)
+            .map(InputEvent::ButtonTaken)
             .chain([InputEvent::PointerLeft])
     }
 }

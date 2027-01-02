@@ -8,12 +8,15 @@ use crate::{
     window_system::{InputEvent, ScrollDelta},
 };
 use egui::{
-    Event, Key, Modifiers, MouseWheelSource, MouseWheelUnit, PointerButton, Pos2, TouchPhase,
+    Event, Key, Modifiers, MouseWheelSource, MouseWheelUnit, PointerButton, Pos2, TouchPhase, Vec2,
 };
 use std::mem::take;
 
 #[cfg(test)]
 mod tests;
+
+/// Further than the pointer moves during any click, in points.
+const FAR_AWAY: Vec2 = Vec2::splat(10_000.0);
 
 pub(crate) struct Input {
     keyboard: Keyboard,
@@ -76,6 +79,7 @@ impl Input {
             InputEvent::PointerLeft => self.pointer_left(),
             InputEvent::ButtonPressed(button) => return self.button_pressed(button),
             InputEvent::ButtonReleased(button) => self.button_released(button),
+            InputEvent::ButtonTaken(button) => self.button_taken(button),
             InputEvent::Scrolled(delta) => self.scrolled(delta),
         }
         None
@@ -185,6 +189,17 @@ impl Input {
     fn button_released(&mut self, button: PointerButton) {
         self.held.retain(|held| *held != button);
         self.push_button(button, false);
+    }
+
+    /// To egui, a press that ends near where it began is a click, unless the pointer was
+    /// further away meanwhile. It is back before anything that is dragged follows it.
+    fn button_taken(&mut self, button: PointerButton) {
+        if let Some(position) = self.pointer {
+            let away = position + FAR_AWAY;
+            let detour = [away, position].map(Event::PointerMoved);
+            self.events.extend(detour);
+        }
+        self.button_released(button);
     }
 
     /// The window manager took the drag over, and will not say when the button goes up.

@@ -10,6 +10,7 @@ use super::{
     touch::Touch,
 };
 use crate::window_system::{InputEvent, WindowEvent};
+use egui::PointerButton;
 use wayland_client::{
     Connection, Dispatch, Proxy, QueueHandle, WEnum,
     protocol::{
@@ -106,7 +107,8 @@ impl State {
 
     fn remove_touch(&mut self) {
         if let Some(mut touch) = self.seat.touch.take() {
-            self.events.extend(touch.lift().map(WindowEvent::Input));
+            let taken = touch.end(InputEvent::ButtonTaken(PointerButton::Primary));
+            self.events.extend(taken.map(WindowEvent::Input));
             touch.release();
         }
     }
