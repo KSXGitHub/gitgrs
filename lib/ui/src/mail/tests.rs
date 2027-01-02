@@ -6,6 +6,7 @@ use pretty_assertions::assert_eq;
 
 const COPY: &str = "Copy the email address";
 const WRITE: &str = "Open the email client";
+const CLOSE: &str = "Close";
 const ADDRESS: &str = "ada+git@a.dev";
 
 /// A commit of somebody with an address, and with a message.
@@ -132,12 +133,12 @@ fn another_button_opens_the_program_for_mail() {
 }
 
 #[test]
-fn tab_goes_from_the_address_to_both_buttons_and_back() {
+fn tab_goes_from_the_address_to_every_button_and_back() {
     let (_fixture, mut stage) = opened();
     stage.key(Modifiers::NONE, Key::Tab);
     stage.key(Modifiers::NONE, Key::Space);
     assert_eq!(stage.copied.take().as_deref(), Some(ADDRESS));
-    for _ in 0..2 {
+    for _ in 0..3 {
         stage.key(Modifiers::NONE, Key::Tab);
     }
     assert_eq!(copied(&mut stage).as_deref(), Some(ADDRESS));
@@ -146,6 +147,15 @@ fn tab_goes_from_the_address_to_both_buttons_and_back() {
     }
     stage.key(Modifiers::NONE, Key::Space);
     assert_eq!(links(&stage), ["mailto:ada%2Bgit@a.dev"]);
+}
+
+#[test]
+fn a_button_closes_the_dialog_and_does_nothing_else() {
+    let (_fixture, mut stage) = opened();
+    stage.click(CLOSE);
+    stage.wait_until("the dialog to close", |stage| !stage.shows(WRITE));
+    assert_eq!(stage.copied, None);
+    assert_eq!(links(&stage), [""; 0]);
 }
 
 #[test]
@@ -200,9 +210,10 @@ fn a_long_address_fits_in_a_narrow_window() {
         stage.frame();
         stage.frame();
         stage.picture(&format!("mail-{width}"));
-        for button in [COPY, WRITE] {
+        for button in [COPY, WRITE, CLOSE] {
             let button = stage.find(button);
             assert!(button.left() > 0.0 && button.right() < width, "{width}");
+            assert!(button.bottom() < 480.0, "{width}");
         }
         assert_eq!(copied(&mut stage).as_ref(), Some(&address));
     }

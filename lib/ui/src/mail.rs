@@ -2,7 +2,7 @@
 
 use crate::{
     bidi::fixed_field,
-    dialog::{Dialog, FIRST_FIELD, Step, focus_once, select_on_arrival},
+    dialog::{Dialog, FIRST_FIELD, Step, focus_once, select_on_arrival, show_close_button},
     env::{Effect, Env, WindowCommand},
     widget::accent_button,
 };
@@ -109,7 +109,9 @@ impl Dialog for MailDialog {
             }
             action
         });
+        let is_closed = show_close_button(ui);
         match action.or(is_entered.then_some(Action::Copy)) {
+            None if is_closed => Step::Close,
             None => Step::Stay,
             Some(Action::Copy) => {
                 env.emit(Effect::CopyText(self.address.clone()));
