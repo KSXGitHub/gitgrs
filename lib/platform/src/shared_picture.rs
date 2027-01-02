@@ -9,6 +9,9 @@ use std::{
     },
 };
 
+#[cfg(test)]
+mod tests;
+
 /// Memory that another program reads the pixels from, laid out as the canvas is.
 pub(crate) struct SharedPicture {
     memory: File,

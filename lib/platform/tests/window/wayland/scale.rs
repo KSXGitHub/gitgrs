@@ -3,6 +3,7 @@ use super::{
     compositor::{Behaviour, Compositor},
     open_scene, start,
 };
+use crate::probe::{Beginning, TestWindow};
 use egui::vec2;
 use gitgrs_platform::{Environment, Scale, WindowOptions};
 use pretty_assertions::assert_eq;
@@ -28,6 +29,16 @@ fn a_fraction_of_a_scale_is_painted_pixel_by_pixel() {
         });
         window.close();
     }
+}
+
+/// The content would jump otherwise.
+#[test]
+fn the_first_frame_has_the_scale_of_the_compositor() {
+    let compositor = start_at(180, &[]);
+    let window = TestWindow::start(compositor.options("First"), Beginning::default());
+    let report = window.wait_for("the first frame", |_| true);
+    assert_eq!(report.state.scale, Scale::new(1.5).unwrap());
+    window.close();
 }
 
 #[test]

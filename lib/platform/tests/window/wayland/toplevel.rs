@@ -1,6 +1,6 @@
 use super::{
     compositor::{Behaviour, Compositor, State, surface::Wish},
-    open, open_with, start,
+    open, open_scene, open_with, start,
 };
 use crate::probe::{Beginning, TestWindow};
 use egui::{pos2, vec2};
@@ -152,9 +152,10 @@ fn a_window_returns_to_the_size_it_had_before_it_was_maximized() {
 #[test]
 fn a_wish_that_changes_nothing_is_acknowledged() {
     let compositor = start();
-    let window = open(&compositor);
+    // A field would draw its cursor sooner or later, which answers as well.
+    let window = open_scene(&compositor, compositor.options("Answer"));
     window.settle();
-    compositor.act(|state| state.configure((400, 300), &[ToplevelState::Activated]));
+    compositor.act(|state| state.configure((400, 300), &[]));
     compositor.wait_for("answer", |state| {
         state.window().has_acknowledged().then_some(())
     });
@@ -232,6 +233,7 @@ fn the_window_menu_opens_where_the_compositor_has_one() {
         ..Behaviour::default()
     });
     let window = open(&compositor);
+    window.wait_for("a menu", |report| report.state.has_window_menu);
     let press = compositor.act(|state| {
         state.point(20.0, 10.0);
         state.button(0x111, ButtonState::Pressed)

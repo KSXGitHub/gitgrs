@@ -3,7 +3,10 @@ use super::{
     compositor::{Behaviour, Compositor, State},
     open, open_scene, show_step, start,
 };
-use crate::probe::TestWindow;
+use crate::{
+    presentation::draw_scene,
+    probe::{Beginning, TestWindow},
+};
 use std::{
     thread::sleep,
     time::{Duration, Instant},
@@ -25,6 +28,30 @@ fn the_window_shows_what_was_painted() {
         compositor.act(|state| state.configure((width.into(), height.into()), &[]));
         check_picture(&compositor, (width, height), 3, 1.0);
     }
+    window.close();
+}
+
+/// A compositor ends the connection of a window that shows something before.
+#[test]
+fn a_window_shows_nothing_until_it_has_a_size() {
+    let compositor = Compositor::start(Behaviour {
+        configures: false,
+        ..Behaviour::default()
+    });
+    let beginning = Beginning {
+        scene: Some(draw_scene),
+        ..Beginning::default()
+    };
+    let window = TestWindow::start(compositor.options("Early"), beginning);
+    window.wait_for("the first frame", |_| true);
+    compositor.wait_for("window", |state| {
+        let mut surfaces = state.surfaces.iter();
+        surfaces.any(|one| one.toplevel.is_some()).then_some(())
+    });
+    sleep(Duration::from_millis(100));
+    assert_eq!(compositor.act(|state| state.window().shown.count), 0);
+    compositor.act(|state| state.configure((333, 222), &[]));
+    check_picture(&compositor, (333, 222), 0, 1.0);
     window.close();
 }
 
@@ -60,13 +87,25 @@ fn a_window_waits_for_a_compositor_that_keeps_its_pictures() {
     }
     let kept = compositor.act(|state| state.window().attached.len());
     assert_eq!(kept, MOST_PICTURES);
+    // A frame that could not be shown is not drawn either.
+    window.take_reports(drop);
+    window.order(|ui, _| ui.ctx().request_repaint());
+    let count = count_frames(&window);
+    assert!(count <= 1, "{count}");
+    // A hidden window still draws now and then, and does not take more memory for that.
+    compositor.act(|state| state.configure((400, 300), &[ToplevelState::Suspended]));
+    window.wait_for("a frame while it is hidden", |_| true);
+    window.settle();
+    let kept = compositor.act(|state| state.window().attached.len());
+    assert_eq!(kept, MOST_PICTURES);
+    compositor.act(|state| state.configure((400, 300), &[]));
     compositor.act(State::release_all);
     check_picture(&compositor, (400, 300), 8, 1.0);
     window.close();
 }
 
 /// How many frames an app that always wants the next one gets in a while.
-fn count_frames(window: &TestWindow) -> usize {
+pub(super) fn count_frames(window: &TestWindow) -> usize {
     let end = Instant::now() + Duration::from_millis(400);
     let mut count = 0;
     while window.has_frame_within(end.saturating_duration_since(Instant::now())) {
@@ -88,6 +127,28 @@ fn a_suspended_window_hardly_draws() {
     assert!(count_frames(&window) <= 1);
     compositor.act(|state| state.configure((400, 300), &[]));
     count_frames(&window);
+    assert!(count_frames(&window) > 5);
+    window.close();
+}
+
+/// The next frame begins once the compositor has shown the last one, which a slow monitor
+/// takes its time for.
+#[test]
+fn a_window_draws_no_faster_than_the_compositor_shows() {
+    let compositor = start();
+    let window = open_scene(&compositor, compositor.options("Slow"));
+    window.settle();
+    compositor.act(|state| state.behaviour.shows = false);
+    show_step(&window, 1);
+    check_picture(&compositor, (400, 300), 1, 1.0);
+    window.order(|ui, _| ui.ctx().request_repaint());
+    let count = count_frames(&window);
+    assert!(count <= 2, "{count}");
+    compositor.act(|state| {
+        state.behaviour.shows = true;
+        state.show_late();
+    });
+    window.order(|ui, _| ui.ctx().request_repaint());
     assert!(count_frames(&window) > 5);
     window.close();
 }
