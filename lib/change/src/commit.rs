@@ -1,24 +1,26 @@
+pub(crate) use hooks::CommitHooks;
 pub(crate) use initial_message::message_of;
 pub use initial_message::{InitialMessage, TemplateFailure, initial_message};
 
 use crate::{
-    ChangeError, ChangeResult, HookCall, HookName, HookOutcome, Unfinished,
+    ChangeError, ChangeResult, HookCall, HookOutcome, Unfinished,
     commit_object::{Draft, Signing},
     head::{Head, tree_of},
-    hook::{run_afterwards, run_hook},
+    hook::run_afterwards,
     index::snapshot,
-    message::{self, Encoded, tidy, tidy_message},
+    message::{self, Encoded, tidy_message},
     refs::{edit, update},
     transition::check,
     tree::write_tree,
     unfinished::{self, CHERRY_PICK_HEAD, MERGE_HEAD},
 };
-use bstr::{BString, ByteSlice};
+use bstr::BString;
 use gitgrs_git::{CommitId, RefName, Repository, Role, Signature, TreeId};
 use gitgrs_worker::Cancel;
 use gix::actor;
-use std::{ffi::OsString, fs, path::PathBuf};
+use hooks::write_message;
 
+mod hooks;
 mod initial_message;
 
 /// What to commit besides the index.
@@ -59,7 +61,7 @@ pub enum Position {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Committed {
     pub commit: CommitId,
-    /// How the `post-commit` hook went.
+    /// How the `post-commit` hook went, and after it `post-rewrite` if a commit was amended.
     pub hook: HookOutcome,
 }
 
@@ -107,11 +109,12 @@ pub fn commit(
         &actor::Signature::from(&run.committer),
     )?;
     unfinished::clean_up(&local)?;
-    let call = run.hook(HookName::PostCommit, None);
-    Ok(Committed {
-        commit,
-        hook: run_afterwards(repository, call, cancel),
-    })
+    let mut hook = run.hooks().post_commit();
+    if let Some(amended) = request.position.replaced() {
+        let call = HookCall::after_amend(amended, commit);
+        hook = hook.and(run_afterwards(repository, call, cancel));
+    }
+    Ok(Committed { commit, hook })
 }
 
 impl Position {
@@ -207,17 +210,21 @@ impl<'run> Run<'run> {
         })
     }
 
-    fn hook(&self, name: HookName, argument: Option<PathBuf>) -> HookCall {
-        hook_call(self.local, name, argument, &self.author)
+    fn hooks(&self) -> CommitHooks<'_> {
+        CommitHooks {
+            repository: self.repository,
+            local: self.local,
+            index: self.local.current_dir().join(self.local.index_path()),
+            author: &self.author,
+            cancel: self.cancel,
+        }
     }
 
     fn pre_commit(&self) -> ChangeResult<()> {
         if self.request.skip_hooks {
             return Ok(());
         }
-        let call = self.hook(HookName::PreCommit, None);
-        run_hook(self.repository, call, self.cancel)?.into_result()?;
-        Ok(())
+        self.hooks().pre_commit()
     }
 
     /// The tree to commit. The hook may have staged something, so this reads the
@@ -256,78 +263,7 @@ impl<'run> Run<'run> {
             write_message(self.local, &message)?;
             return Ok(message);
         }
-        pass_commit_msg(
-            self.repository,
-            self.local,
-            message,
-            &self.author,
-            self.cancel,
-        )
-    }
-}
-
-fn write_message(local: &gix::Repository, message: &Encoded) -> ChangeResult<PathBuf> {
-    let path = message_path(local);
-    fs::write(&path, &message.bytes).map_err(ChangeError::file(&path))?;
-    Ok(path)
-}
-
-/// Let the `commit-msg` hook see the message and change it. What the hook writes is
-/// cleaned. A message that it leaves alone is not, because a cherry-pick keeps every byte.
-pub(crate) fn pass_commit_msg(
-    repository: &Repository,
-    local: &gix::Repository,
-    message: Encoded,
-    author: &Signature,
-    cancel: &Cancel,
-) -> ChangeResult<Encoded> {
-    let path = write_message(local, &message)?;
-    let call = hook_call(local, HookName::CommitMsg, Some(path.clone()), author);
-    run_hook(repository, call, cancel)?.into_result()?;
-    let written = fs::read(&path).map_err(ChangeError::file(&path))?;
-    let bytes = if message.bytes == written {
-        message.bytes
-    } else {
-        tidy(&written)
-    };
-    if bytes.trim().is_empty() {
-        return Err(ChangeError::EmptyMessage);
-    }
-    Ok(Encoded {
-        bytes,
-        encoding: message.encoding,
-    })
-}
-
-/// The file that the hooks find the message in.
-fn message_path(local: &gix::Repository) -> PathBuf {
-    let path = local.git_dir().join("COMMIT_EDITMSG");
-    local.current_dir().join(path)
-}
-
-/// What git tells the hooks of a commit.
-fn hook_call(
-    local: &gix::Repository,
-    name: HookName,
-    argument: Option<PathBuf>,
-    author: &Signature,
-) -> HookCall {
-    let bytes = |text: &BString| OsString::from(text.to_os_str_lossy());
-    let variable = |name: &str, value: OsString| (OsString::from(name), value);
-    let index = local.current_dir().join(local.index_path());
-    HookCall {
-        environment: vec![
-            variable("GIT_INDEX_FILE", index.into_os_string()),
-            // No terminal is there to edit anything in.
-            variable("GIT_EDITOR", ":".into()),
-            variable("GIT_AUTHOR_NAME", bytes(&author.identity.name)),
-            variable("GIT_AUTHOR_EMAIL", bytes(&author.identity.email)),
-            variable(
-                "GIT_AUTHOR_DATE",
-                format!("@{}", author.timestamp.time()).into(),
-            ),
-        ],
-        ..HookCall::new(name, argument)
+        self.hooks().commit_msg(message)
     }
 }
 

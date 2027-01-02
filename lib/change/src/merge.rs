@@ -1,6 +1,7 @@
 use crate::{
     ChangeError, ChangeResult, Committed, Conflicts, Destination,
     conflict::Stopped,
+    head::tree_of,
     message,
     place::{Addition, Advance, Log, Place, after_merge},
     reflog,
@@ -63,14 +64,15 @@ pub fn merge(
     let name = source.log_name();
     if fast_forward == FastForward::Allow && is_base(place.tip) {
         let author = reflog::author(repository)?;
-        let log = source.log("Fast-forward");
         let advance = Advance {
             to: theirs,
-            log,
+            log: source.log("Fast-forward"),
             author: &author,
             is_merge: true,
         };
-        place.advance(&local, advance, cancel)?;
+        place.advance(&local, tree_of(&local, theirs)?, cancel, || {
+            place.move_to(&local, advance)
+        })?;
         return Ok(MergeOutcome::FastForwarded(Committed {
             commit: theirs,
             hook: place.run_afterwards(repository, after_merge(), cancel),

@@ -12,6 +12,7 @@ use std::{
     os::unix::fs::{PermissionsExt, symlink},
 };
 
+mod hooks;
 mod like_git;
 mod markers;
 mod message;

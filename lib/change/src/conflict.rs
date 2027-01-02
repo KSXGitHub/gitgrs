@@ -128,7 +128,7 @@ pub fn checkout_conflicts(
     };
     Transition::to_merged(&local, old, &conflicts.merged, &index)?
         .apply::<Host>(&local, index, LocalChanges::Protect, cancel)?
-        .commit_after::<Host>(|| finish().map_err(|cause| forget(&local, cause)))?;
+        .commit_after::<Host, _>(|| finish().map_err(|cause| forget(&local, cause)))?;
     if place.is_head {
         return Ok(HookOutcome::Absent);
     }

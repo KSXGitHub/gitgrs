@@ -91,6 +91,31 @@ fn a_silent_failure_has_a_message_of_its_own() {
 }
 
 #[test]
+fn two_hooks_report_all_that_failed_or_all_that_they_printed() {
+    let failed = |hook, output: &str| {
+        HookOutcome::Failed(HookFailure {
+            hook,
+            output: output.to_owned(),
+        })
+    };
+    let first = failed(HookName::PostCommit, "one\n");
+    let second = failed(HookName::PostRewrite, "two\n");
+    let both = "one\nthe post-rewrite hook failed:\ntwo";
+    let both = failed(HookName::PostCommit, both);
+    for (one, other, expected) in [
+        (&first, &second, &both),
+        (&first, &passed("2"), &first),
+        (&passed("1"), &second, &second),
+        (&HookOutcome::Absent, &second, &second),
+        (&first, &HookOutcome::Absent, &first),
+        (&passed("1"), &passed("2"), &passed("12")),
+        (&passed("1"), &HookOutcome::Absent, &passed("1")),
+    ] {
+        assert_eq!(one.clone().and(other.clone()), *expected);
+    }
+}
+
+#[test]
 fn a_script_without_an_interpreter_line_runs_in_the_shell() {
     let fixture = new_fixture();
     let path = fixture.join(".git/hooks/pre-commit");
@@ -157,11 +182,13 @@ fn a_hook_can_be_cancelled() {
 fn every_hook_is_found_by_the_name_of_its_file() {
     for (hook, name) in [
         (HookName::PreCommit, "pre-commit"),
+        (HookName::PreMergeCommit, "pre-merge-commit"),
         (HookName::PrepareCommitMsg, "prepare-commit-msg"),
         (HookName::CommitMsg, "commit-msg"),
         (HookName::PostCommit, "post-commit"),
         (HookName::PostCheckout, "post-checkout"),
         (HookName::PostMerge, "post-merge"),
+        (HookName::PostRewrite, "post-rewrite"),
         (HookName::PrePush, "pre-push"),
         (HookName::PreReceive, "pre-receive"),
         (HookName::Update, "update"),

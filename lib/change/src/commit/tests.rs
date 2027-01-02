@@ -9,6 +9,7 @@ use gitgrs_git::{Identity, Signature, Timestamp};
 use gitgrs_worker::Cancel;
 use pretty_assertions::assert_eq;
 
+mod hooks;
 mod message;
 mod seen;
 mod signing;

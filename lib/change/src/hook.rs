@@ -3,7 +3,7 @@
 use crate::{ChangeError, ChangeResult};
 use command_extra::CommandExtra;
 use derive_more::{Display, Error, FromStr};
-use gitgrs_git::Repository;
+use gitgrs_git::{CommitId, Repository};
 use gitgrs_process::{Ending, forget_repository, run};
 use gitgrs_worker::Cancel;
 use gix::sec::Trust;
@@ -21,11 +21,15 @@ use std::{
 #[from_str(rename_all = "kebab-case")]
 pub enum HookName {
     PreCommit,
+    /// It decides about a merge without conflicts before that becomes a commit.
+    PreMergeCommit,
     PrepareCommitMsg,
     CommitMsg,
     PostCommit,
     PostCheckout,
     PostMerge,
+    /// It is told which commit replaces which.
+    PostRewrite,
     PrePush,
     /// It decides about a push in the repository that receives it.
     PreReceive,
@@ -75,6 +79,14 @@ impl HookCall {
             environment: Vec::new(),
         }
     }
+
+    /// Tells the hook that a commit was amended.
+    pub(crate) fn after_amend(old: CommitId, new: CommitId) -> Self {
+        Self {
+            input: format!("{old} {new}\n").into_bytes(),
+            ..Self::new(HookName::PostRewrite, ["amend"])
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -110,6 +122,21 @@ impl fmt::Display for Printed<'_> {
 }
 
 impl HookOutcome {
+    /// What two hooks that ran one after the other have to report.
+    pub(crate) fn and(self, later: Self) -> Self {
+        match (self, later) {
+            (Self::Failed(first), Self::Failed(second)) => Self::Failed(HookFailure {
+                hook: first.hook,
+                output: format!("{}\n{second}", first.output.trim_end()),
+            }),
+            (failed @ Self::Failed(_), _) | (_, failed @ Self::Failed(_)) => failed,
+            (Self::Absent, other) | (other, Self::Absent) => other,
+            (Self::Passed { output }, Self::Passed { output: more }) => Self::Passed {
+                output: [output, more].concat(),
+            },
+        }
+    }
+
     /// For a hook that can stop an operation.
     pub fn into_result(self) -> Result<(), HookFailure> {
         match self {

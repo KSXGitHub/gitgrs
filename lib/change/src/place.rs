@@ -2,11 +2,11 @@
 
 use crate::{
     ChangeError, ChangeResult, Committed, HookCall, HookName, HookOutcome, Signing,
-    commit::pass_commit_msg,
+    commit::CommitHooks,
     commit_object::Draft,
     head::{Head, tree_of},
     hook::run_afterwards,
-    index::{LockedIndex, refuse_unresolved},
+    index::{LockedIndex, confirm_lock, lock_path, refuse_unresolved},
     message::Encoded,
     refs::{branch_commit, prepare, refuse_other_worktree, update},
     transition::{LocalChanges, Transition, check},
@@ -17,6 +17,7 @@ use gitgrs_git::{BranchName, CommitId, RefName, Repository, Role, Signature, Tre
 use gitgrs_host::Host;
 use gitgrs_worker::Cancel;
 use gix::actor;
+use std::path::PathBuf;
 
 /// Where a new commit goes.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -85,12 +86,32 @@ impl Place {
         })
     }
 
-    /// Move to a commit, and take the working directory along if it is checked out.
-    pub(crate) fn advance(
+    /// Take the working directory along to a tree if the place is checked out, and do
+    /// `last_step`, which moves the place to a commit of that tree. Nothing has changed if
+    /// the step fails.
+    pub(crate) fn advance<Done>(
+        &self,
+        local: &gix::Repository,
+        tree: TreeId,
+        cancel: &Cancel,
+        last_step: impl FnOnce() -> ChangeResult<Done>,
+    ) -> ChangeResult<Done> {
+        if !self.is_head {
+            check(cancel)?;
+            return last_step();
+        }
+        let index = LockedIndex::acquire(local)?;
+        refuse_unresolved(index.state())?;
+        Transition::between_trees(local, tree_of(local, self.tip)?, tree, &index)?
+            .apply::<Host>(local, index, LocalChanges::Protect, cancel)?
+            .commit_after::<Host, _>(last_step)
+    }
+
+    /// Have the reference name another commit.
+    pub(crate) fn move_to(
         &self,
         local: &gix::Repository,
         advance: Advance<'_>,
-        cancel: &Cancel,
     ) -> ChangeResult<()> {
         let Advance {
             to,
@@ -99,23 +120,25 @@ impl Place {
             is_merge,
         } = advance;
         let tip = Some(self.tip.object_id());
-        let move_tip = update(self.ref_name()?, tip, to.object_id(), log);
-        if !self.is_head {
-            check(cancel)?;
-            return prepare(local, [move_tip])?.commit(author);
+        let moved = prepare(local, [update(self.ref_name()?, tip, to.object_id(), log)])?;
+        if self.is_head {
+            confirm_lock(local.index_path())?;
+            if is_merge {
+                unfinished::write_id(local, ORIG_HEAD, self.tip)?;
+            }
         }
-        let index = LockedIndex::acquire(local)?;
-        refuse_unresolved(index.state())?;
-        let moved = prepare(local, [move_tip])?;
-        let (old, new) = (tree_of(local, self.tip)?, tree_of(local, to)?);
-        Transition::between_trees(local, old, new, &index)?
-            .apply::<Host>(local, index, LocalChanges::Protect, cancel)?
-            .commit_after::<Host>(|| {
-                if is_merge {
-                    unfinished::write_id(local, ORIG_HEAD, self.tip)?;
-                }
-                moved.commit(author)
-            })
+        moved.commit(author)
+    }
+
+    /// The index that holds the tree of [`Self::advance`] during its last step, if one does.
+    fn index(&self, local: &gix::Repository) -> PathBuf {
+        let index = local.index_path();
+        let path = if self.is_head {
+            lock_path(index)
+        } else {
+            index
+        };
+        local.current_dir().join(path)
     }
 }
 
@@ -147,6 +170,17 @@ pub(crate) enum Log {
     Fixed(BString),
 }
 
+impl Log {
+    fn of(self, message: &Encoded) -> BString {
+        match self {
+            Self::Subject { operation } => [operation.as_bytes(), b": ", &message.subject()]
+                .concat()
+                .into(),
+            Self::Fixed(log) => log,
+        }
+    }
+}
+
 impl Addition {
     pub(crate) fn commit(
         self,
@@ -160,31 +194,38 @@ impl Addition {
             Some(author) => author,
             None => repository.signature(Role::Author)??,
         };
-        let message = pass_commit_msg(repository, local, self.message, &author, cancel)?;
-        let log = match self.log {
-            Log::Subject { operation } => [operation.as_bytes(), b": ", &message.subject()]
-                .concat()
-                .into(),
-            Log::Fixed(log) => log,
-        };
-        let parents = [place.tip].into_iter().chain(self.merged).collect();
-        let draft = Draft {
-            tree: self.tree,
-            parents,
-            author: &author,
-            committer: &committer,
-            message,
-            extra_headers: Vec::new(),
-        };
-        let commit = draft.store(local, Signing::AsConfigured)?;
-        let logged = actor::Signature::from(&committer);
-        let advance = Advance {
-            to: commit,
-            log,
-            author: &logged,
-            is_merge: self.merged.is_some(),
-        };
-        place.advance(local, advance, cancel)?;
+        let commit = place.advance(local, self.tree, cancel, || {
+            let hooks = CommitHooks {
+                repository,
+                local,
+                index: place.index(local),
+                author: &author,
+                cancel,
+            };
+            if self.merged.is_some() && place.is_head {
+                hooks.pre_merge_commit()?;
+            }
+            let message = hooks.commit_msg(self.message)?;
+            let log = self.log.of(&message);
+            let draft = Draft {
+                tree: self.tree,
+                parents: [place.tip].into_iter().chain(self.merged).collect(),
+                author: &author,
+                committer: &committer,
+                message,
+                extra_headers: Vec::new(),
+            };
+            let commit = draft.store(local, Signing::AsConfigured)?;
+            check(cancel)?;
+            let advance = Advance {
+                to: commit,
+                log,
+                author: &actor::Signature::from(&committer),
+                is_merge: self.merged.is_some(),
+            };
+            place.move_to(local, advance)?;
+            Ok(commit)
+        })?;
         let call = match self.merged {
             Some(_) => after_merge(),
             None => HookCall::new(HookName::PostCommit, None::<String>),

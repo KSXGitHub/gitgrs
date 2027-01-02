@@ -1,4 +1,4 @@
-use super::{hook_call, message_path};
+use super::hooks::{CommitHooks, message_path};
 use crate::{
     ChangeError, ChangeResult, HookName, HookOutcome,
     hook::run_hook,
@@ -86,12 +86,14 @@ pub fn initial_message(
     // The hook runs without the identity if there is none, which only matters for
     // the commit itself.
     let author = repository.signature(Role::Author)?.unwrap_or_default();
-    let mut call = hook_call(
-        &local,
-        HookName::PrepareCommitMsg,
-        Some(path.clone()),
-        &author,
-    );
+    let hooks = CommitHooks {
+        repository,
+        local: &local,
+        index: local.current_dir().join(local.index_path()),
+        author: &author,
+        cancel,
+    };
+    let mut call = hooks.call(HookName::PrepareCommitMsg, Some(path.clone()));
     call.arguments.extend(source.arguments());
     let hook = run_hook(repository, call, cancel)?;
     let prepared = match hook {
