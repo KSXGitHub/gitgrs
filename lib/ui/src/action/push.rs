@@ -136,7 +136,7 @@ impl Plan {
         Ok(Outcome {
             message: format!("Pushed to {}.", urls_of(&attempts)),
             sequel: said.map(|show| -> operation::Sequel { Box::new(show) }),
-            offer: None,
+            ..Outcome::default()
         })
     }
 

@@ -25,8 +25,8 @@ pub(super) fn react(ui: &Ui, screen: &mut Screen, overlay: &mut Overlay, env: &m
         if is_escaped(ui) {
             overlay.notices.close();
         }
-    } else if operation::has_failure(&overlay.operations) && is_escaped(ui) {
-        operation::close_failure(&mut overlay.operations);
+    } else if operation::has_problem(&overlay.operations) && is_escaped(ui) {
+        operation::close_problem(&mut overlay.operations);
     }
     if let Screen::Workspace(workspace) = screen {
         switch_screen(ui, workspace, env);

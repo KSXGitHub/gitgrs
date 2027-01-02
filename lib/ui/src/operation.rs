@@ -15,7 +15,7 @@ use gitgrs_worker::{Cancel, JobFailure, Progress, Task};
 const WIDTH: f32 = 460.0;
 /// How far above the edge of the window it stays, because some views have a row of buttons there.
 const ELEVATION: f32 = 64.0;
-/// For how many seconds a success stays.
+/// For how many seconds a success stays that nobody has to read.
 const LINGERING: f64 = 3.0;
 
 /// Something that the user has started, shown at the bottom of the window until it is over.
@@ -28,7 +28,10 @@ enum State {
     Running(Task<Outcome, Notice>),
     Succeeded {
         message: String,
-        /// When to go away. Something that offers a choice waits for it.
+        /// Whether a part of it did not happen.
+        is_partial: bool,
+        /// When to go away. Something that offers a choice, or that has to be read, waits for
+        /// the user.
         until: Option<f64>,
         offer: Option<Offer>,
     },
@@ -49,6 +52,8 @@ pub(crate) struct Offer {
 pub(crate) struct Outcome {
     /// What to tell the user. Without it, the operation goes away at once.
     pub(crate) message: String,
+    /// Whether a part of it did not happen, which the message explains.
+    pub(crate) is_partial: bool,
     pub(crate) sequel: Option<Sequel>,
     /// Only an operation that is shown until it is over can have one.
     pub(crate) offer: Option<Offer>,
@@ -112,28 +117,33 @@ fn follow(title: impl Into<String>, task: Task<Outcome, Notice>, env: &mut Env<'
     }));
 }
 
-/// Show one more operation. It takes the place of one that has failed, if that was about the
+/// Show one more operation. It takes the place of one with a problem, if that was about the
 /// same.
 pub(crate) fn begin(operations: &mut Vec<Operation>, new: Operation) {
-    operations.retain(|known| !(known.has_failed() && known.title == new.title));
+    operations.retain(|known| !(known.has_problem() && known.title == new.title));
     operations.push(new);
 }
 
-/// Whether a failure is shown.
-pub(crate) fn has_failure(operations: &[Operation]) -> bool {
-    operations.iter().any(Operation::has_failed)
+/// Whether an operation with a problem is shown.
+pub(crate) fn has_problem(operations: &[Operation]) -> bool {
+    operations.iter().any(Operation::has_problem)
 }
 
-/// Close the latest failure, if there is one.
-pub(crate) fn close_failure(operations: &mut Vec<Operation>) {
-    let latest = operations.iter().rposition(Operation::has_failed);
+/// Close the latest operation with a problem, if there is one.
+pub(crate) fn close_problem(operations: &mut Vec<Operation>) {
+    let latest = operations.iter().rposition(Operation::has_problem);
     let mut places = 0..;
     operations.retain(|_| places.next() != latest);
 }
 
 impl Operation {
-    fn has_failed(&self) -> bool {
-        matches!(self.state, State::Failed(_))
+    /// Whether it failed, or a part of it did not happen.
+    fn has_problem(&self) -> bool {
+        match self.state {
+            State::Running(_) => false,
+            State::Succeeded { is_partial, .. } => is_partial,
+            State::Failed(_) => true,
+        }
     }
 
     /// Take over the result. Returns whether there is nothing more to show.
@@ -158,6 +168,7 @@ impl Operation {
         let notice = match result {
             Ok(Outcome {
                 message,
+                is_partial,
                 sequel,
                 offer,
             }) => {
@@ -165,9 +176,11 @@ impl Operation {
                     sequel(env);
                 }
                 let is_over = message.is_empty();
-                let until = offer.is_none().then_some(now + LINGERING);
+                let waits = is_partial || offer.is_some();
+                let until = (!waits).then_some(now + LINGERING);
                 self.state = State::Succeeded {
                     message,
+                    is_partial,
                     until,
                     offer,
                 };
@@ -186,6 +199,9 @@ impl Operation {
         ui.horizontal(|ui| {
             let (icon, colour) = match &self.state {
                 State::Running(_) => (None, env.theme.ink.text),
+                State::Succeeded {
+                    is_partial: true, ..
+                } => (Some(Icon::Error), env.theme.ink.warning),
                 State::Succeeded { .. } => (Some(Icon::Check), env.theme.ink.success),
                 State::Failed(_) => (Some(Icon::Error), env.theme.ink.error),
             };

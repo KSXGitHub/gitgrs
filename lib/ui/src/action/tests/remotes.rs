@@ -348,6 +348,33 @@ fn nothing_is_pushed_from_a_repository_without_remotes() {
     );
 }
 
+/// It waits to be read, and so many branches that were fetched do not take its place.
+#[test]
+fn a_fetch_that_left_a_branch_out_stays_until_it_is_closed() {
+    let (fixture, remote, mut stage) = with_branches();
+    fixture.git(["pack-refs", "--all"]);
+    for number in 10..30 {
+        remote.git(["branch", &format!("a{number}"), "main"]);
+    }
+    choose(&mut stage, "origin", "Fetch from origin");
+    stage.wait_for("origin/a10 (new)");
+    stage.wait_until("the end", |stage| !stage.shows("Fetching from origin"));
+    remote.git(["branch", "--quiet", "-D", "feature"]);
+    remote.git(["branch", "feature/one", "main"]);
+    for number in 30..50 {
+        remote.git(["branch", &format!("a{number}"), "main"]);
+    }
+    choose(&mut stage, "origin", "Fetch from origin");
+    stage.wait_for("origin/feature/one (not created");
+    assert!(stage.shows("and 9 more"));
+    let time = |stage: &Stage| stage.context.input(|input| input.time);
+    let until = time(&stage) + 10.0;
+    stage.wait_until("some seconds", |stage| time(stage) > until);
+    assert!(stage.shows("origin/feature/one (not created"));
+    stage.key(Modifiers::NONE, Key::Escape);
+    assert!(!stage.shows("origin/feature/one (not created"));
+}
+
 #[test]
 fn a_fetch_says_why_it_leaves_a_branch_alone() {
     let (fixture, remote, mut stage) = with_branches();

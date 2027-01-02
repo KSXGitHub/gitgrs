@@ -10,7 +10,9 @@ use bstr::{BString, ByteSlice};
 use egui::{Id, Ui};
 use gitgrs_change::{add_remote, remove_remote, rename_remote, set_remote_url};
 use gitgrs_git::{RemoteName, Repository};
-use gitgrs_remote::{FetchOptions, FetchReport, RefUpdateKind, RemoteError, Session, TagPolicy};
+use gitgrs_remote::{
+    FetchOptions, FetchReport, RefUpdate, RefUpdateKind, RemoteError, Session, TagPolicy,
+};
 use gitgrs_worker::Task;
 
 /// How many refs are listed before the rest is only counted.
@@ -33,7 +35,10 @@ fn fetch_from(repository: Repository, remote: RemoteName, tags: TagPolicy, env: 
             };
             let options = FetchOptions { tags, prune: false };
             match gitgrs_remote::fetch(&repository, &remote, options, &session) {
-                Ok(report) => Ok(Outcome::done(summary(&report))),
+                Ok(report) => Ok(Outcome {
+                    is_partial: report.updates.iter().any(is_left_out),
+                    ..Outcome::done(summary(&report))
+                }),
                 Err(RemoteError::Cancelled) => Ok(Outcome::default()),
                 Err(error) => Err(Notice::error(
                     format!("Failed to fetch from {remote}"),
@@ -44,11 +49,19 @@ fn fetch_from(repository: Repository, remote: RemoteName, tags: TagPolicy, env: 
     );
 }
 
+/// Whether a ref stays as it was although the remote has something else.
+fn is_left_out(update: &RefUpdate) -> bool {
+    matches!(update.kind, RefUpdateKind::Rejected(_))
+}
+
 fn summary(report: &FetchReport) -> String {
     if report.updates.is_empty() {
         return "Everything is up to date.".to_owned();
     }
-    let lines = report.updates.iter().take(LISTED).map(|update| {
+    let mut updates: Vec<_> = report.updates.iter().collect();
+    // What did not happen has to be among those that are listed.
+    updates.sort_by_key(|update| !is_left_out(update));
+    let lines = updates.into_iter().take(LISTED).map(|update| {
         let what = match &update.kind {
             RefUpdateKind::New => "new",
             RefUpdateKind::FastForward => "updated",
