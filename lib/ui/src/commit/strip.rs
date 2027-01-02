@@ -9,7 +9,8 @@ use crate::{
     widget::inside,
 };
 use egui::{Align, Label, Layout, Rect, Sense, Ui, vec2};
-use gitgrs_change::{ChangeError, Unfinished, abort};
+use gitgrs_change::{ChangeError, Unfinished, abort, is_in_series, unfinished};
+use gitgrs_git::Repository;
 
 pub(super) const HEIGHT: f32 = 46.0;
 
@@ -25,34 +26,67 @@ fn name(unfinished: Unfinished) -> &'static str {
     }
 }
 
-/// Whether a commit finishes the operation, and it can be given up here.
-fn is_finished_by_commit(unfinished: Unfinished) -> bool {
-    matches!(
-        unfinished,
-        Unfinished::Merge | Unfinished::CherryPick | Unfinished::Revert,
-    )
+/// An operation that waits for the user.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct Waiting {
+    pub(super) operation: Unfinished,
+    /// The command of git that leaves it out and goes on with the next one, if it is one of a
+    /// series. Only git can end a series.
+    pub(super) skip: Option<&'static str>,
 }
 
-fn text(unfinished: Unfinished, files: &Files) -> String {
-    let name = name(unfinished);
-    let advice = if !is_finished_by_commit(unfinished) {
-        "gitgrs cannot finish it, so go on with it in git."
-    } else if files.has_conflicts() {
-        "Resolve the conflicts, stage the files and commit."
-    } else if unfinished != Unfinished::Merge && !files.can_be_stashed() {
+impl Waiting {
+    pub(super) fn read(repository: &Repository) -> Option<Self> {
+        let operation = unfinished(repository)?;
+        let skip = match operation {
+            Unfinished::CherryPick => Some("git cherry-pick --skip"),
+            Unfinished::Revert => Some("git revert --skip"),
+            _ => None,
+        };
+        Some(Self {
+            operation,
+            skip: skip.filter(|_| is_in_series(repository)),
+        })
+    }
+
+    fn is_finished_by_commit(self) -> bool {
+        matches!(
+            self.operation,
+            Unfinished::Merge | Unfinished::CherryPick | Unfinished::Revert,
+        )
+    }
+
+    fn can_be_aborted(self) -> bool {
+        self.is_finished_by_commit() && self.skip.is_none()
+    }
+
+    fn text(self, files: &Files) -> String {
+        let name = name(self.operation);
         // Git makes no commit without a change either, unless it ends a merge.
-        "Nothing of it is left to commit, so abort it."
-    } else {
-        "Commit to finish it."
-    };
-    format!("A {name} is in progress. {advice}")
+        let is_empty = self.operation != Unfinished::Merge && !files.can_be_stashed();
+        let advice = if !self.is_finished_by_commit() {
+            "gitgrs cannot finish it, so go on with it in git."
+        } else if files.has_conflicts() {
+            "Resolve the conflicts, stage the files and commit."
+        } else if !is_empty {
+            "Commit to finish it."
+        } else if let Some(skip) = self.skip {
+            return format!(
+                "A {name} is in progress. Nothing of it is left to commit, so go on with the series \
+                 in git: {skip}",
+            );
+        } else {
+            "Nothing of it is left to commit, so abort it."
+        };
+        format!("A {name} is in progress. {advice}")
+    }
 }
 
 /// Say that an operation waits for the user.
 pub(super) fn show(
     ui: &mut Ui,
     rect: Rect,
-    unfinished: Unfinished,
+    waiting: Waiting,
     files: &Files,
     opened: &Opened,
     env: &mut Env<'_>,
@@ -65,11 +99,11 @@ pub(super) fn show(
         let (icon, _) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::hover());
         Icon::Info.paint(ui.painter(), icon, colour);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if is_finished_by_commit(unfinished) && ui.button("Abort").clicked() {
-                ask_to_abort(unfinished, opened, env);
+            if waiting.can_be_aborted() && ui.button("Abort").clicked() {
+                ask_to_abort(waiting.operation, opened, env);
             }
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                ui.add(Label::new(text(unfinished, files)).truncate());
+                ui.add(Label::new(waiting.text(files)).truncate());
             });
         });
     });

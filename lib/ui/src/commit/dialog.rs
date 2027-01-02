@@ -287,7 +287,7 @@ impl CommitDialog {
         let (text, colour) = match (&self.problem, self.author.problem(), obstacle) {
             (Some(problem), ..) => (problem.to_string(), theme.ink.error),
             (None, Some(problem), _) => (problem.to_owned(), theme.ink.error),
-            (None, None, Some(obstacle)) => (obstacle.to_owned(), theme.ink.warning),
+            (None, None, Some(obstacle)) => (obstacle.into_owned(), theme.ink.warning),
             (None, None, None) => return,
         };
         let frame = Frame::new()

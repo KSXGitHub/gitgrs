@@ -76,7 +76,7 @@ pub(in crate::commit) fn prepare(skips_hooks: bool) -> Change {
             }
         };
         let basis = Basis::read(repository, cancel)?;
-        let (author, is_dated) = proposed_author(repository, basis.unfinished, committer)?;
+        let (author, is_dated) = proposed_author(repository, basis.operation(), committer)?;
         let message = initial_message(repository, None, cancel)?;
         let draft = Draft::new(message, author, is_dated);
         let setting = Setting {

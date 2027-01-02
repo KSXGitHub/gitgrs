@@ -36,7 +36,7 @@ pub use reset::{ResetMode, reset};
 pub use staging::{record_submodule, stage, unstage};
 pub use stash::{StashOutcome, apply_stash, drop_stash, pop_stash, save_stash};
 pub use tag::{create_tag, delete_tag, rename_tag};
-pub use unfinished::unfinished;
+pub use unfinished::{is_in_series, unfinished};
 
 mod abort;
 mod branch;

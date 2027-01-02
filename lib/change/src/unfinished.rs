@@ -48,6 +48,18 @@ pub(crate) fn current(local: &gix::Repository) -> Option<Unfinished> {
     })
 }
 
+/// Whether the cherry-pick or the revert that waits is one of a series, which
+/// [`abort`](crate::abort()) leaves to git.
+#[must_use]
+pub fn is_in_series(repository: &Repository) -> bool {
+    let local = repository.local();
+    let is_step = matches!(
+        current(&local),
+        Some(Unfinished::CherryPick | Unfinished::Revert),
+    );
+    is_step && path_of(&local, SERIES).exists()
+}
+
 /// Refuse to start while another operation waits, which git allows for a
 /// bisection alone.
 pub(crate) fn refuse(local: &gix::Repository) -> ChangeResult<()> {

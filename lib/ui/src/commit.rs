@@ -17,7 +17,7 @@ use egui::{
     TextWrapMode, Ui, UiBuilder, vec2,
 };
 use files::{Item, ItemKind, Section};
-use gitgrs_change::{ChangeError, Unfinished, save_stash};
+use gitgrs_change::{ChangeError, save_stash};
 use gitgrs_git::{ChangeKind, GitError, RepoPath};
 use gitgrs_worker::Task;
 use lines::LineAction;
@@ -31,6 +31,7 @@ use std::{
         mpsc::{Receiver, Sender, channel},
     },
 };
+use strip::Waiting;
 use submodule::{DirtyView, Move, MoveView};
 use survey::Survey;
 use work::{Change, Work};
@@ -55,7 +56,7 @@ pub(crate) struct CommitView {
     reader: Reader,
     sidebar: Sidebar,
     detail: Detail,
-    unfinished: Option<Unfinished>,
+    waiting: Option<Waiting>,
     work: Work,
     confirmed: (Sender<Change>, Receiver<Change>),
     skips_hooks: bool,
@@ -118,7 +119,7 @@ impl CommitView {
             },
             sidebar: Sidebar::default(),
             detail: Detail::default(),
-            unfinished: None,
+            waiting: None,
             work: Work::default(),
             confirmed: channel(),
             skips_hooks: false,
@@ -177,7 +178,7 @@ impl CommitView {
             self.reader.closed = survey.closed;
             self.warn_of_closed_directories(env);
         }
-        self.unfinished = survey.unfinished;
+        self.waiting = survey.waiting;
         let listing = &mut self.sidebar.listing;
         if mem::replace(&mut self.reader.has_read, true) {
             listing.update(survey.files);
@@ -356,10 +357,10 @@ impl CommitView {
     fn show_right(&mut self, ui: &mut Ui, rect: Rect, env: &mut Env<'_>) {
         ui.painter().rect_filled(rect, 0.0, env.theme.surface.pane);
         let (mut rect, bar) = rect.split_top_bottom_at_y(rect.bottom() - bar::HEIGHT);
-        if let Some(unfinished) = self.unfinished {
+        if let Some(waiting) = self.waiting {
             let (top, rest) = rect.split_top_bottom_at_y(rect.top() + strip::HEIGHT);
             let files = &self.sidebar.listing.files;
-            strip::show(ui, top, unfinished, files, &self.opened, env);
+            strip::show(ui, top, waiting, files, &self.opened, env);
             rect = rest;
         }
         self.show_detail(ui, rect, env);

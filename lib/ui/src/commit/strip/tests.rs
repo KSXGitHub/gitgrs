@@ -52,3 +52,48 @@ fn a_cherry_pick_of_which_nothing_is_left_can_be_aborted() {
     let repository = Repository::open(fixture.path()).unwrap();
     assert_eq!(unfinished(&repository), None);
 }
+
+/// Two steps of which the first one stops, as the user has resolved it with `content`.
+fn in_series(operation: &str, content: &str) -> Fixture {
+    let fixture = resolved(&["cherry-pick", "side"], "ours\n");
+    fixture.git(["cherry-pick", "--abort"]);
+    fixture.git(["switch", "--quiet", "side"]);
+    fixture.commit_file("b", "1\n", "Add another file");
+    if operation == "cherry-pick" {
+        fixture.git(["switch", "--quiet", "main"]);
+    } else {
+        fixture.commit_file("a", "ours\n", "Change it once more");
+    }
+    let steps = match operation {
+        "revert" => ["HEAD~2", "HEAD~1"],
+        _ => ["side~1", "side"],
+    };
+    let output = fixture.try_git_in(fixture.path(), [operation, steps[0], steps[1]]);
+    assert!(!output.status.success());
+    fixture.write("a", content);
+    fixture.git(["add", "a"]);
+    fixture
+}
+
+#[test]
+fn a_series_goes_on_in_git() {
+    for operation in ["cherry-pick", "revert"] {
+        let fixture = in_series(operation, "ours\n");
+        let mut stage = opened(&fixture);
+        let advice = format!("go on with the series in git: git {operation} --skip");
+        stage.wait_for(&advice);
+        assert!(!stage.shows("Abort"));
+        stage.picture(&format!("empty-{operation}-in-series"));
+        fixture.git([operation, "--skip"]);
+        assert!(!fixture.join(".git/sequencer").exists());
+    }
+}
+
+/// It would be refused, as git has to end the series.
+#[test]
+fn no_step_of_a_series_can_be_aborted() {
+    let fixture = in_series("cherry-pick", "both\n");
+    let mut stage = opened(&fixture);
+    stage.wait_for("Commit to finish it.");
+    assert!(!stage.shows("Abort"));
+}

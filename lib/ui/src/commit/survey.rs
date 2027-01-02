@@ -1,5 +1,4 @@
-use super::files::Files;
-use gitgrs_change::{Unfinished, unfinished};
+use super::{files::Files, strip::Waiting};
 use gitgrs_git::{GitResult, RepoPath, Repository};
 use gitgrs_worker::Cancel;
 use std::mem;
@@ -8,7 +7,7 @@ use std::mem;
 pub(super) struct Survey {
     pub(super) files: Files,
     /// What waits to be finished by a commit.
-    pub(super) unfinished: Option<Unfinished>,
+    pub(super) waiting: Option<Waiting>,
     /// Directories with tracked files that the user may not enter.
     pub(super) closed: Vec<RepoPath>,
 }
@@ -31,7 +30,7 @@ impl Survey {
         let has_submodules = !(submodules.is_empty() && status.dirty_submodules.is_empty());
         Ok(Self {
             files: Files::new(status, has_submodules, is_present),
-            unfinished: unfinished(repository),
+            waiting: Waiting::read(repository),
             closed,
         })
     }
