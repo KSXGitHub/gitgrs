@@ -9,7 +9,10 @@ use crate::probe::TestWindow;
 use egui::{Event, Key, Modifiers};
 use pretty_assertions::assert_eq;
 use std::time::Duration;
-use wayland_server::protocol::{wl_keyboard::KeyState, wl_pointer::Axis, wl_seat::Capability};
+use wayland_server::{
+    Resource,
+    protocol::{wl_keyboard::KeyState, wl_pointer::Axis, wl_seat::Capability},
+};
 
 const RUSSIAN: u32 = 1;
 
@@ -155,9 +158,28 @@ fn a_key_repeats_only_if_the_user_and_the_layout_want_it() {
                 },
             )
         });
+        // No desktop repeats a key after a shorter time by itself.
+        std::thread::sleep(Duration::from_millis(600));
         assert!(!is_repeating(&window));
         window.close();
     }
+}
+
+/// The cursor of a field blinks, and wakes the window now and then.
+#[test]
+fn a_key_repeats_in_a_window_where_nothing_else_happens() {
+    let compositor = start();
+    compositor.act(|state| state.devices.rhythm = (20, 100));
+    let window = open(&compositor);
+    window.without_field();
+    compositor.act(|state| state.key(KEY_A, KeyState::Pressed));
+    for number in 1..=5 {
+        window.events_until(&format!("letter {number}"), |event| {
+            matches!(event, Event::Text(_))
+        });
+    }
+    compositor.act(|state| state.key(KEY_A, KeyState::Released));
+    window.close();
 }
 
 /// A key that went up while the app was busy has not been held down.
@@ -223,5 +245,33 @@ fn a_key_does_not_repeat_while_the_compositor_stands_still() {
     let text = window.wait_for("a frame", |_| true).text;
     // A few were under way, and not the 30 of this time.
     assert!(text.len() < repeated.text.len() + 10, "{text}");
+    window.close();
+}
+
+/// A compositor would go on to tell it of every key, and each letter would come twice once
+/// the keyboard is back.
+#[test]
+fn a_keyboard_that_is_pulled_out_is_given_back() {
+    let compositor = start();
+    let window = open(&compositor);
+    let give = |capabilities| {
+        compositor.act(|state| {
+            let seats = state.devices.seats.iter();
+            seats.for_each(|seat| seat.capabilities(capabilities));
+        });
+    };
+    let before = compositor.act(|state| state.devices.keyboard.clone().unwrap());
+    give(Capability::Pointer);
+    compositor.wait_for("end of the keyboard", |_| {
+        (!before.is_alive()).then_some(())
+    });
+    give(Capability::Pointer | Capability::Keyboard);
+    compositor.wait_for("another keyboard", |state| {
+        let keyboard = state.devices.keyboard.as_ref();
+        keyboard.filter(|keyboard| **keyboard != before).map(drop)
+    });
+    compositor.act(|state| state.focus(true));
+    type_key(&compositor, KEY_A);
+    window.wait_for("the letter", |report| report.text == "a");
     window.close();
 }

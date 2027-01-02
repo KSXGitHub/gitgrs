@@ -46,3 +46,11 @@ fn a_pipe_is_no_keymap() {
     let (reader, _writer) = pipe().unwrap();
     assert!(read_keymap(reader.into(), 100).is_none());
 }
+
+/// Those of a desktop have about 64 KiB, and may grow.
+#[test]
+fn a_keymap_may_be_long() {
+    let mut bytes = b"// a comment of 32 bytes in all\n".repeat(64 * 1024);
+    bytes.extend(LAYOUTS.as_bytes());
+    assert!(read_keymap(file(&bytes).into(), size(&bytes)).is_some());
+}

@@ -5,6 +5,7 @@ use super::{
 use crate::probe::{Beginning, TestWindow};
 use egui::{Button, Event, Id, Modifiers, PointerButton, Rect, Slider, Ui, pos2, vec2};
 use pretty_assertions::assert_eq;
+use wayland_server::{Resource, protocol::wl_seat::Capability};
 
 fn button(pressed: bool, (left, top): (f32, f32)) -> Event {
     Event::PointerButton {
@@ -26,8 +27,8 @@ fn the_first_finger_is_the_pointer() {
         state.touch(4, 200.0, 200.0);
         let touch = state.devices.touch.as_ref().unwrap();
         touch.motion(0, 4, 210.0, 210.0);
-        touch.motion(0, 3, 35.0, 45.0);
         touch.up(5, 0, 4);
+        touch.motion(0, 3, 35.0, 45.0);
         touch.up(6, 0, 3);
         touch.frame();
     });
@@ -148,5 +149,31 @@ fn a_finger_moves_the_window() {
             .iter()
             .any(|event| matches!(event, Event::PointerButton { pressed: false, .. })),
     );
+    window.close();
+}
+
+/// A compositor would go on to tell it of every finger, and each would press twice once the
+/// screen is back.
+#[test]
+fn a_touchscreen_that_is_gone_is_given_back() {
+    let compositor = start();
+    let window = open(&compositor);
+    window.without_field();
+    let give = |capabilities| {
+        compositor.act(|state| {
+            let seats = state.devices.seats.iter();
+            seats.for_each(|seat| seat.capabilities(capabilities));
+        });
+    };
+    let before = compositor.act(|state| state.devices.touch.clone().unwrap());
+    give(Capability::Keyboard);
+    compositor.wait_for("end of the screen", |_| (!before.is_alive()).then_some(()));
+    give(Capability::Keyboard | Capability::Touch);
+    compositor.wait_for("another screen", |state| {
+        let touch = state.devices.touch.as_ref();
+        touch.filter(|touch| **touch != before).map(drop)
+    });
+    compositor.act(|state| state.touch(1, 30.0, 40.0));
+    window.events_until("the press", |event| *event == button(true, (30.0, 40.0)));
     window.close();
 }
