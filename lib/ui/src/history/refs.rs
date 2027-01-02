@@ -204,7 +204,7 @@ fn followers(snapshot: &RefSnapshot) -> Vec<(&Ref, &Ref)> {
         .collect()
 }
 
-/// Compare every branch with its upstream.
+/// Compare every branch with its upstream. One that cannot be compared is left out.
 fn compare_all(
     repository: &Repository,
     snapshot: &RefSnapshot,
@@ -212,8 +212,11 @@ fn compare_all(
     emit: impl Fn((RefName, Divergence)),
 ) -> Result<(), GitError> {
     for (branch, upstream) in followers(snapshot) {
-        let divergence = repository.divergence(branch.commit, upstream.commit, cancel)?;
-        emit((branch.name.clone(), divergence));
+        match repository.divergence(branch.commit, upstream.commit, cancel) {
+            Ok(divergence) => emit((branch.name.clone(), divergence)),
+            Err(GitError::Cancelled) => return Err(GitError::Cancelled),
+            Err(_) => {}
+        }
     }
     Ok(())
 }
