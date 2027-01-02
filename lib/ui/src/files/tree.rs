@@ -205,7 +205,7 @@ impl Tree {
         let repository = repository.clone();
         let root = RepoPath::default();
         let job = env.spawner.spawn(move |_, _| {
-            let tree = repository.commit(commit)?.tree;
+            let tree = repository.tree_of(commit)?;
             sorted(&repository, tree, &RepoPath::default())
         });
         self.jobs.push((root, job));

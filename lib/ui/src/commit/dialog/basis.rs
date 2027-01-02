@@ -81,7 +81,7 @@ fn changes(
     cancel: &Cancel,
 ) -> GitResult<Vec<FileChange>> {
     let old = match head {
-        Some(commit) => repository.commit(commit)?.tree,
+        Some(commit) => repository.tree_of(commit)?,
         None => repository.empty_tree(),
     };
     let changes = repository.tree_changes(old, tree, cancel)?;

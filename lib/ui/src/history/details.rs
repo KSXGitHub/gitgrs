@@ -76,7 +76,7 @@ fn read(
     let commit = Box::new(commit);
     emit(Detail::Commit { commit, parents });
     let old = match parent {
-        Some(parent) => repository.commit(parent)?.tree,
+        Some(parent) => repository.tree_of(parent)?,
         None => repository.empty_tree(),
     };
     emit(Detail::Files(repository.tree_changes(old, tree, cancel)?));

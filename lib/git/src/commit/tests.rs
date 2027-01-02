@@ -163,3 +163,15 @@ fn a_name_in_iso_2022_jp_becomes_text() {
     let commit = open(&fixture).commit(head).expect("read the commit");
     assert_eq!(commit.author.identity.name, "Kim 漢字");
 }
+
+#[test]
+fn the_files_of_a_commit_are_known_if_the_rest_is_not() {
+    let fixture = Fixture::new();
+    fixture.commit_file("one", "1\n", "Begin");
+    let tree = fixture.git(["rev-parse", "HEAD^{tree}"]);
+    let odd = id(&fixture.write_commit(format!("tree {tree}\nnonsense\n\nBegin\n")));
+    let repository = open(&fixture);
+    repository.commit(odd).expect_err("a line makes no sense");
+    let found = repository.tree_of(odd).expect("read the tree");
+    assert_eq!(found.to_string(), tree);
+}

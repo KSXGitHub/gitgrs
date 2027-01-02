@@ -232,3 +232,17 @@ fn the_oldest_commit_of_a_shallow_clone_adds_every_file() {
     let tree = |fixture: &Fixture| fixture.git(["rev-parse", "HEAD^{tree}"]);
     assert_eq!(tree(&empty), tree(&source));
 }
+
+/// Other tools have written commits whose signature is none for git.
+#[test]
+fn the_parent_needs_no_signature() {
+    let fixture = Fixture::new();
+    fixture.commit_file("one", "1\n", "Begin");
+    let tree = fixture.git(["rev-parse", "HEAD^{tree}"]);
+    fixture.write("raw", format!("tree {tree}\nauthor nobody\n\nBegin\n"));
+    let odd = fixture.git(["hash-object", "-t", "commit", "-w", "--literally", "raw"]);
+    fixture.git(["reset", "--quiet", "--soft", &odd]);
+    fixture.commit_file("one", "2\n", "Go on");
+    let patch = String::from_utf8(patch(&fixture, 3)).unwrap();
+    assert!(patch.contains("\n-1\n+2\n"), "{patch}");
+}

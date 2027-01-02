@@ -46,7 +46,7 @@ pub fn write_patch(
     cancel: &Cancel,
 ) -> Result<(), PatchFileError> {
     let old = match commit.parents.first() {
-        Some(parent) => repository.commit(*parent)?.tree,
+        Some(parent) => repository.tree_of(*parent)?,
         None => repository.empty_tree(),
     };
     let changes = repository.tree_changes(old, commit.tree, cancel)?;

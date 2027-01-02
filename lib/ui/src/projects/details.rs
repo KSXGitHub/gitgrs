@@ -69,7 +69,7 @@ fn read(path: &Path) -> Result<Read, GitError> {
 
 /// What the first `*.doap` file of a commit says.
 fn read_project(repository: &Repository, commit: CommitId) -> Option<Project> {
-    let tree = repository.commit(commit).ok()?.tree;
+    let tree = repository.tree_of(commit).ok()?;
     let entries = repository.directory(tree, &RepoPath::default()).ok()?;
     let file = entries.into_iter().find_map(|entry| match entry {
         TreeEntry::File(file) if file.path.as_bstr().ends_with(b".doap") => Some(file),

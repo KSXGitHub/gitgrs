@@ -85,10 +85,10 @@ fn compare(
     cancel: &Cancel,
 ) -> GitResult<Vec<FileChange>> {
     let old = match from {
-        Some(commit) => repository.commit(commit)?.tree,
+        Some(commit) => repository.tree_of(commit)?,
         None => repository.empty_tree(),
     };
-    repository.tree_changes(old, repository.commit(to)?.tree, cancel)
+    repository.tree_changes(old, repository.tree_of(to)?, cancel)
 }
 
 impl MoveView {

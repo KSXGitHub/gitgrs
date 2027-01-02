@@ -135,6 +135,13 @@ impl Repository {
         self.commit_reader().read(id)
     }
 
+    /// The files of a commit, even if something else that it says cannot be read.
+    pub fn tree_of(&self, commit: CommitId) -> GitResult<TreeId> {
+        let local = self.local();
+        let commit = local.find_commit(commit.object_id())?;
+        Ok(commit.tree_id()?.detach().into())
+    }
+
     #[must_use]
     pub fn commit_reader(&self) -> CommitReader {
         CommitReader(self.local())
