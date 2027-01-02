@@ -269,6 +269,11 @@ pub(super) fn delete(opened: &Opened, name: &RefName, env: &mut Env<'_>) {
     let Some(branch) = name.branch() else {
         return;
     };
+    if opened.commit_of(&name).is_none() {
+        let text = format!("The branch “{branch}” leads to no commit. It will be deleted.");
+        let delete = move |repository: &Repository| delete_branch(repository, &branch);
+        return ask_to_delete("Confirm branch deletion", text, repository, delete).ask(env);
+    }
     // Whether the branch is merged takes a while to find out.
     let job = env.spawner.spawn(move |_, _| {
         let state =

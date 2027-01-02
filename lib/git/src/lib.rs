@@ -22,7 +22,7 @@ pub use name::{BranchName, InvalidName, RefKind, RefName, RemoteName, RepoPath, 
 pub use path_filter::{PathFilter, PathMatcher};
 pub use person::{Identity, MissingIdentity, MissingPart, Role, Signature, Timestamp};
 pub use range::{Range, RangeKind, WalkEnds};
-pub use reference::{Divergence, Head, Ref, RefSnapshot, Stash, Tag};
+pub use reference::{Divergence, Head, OtherRef, OtherTarget, Ref, RefSnapshot, Stash, Tag};
 pub use repository::{Location, Repository};
 pub use scan::{looks_like_repository, scan_for_repositories};
 pub use status::{Conflict, Status};

@@ -161,10 +161,11 @@ fn exists(snapshot: &RefSnapshot, key: &RowKey) -> bool {
         RowKey::AllCommits | RowKey::Section(_) => true,
         RowKey::Remote(name) => snapshot.remotes.contains(name),
         RowKey::DetachedHead => snapshot.head.branch().is_none(),
-        RowKey::Ref(name) => snapshot
-            .refs
-            .iter()
-            .any(|reference| reference.name == *name),
+        RowKey::Ref(name) => {
+            let others = snapshot.others.iter().map(|other| &other.name);
+            let refs = snapshot.refs.iter().map(|reference| &reference.name);
+            refs.chain(others).any(|known| known == name)
+        }
         RowKey::Stash(index) => snapshot.stashes.iter().any(|stash| stash.index == *index),
     }
 }

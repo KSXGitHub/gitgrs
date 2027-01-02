@@ -1,10 +1,10 @@
 use crate::{
-    BranchName, CommitId, GitError, GitResult, Message, RefKind, RefName, RemoteName, Repository,
-    Signature, TagObjectId, commit::signature,
+    BlobId, BranchName, CommitId, GitError, GitResult, Message, RefKind, RefName, RemoteName,
+    Repository, Signature, TagObjectId, TreeId, commit::signature,
 };
 use bstr::BStr;
 use gitgrs_worker::Cancel;
-use gix::remote::Direction;
+use gix::{ObjectId, object::Kind, remote::Direction};
 use std::collections::BTreeSet;
 
 /// The refs of a repository at one moment.
@@ -14,6 +14,8 @@ pub struct RefSnapshot {
     /// Every ref that leads to a commit, in the order of the names. `refs/stash` and the
     /// symbolic refs are left out.
     pub refs: Vec<Ref>,
+    /// The other ones, in the order of the names.
+    pub others: Vec<OtherRef>,
     pub stashes: Vec<Stash>,
     /// The configured remotes, in the order of the names.
     pub remotes: Vec<RemoteName>,
@@ -66,6 +68,21 @@ pub struct Ref {
     pub upstream: Option<RefName>,
 }
 
+/// A ref that leads to no commit.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct OtherRef {
+    pub name: RefName,
+    pub target: OtherTarget,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum OtherTarget {
+    File(BlobId),
+    Directory(TreeId),
+    /// Nothing that the ref could stand for, and why.
+    Broken(String),
+}
+
 /// An entry of the stash, where 0 is the newest.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Stash {
@@ -100,11 +117,16 @@ impl Repository {
 
     pub fn refs(&self) -> GitResult<RefSnapshot> {
         let local = self.local();
-        let mut refs = Vec::new();
+        let (mut refs, mut others) = (Vec::new(), Vec::new());
         for reference in local.references()?.all()?.flatten() {
-            refs.extend(read_ref(&local, reference));
+            match read_ref(&local, reference) {
+                Some(Ok(reference)) => refs.push(reference),
+                Some(Err(other)) => others.push(other),
+                None => {}
+            }
         }
         refs.sort_by(|left, right| left.name.cmp(&right.name));
+        others.sort_by(|left, right| left.name.cmp(&right.name));
         let remotes = local.remote_names();
         let boundary = local.shallow_commits()?;
         let boundary = boundary.iter().flat_map(|commits| commits.iter());
@@ -112,6 +134,7 @@ impl Repository {
             boundary: boundary.copied().map(CommitId::from).collect(),
             head: read_head(&local),
             refs,
+            others,
             stashes: read_stashes(&local),
             remotes: remotes
                 .iter()
@@ -160,8 +183,11 @@ impl Repository {
     }
 }
 
-/// Nothing for a ref that leads to no commit or that only stands for another ref.
-fn read_ref(local: &gix::Repository, mut reference: gix::Reference<'_>) -> Option<Ref> {
+/// Nothing for a ref that only stands for another ref.
+fn read_ref(
+    local: &gix::Repository,
+    mut reference: gix::Reference<'_>,
+) -> Option<Result<Ref, OtherRef>> {
     let name = RefName::from(reference.name().to_owned());
     let target = reference.try_id()?.detach();
     if name.kind() == RefKind::Stash {
@@ -170,7 +196,10 @@ fn read_ref(local: &gix::Repository, mut reference: gix::Reference<'_>) -> Optio
     let upstream = (name.kind() == RefKind::Branch)
         .then(|| read_upstream(&reference))
         .flatten();
-    let commit = reference.peel_to_commit().ok()?;
+    let Ok(commit) = reference.peel_to_commit() else {
+        let target = other_target(local, target, name.kind());
+        return Some(Err(OtherRef { name, target }));
+    };
     let (tag, tagged) = match local.find_tag(target) {
         Ok(tag) => {
             let tagger = tag.tagger().ok().flatten();
@@ -182,13 +211,28 @@ fn read_ref(local: &gix::Repository, mut reference: gix::Reference<'_>) -> Optio
         Err(_) => (None, None),
     };
     let last_activity = tagged.or_else(|| commit.time().ok());
-    Some(Ref {
+    Some(Ok(Ref {
         name,
         commit: commit.id.into(),
         tag,
         last_activity: last_activity.map(|time| time.seconds),
         upstream,
-    })
+    }))
+}
+
+/// What a ref leads to that leads to no commit.
+fn other_target(local: &gix::Repository, target: ObjectId, kind: RefKind) -> OtherTarget {
+    let object = local.find_object(target);
+    let object = match object.and_then(gix::Object::peel_tags_to_end) {
+        Ok(object) => object,
+        Err(error) => return OtherTarget::Broken(GitError::from(error).to_string()),
+    };
+    let is_branch = matches!(kind, RefKind::Branch | RefKind::RemoteBranch);
+    match object.kind {
+        Kind::Blob if !is_branch => OtherTarget::File(object.id.into()),
+        Kind::Tree if !is_branch => OtherTarget::Directory(object.id.into()),
+        other => OtherTarget::Broken(format!("{} is a {other} and no commit", object.id)),
+    }
 }
 
 /// What the configuration says that a branch follows, which may be another local branch.

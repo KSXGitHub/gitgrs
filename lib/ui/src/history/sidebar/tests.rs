@@ -1,4 +1,4 @@
-use super::{Arrangement, RowKey, Section, divergence_text, rows, tips};
+use super::{Arrangement, Mark, RowKey, Section, divergence_text, rows, tips};
 use gitgrs_fixture::Fixture;
 use gitgrs_git::{CommitId, Divergence, RefName, RefSnapshot, RemoteName, Repository};
 use gitgrs_settings::RefOrder;
@@ -70,7 +70,11 @@ fn outline(snapshot: &RefSnapshot, arrangement: &Arrangement) -> Vec<String> {
     let rows = rows(snapshot, arrangement).into_iter();
     rows.map(|row| {
         let indent = "  ".repeat(row.depth.into());
-        let mark = if row.is_marked { "*" } else { "" };
+        let mark = match row.mark {
+            Some(Mark::Chosen) => "*",
+            Some(Mark::Broken) => "!",
+            None => "",
+        };
         format!("{indent}{}{mark}", row.label)
     })
     .collect()
@@ -179,4 +183,28 @@ fn a_divergence_names_only_what_there_is() {
     assert_eq!(text(2, 0).as_deref(), Some("2 ahead"));
     assert_eq!(text(0, 6).as_deref(), Some("6 behind"));
     assert_eq!(text(1, 3).as_deref(), Some("1 ahead, 3 behind"));
+}
+
+#[test]
+fn a_ref_that_leads_to_no_commit_is_a_row() {
+    let fixture = fixture();
+    fixture.git(["tag", "file", "HEAD:one"]);
+    fixture.write(
+        ".git/refs/heads/broken",
+        "0123456789012345678901234567890123456789\n",
+    );
+    let (_, snapshot) = read(&fixture);
+    let open = [Section::Branches, Section::Tags].map(RowKey::Section);
+    let arrangement = arrangement(open);
+    let outline = outline(&snapshot, &arrangement);
+    let expected = ["Branches", "  broken!", "  main*", "  Old", "  a/new"];
+    assert_eq!(outline[2..7], expected);
+    assert_eq!(outline[8..11], ["Tags", "  file", "  v1"]);
+    let hint = |label: &str| {
+        let mut rows = rows(&snapshot, &arrangement).into_iter();
+        let row = rows.find(|row| row.label == label);
+        row.and_then(|row| row.hint).expect("it has one")
+    };
+    assert!(hint("broken").starts_with("This leads to no commit: "));
+    assert!(hint("file").starts_with("Points at the file "));
 }

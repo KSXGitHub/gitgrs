@@ -325,3 +325,27 @@ fn a_renamed_branch_stays_selected() {
     assert!(!stage.shows("Add the third file"));
     assert!(stage.shows("Add the second file"));
 }
+
+#[test]
+fn a_broken_branch_says_why_and_can_be_deleted() {
+    let fixture = fixture();
+    let missing = "0123456789012345678901234567890123456789";
+    fixture.write(".git/refs/heads/broken", format!("{missing}\n"));
+    let mut stage = opened(&fixture);
+    stage.double_click("broken");
+    stage.wait_for("This leads to no commit");
+    stage.hover("broken");
+    stage.wait_until("the reason", |stage| {
+        let texts = stage.texts().join(" ");
+        texts.contains(&format!("commit: An object with id {missing}"))
+    });
+    stage.picture("broken-branch");
+    stage.secondary_click("broken");
+    stage.wait_for("Copy name");
+    assert!(!stage.shows("Check out") && !stage.shows("Rename…"));
+    stage.click("Delete…");
+    stage.wait_for("leads to no commit. It will be deleted");
+    stage.click("Delete");
+    stage.wait_until("the branch to go", |stage| !stage.shows("broken"));
+    assert!(!fixture.join(".git/refs/heads/broken").exists());
+}

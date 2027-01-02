@@ -1,6 +1,6 @@
 use crate::{
-    BranchName, CommitId, Divergence, GitError, Head, Message, Ref, RefSnapshot, RemoteName,
-    Repository,
+    BranchName, CommitId, Divergence, GitError, Head, Message, OtherTarget, Ref, RefSnapshot,
+    RemoteName, Repository,
 };
 use gitgrs_fixture::Fixture;
 use gitgrs_worker::Cancel;
@@ -91,15 +91,36 @@ fn every_kind_of_ref_is_listed() {
 }
 
 #[test]
-fn a_ref_that_leads_to_no_commit_is_left_out() {
+fn a_ref_that_leads_to_no_commit_says_what_it_leads_to() {
     let fixture = Fixture::new();
     fixture.commit_file("file", "content", "first");
     fixture.git(["tag", "blob", "HEAD:file"]);
-    fixture.write(
-        ".git/refs/heads/broken",
-        "0123456789012345678901234567890123456789\n",
-    );
-    assert_eq!(names(&refs(&fixture)), ["refs/heads/main"]);
+    fixture.git(["tag", "--annotate", "tree", "-m", "x", "HEAD^{tree}"]);
+    let missing = "0123456789012345678901234567890123456789";
+    fixture.write(".git/refs/heads/broken", format!("{missing}\n"));
+    let file = fixture.git(["rev-parse", "HEAD:file"]);
+    fixture.write(".git/refs/heads/file", format!("{file}\n"));
+    let snapshot = refs(&fixture);
+    assert_eq!(names(&snapshot), ["refs/heads/main"]);
+    let others = snapshot.others.iter().map(|other| {
+        let target = match &other.target {
+            OtherTarget::File(id) => format!("file {id}"),
+            OtherTarget::Directory(id) => format!("directory {id}"),
+            OtherTarget::Broken(reason) => reason.clone(),
+        };
+        (other.name.to_string(), target)
+    });
+    let others: Vec<_> = others.collect();
+    let tree = fixture.git(["rev-parse", "HEAD^{tree}"]);
+    let expected = [
+        ("refs/heads/broken", others[0].1.clone()),
+        ("refs/heads/file", format!("{file} is a blob and no commit")),
+        ("refs/tags/blob", format!("file {file}")),
+        ("refs/tags/tree", format!("directory {tree}")),
+    ];
+    let expected = expected.map(|(name, target)| (name.to_owned(), target));
+    assert_eq!(others, expected);
+    assert!(others[0].1.contains(missing), "{}", others[0].1);
 }
 
 #[test]

@@ -1,4 +1,4 @@
-use super::sidebar::{Row, RowKey, divergence_text};
+use super::sidebar::{Mark, Row, RowKey, divergence_text};
 use crate::{
     icon::Icon,
     list::{Branch, Entry, List},
@@ -117,7 +117,7 @@ impl Sidebar<'_> {
         if let Some(fill) = fill {
             painter.rect_filled(rect, radius, fill);
         }
-        let left = paint_icons(&painter, rect, row, ink);
+        let left = self.paint_icons(&painter, rect, row, ink);
         let right = self.paint_divergence(ui, entry, row);
         let font = FontId::proportional(TEXT_SIZE);
         let label = elide_middle(&painter, &row.label, &font, right - left);
@@ -153,23 +153,28 @@ impl Sidebar<'_> {
         ui.painter().galley(corner, galley, colour);
         corner.x - 8.0
     }
-}
 
-/// Draw the arrow of a header and the mark of what is checked out. Returns where the label begins.
-fn paint_icons(painter: &Painter, rect: Rect, row: &Row, ink: Color32) -> f32 {
-    let mut left = rect.left() + MARGIN + INDENT * f32::from(row.depth);
-    if let Some(is_open) = row.is_open {
-        let icon = if is_open { Icon::Open } else { Icon::Closed };
-        let arrow = Rect::from_center_size(pos2(left + 2.0, rect.center().y), vec2(14.0, 14.0));
-        icon.paint(painter, arrow, ink);
-        left += 22.0;
+    /// Draw the arrow of a header and the mark of a row. Returns where the label begins.
+    fn paint_icons(&self, painter: &Painter, rect: Rect, row: &Row, ink: Color32) -> f32 {
+        let mut left = rect.left() + MARGIN + INDENT * f32::from(row.depth);
+        if let Some(is_open) = row.is_open {
+            let icon = if is_open { Icon::Open } else { Icon::Closed };
+            let arrow = Rect::from_center_size(pos2(left + 2.0, rect.center().y), vec2(14.0, 14.0));
+            icon.paint(painter, arrow, ink);
+            left += 22.0;
+        }
+        if let Some(mark) = row.mark {
+            let (icon, colour) = match mark {
+                Mark::Chosen => (Icon::Check, ink),
+                Mark::Broken => (Icon::Error, self.theme.ink.error),
+            };
+            let square =
+                Rect::from_center_size(pos2(left + 8.0, rect.center().y), vec2(12.0, 12.0));
+            icon.paint(painter, square, colour);
+            left += 22.0;
+        }
+        left
     }
-    if row.is_marked {
-        let mark = Rect::from_center_size(pos2(left + 8.0, rect.center().y), vec2(12.0, 12.0));
-        Icon::Check.paint(painter, mark, ink);
-        left += 22.0;
-    }
-    left
 }
 
 #[cfg(test)]

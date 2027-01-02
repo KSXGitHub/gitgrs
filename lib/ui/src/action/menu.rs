@@ -84,6 +84,7 @@ pub(crate) fn activate(row: &RowKey, opened: &Opened) -> Option<Action> {
     let RowKey::Ref(name) = row else {
         return None;
     };
+    opened.commit_of(name)?;
     if let Some(branch) = name.branch() {
         let is_head = opened.snapshot.head.branch() == Some(&branch);
         return (!is_head).then_some(Action::Checkout(CheckoutTarget::Branch(branch)));
@@ -151,8 +152,11 @@ impl Menu<'_> {
             RowKey::Ref(name) => {
                 let mut refs = snapshot.refs.iter();
                 let found = refs.find(|reference| reference.name == *name);
+                let mut others = snapshot.others.iter();
                 if let Some(found) = found {
                     context_menu(response, |ui| self.reference(ui, found));
+                } else if others.any(|other| other.name == *name) {
+                    context_menu(response, |ui| self.other_ref(ui, name));
                 }
             }
             RowKey::Stash(index) => {
@@ -274,6 +278,16 @@ impl Menu<'_> {
             is_mainline: !is_mainline,
         });
         self.custom(ui, Subject::Ref(reference.name.clone()));
+    }
+
+    /// The menu of a ref that leads to no commit.
+    fn other_ref(&mut self, ui: &mut Ui, name: &RefName) {
+        let is_ours = matches!(name.kind(), RefKind::Branch | RefKind::Tag);
+        let obstacle = (!is_ours).then_some("Only local branches and tags can be deleted here");
+        self.item(ui, "Delete…", obstacle, || Action::Delete(name.clone()));
+        self.item(ui, "Copy name", None, || {
+            Action::CopyName(name.short().to_string())
+        });
     }
 
     /// What the configuration adds to the menu.

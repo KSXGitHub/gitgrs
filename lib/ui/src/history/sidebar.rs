@@ -1,4 +1,6 @@
-use gitgrs_git::{CommitId, Divergence, Head, Ref, RefKind, RefName, RefSnapshot, RemoteName};
+use gitgrs_git::{
+    CommitId, Divergence, Head, OtherTarget, RefKind, RefName, RefSnapshot, RemoteName,
+};
 use gitgrs_settings::RefOrder;
 use gitgrs_text::spell_controls;
 use std::{
@@ -25,7 +27,8 @@ impl RowKey {
         match self {
             Self::Section(section) => Some(section.says_it_is_empty()),
             Self::Remote(_) => Some("Nothing has been fetched from this remote yet"),
-            Self::AllCommits | Self::DetachedHead | Self::Ref(_) | Self::Stash(_) => None,
+            Self::Ref(_) => Some("This leads to no commit"),
+            Self::AllCommits | Self::DetachedHead | Self::Stash(_) => None,
         }
     }
 }
@@ -61,8 +64,16 @@ pub(crate) struct Row {
     pub(crate) depth: u8,
     /// Whether the rows under a header are shown. Nothing for a row that is no header.
     pub(crate) is_open: Option<bool>,
-    /// Whether this is the branch that is checked out, or the remote that is the main one.
-    pub(crate) is_marked: bool,
+    pub(crate) mark: Option<Mark>,
+}
+
+/// What is special about a row.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Mark {
+    /// This is the branch that is checked out, or the remote that is the main one.
+    Chosen,
+    /// This ref does not lead to what it should.
+    Broken,
 }
 
 /// How to arrange the rows.
@@ -83,6 +94,14 @@ impl Section {
             Self::Stashes => "Stash",
         }
     }
+}
+
+/// A ref to make a row of.
+struct RefEntry<'snapshot> {
+    name: &'snapshot RefName,
+    last_activity: Option<i64>,
+    /// What it leads to, if that is no commit.
+    target: Option<&'snapshot OtherTarget>,
 }
 
 /// Collects the rows from top to bottom.
@@ -114,7 +133,7 @@ pub(crate) fn rows(snapshot: &RefSnapshot, arrangement: &Arrangement) -> Vec<Row
                 hint: Some(stash.message.clone()),
                 depth: 1,
                 is_open: None,
-                is_marked: false,
+                mark: None,
             });
         }
     });
@@ -129,7 +148,7 @@ impl<'snapshot> Builder<'snapshot> {
             hint: None,
             depth,
             is_open: None,
-            is_marked: false,
+            mark: None,
         });
     }
 
@@ -152,7 +171,7 @@ impl<'snapshot> Builder<'snapshot> {
             hint: None,
             depth: 0,
             is_open: None,
-            is_marked: false,
+            mark: None,
         };
         self.header(header, add);
     }
@@ -175,48 +194,76 @@ impl<'snapshot> Builder<'snapshot> {
     }
 
     fn remote(&mut self, remote: RemoteName) {
+        let is_main = self.arrangement.main_remote.as_ref() == Some(&remote);
         let header = Row {
             label: remote.to_string(),
             hint: None,
             depth: 1,
             is_open: None,
-            is_marked: self.arrangement.main_remote.as_ref() == Some(&remote),
+            mark: is_main.then_some(Mark::Chosen),
             key: RowKey::Remote(remote.clone()),
         };
         self.header(header, |builder| {
-            let refs = builder.sorted(RefKind::RemoteBranch);
-            for reference in refs {
-                if let Some(branch) = remote.tracked_branch(&reference.name) {
-                    let key = RowKey::Ref(reference.name.clone());
-                    builder.leaf(key, branch.to_string(), 2);
+            for entry in builder.sorted(RefKind::RemoteBranch) {
+                if let Some(branch) = remote.tracked_branch(entry.name) {
+                    let label = branch.to_string();
+                    builder.reference(&entry, label, 2);
                 }
             }
         });
     }
 
     fn refs(&mut self, kind: RefKind, depth: u8) {
-        let checked_out = self.snapshot.head.branch();
-        for reference in self.sorted(kind) {
-            let branch = reference.name.branch();
-            self.rows.push(Row {
-                label: spell_controls(&reference.name.short().to_string()).into_owned(),
-                hint: None,
-                depth,
-                is_open: None,
-                is_marked: branch.is_some() && branch.as_ref() == checked_out,
-                key: RowKey::Ref(reference.name.clone()),
-            });
+        for entry in self.sorted(kind) {
+            let label = spell_controls(&entry.name.short().to_string()).into_owned();
+            self.reference(&entry, label, depth);
         }
     }
 
-    fn sorted(&self, kind: RefKind) -> Vec<&'snapshot Ref> {
-        let refs = self.snapshot.refs.iter();
-        let mut refs: Vec<_> = refs
-            .filter(|reference| reference.name.kind() == kind)
-            .collect();
-        refs.sort_by_cached_key(|reference| name_key(&reference.name));
+    fn reference(&mut self, entry: &RefEntry<'_>, label: String, depth: u8) {
+        let branch = entry.name.branch();
+        let is_checked_out = branch.is_some() && branch.as_ref() == self.snapshot.head.branch();
+        let (hint, is_broken) = match entry.target {
+            None => (None, false),
+            Some(OtherTarget::File(id)) => (Some(format!("Points at the file {id}")), false),
+            Some(OtherTarget::Directory(id)) => {
+                (Some(format!("Points at the directory {id}")), false)
+            }
+            Some(OtherTarget::Broken(reason)) => {
+                (Some(format!("This leads to no commit: {reason}")), true)
+            }
+        };
+        let mark = if is_broken {
+            Some(Mark::Broken)
+        } else {
+            is_checked_out.then_some(Mark::Chosen)
+        };
+        self.rows.push(Row {
+            key: RowKey::Ref(entry.name.clone()),
+            label,
+            hint,
+            depth,
+            is_open: None,
+            mark,
+        });
+    }
+
+    fn sorted(&self, kind: RefKind) -> Vec<RefEntry<'snapshot>> {
+        let refs = self.snapshot.refs.iter().map(|reference| RefEntry {
+            name: &reference.name,
+            last_activity: reference.last_activity,
+            target: None,
+        });
+        let others = self.snapshot.others.iter().map(|other| RefEntry {
+            name: &other.name,
+            last_activity: None,
+            target: Some(&other.target),
+        });
+        let refs = refs.chain(others);
+        let mut refs: Vec<_> = refs.filter(|entry| entry.name.kind() == kind).collect();
+        refs.sort_by_cached_key(|entry| name_key(entry.name));
         if self.arrangement.order == RefOrder::LastActivity {
-            refs.sort_by_key(|reference| Reverse(reference.last_activity));
+            refs.sort_by_key(|entry| Reverse(entry.last_activity));
         }
         refs
     }
