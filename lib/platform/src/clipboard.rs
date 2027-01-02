@@ -1,9 +1,11 @@
 //! What the clipboards of every window system have in common.
 
+pub(crate) use own_text::OwnText;
 pub(crate) use target::TextTarget;
 
 use egui::Pos2;
 
+mod own_text;
 mod target;
 
 /// How many texts are on their way at once in each direction. Without a limit, a program

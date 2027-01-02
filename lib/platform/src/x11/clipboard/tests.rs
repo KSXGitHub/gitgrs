@@ -1,16 +1,12 @@
-use super::{Clipboard, Offer, PART_BYTES, hidden_window, outgoing::Outgoing};
+use super::{Clipboard, PART_BYTES, hidden_window, outgoing::Outgoing};
 use crate::{
-    clipboard::{MOST_TRANSFERS, Paste, Selection, TextTarget},
+    clipboard::{MOST_TRANSFERS, Paste, Selection},
     options::Environment,
     x11::display::Display,
 };
 use gitgrs_fixture::XServer;
 use pretty_assertions::assert_eq;
-use std::{
-    cell::OnceCell,
-    sync::Arc,
-    time::{Duration, Instant},
-};
+use std::time::{Duration, Instant};
 use x11rb::{
     CURRENT_TIME, NONE,
     connection::Connection,
@@ -62,21 +58,6 @@ fn request(clipboard: &mut Clipboard<'_>, requestor: Window, property: Atom) -> 
             assert!([property, NONE].contains(&answer.property));
             return answer.property == property;
         }
-    }
-}
-
-#[test]
-fn all_who_ask_for_a_text_share_its_bytes() {
-    let offer = Offer {
-        selection: Selection::Clipboard,
-        text: "naïve".into(),
-        latin1: OnceCell::new(),
-        since: CURRENT_TIME,
-    };
-    for target in TextTarget::BEST_FIRST {
-        let (one, other) = (offer.bytes(target), offer.bytes(target));
-        assert!(Arc::ptr_eq(&one, &other), "{target:?}");
-        assert_eq!(target.decode(&one), "naïve");
     }
 }
 

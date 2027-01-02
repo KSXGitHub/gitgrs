@@ -7,7 +7,7 @@ pub(super) use offer::Managers;
 
 use super::{State, serial::Serial};
 use crate::{
-    clipboard::{MOST_TRANSFERS, Paste, Pasted, Selection, TextTarget},
+    clipboard::{MOST_TRANSFERS, OwnText, Paste, Pasted, Selection, TextTarget},
     window_system::InputEvent,
 };
 use offer::{Device, Offer, Source};
@@ -15,7 +15,6 @@ use rustix::event::PollFlags;
 use std::{
     io::pipe,
     os::fd::{AsFd, BorrowedFd, OwnedFd},
-    sync::Arc,
     time::{Duration, Instant},
 };
 use transfer::{Incoming, Outgoing};
@@ -26,7 +25,7 @@ mod transfer;
 
 /// A text that other programs may ask for.
 struct Copied {
-    text: Arc<str>,
+    text: OwnText,
     /// `None` where the compositor passes no text on, and only this window can paste it.
     source: Option<Source>,
 }
@@ -112,7 +111,7 @@ impl Clipboard {
         let is_full = self.incoming.len() >= MOST_TRANSFERS;
         let shelf = self.shelf(paste.selection());
         if let Some(copied) = &shelf.copied {
-            let text = copied.text.to_string();
+            let text = copied.text.as_str().to_owned();
             return Some(Pasted { paste, text });
         }
         let offer = shelf.offer.as_ref().filter(|_| !is_full)?;
@@ -127,6 +126,9 @@ impl Clipboard {
 
     /// Send the text of a source to the program that asks for it.
     fn send(&mut self, source: &Source, name: &str, pipe: OwnedFd) {
+        if self.outgoing.len() >= MOST_TRANSFERS {
+            return;
+        }
         let copied = [&self.clipboard.copied, &self.primary.copied]
             .into_iter()
             .flatten()
@@ -135,10 +137,7 @@ impl Clipboard {
         let Some((copied, target)) = copied.zip(target) else {
             return;
         };
-        let bytes = target.encode(&copied.text);
-        if self.outgoing.len() < MOST_TRANSFERS
-            && let Ok(mut outgoing) = Outgoing::new(pipe, bytes)
-        {
+        if let Ok(mut outgoing) = Outgoing::new(pipe, copied.text.bytes(target)) {
             outgoing.advance();
             self.outgoing.push(outgoing);
         }

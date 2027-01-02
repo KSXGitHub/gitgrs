@@ -255,6 +255,23 @@ fn a_program_that_does_not_go_on_is_given_up() {
     window.close();
 }
 
+/// A program that asks again and again would otherwise use up the memory.
+#[test]
+fn only_so_many_programs_get_a_text_at_once() {
+    let compositor = start();
+    let window = open_with_text(&compositor, &"x".repeat(MEGABYTE));
+    copy_all(&compositor);
+    let mut readers: Vec<_> = (0..33)
+        .map(|_| ask(&compositor, Kind::Clipboard, "STRING"))
+        .collect();
+    let last = readers.pop().unwrap();
+    assert_eq!(read(last), []);
+    for reader in readers {
+        assert_eq!(read(reader).len(), MEGABYTE);
+    }
+    window.close();
+}
+
 #[test]
 fn a_selected_text_is_pasted_with_the_middle_button() {
     let compositor = start();

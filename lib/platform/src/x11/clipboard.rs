@@ -5,14 +5,13 @@
 //! <https://x.org/releases/current/doc/xorg-docs/icccm/icccm.html#Peer_to_Peer_Communication_by_Means_of_Selections>
 
 use crate::{
-    clipboard::{MOST_TRANSFERS, Paste, Pasted, Selection, TextTarget},
+    clipboard::{MOST_TRANSFERS, OwnText, Paste, Pasted, Selection, TextTarget},
     error::PlatformError,
     x11::display::{Atoms, Display, unless_lost},
 };
 use incoming::Incoming;
 use outgoing::Outgoing;
 use std::{
-    cell::OnceCell,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -45,20 +44,8 @@ const REQUEST_HEADER_BYTES: usize = 64;
 /// A text that another program may ask for.
 struct Offer {
     selection: Selection,
-    text: Arc<str>,
-    latin1: OnceCell<Arc<[u8]>>,
+    text: OwnText,
     since: Timestamp,
-}
-
-impl Offer {
-    /// The text in the form of a target. All who ask for it share the bytes.
-    fn bytes(&self, target: TextTarget) -> Arc<[u8]> {
-        let encode = || target.encode(&self.text);
-        match target {
-            TextTarget::Latin1 => Arc::clone(self.latin1.get_or_init(encode)),
-            _ => encode(),
-        }
-    }
 }
 
 pub(crate) struct Clipboard<'display> {
@@ -103,7 +90,6 @@ impl<'display> Clipboard<'display> {
             self.offers.push(Offer {
                 selection,
                 text: text.into(),
-                latin1: OnceCell::new(),
                 since,
             });
         }
@@ -136,7 +122,7 @@ impl<'display> Clipboard<'display> {
             .iter()
             .find(|offer| offer.selection == selection);
         if let Some(offer) = own {
-            let text = offer.text.to_string();
+            let text = offer.text.as_str().to_owned();
             return Ok(Some(Pasted { paste, text }));
         }
         if self.incoming.len() >= MOST_TRANSFERS {
@@ -323,7 +309,7 @@ impl<'display> Clipboard<'display> {
         let text = TextTarget::BEST_FIRST
             .into_iter()
             .find(|text| atom_of(*text, atoms) == target)
-            .map(|text| offer.bytes(text));
+            .map(|text| offer.text.bytes(text));
         match text {
             Some(bytes) => self.send(request.requestor, property, target, bytes),
             None => Ok(false),
