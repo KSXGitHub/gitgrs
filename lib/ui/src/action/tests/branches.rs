@@ -189,6 +189,35 @@ fn refs_are_kept_in_the_first_lanes() {
 }
 
 #[test]
+fn the_default_branch_can_leave_the_first_lanes() {
+    let fixture = fixture();
+    fixture.git(["config", "init.defaultBranch", "main"]);
+    let mut stage = opened(&fixture);
+    choose_in_sidebar(&mut stage, "main", "Mainline");
+    stage.finish_writing();
+    let setting = ask_git(&fixture, &["config", "gitg.mainline"]);
+    assert_eq!(setting.as_deref(), Some(""));
+    choose_in_sidebar(&mut stage, "main", "Mainline");
+    stage.finish_writing();
+    let setting = ask_git(&fixture, &["config", "gitg.mainline"]);
+    assert_eq!(setting.as_deref(), Some("refs/heads/main"));
+}
+
+#[test]
+fn a_branch_with_a_comma_in_its_name_enters_and_leaves_the_first_lanes() {
+    let fixture = fixture();
+    fixture.git(["branch", "a,b"]);
+    fixture.git(["config", "gitg.mainline", "refs/heads/main"]);
+    let mut stage = opened(&fixture);
+    for expected in ["refs/heads/main,refs/heads/a,b", "refs/heads/main"] {
+        choose_in_sidebar(&mut stage, "a,b", "Mainline");
+        stage.finish_writing();
+        let setting = ask_git(&fixture, &["config", "gitg.mainline"]);
+        assert_eq!(setting.as_deref(), Some(expected));
+    }
+}
+
+#[test]
 fn a_first_lane_that_the_window_does_not_know_of_stays() {
     let fixture = fixture();
     let mut stage = opened(&fixture);

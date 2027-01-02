@@ -17,7 +17,7 @@ pub use commit::{
     staged_tree,
 };
 pub use commit_object::Signing;
-pub use config::{ConfigFile, UserConfig, set_config_value, set_config_values};
+pub use config::{ConfigFile, UserConfig, empty_config_value, set_config_value, set_config_values};
 pub use conflict::{Conflicts, checkout_conflicts};
 pub use discard::{delete_untracked, discard};
 pub use error::{

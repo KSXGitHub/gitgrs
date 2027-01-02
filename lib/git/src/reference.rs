@@ -173,6 +173,13 @@ impl Repository {
         })
     }
 
+    #[must_use]
+    pub fn has_ref(&self, name: &RefName) -> bool {
+        let local = self.local();
+        let found = local.try_find_reference(name.as_bstr());
+        found.is_ok_and(|found| found.is_some())
+    }
+
     /// The branch that `refs/remotes/<remote>/HEAD` stands for.
     #[must_use]
     pub fn remote_head(&self, remote: &BStr) -> Option<RefName> {

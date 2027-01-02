@@ -103,6 +103,25 @@ fn the_mainline_is_the_default_branch_unless_it_is_configured() {
         mainline(),
         [name("refs/heads/main"), name("refs/heads/next")],
     );
+    fixture.git(["config", "gitg.mainline", ""]);
+    assert_eq!(mainline(), []);
+}
+
+/// A list does not say where such a name ends.
+#[test]
+fn a_mainline_can_have_a_comma_in_its_name() {
+    let fixture = with_commit();
+    fixture.git(["branch", "a,b"]);
+    let mainline = || open(&fixture).settings.mainline;
+    let list = "refs/heads/main,refs/heads/a,b,refs/heads/c,refs/heads/gone,x";
+    fixture.git(["config", "gitg.mainline", list]);
+    let expected = [
+        "refs/heads/main",
+        "refs/heads/a,b",
+        "refs/heads/c",
+        "refs/heads/gone",
+    ];
+    assert_eq!(mainline(), expected.map(name));
 }
 
 fn with_commit() -> Fixture {

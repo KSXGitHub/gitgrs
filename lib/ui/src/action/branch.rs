@@ -4,16 +4,16 @@ use crate::{
     env::{Effect, Env},
     notice::Notice,
     operation::{self, Outcome},
-    repository::{Opened, read_mainline},
+    repository::{Opened, default_branch, read_mainline},
 };
 use bstr::BString;
 use egui::{ComboBox, Ui};
 use gitgrs_change::{
     ChangeResult, CheckoutTarget, ConfigFile, MergeState, create_branch, delete_branch, delete_tag,
-    forget_remote_branch, merge_state, rename_branch, rename_tag, set_config_value, set_upstream,
-    unset_upstream,
+    empty_config_value, forget_remote_branch, merge_state, rename_branch, rename_tag,
+    set_config_value, set_upstream, unset_upstream,
 };
-use gitgrs_git::{BranchName, CommitId, GitResult, RefKind, RefName, Repository, TagName};
+use gitgrs_git::{BranchName, CommitId, RefKind, RefName, Repository, TagName};
 use gitgrs_worker::Task;
 use std::sync::Arc;
 
@@ -322,33 +322,39 @@ fn ask_to_delete(
 
 /// Keep the history of a ref in the first lanes, or not any longer.
 pub(super) fn set_mainline(opened: &Opened, name: RefName, is_mainline: bool, env: &mut Env<'_>) {
-    change_config(opened, "gitg.mainline", env, move |repository| {
-        // The window may not know of the last change yet.
-        let mut names = read_mainline(&repository.reopen()?);
-        names.retain(|known| *known != name);
-        if is_mainline {
-            names.push(name);
-        }
-        let names: Vec<_> = names.iter().map(RefName::as_bstr).collect();
-        Ok(bstr::join(",", names).into())
+    let repository = opened.repository.clone();
+    operation::start("Changing the configuration", env, move |_, _| {
+        write_mainline(&repository, name, is_mainline)
+            .map_err(because("The configuration could not be changed"))?;
+        Ok(Outcome::default())
     });
+}
+
+fn write_mainline(repository: &Repository, name: RefName, is_mainline: bool) -> ChangeResult<()> {
+    // The window may not know of the last change yet.
+    let repository = repository.reopen()?;
+    let mut names = read_mainline(&repository);
+    names.retain(|known| *known != name);
+    if is_mainline {
+        names.push(name);
+    }
+    if names.is_empty() && default_branch(&repository).is_some() {
+        return empty_config_value(&repository, "gitg.mainline");
+    }
+    let names: Vec<_> = names.iter().map(RefName::as_bstr).collect();
+    let names = BString::from(bstr::join(",", names));
+    set_config_value(
+        &repository,
+        ConfigFile::Local,
+        "gitg.mainline",
+        names.as_ref(),
+    )
 }
 
 /// Change the configuration of the repository.
 pub(crate) fn set_config(opened: &Opened, key: &'static str, value: BString, env: &mut Env<'_>) {
-    change_config(opened, key, env, |_| Ok(value));
-}
-
-fn change_config(
-    opened: &Opened,
-    key: &'static str,
-    env: &mut Env<'_>,
-    find_value: impl FnOnce(&Repository) -> GitResult<BString> + Send + 'static,
-) {
     let repository = opened.repository.clone();
     operation::start("Changing the configuration", env, move |_, _| {
-        let value =
-            find_value(&repository).map_err(because("The configuration could not be changed"))?;
         set_config_value(&repository, ConfigFile::Local, key, value.as_ref())
             .map_err(because("The configuration could not be changed"))?;
         Ok(Outcome::default())

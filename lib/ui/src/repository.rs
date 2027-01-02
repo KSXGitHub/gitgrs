@@ -4,7 +4,7 @@ use crate::{
     notice::{Notice, Severity},
     user::User,
 };
-use bstr::{BString, ByteSlice};
+use bstr::{BStr, BString, ByteSlice};
 use gitgrs_custom_action::CustomActions;
 use gitgrs_git::{
     CommitId, GitResult, Head, Ref, RefKind, RefName, RefSnapshot, RemoteName, RemoteRef,
@@ -177,14 +177,36 @@ impl RepositorySettings {
 
 /// The refs that the configuration keeps in the first lanes.
 pub(crate) fn read_mainline(repository: &Repository) -> Vec<RefName> {
-    let default_branch = || {
-        let name = repository.config_value("init.defaultBranch")?;
-        Some(BString::from(format!("refs/heads/{name}")))
-    };
-    let configured = repository.config_value("gitg.mainline");
-    let mainline = configured.or_else(default_branch).unwrap_or_default();
-    let names = mainline.split_str(",").map(ByteSlice::trim);
-    names.map(RefName::new).filter_map(Result::ok).collect()
+    match repository.config_value("gitg.mainline") {
+        Some(configured) => split_names(configured.as_ref(), |name| repository.has_ref(name)),
+        None => default_branch(repository).into_iter().collect(),
+    }
+}
+
+/// The branch that is a mainline unless the configuration names others.
+pub(crate) fn default_branch(repository: &Repository) -> Option<RefName> {
+    let name = repository.config_value("init.defaultBranch")?;
+    RefName::new(format!("refs/heads/{name}")).ok()
+}
+
+/// Read a list of refs with commas between them. A comma is part of a name if there is a ref
+/// with that name.
+fn split_names(list: &BStr, is_ref: impl Fn(&RefName) -> bool) -> Vec<RefName> {
+    let mut names = Vec::new();
+    let mut rest = Some(list);
+    while let Some(list) = rest {
+        let ends = list.find_iter(",").chain([list.len()]);
+        let parts = ends.filter_map(|end| list.split_at_checked(end));
+        let mut parts = parts.map(|(name, rest)| (name.trim(), rest));
+        let first = parts.next();
+        let whole = parts.find(|(name, _)| RefName::new(*name).is_ok_and(|name| is_ref(&name)));
+        let Some((name, after)) = whole.or(first) else {
+            break;
+        };
+        names.extend(RefName::new(name));
+        rest = after.strip_prefix(b",").map(BStr::new);
+    }
+    names
 }
 
 #[cfg(test)]

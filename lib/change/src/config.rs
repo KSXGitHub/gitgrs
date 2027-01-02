@@ -36,6 +36,15 @@ pub fn set_config_value(
     set_config_values(repository, file, &[(key, value)])
 }
 
+/// Set a key to nothing in the configuration of the repository, where deleting it would bring
+/// back a default.
+pub fn empty_config_value(repository: &Repository, key: &str) -> ChangeResult<()> {
+    let mut config = lock_local(&repository.local())?;
+    set(&mut config, parse_key(key)?, BStr::new(""))?;
+    config.commit()?;
+    Ok(())
+}
+
 /// Do what [`set_config_value`] does for several keys. Either all of them change or none.
 pub fn set_config_values(
     repository: &Repository,
