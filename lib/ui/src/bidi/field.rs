@@ -15,11 +15,11 @@ use std::sync::Arc;
 /// Draw a field for one line. [`Aid`] helps it if its text needs that.
 pub(crate) fn line_field(
     ui: &mut Ui,
-    text: &mut String,
+    text: &mut impl TextBuffer,
     id: Id,
     adjust: impl FnOnce(TextEdit<'_>) -> TextEdit<'_>,
 ) -> Response {
-    let aid = Aid::new(text);
+    let aid = Aid::new(text.as_str());
     let mut layouter = |ui: &Ui, text: &dyn TextBuffer, _: f32| {
         let (font, colour) = look(ui);
         let text = text.as_str().to_owned();
@@ -30,6 +30,23 @@ pub(crate) fn line_field(
         field = field.layouter(&mut layouter);
     }
     Aid::show(aid, ui, id, field).response.response
+}
+
+/// Draw a field for one line whose text can be selected and copied, but not changed.
+pub(crate) fn fixed_field(
+    ui: &mut Ui,
+    text: &str,
+    id: Id,
+    adjust: impl FnOnce(TextEdit<'_>) -> TextEdit<'_>,
+) -> Response {
+    let before = TextEditState::load(ui.ctx(), id);
+    let mut shown = text;
+    let response = line_field(ui, &mut shown, id, adjust);
+    // What is typed or pasted changes nothing, and what is selected stays selected.
+    if let Some(before) = before.filter(|_| response.changed()) {
+        before.store(ui.ctx(), id);
+    }
+    response
 }
 
 /// Draw a field for several lines like [`line_field`].

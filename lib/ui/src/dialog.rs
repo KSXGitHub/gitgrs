@@ -1,6 +1,8 @@
 //! What the user has to answer before going on.
 
-pub(crate) use form::{FIRST_FIELD, Form, FormDialog, Readiness, SECRET_FIELD, text_field};
+pub(crate) use form::{
+    FIRST_FIELD, Form, FormDialog, Readiness, SECRET_FIELD, select_on_arrival, text_field,
+};
 pub(crate) use name_draft::NameDraft;
 pub(crate) use question::Question;
 

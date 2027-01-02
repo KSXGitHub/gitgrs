@@ -6,7 +6,7 @@ use crate::{
     operation::Outcome,
     widget::select_whole,
 };
-use egui::{Id, Key, Label, Memory, RichText, TextEdit, Ui};
+use egui::{Id, Key, Label, Memory, Response, RichText, TextEdit, Ui};
 use gitgrs_text::spell_controls;
 use gitgrs_worker::{JobFailure, Task};
 use std::sync::LazyLock;
@@ -154,17 +154,22 @@ impl<Fields: Form> Dialog for FormDialog<Fields> {
     }
 }
 
+/// Select everything in a field that gets the focus in another way than by the pointer.
+pub(crate) fn select_on_arrival(ui: &Ui, field: &Response, text: &str) {
+    let is_pointed_at = ui.input(|input| input.pointer.any_down() || input.pointer.any_released());
+    if field.gained_focus() && !is_pointed_at {
+        select_whole(ui, field.id, text);
+    }
+}
+
 /// Draw a field for one line of text under its label. Returns whether Enter was pressed in
 /// it.
 pub(crate) fn text_field(ui: &mut Ui, label: &str, text: &mut String, id: Id) -> bool {
     let label = ui.label(label);
     let response = line_field(ui, text, id, |field| field.desired_width(f32::INFINITY));
     let response = response.labelled_by(label.id);
-    let is_pointed_at = ui.input(|input| input.pointer.any_down() || input.pointer.any_released());
-    if response.gained_focus() && !is_pointed_at {
-        // What is typed takes the place of what was filled in.
-        select_whole(ui, id, text);
-    }
+    // What is typed takes the place of what was filled in.
+    select_on_arrival(ui, &response, text);
     let is_entered = response.lost_focus() && ui.input(|input| input.key_pressed(Key::Enter));
     if is_entered {
         // If the form stays, there is something to change in it.

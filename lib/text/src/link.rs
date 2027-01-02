@@ -1,15 +1,13 @@
 use crate::{
-    mail::{is_host, takes_mail},
+    mail::{is_host, is_mail_uri, mail_uri, recipient, takes_mail},
     take::take_while,
 };
 use derive_more::{Display, Error};
 use regex::Regex;
 use std::ops::Range;
 
-const MAILTO: &str = "mailto:";
-
 /// Schemes that are safe to open from text that anyone may have written.
-const SCHEMES: &[&str] = &["https://", "http://", "ftp://", MAILTO];
+const SCHEMES: &[&str] = &["https://", "http://", "ftp://", "mailto:"];
 
 /// The brackets that can be in an address.
 const BRACKETS: [(char, char); 4] = [('(', ')'), ('[', ']'), ('{', '}'), ('（', '）')];
@@ -61,7 +59,8 @@ impl CustomLink {
     fn find(&self, text: &str) -> impl Iterator<Item = (Range<usize>, String)> {
         self.pattern.captures_iter(text).filter_map(|groups| {
             let range = groups.get(0)?.range();
-            (!range.is_empty()).then(|| (range, self.expand(&groups)))
+            let target = lead(self.expand(&groups)).filter(|_| !range.is_empty())?;
+            Some((range, target))
         })
     }
 
@@ -185,17 +184,20 @@ fn take_address(word: &str) -> Option<(usize, String)> {
     };
     if let Some(scheme) = SCHEMES.iter().find(has_scheme) {
         let address = trim_end(before_bracket(word));
-        let rest = address.get(scheme.len()..).unwrap_or_default();
-        let is_link = !rest.is_empty() && (*scheme != MAILTO || takes_mail(recipient(rest)));
-        return is_link.then(|| (address.len(), address.to_owned()));
+        let target = lead(address.to_owned()).filter(|_| address.len() > scheme.len())?;
+        return Some((address.len(), target));
     }
     let address = take_email(word).filter(|address| takes_mail(address))?;
-    Some((address.len(), format!("{MAILTO}{address}")))
+    Some((address.len(), mail_uri(address)))
 }
 
-/// The address in what follows the scheme of a link to one.
-fn recipient(link: &str) -> &str {
-    link.split('?').next().unwrap_or_default()
+/// Leave nothing but the recipient in a link to an e-mail address. There is no link if nobody
+/// reads the mail.
+fn lead(target: String) -> Option<String> {
+    if !is_mail_uri(&target) {
+        return Some(target);
+    }
+    recipient(&target).map(|address| mail_uri(&address))
 }
 
 /// What comes before the first bracket that closes none of the word.

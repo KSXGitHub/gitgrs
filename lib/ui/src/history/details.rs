@@ -2,8 +2,9 @@ use crate::{
     avatar,
     bidi::{copyable, has_rtl, prose},
     diff::{DiffSettings, DiffView, show_options},
-    env::{Env, WindowCommand},
+    env::Env,
     icon::Icon,
+    mail,
     notice::Notice,
     repository::{Opened, links::MessageLinks},
     theme::{SMALL_TEXT_SIZE, TEXT_SIZE},
@@ -320,7 +321,7 @@ impl Shown {
                     None => text,
                 };
                 if ui.link(text).on_hover_text(&link.target).clicked() {
-                    env.command(WindowCommand::OpenUri(link.target));
+                    mail::follow(link.target, env);
                 }
                 done = link.range.end;
             }
@@ -420,7 +421,7 @@ fn show_reordered(ui: &mut Ui, env: &mut Env<'_>, links: &MessageLinks, subject:
     };
     let response = response.on_hover_cursor(CursorIcon::PointingHand);
     if response.on_hover_text(&link.target).clicked() {
-        env.command(WindowCommand::OpenUri(link.target));
+        mail::follow(link.target, env);
     }
 }
 
@@ -440,7 +441,7 @@ fn show_person(ui: &mut Ui, env: &mut Env<'_>, role: &str, person: &Signature) {
         if !takes_mail(&email) {
             ui.add(Label::new(shown).selectable(true));
         } else if ui.link(shown).clicked() {
-            env.command(WindowCommand::OpenUri(format!("mailto:{email}")));
+            mail::show(email, env);
         }
         ui.add(Label::new(">").extend());
     });
