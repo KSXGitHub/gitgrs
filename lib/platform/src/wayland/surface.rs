@@ -74,7 +74,8 @@ struct Points {
     /// The scale that the user chose, which decides how large a point is.
     fixed_scale: Option<Scale>,
     min_size: Vec2,
-    /// The size to begin with. `None` once the compositor has named one.
+    /// The size to begin with. `None` once the compositor has named one that the window has
+    /// while it is neither maximised nor tiled.
     size: Option<Vec2>,
 }
 
@@ -234,7 +235,9 @@ impl Surface {
             if let Some(size) = self.points.size {
                 self.floating_size = self.points.logical_size(size, scale);
                 self.stay_within_bounds();
-                self.size = self.floating_size;
+                if self.states.is_floating() {
+                    self.size = self.floating_size;
+                }
             }
         }
         is_new
@@ -325,8 +328,6 @@ impl Surface {
         let Wish { size, states } = self.wish;
         if let Some(size) = size.filter(|_| states.is_floating()) {
             self.floating_size = size;
-        }
-        if size.is_some() {
             self.points.size = None;
         }
         self.stay_within_bounds();

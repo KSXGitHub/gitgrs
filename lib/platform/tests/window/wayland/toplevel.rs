@@ -117,6 +117,62 @@ fn the_room_on_the_screen_does_not_change_a_size_later() {
     window.close();
 }
 
+/// The size of the last session can be that of a larger screen.
+#[test]
+fn a_window_that_begins_maximised_returns_to_a_size_within_the_screen() {
+    let compositor = Compositor::start(Behaviour {
+        bounds: (380, 250),
+        configures: false,
+        ..Behaviour::default()
+    });
+    let options = WindowOptions {
+        is_maximized: true,
+        ..compositor.options("Maximised")
+    };
+    let window = TestWindow::start(options, Beginning::default());
+    compositor.wait_for("window", |state| (!state.surfaces.is_empty()).then_some(()));
+    for (size, states, expected) in [
+        ((700, 500), &[ToplevelState::Maximized][..], (700, 500)),
+        ((0, 0), &[], (380, 250)),
+    ] {
+        compositor.act(|state| state.configure(size, states));
+        wait_for_size(&compositor, expected);
+    }
+    window.close();
+}
+
+/// Change the scale of a window without naming a size.
+fn rescale(compositor: &Compositor, parts: u32) {
+    compositor.act(|state| {
+        let window = state.window();
+        window.fraction.as_ref().unwrap().preferred_scale(parts);
+    });
+}
+
+#[test]
+fn another_scale_keeps_the_window_within_the_screen() {
+    let compositor = Compositor::start(Behaviour {
+        bounds: (380, 250),
+        ..Behaviour::default()
+    });
+    let window = open(&compositor);
+    wait_for_size(&compositor, (380, 250));
+    rescale(&compositor, 180);
+    wait_for_size(&compositor, (570, 375));
+    window.close();
+}
+
+#[test]
+fn another_scale_keeps_a_window_maximised() {
+    let compositor = start();
+    let window = open(&compositor);
+    compositor.act(|state| state.configure((700, 500), &[ToplevelState::Maximized]));
+    wait_for_size(&compositor, (700, 500));
+    rescale(&compositor, 180);
+    wait_for_size(&compositor, (1050, 750));
+    window.close();
+}
+
 /// A size of zero lets the window choose, which takes the size that it had before.
 #[test]
 fn a_window_returns_to_the_size_it_had_before_it_was_maximized() {
