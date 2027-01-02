@@ -210,12 +210,12 @@ impl State {
     }
 
     /// Queue what happens by itself when time passes.
-    fn take_time(&mut self, now: Instant) {
+    fn take_time(&mut self, now: Instant, link: &Link) {
         if self.pace.becomes_overdue(now) {
             self.events.push_back(WindowEvent::StateChanged);
         }
         let keyboard = self.seat.keyboard.as_mut();
-        if let Some(key) = keyboard.and_then(|keyboard| keyboard.repeated(now)) {
+        if let Some(key) = keyboard.and_then(|keyboard| keyboard.repeated(now, || link.ask())) {
             self.push_input(InputEvent::KeyPressed(key));
         }
     }
@@ -304,7 +304,7 @@ impl WindowSystem for WaylandWindow {
         }
         // A key that has gone up meanwhile does not repeat.
         if self.state.events.is_empty() {
-            self.state.take_time(Instant::now());
+            self.state.take_time(Instant::now(), &self.link);
         }
         Ok(self.state.events.pop_front())
     }

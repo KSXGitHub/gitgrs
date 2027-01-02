@@ -10,7 +10,10 @@ use repeat::Repeat;
 use std::{os::fd::OwnedFd, sync::Arc, time::Instant};
 use wayland_client::{
     Connection, Dispatch, Proxy, QueueHandle, WEnum,
-    protocol::wl_keyboard::{self, KeymapFormat, WlKeyboard},
+    protocol::{
+        wl_callback::WlCallback,
+        wl_keyboard::{self, KeymapFormat, WlKeyboard},
+    },
 };
 
 mod keymap;
@@ -22,6 +25,8 @@ pub(super) struct Keyboard {
     layouts: Option<Arc<LookupTable>>,
     held: Components,
     repeat: Repeat,
+    /// Is alive until the compositor has seen that a repetition is due.
+    question: Option<WlCallback>,
     is_focused: bool,
 }
 
@@ -32,6 +37,7 @@ impl Keyboard {
             layouts: None,
             held: Components::default(),
             repeat: Repeat::default(),
+            question: None,
             is_focused: false,
         }
     }
@@ -46,15 +52,35 @@ impl Keyboard {
         self.is_focused
     }
 
-    /// When the key that is held down writes again.
+    /// When the next repetition is due. `None` while the compositor has not answered.
     pub(super) fn deadline(&self) -> Option<Instant> {
-        self.repeat.deadline()
+        match self.question {
+            Some(_) => None,
+            None => self.repeat.deadline(),
+        }
     }
 
     /// The key that is held down, if it is time for it to write again.
-    pub(super) fn repeated(&mut self, now: Instant) -> Option<KeyState> {
-        let keycode = self.repeat.due(now)?;
-        Some(self.state(keycode))
+    ///
+    /// A compositor that stands still cannot say that the key has gone up. So each repetition
+    /// waits for an answer, before which the compositor tells everything that came earlier.
+    pub(super) fn repeated(
+        &mut self,
+        now: Instant,
+        ask: impl FnOnce() -> WlCallback,
+    ) -> Option<KeyState> {
+        if let Some(question) = &self.question {
+            if question.is_alive() {
+                return None;
+            }
+            self.question = None;
+            let keycode = self.repeat.due(now)?;
+            return Some(self.state(keycode));
+        }
+        if self.repeat.deadline().is_some_and(|due| now >= due) {
+            self.question = Some(ask());
+        }
+        None
     }
 
     fn state(&self, keycode: Keycode) -> KeyState {

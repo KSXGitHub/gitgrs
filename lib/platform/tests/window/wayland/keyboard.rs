@@ -208,3 +208,20 @@ fn a_later_keymap_that_makes_no_sense_leaves_the_layouts() {
     window.wait_for("the letter", |report| report.text == "a");
     window.close();
 }
+
+/// The compositor says that the key has gone up only once it goes on.
+#[test]
+fn a_key_does_not_repeat_while_the_compositor_stands_still() {
+    let (compositor, window) = open_and_hold((50, 100), KEY_A);
+    let repeated = window.wait_for("repetitions", |report| report.text.len() > 2);
+    compositor.act(|state| {
+        std::thread::sleep(Duration::from_millis(600));
+        state.key(KEY_A, KeyState::Released);
+    });
+    assert!(!is_repeating(&window));
+    window.order(|_, _| {});
+    let text = window.wait_for("a frame", |_| true).text;
+    // A few were under way, and not the 30 of this time.
+    assert!(text.len() < repeated.text.len() + 10, "{text}");
+    window.close();
+}
