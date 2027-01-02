@@ -145,3 +145,21 @@ fn the_history_of_a_shallow_clone_ends_where_git_ends_it() {
         assert_eq!(boundary, cut.collect(), "{fetch}");
     }
 }
+
+/// All of its bytes are ASCII. Git would drop the first one from the start of a name.
+#[test]
+fn a_name_in_iso_2022_jp_becomes_text() {
+    let fixture = Fixture::new();
+    fixture.git(["config", "i18n.commitEncoding", "ISO-2022-JP"]);
+    fixture.git([
+        "-c",
+        "user.name=Kim \x1b$B4A;z\x1b(B",
+        "commit",
+        "--quiet",
+        "--allow-empty",
+        "--message=x",
+    ]);
+    let head = id(&fixture.git(["rev-parse", "HEAD"]));
+    let commit = open(&fixture).commit(head).expect("read the commit");
+    assert_eq!(commit.author.identity.name, "Kim 漢字");
+}

@@ -50,11 +50,13 @@ pub(crate) fn split_message(message: &[u8]) -> (BString, &[u8]) {
 }
 
 impl Identity {
-    /// The identity with its name as text, if that was not UTF-8 already.
+    /// The identity with its name as text, if that was not UTF-8 already. Git writes the name as
+    /// it is configured, whatever the encoding of the commit.
     fn decoded(self, encoding: Option<&BStr>) -> Self {
+        // ISO-2022-JP only has bytes of ASCII, but this one begins every other letter.
         match self.name.to_str() {
-            Ok(_) => self,
-            Err(_) => Self {
+            Ok(name) if !name.contains('\x1b') => self,
+            _ => Self {
                 name: decode(&self.name, encoding).into(),
                 ..self
             },
