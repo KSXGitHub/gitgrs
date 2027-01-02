@@ -18,6 +18,15 @@ pub enum RemoteError {
         url: String,
         reason: String,
     },
+    #[display(
+        "“{address}” cannot be read. On a server such as GitLab, “{from_root}” is the same, \
+         and on any other “{from_home}”"
+    )]
+    RelativeAddress {
+        address: String,
+        from_root: String,
+        from_home: String,
+    },
     #[display("cannot connect to “{url}”: “{scheme}” URLs are not supported")]
     UnsupportedScheme {
         url: String,

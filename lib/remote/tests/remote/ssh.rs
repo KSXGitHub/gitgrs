@@ -1,3 +1,4 @@
+mod bracketed;
 mod command;
 mod complaint;
 mod host_key;

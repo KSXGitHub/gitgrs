@@ -1,4 +1,7 @@
+pub(crate) use bracketed::respell_remotes;
+
 use crate::{Environment, RemoteError, RemoteResult, socket::Address};
+use bracketed::respell;
 use bstr::{BStr, BString, ByteSlice};
 use gix::{error::Message, url::Scheme};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode, percent_encode};
@@ -6,6 +9,8 @@ use std::{
     fmt,
     path::{self, Path, PathBuf},
 };
+
+mod bracketed;
 
 /// What a path of a URL cannot hold as it is.
 const ESCAPED: &AsciiSet = &NON_ALPHANUMERIC
@@ -26,6 +31,8 @@ impl RemoteUrl {
     /// Read a URL, an `scp`-like `user@host:path`, or a path.
     pub fn parse(text: impl AsRef<[u8]>) -> RemoteResult<Self> {
         let text = text.as_ref().trim().as_bstr();
+        let respelled = respell(text).transpose()?;
+        let text = respelled.as_deref().map(BStr::new).unwrap_or(text);
         gix::url::parse(text)
             .map(Self)
             .map_err(|error| RemoteError::InvalidUrl {

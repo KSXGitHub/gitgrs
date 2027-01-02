@@ -4,6 +4,7 @@ use crate::{
     RemoteError, RemoteResult, RemoteUrl, Session,
     config::name_committer,
     transport::{ChosenBy, check_allowed},
+    url::respell_remotes,
 };
 use derive_more::Display;
 use gitgrs_git::{RefName, RemoteName, Repository};
@@ -126,6 +127,7 @@ pub fn fetch(
     session.check_cancelled()?;
     let mut local = repository.local();
     name_committer(&mut local)?;
+    respell_remotes(&mut local)?;
     local.object_cache_size(OBJECT_CACHE_BYTES);
     let prune = options.prune || prunes_by_itself(&local, remote);
     let configured = find_remote(&local, remote)?;

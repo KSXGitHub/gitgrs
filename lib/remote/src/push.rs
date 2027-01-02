@@ -8,6 +8,7 @@ use crate::{
     fetch::find_remote,
     hook::{self, HookRunner},
     transport::{ChosenBy, Link, Purpose, check_allowed, connect},
+    url::respell_remotes,
 };
 use advertisement::Advertisement;
 use gitgrs_git::{RemoteName, Repository};
@@ -53,6 +54,7 @@ pub fn push(
 ) -> RemoteResult<Vec<PushAttempt>> {
     let mut local = repository.local();
     name_committer(&mut local)?;
+    respell_remotes(&mut local)?;
     let configured = find_remote(&local, remote)?;
     let push = Push {
         remote: &configured,
