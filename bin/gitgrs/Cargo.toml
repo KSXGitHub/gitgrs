@@ -27,7 +27,7 @@ mimalloc.workspace = true
 [dev-dependencies]
 gitgrs-fixture.workspace = true
 pretty_assertions.workspace = true
-rustix.workspace = true
+rustix = { workspace = true, features = ["pty"] }
 tempfile.workspace = true
 x11rb = { workspace = true, features = ["xtest"] }
 

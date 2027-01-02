@@ -10,10 +10,14 @@
 use command_extra::CommandExtra;
 use gitgrs_fixture::{Fixture, XServer};
 use pretty_assertions::assert_eq;
-use rustix::io::{FdFlags, fcntl_setfd};
+use rustix::{
+    fs::{Mode, OFlags, open},
+    io::{FdFlags, fcntl_setfd},
+    pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt},
+};
 use std::{
     fs::{self, File},
-    io::{BufRead, BufReader},
+    io::{BufRead, BufReader, Read},
     os::{fd::AsRawFd, unix::fs::symlink},
     path::Path,
     process::{Command, Output, Stdio},
@@ -72,11 +76,61 @@ fn a_path_without_a_repository_is_named() {
     let path = home.join("gone");
     let (is_success, _, stderr) = run(gitgrs(home.path()).with_arg(&path));
     assert!(!is_success);
-    assert!(
-        stderr.starts_with(&format!("gitgrs: {}: ", path.display())),
-        "{stderr}",
-    );
-    assert_eq!(stderr.lines().count(), 1, "{stderr}");
+    let (named, rest) = stderr.split_once('\n').unwrap();
+    let expected = format!("gitgrs: {}: ", path.display());
+    assert!(named.starts_with(&expected), "{stderr}");
+    // It is no terminal, so a window is tried as well.
+    assert!(rest.starts_with("gitgrs: There is no display"), "{stderr}");
+}
+
+#[test]
+fn in_a_terminal_a_path_without_a_repository_needs_no_window() {
+    let home = Fixture::empty_directory();
+    let path = home.join("gone");
+    let (mut terminal, stderr) = terminal();
+    // The command holds its end of the terminal until it is dropped.
+    let status = gitgrs(home.path())
+        .with_arg(&path)
+        .with_stderr(stderr.into())
+        .status()
+        .unwrap();
+    assert!(!status.success());
+    let mut printed = Vec::new();
+    // Once nobody writes to a terminal any more, reading from it fails after the last byte.
+    let _ = terminal.read_to_end(&mut printed);
+    let printed = String::from_utf8(printed).unwrap();
+    let expected = format!("gitgrs: {}: ", path.display());
+    assert!(printed.starts_with(&expected), "{printed}");
+    assert_eq!(printed.lines().count(), 1, "{printed}");
+}
+
+/// A terminal, and the end of it that a program prints to.
+fn terminal() -> (File, File) {
+    let terminal = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY).unwrap();
+    grantpt(&terminal).unwrap();
+    unlockpt(&terminal).unwrap();
+    let name = ptsname(&terminal, Vec::new()).unwrap();
+    let flags = OFlags::RDWR | OFlags::NOCTTY;
+    let end = open(name, flags, Mode::empty()).unwrap();
+    (terminal.into(), end.into())
+}
+
+/// A file manager starts it like that.
+#[test]
+fn without_a_terminal_a_window_shows_that_there_is_no_repository() {
+    let Some(server) = XServer::start() else {
+        return;
+    };
+    let home = Fixture::empty_directory();
+    let mut program = gitgrs(home.path())
+        .with_env("DISPLAY", server.display())
+        .with_arg(home.join("gone"))
+        .with_stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let (connection, _) = RustConnection::connect(Some(server.display())).unwrap();
+    close(&connection, wait_for_window(&connection, ""));
+    assert!(!program.wait().unwrap().success());
 }
 
 #[test]

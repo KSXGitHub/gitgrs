@@ -20,7 +20,7 @@ use std::{
     env,
     error::Error,
     fmt::Display,
-    io::{self, Write},
+    io::{self, IsTerminal, Write},
     path::Path,
     process::ExitCode,
     sync::Arc,
@@ -54,6 +54,7 @@ fn main() -> ExitCode {
     let place = Place {
         directory: Path::new("."),
         git_dir: env::var_os("GIT_DIR").filter(|value| !value.is_empty()),
+        has_terminal: io::stderr().is_terminal(),
     };
     let startup = startup::prepare(&arguments, &place);
     for path in &startup.created {
@@ -68,7 +69,7 @@ fn main() -> ExitCode {
     if startup.windows.is_empty() {
         return ExitCode::FAILURE;
     }
-    let mut problems = Vec::new();
+    let mut problems: Vec<_> = startup.problem().into_iter().collect();
     if let Some(name) = arguments.unknown_activity() {
         let problem = Problem {
             title: format!("There is no activity called {name}"),

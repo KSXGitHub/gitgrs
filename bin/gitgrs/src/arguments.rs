@@ -1,8 +1,8 @@
 use bstr::BString;
 use clap::{ArgAction, Parser};
 use gitgrs_settings::Activity;
-use gitgrs_ui::StartSelection;
-use std::{ffi::OsString, os::unix::ffi::OsStringExt};
+use gitgrs_ui::{Start, StartSelection};
+use std::{ffi::OsString, os::unix::ffi::OsStringExt, path::PathBuf};
 
 /// Look at a git repository, and change it.
 ///
@@ -64,8 +64,17 @@ struct Selection {
 }
 
 impl Arguments {
+    /// What a window shows that opens a repository, or else the list of projects.
+    pub(crate) fn start_on(&self, repository: Option<PathBuf>) -> Start {
+        Start {
+            repository,
+            activity: self.activity(),
+            selection: self.selection(),
+        }
+    }
+
     /// What to show first, unless that is up to the preferences.
-    pub(crate) fn activity(&self) -> Option<Activity> {
+    fn activity(&self) -> Option<Activity> {
         if self.commit {
             return Some(Activity::Commit);
         }
@@ -78,7 +87,7 @@ impl Arguments {
         (!name.is_empty() && activity_named(name).is_none()).then_some(name)
     }
 
-    pub(crate) fn selection(&self) -> StartSelection {
+    fn selection(&self) -> StartSelection {
         let selection = &self.selection;
         let chosen = [
             (selection.all, StartSelection::AllCommits),
