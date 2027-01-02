@@ -1,6 +1,7 @@
 use super::open_regular_file;
-use crate::GitError;
+use crate::{GitError, Repository};
 use gitgrs_fixture::Fixture;
+use gitgrs_worker::Cancel;
 use pretty_assertions::assert_eq;
 use std::{
     fs,
@@ -78,4 +79,22 @@ fn what_comes_at_the_last_moment_is_not_opened() {
     });
     assert!(texts.contains(&None), "only the file was there");
     assert!(texts.into_iter().flatten().all(|text| text == "text"));
+}
+
+/// Nothing would say why the window does not go on.
+#[test]
+fn a_pipe_with_a_name_of_git_is_an_error() {
+    for name in [".gitattributes", ".gitignore", ".gitmodules"] {
+        let fixture = Fixture::new();
+        fixture.make_pipe(name);
+        let repository = Repository::open(fixture.path()).expect("open the repository");
+        for result in [
+            repository.status(&Cancel::default()).map(drop),
+            repository.content_reader().map(drop),
+            repository.submodules().map(drop),
+            repository.open_submodule(&"module".into()).map(drop),
+        ] {
+            assert!(matches!(result, Err(GitError::Irregular(_))), "{name}");
+        }
+    }
 }

@@ -7,9 +7,9 @@ use std::{fs::File, io, path::Path};
 
 /// Open a regular file to read it.
 ///
-/// A program that opens a named pipe waits until another one writes to it, and a device can do
-/// anything. So whatever else stands at the path is the error [`GitError::Irregular`], be it a
-/// symbolic link, and even if it gets there at the last moment.
+/// Anything else at the path is the error [`GitError::Irregular`], be it a symbolic link, and
+/// even if it gets there at the last moment. A program that opens a named pipe would wait until
+/// another one writes to it.
 ///
 /// # Errors
 ///
@@ -20,7 +20,7 @@ pub fn open_regular_file(path: &Path) -> GitResult<File> {
         source,
     };
     let irregular = || GitError::Irregular(path.to_owned());
-    // Opening some devices changes them, which the look at the open file is too late for.
+    // To open some devices is to change them, so a look at the open file would be too late.
     if !path.symlink_metadata().map_err(fail)?.is_file() {
         return Err(irregular());
     }
@@ -36,6 +36,23 @@ pub fn open_regular_file(path: &Path) -> GitResult<File> {
     } else {
         Err(irregular())
     }
+}
+
+/// Refuse a pipe at the root of the working directory if it has a name that means something to
+/// git, because the library would wait for it. Nobody looks at the directories below, where git
+/// itself waits for such a pipe.
+pub(crate) fn check_git_files(repository: &gix::Repository) -> GitResult<()> {
+    let Some(root) = repository.workdir() else {
+        return Ok(());
+    };
+    for name in [".gitattributes", ".gitignore", ".gitmodules"] {
+        let path = root.join(name);
+        let kind = path.symlink_metadata().map(|metadata| metadata.file_type());
+        if kind.is_ok_and(|kind| !kind.is_file() && !kind.is_dir() && !kind.is_symlink()) {
+            return Err(GitError::Irregular(path));
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

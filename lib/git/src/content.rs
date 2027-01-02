@@ -1,6 +1,6 @@
 use crate::{
     FileChange, FileVersion, GitError, GitResult, RepoPath, Repository, Source, TextEncoding,
-    encoding::encoding_of, error::system_error,
+    encoding::encoding_of, error::system_error, regular_file::check_git_files,
 };
 use bstr::ByteSlice;
 use gix::diff::blob::{
@@ -44,6 +44,7 @@ impl Repository {
     /// If the configuration or the attributes cannot be read.
     pub fn content_reader(&self) -> GitResult<ContentReader> {
         let local = self.local();
+        check_git_files(&local)?;
         // A root makes the library look for `.gitattributes` in the working directory.
         let roots = WorktreeRoots {
             old_root: None,

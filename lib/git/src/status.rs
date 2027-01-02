@@ -1,6 +1,6 @@
 use crate::{
     FileChange, FileMode, FileVersion, GitError, GitResult, RepoPath, Repository, Source,
-    submodule::hidden_submodules,
+    regular_file::check_git_files, submodule::hidden_submodules,
 };
 use gitgrs_worker::Cancel;
 use gix::{
@@ -67,6 +67,7 @@ impl Repository {
     pub fn status(&self, cancel: &Cancel) -> GitResult<Status> {
         let local = self.local();
         local.workdir().ok_or(GitError::Bare)?;
+        check_git_files(&local)?;
         let status = scan(&local, cancel);
         if cancel.is_cancelled() {
             return Err(GitError::Cancelled);

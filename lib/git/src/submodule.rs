@@ -1,4 +1,4 @@
-use crate::{GitResult, RepoPath, Repository};
+use crate::{GitResult, RepoPath, Repository, regular_file::check_git_files};
 use bstr::BString;
 use std::collections::HashSet;
 
@@ -18,6 +18,7 @@ impl Repository {
     /// If `.gitmodules` cannot be read.
     pub fn submodules(&self) -> GitResult<Vec<Submodule>> {
         let local = self.local();
+        check_git_files(&local)?;
         let Some(submodules) = local.submodules()? else {
             return Ok(Vec::new());
         };
@@ -40,6 +41,7 @@ impl Repository {
     /// If `.gitmodules` or the repository of the submodule cannot be read.
     pub fn open_submodule(&self, path: &RepoPath) -> GitResult<Option<Self>> {
         let local = self.local();
+        check_git_files(&local)?;
         let Some(mut submodules) = local.submodules()? else {
             return Ok(None);
         };
