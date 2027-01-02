@@ -156,15 +156,9 @@ short_name!(
 );
 
 impl RemoteName {
-    /// The name that `branch` of this remote has here, such as `refs/remotes/origin/main`.
-    pub fn tracking_ref(&self, branch: &BranchName) -> Result<RefName, InvalidName> {
-        let mut short = self.0.clone();
-        short.push(b'/');
-        short.extend_from_slice(branch.as_bstr());
-        full_name(REMOTE_PREFIX, &short)
-    }
-
-    /// The remote's branch that `tracking` follows, if it is one of this remote's.
+    /// The rest of a name such as `refs/remotes/origin/main` that begins with that of this
+    /// remote. The branch of the remote may be called something else, which
+    /// [`Tracking`](crate::Tracking) knows.
     #[must_use]
     pub fn tracked_branch(&self, tracking: &RefName) -> Option<BranchName> {
         (tracking.kind() == RefKind::RemoteBranch)

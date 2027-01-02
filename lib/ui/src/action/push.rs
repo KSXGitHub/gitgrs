@@ -11,8 +11,8 @@ use crate::{
 };
 use attempts::{is_pushed, messages_of, problem_of, urls_of};
 use form::PushForm;
-use gitgrs_change::set_upstream;
-use gitgrs_git::{BranchName, RefName, RemoteName, Repository};
+use gitgrs_change::follow_remote_ref;
+use gitgrs_git::{BranchName, RefName, RemoteName, RemoteRef, Repository};
 use gitgrs_remote::{PushOptions, PushSource, PushSpec, RemoteError, Session};
 use gitgrs_worker::{Cancel, Progress};
 use std::sync::Arc;
@@ -35,27 +35,28 @@ pub(super) fn push(opened: &Arc<Opened>, source: PushSource, env: &mut Env<'_>) 
 }
 
 pub(super) fn delete_remote_branch(opened: &Opened, name: &RefName, env: &mut Env<'_>) {
-    let Some((remote, branch)) = opened.split_remote(name) else {
-        return;
+    let RemoteRef { remote, name } = match opened.snapshot.tracking.origin(name) {
+        Ok(origin) => origin,
+        Err(unknown) => {
+            let title = format!("Failed to delete “{}”", name.short());
+            return env.report(Notice::error(title, &unknown));
+        }
     };
-    let Ok(destination) = branch.ref_name() else {
-        return;
-    };
+    let text = format!(
+        "The branch “{}” will be deleted from {remote}, for everybody who uses it.",
+        name.short(),
+    );
     let plan = Plan {
         repository: opened.repository.clone(),
         remote,
         spec: PushSpec {
             source: None,
-            destination,
+            destination: name,
             force: false,
             expected: None,
         },
         follower: None,
     };
-    let text = format!(
-        "The branch “{branch}” will be deleted from {}, for everybody who uses it.",
-        plan.remote,
-    );
     Question::new("Confirm remote branch deletion", text)
         .then("Delete", move |env| plan.start(env))
         .destructive()
@@ -143,13 +144,12 @@ impl Plan {
             return Ok(());
         };
         let failure = "The branch is pushed, but its upstream could not be set";
-        let pushed = self.spec.destination.branch();
-        let upstream = pushed.map(|pushed| self.remote.tracking_ref(&pushed));
-        let Some(upstream) = upstream.transpose().map_err(because(failure))? else {
-            return Ok(());
+        let pushed = RemoteRef {
+            remote: self.remote.clone(),
+            name: self.spec.destination.clone(),
         };
         let repository = self.repository.reopen().map_err(because(failure))?;
-        set_upstream(&repository, branch, &upstream).map_err(because(failure))
+        follow_remote_ref(&repository, branch, &pushed).map_err(because(failure))
     }
 }
 

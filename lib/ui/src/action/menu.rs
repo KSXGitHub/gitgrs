@@ -353,7 +353,14 @@ impl Menu<'_> {
             RefKind::RemoteBranch => Some(name),
             _ => reference.upstream.as_ref(),
         };
-        if let Some((remote, _)) = followed.and_then(|name| self.opened.split_remote(name)) {
+        let origin = followed.and_then(|name| self.opened.snapshot.tracking.origin(name).ok());
+        let remote = match origin {
+            Some(origin) => Some(origin.remote),
+            None => followed
+                .and_then(|name| self.opened.split_remote(name))
+                .map(|(remote, _)| remote),
+        };
+        if let Some(remote) = remote {
             self.fetch(ui, &remote);
         }
         if name.kind() != RefKind::RemoteBranch {

@@ -1,6 +1,6 @@
 use crate::repository::Opened;
 use gitgrs_custom_action::{Scope, Values};
-use gitgrs_git::{CommitId, RefName};
+use gitgrs_git::{BranchName, CommitId, RefName, RemoteRef};
 
 /// What an action is about.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -24,10 +24,12 @@ impl Subject {
             Self::Repository => Values::default(),
             Self::Commit(commit) => Values::of_commit(*commit),
             Self::Ref(name) => {
-                let remote = opened.split_remote(name);
-                let remote = remote
-                    .as_ref()
-                    .map(|(remote, branch)| (remote.as_bstr(), branch.as_bstr()));
+                let origin = opened.snapshot.tracking.origin(name).ok();
+                let branch = origin.as_ref().and_then(|origin| origin.name.branch());
+                let remote = origin.as_ref().map(|RemoteRef { remote, name }| {
+                    let branch = branch.as_ref().map(BranchName::as_bstr);
+                    (remote.as_bstr(), branch.unwrap_or(name.as_bstr()))
+                });
                 Values::of_ref(name, remote)
             }
         }

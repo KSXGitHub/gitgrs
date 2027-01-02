@@ -8,7 +8,7 @@ use crate::{
 };
 use bstr::BString;
 use egui::{ComboBox, ScrollArea, Ui};
-use gitgrs_git::{BranchName, InvalidName, RefKind, RefName, RemoteName, TagName};
+use gitgrs_git::{BranchName, InvalidName, RefKind, RefName, RemoteName, RemoteRef, TagName};
 use gitgrs_remote::{PushSource, PushSpec};
 use gitgrs_worker::Task;
 use std::sync::Arc;
@@ -49,12 +49,16 @@ fn suggest(opened: &Opened, source: &PushSource) -> Target {
         PushSource::Ref(name) => Some(name),
         PushSource::Object(_) => None,
     };
-    let upstream = name.and_then(|name| opened.upstream_of(name));
-    if let Some((remote, branch)) = upstream.and_then(|name| opened.split_remote(name)) {
+    if let Some(followed) = name.and_then(|name| opened.followed_by(name)) {
+        let branch = followed.name.branch();
+        let (kind, name) = match &branch {
+            Some(branch) => (TargetKind::Branch, branch.as_bstr()),
+            None => (TargetKind::Custom, followed.name.as_bstr()),
+        };
         return Target {
-            remote: Some(remote),
-            kind: TargetKind::Branch,
-            name: branch.as_bstr().into(),
+            remote: Some(followed.remote.clone()),
+            kind,
+            name: name.into(),
         };
     }
     let kind = match name.map(RefName::kind) {
@@ -91,8 +95,9 @@ impl Target {
         let names = opened.snapshot.refs.iter().map(|reference| &reference.name);
         match (self.kind, &self.remote) {
             (TargetKind::Branch, Some(remote)) => {
-                let branches = names.filter_map(|name| remote.tracked_branch(name));
-                branches.map(|branch| branch.as_bstr().to_owned()).collect()
+                let branches = opened.snapshot.tracking.branches(remote, names);
+                let names = branches.iter().map(BranchName::as_bstr);
+                names.map(ToOwned::to_owned).collect()
             }
             (TargetKind::Tag, _) => {
                 let tags = names.filter_map(RefName::tag);
@@ -106,7 +111,9 @@ impl Target {
 impl PushForm {
     pub(super) fn new(opened: Arc<Opened>, source: PushSource) -> Self {
         let has_upstream = match &source {
-            PushSource::Ref(name) => opened.upstream_of(name).is_some(),
+            PushSource::Ref(name) => {
+                opened.upstream_of(name).is_some() || opened.followed_by(name).is_some()
+            }
             PushSource::Object(_) => false,
         };
         Self {
@@ -124,9 +131,12 @@ impl PushForm {
             return None;
         };
         let branch = name.branch()?;
-        let pushed = self.target.ref_name().ok()?.branch()?;
-        let upstream = self.target.remote.as_ref()?.tracking_ref(&pushed).ok()?;
-        (self.opened.upstream_of(name) != Some(&upstream)).then_some(branch)
+        let pushed = RemoteRef {
+            remote: self.target.remote.clone()?,
+            name: self.target.ref_name().ok()?,
+        };
+        pushed.name.branch()?;
+        (self.opened.followed_by(name) != Some(&pushed)).then_some(branch)
     }
 
     fn show_source(&self, ui: &mut Ui) {

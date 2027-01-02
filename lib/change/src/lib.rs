@@ -7,8 +7,8 @@
 
 pub use abort::abort;
 pub use branch::{
-    MergeState, create_branch, delete_branch, merge_state, rename_branch, set_upstream,
-    unset_upstream,
+    MergeState, create_branch, delete_branch, follow_remote_ref, merge_state, rename_branch,
+    set_upstream, unset_upstream,
 };
 pub use branch_use::BranchUse;
 pub use checkout::{CheckoutTarget, checkout};

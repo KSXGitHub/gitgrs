@@ -58,8 +58,7 @@ fn a_name_need_not_be_utf8() {
 fn a_remote_knows_its_own_tracking_refs() {
     let origin = RemoteName::new("origin").expect("a valid name");
     let branch = BranchName::new("feature/a").expect("a valid name");
-    let tracking = origin.tracking_ref(&branch).expect("a valid name");
-    assert_eq!(tracking, ref_name("refs/remotes/origin/feature/a"));
+    let tracking = ref_name("refs/remotes/origin/feature/a");
     assert_eq!(origin.tracked_branch(&tracking), Some(branch));
     for other in [
         "refs/remotes/origin2/a",

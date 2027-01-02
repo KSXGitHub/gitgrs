@@ -8,7 +8,7 @@ use crate::{
     rename::{refuse_obstacles, rename_refs},
 };
 use bstr::BString;
-use gitgrs_git::{BranchName, CommitId, RefKind, RefName, Repository};
+use gitgrs_git::{BranchName, CommitId, RefKind, RefName, RemoteRef, Repository};
 use gix::{
     config::File,
     refs::{FullName, Target},
@@ -158,6 +158,21 @@ pub fn set_upstream(
     let local = repository.local();
     branch_commit(&local, branch)?;
     Upstream::find(&local, upstream)?.configure(&local, branch)
+}
+
+/// Let a branch follow a ref of a remote, whether or not that is fetched.
+pub fn follow_remote_ref(
+    repository: &Repository,
+    branch: &BranchName,
+    followed: &RemoteRef,
+) -> ChangeResult<()> {
+    let local = repository.local();
+    branch_commit(&local, branch)?;
+    let upstream = Upstream {
+        remote: followed.remote.as_bstr().to_owned(),
+        merge: followed.name.as_bstr().to_owned(),
+    };
+    upstream.configure(&local, branch)
 }
 
 pub fn unset_upstream(repository: &Repository, branch: &BranchName) -> ChangeResult<()> {

@@ -1,6 +1,7 @@
 use crate::{
     BlobId, BranchName, CommitId, GitError, GitResult, Message, RefKind, RefName, RemoteName,
-    Repository, Signature, TagObjectId, TreeId, ancestry::divergence, commit::signature,
+    RemoteRef, Repository, Signature, TagObjectId, Tracking, TreeId, ancestry::divergence,
+    commit::signature,
 };
 use bstr::BStr;
 use gitgrs_worker::Cancel;
@@ -19,6 +20,7 @@ pub struct RefSnapshot {
     pub stashes: Vec<Stash>,
     /// The configured remotes, in the order of the names.
     pub remotes: Vec<RemoteName>,
+    pub tracking: Tracking,
     /// The commits that the history of a shallow clone ends with.
     pub boundary: BTreeSet<CommitId>,
 }
@@ -66,6 +68,8 @@ pub struct Ref {
     pub last_activity: Option<i64>,
     /// The ref that a local branch follows, whether or not it exists.
     pub upstream: Option<RefName>,
+    /// The ref of a remote that a local branch follows, whether or not it is fetched.
+    pub follows: Option<RemoteRef>,
 }
 
 /// A ref that leads to no commit.
@@ -131,6 +135,10 @@ impl Repository {
         refs.sort_by(|left, right| left.name.cmp(&right.name));
         others.sort_by(|left, right| left.name.cmp(&right.name));
         let remotes = local.remote_names();
+        let remotes: Vec<_> = remotes
+            .iter()
+            .filter_map(|name| RemoteName::new(name.as_ref() as &[u8]).ok())
+            .collect();
         let boundary = local.shallow_commits()?;
         let boundary = boundary.iter().flat_map(|commits| commits.iter());
         Ok(RefSnapshot {
@@ -139,10 +147,8 @@ impl Repository {
             refs,
             others,
             stashes: read_stashes(&local),
-            remotes: remotes
-                .iter()
-                .filter_map(|name| RemoteName::new(name.as_ref() as &[u8]).ok())
-                .collect(),
+            tracking: Tracking::read(&local, &remotes),
+            remotes,
         })
     }
 
@@ -191,9 +197,9 @@ fn read_ref(
     if name.kind() == RefKind::Stash {
         return None;
     }
-    let upstream = (name.kind() == RefKind::Branch)
-        .then(|| read_upstream(&reference))
-        .flatten();
+    let is_branch = name.kind() == RefKind::Branch;
+    let upstream = is_branch.then(|| read_upstream(&reference)).flatten();
+    let follows = is_branch.then(|| read_remote_ref(&reference)).flatten();
     let Ok(commit) = reference.peel_to_commit() else {
         let target = other_target(local, target, name.kind());
         return Some(Err(OtherRef { name, target }));
@@ -215,6 +221,7 @@ fn read_ref(
         tag,
         last_activity: last_activity.map(|time| time.seconds),
         upstream,
+        follows,
     }))
 }
 
@@ -254,6 +261,16 @@ fn read_upstream(branch: &gix::Reference<'_>) -> Option<RefName> {
         branch.remote_tracking_ref_name(Direction::Fetch)
     };
     upstream.and_then(Result::ok).map(RefName::from)
+}
+
+/// What the configuration says that a branch follows on a remote.
+fn read_remote_ref(branch: &gix::Reference<'_>) -> Option<RemoteRef> {
+    let remote = branch.remote_name(Direction::Fetch)?;
+    let name = branch.remote_ref_name(Direction::Fetch)?.ok()?;
+    Some(RemoteRef {
+        remote: RemoteName::new(remote.as_bstr()).ok()?,
+        name: name.into(),
+    })
 }
 
 fn read_head(local: &gix::Repository) -> Head {

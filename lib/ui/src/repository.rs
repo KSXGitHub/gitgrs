@@ -8,7 +8,7 @@ use bstr::{BString, ByteSlice};
 use gitgrs_custom_action::CustomActions;
 use gitgrs_git::{
     BranchName, CommitId, GitResult, Head, Ref, RefKind, RefName, RefSnapshot, RemoteName,
-    Repository, Timestamp,
+    RemoteRef, Repository, Timestamp,
 };
 use gitgrs_text::ZonedDateTime;
 use links::MessageLinks;
@@ -94,7 +94,17 @@ impl Opened {
         self.find(name)?.upstream.as_ref()
     }
 
-    /// The remote that a ref belongs to, and what it is called there.
+    /// The ref of a configured remote that a branch follows.
+    pub(crate) fn followed_by(&self, branch: &RefName) -> Option<&RemoteRef> {
+        let followed = self.find(branch)?.follows.as_ref()?;
+        let is_known = self.snapshot.remotes.contains(&followed.remote);
+        is_known.then_some(followed)
+    }
+
+    /// The remote that the name of a ref begins with, and the rest of the name.
+    ///
+    /// The remote itself may have another name for the ref, which the
+    /// [`Tracking`](gitgrs_git::Tracking) of the snapshot knows.
     pub(crate) fn split_remote(&self, name: &RefName) -> Option<(RemoteName, BranchName)> {
         let remotes = self.snapshot.remotes.iter();
         let split =

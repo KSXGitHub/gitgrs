@@ -29,6 +29,7 @@ pub use scan::{looks_like_repository, scan_for_repositories};
 pub use status::{Conflict, Status};
 pub use submodule::Submodule;
 pub use symbolic::{mend_symbolic_ref, pointer_to};
+pub use tracking::{RemoteRef, Tracking, UnknownOrigin};
 pub use tree::TreeEntry;
 pub use walk::{CommitSummary, WalkEvent, WalkOrder, WalkRequest};
 
@@ -50,5 +51,6 @@ mod scan;
 mod status;
 mod submodule;
 mod symbolic;
+mod tracking;
 mod tree;
 mod walk;

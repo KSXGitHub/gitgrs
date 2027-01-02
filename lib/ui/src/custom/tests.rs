@@ -1,7 +1,9 @@
-use super::key_named;
-use crate::testing::Stage;
+use super::{Subject, key_named};
+use crate::{repository::Opened, testing::Stage};
 use egui::{Key, Modifiers};
+use gitgrs_custom_action::Values;
 use gitgrs_fixture::Fixture;
+use gitgrs_git::{RefName, Repository};
 use pretty_assertions::assert_eq;
 use std::{
     fs, thread,
@@ -414,4 +416,29 @@ fn keys_have_the_names_of_the_desktop() {
         assert_eq!(key_named(name), Some(expected), "{name}");
     }
     assert_eq!(key_named("NoSuchKey"), None);
+}
+
+/// A command such as `git push --delete $remote_name $remote_branch` is about the server.
+#[test]
+fn an_action_gets_the_name_that_a_branch_has_on_the_remote() {
+    let fixture = repository("");
+    fixture.git(["config", "remote.origin.url", "/nowhere"]);
+    for refspec in [
+        "+refs/heads/team/*:refs/remotes/origin/*",
+        "+refs/pull/*/head:refs/remotes/pull/*",
+    ] {
+        fixture.git(["config", "--add", "remote.origin.fetch", refspec]);
+    }
+    let repository = Repository::open(fixture.path()).expect("open the repository");
+    let opened = Opened::read(repository).expect("read the refs");
+    for (short, expected) in [
+        ("origin/topic", Some("team/topic")),
+        ("pull/1", Some("refs/pull/1/head")),
+        ("svn/trunk", None),
+    ] {
+        let name = RefName::new(format!("refs/remotes/{short}")).expect("a valid name");
+        let expected = expected.map(|branch| ("origin".into(), branch.into()));
+        let expected = Values::of_ref(&name, expected);
+        assert_eq!(Subject::Ref(name).values(&opened), expected);
+    }
 }
