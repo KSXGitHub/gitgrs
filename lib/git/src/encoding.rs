@@ -1,7 +1,7 @@
 use crate::{GitResult, RepoPath, Repository};
 use bstr::{BStr, ByteSlice};
 use encoding_rs::{Encoding, WINDOWS_1252};
-use gix::worktree::stack::state::attributes::Source;
+use gix::{filter::plumbing::encoding, worktree::stack::state::attributes::Source};
 use std::borrow::Cow;
 
 /// The attribute and the option with which git lets a GUI know how to show a file.
@@ -33,23 +33,39 @@ pub struct TextEncoding {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct Known(&'static Encoding);
+enum Known {
+    /// An encoding of the web, which has more characters than the one that git means.
+    Web(&'static Encoding),
+    /// One that only git has, or that has another name there.
+    Git(encoding::Encoding),
+}
 
 impl Known {
     fn named(label: &BStr) -> Option<Self> {
-        Encoding::for_label(label).map(Self)
+        let of_git = || encoding::Encoding::for_label(label).map(Self::Git);
+        Encoding::for_label(label).map(Self::Web).or_else(of_git)
     }
 
     /// Nothing if some of the bytes are no text in this encoding.
     fn decode(self, bytes: &[u8]) -> Option<Cow<'_, str>> {
-        self.0
-            .decode_without_bom_handling_and_without_replacement(bytes)
+        match self {
+            Self::Web(encoding) => {
+                encoding.decode_without_bom_handling_and_without_replacement(bytes)
+            }
+            Self::Git(encoding) => {
+                let text = encoding::convert(bytes, encoding, encoding::Encoding::Utf8).ok()?;
+                String::from_utf8(text).ok().map(Cow::Owned)
+            }
+        }
     }
 
     /// Whether a line break is a byte of its own, so that each line can be read by itself.
     fn has_lines(self) -> bool {
-        // The others, such as UTF-16, can only be read.
-        self.0.output_encoding() == self.0
+        match self {
+            // The others, such as UTF-16, can only be read.
+            Self::Web(encoding) => encoding.output_encoding() == encoding,
+            Self::Git(encoding) => !encoding.name().starts_with("UTF-"),
+        }
     }
 }
 
@@ -61,7 +77,7 @@ impl TextEncoding {
         known(self.declared)
             .or_else(as_utf8)
             .or_else(|| known(self.fallback))
-            .or_else(|| Known(WINDOWS_1252).decode(bytes))
+            .or_else(|| Known::Web(WINDOWS_1252).decode(bytes))
             .unwrap_or_else(|| String::from_utf8_lossy(bytes))
     }
 

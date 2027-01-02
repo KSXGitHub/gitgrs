@@ -15,6 +15,24 @@ fn a_declared_encoding_is_used() {
     assert_eq!(decode(b"caf\xe9", declared("ISO-8859-1")), "café");
 }
 
+/// The web has no such name for them, or does not know them at all.
+#[test]
+fn an_encoding_can_have_the_name_that_git_knows() {
+    let cases: [(&str, &[u8], &str); 8] = [
+        ("CP949", b"\xc7\xd1 \x8c\x63", "한 똠"),
+        ("UHC", b"\x8c\x63", "똠"),
+        ("cp932", b"\x82\xa0\x87\x40", "あ①"),
+        ("CP936", b"\xba\xba", "汉"),
+        ("CP950", b"\xba\x7e", "漢"),
+        ("eucJP", b"\xb4\xc1", "漢"),
+        ("CP850", b"\x82\xab", "é½"),
+        ("CP437", b"\x82\xab", "é½"),
+    ];
+    for (label, bytes, text) in cases {
+        assert_eq!(decode(bytes, declared(label)), text, "{label}");
+    }
+}
+
 #[test]
 fn text_is_utf8_unless_it_says_otherwise() {
     assert_eq!(decode("Tiếng Việt".as_bytes(), None), "Tiếng Việt");
