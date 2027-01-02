@@ -13,6 +13,7 @@ use gix::{
 };
 use std::path::Path;
 
+mod driver;
 mod work_dir;
 
 /// What a file holds, as git compares it: a file in the working directory has gone
@@ -133,6 +134,10 @@ impl ContentReader {
         match version.source {
             Source::Commit(commit) => Ok(Content::Text(submodule_text(&commit.to_string()))),
             Source::WorkDir => self.read_work_dir(version),
+            Source::Blob(blob) if self.driver(version)?.is_text() => {
+                let mut blob = self.local.find_blob(blob.object_id())?;
+                Ok(Content::Text(blob.take_data()))
+            }
             Source::Blob(_) => self.convert(version, kind),
         }
     }

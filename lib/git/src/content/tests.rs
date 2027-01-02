@@ -264,3 +264,23 @@ fn a_file_whose_line_endings_would_change_can_be_looked_at() {
     let change = unstaged(&fixture);
     assert_eq!(read(&fixture, &change), (text("1\n"), text("1\n2\n")));
 }
+
+#[test]
+fn an_attribute_says_that_a_file_is_a_text() {
+    let fixture = Fixture::new();
+    fixture.git(["config", "diff.known.binary", "false"]);
+    fixture.write(".gitattributes", "set diff\nnamed diff=known\n");
+    for name in ["set", "named", "plain"] {
+        fixture.write(name, "\0old\n");
+    }
+    fixture.commit("first");
+    for (name, is_text) in [("set", true), ("named", true), ("plain", false)] {
+        fixture.write(name, "\0new\n");
+        let expected = match is_text {
+            true => (text("\0old\n"), text("\0new\n")),
+            false => (Content::Binary { size: 5 }, Content::Binary { size: 5 }),
+        };
+        assert_eq!(read(&fixture, &unstaged(&fixture)), expected, "{name}");
+        fixture.git(["restore", name]);
+    }
+}

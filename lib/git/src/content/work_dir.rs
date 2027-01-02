@@ -2,22 +2,13 @@
 
 use super::{Content, ContentReader, looks_binary};
 use crate::{FileMode, FileVersion, GitError, GitResult, regular_file::open_regular_file};
-use gix::{
-    attrs::StateRef, diff::blob::ResourceKind, filter::plumbing::pipeline::convert::ToGitOutcome,
-};
+use gix::{diff::blob::ResourceKind, filter::plumbing::pipeline::convert::ToGitOutcome};
 use std::{
     fs, io,
     io::Read,
     os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
 };
-
-/// How git compares the files of a path.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-struct Driver {
-    is_binary: Option<bool>,
-    has_textconv: bool,
-}
 
 /// The bytes of a file, or the path that a symbolic link points at.
 pub(super) fn read_raw(path: PathBuf, mode: FileMode) -> GitResult<Vec<u8>> {
@@ -113,40 +104,6 @@ impl ContentReader {
             }
         } else {
             Content::Text(bytes)
-        })
-    }
-
-    /// What the attribute `diff` and the configuration say about a file.
-    fn driver(&mut self, version: &FileVersion) -> GitResult<Driver> {
-        let platform = &mut self.platform;
-        let mut found = platform.attr_stack.selected_attribute_matches(["diff"]);
-        let mode = Some(version.mode.entry_kind().into());
-        platform
-            .attr_stack
-            .at_entry(version.path.as_bstr(), mode, &self.local.objects)
-            .map_err(gix::Error::from_error)?
-            .matching_attributes(&mut found);
-        let state = found.iter_selected().next().map(|one| one.assignment.state);
-        Ok(match state {
-            Some(StateRef::Unset) => Driver {
-                is_binary: Some(true),
-                ..Driver::default()
-            },
-            Some(StateRef::Value(name)) => {
-                let mut drivers = platform.filter.drivers().iter();
-                let driver = drivers.find(|driver| driver.name == name.as_bstr());
-                driver.map_or_else(Driver::default, |driver| {
-                    let has_textconv = driver.binary_to_text_command.is_some();
-                    Driver {
-                        // The program makes a text of it.
-                        is_binary: driver
-                            .is_binary
-                            .filter(|is_binary| !is_binary || !has_textconv),
-                        has_textconv,
-                    }
-                })
-            }
-            _ => Driver::default(),
         })
     }
 }
