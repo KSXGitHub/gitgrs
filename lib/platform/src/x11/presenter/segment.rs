@@ -1,6 +1,6 @@
 use crate::{
     error::PlatformError,
-    shared_picture::SharedPicture,
+    shared_canvas::SharedCanvas,
     x11::display::{Display, unless_lost},
 };
 use gitgrs_raster::{Canvas, PixelRect, PixelSize};
@@ -16,13 +16,13 @@ use x11rb::{
 /// Memory that the server reads the pixels from.
 pub(super) struct Segment {
     id: Seg,
-    picture: SharedPicture,
+    picture: SharedCanvas,
 }
 
 impl Segment {
     /// Make a segment without room.
     pub(super) fn new(display: &Display) -> Result<Self, PlatformError> {
-        let picture = SharedPicture::new()?;
+        let picture = SharedCanvas::new()?;
         Ok(Self {
             id: display.connection.generate_id()?,
             picture,

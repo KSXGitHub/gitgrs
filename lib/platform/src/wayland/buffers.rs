@@ -1,7 +1,7 @@
 //! The way of the pixels from the canvas to the compositor.
 
 use super::State;
-use crate::{shared_picture::SharedPicture, stale::Stale};
+use crate::{shared_canvas::SharedCanvas, stale::Stale};
 use gitgrs_raster::{Canvas, PixelRect, PixelSize};
 use std::{io, os::fd::AsFd};
 use wayland_client::{
@@ -32,7 +32,7 @@ pub(super) struct BufferIndex(usize);
 /// A picture of the window that the compositor can read.
 struct Buffer {
     index: BufferIndex,
-    picture: SharedPicture,
+    picture: SharedCanvas,
     pool: WlShmPool,
     /// `None` until the picture has a size that there is memory for.
     buffer: Option<WlBuffer>,
@@ -156,7 +156,7 @@ impl Buffer {
         memory: &WlShm,
         queue: &QueueHandle<State>,
     ) -> io::Result<Self> {
-        let mut picture = SharedPicture::new()?;
+        let mut picture = SharedCanvas::new()?;
         picture.grow(size)?;
         let pool = memory.create_pool(picture.as_fd(), pool_size(&picture)?, queue, ());
         Ok(Self {
@@ -200,7 +200,7 @@ impl Buffer {
 }
 
 /// The protocol counts the bytes of a pool with an `i32`.
-fn pool_size(picture: &SharedPicture) -> io::Result<i32> {
+fn pool_size(picture: &SharedCanvas) -> io::Result<i32> {
     i32::try_from(picture.capacity()).map_err(|_| io::ErrorKind::FileTooLarge.into())
 }
 

@@ -11,8 +11,9 @@ use wayland_client::{
 /// Marks a picture that stays as it is, so that it does not matter who still reads it.
 pub(super) struct FixedPicture;
 
-/// Returns the memory and its size.
-pub(super) fn share(bytes: &[u8]) -> Option<(File, i32)> {
+/// Put the bytes of pictures that stay as they are into memory for the compositor. Returns the
+/// memory and its size.
+pub(super) fn share_fixed(bytes: &[u8]) -> Option<(File, i32)> {
     let mut memory = File::from(memfd_create("gitgrs-picture", MemfdFlags::CLOEXEC).ok()?);
     memory.write_all(bytes).ok()?;
     Some((memory, i32::try_from(bytes.len()).ok()?))

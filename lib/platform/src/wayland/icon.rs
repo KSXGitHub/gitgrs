@@ -2,8 +2,8 @@
 
 use super::{
     State,
+    fixed_picture::{FixedPicture, share_fixed},
     globals::Globals,
-    memory::{FixedPicture, share},
 };
 use egui::ColorImage;
 use std::os::fd::AsFd;
@@ -45,7 +45,7 @@ pub(super) fn show(
     else {
         return;
     };
-    let Some((memory, size)) = share(&bytes) else {
+    let Some((memory, size)) = share_fixed(&bytes) else {
         return;
     };
     let pool = globals.memory.create_pool(memory.as_fd(), size, queue, ());

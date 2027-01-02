@@ -2,7 +2,7 @@ use crate::{
     pointer_theme::{PointerPicture, PointerTheme, arrow, resize},
     wayland::{
         State,
-        memory::{FixedPicture, share},
+        fixed_picture::{FixedPicture, share_fixed},
         scale::SurfaceScale,
     },
 };
@@ -120,7 +120,7 @@ impl ThemedCursor {
 
     /// Hand a picture to the compositor.
     fn share(&self, picture: &PointerPicture) -> Option<Loaded> {
-        let (memory, bytes) = share(&picture.pixels)?;
+        let (memory, bytes) = share_fixed(&picture.pixels)?;
         let queue = &self.queue;
         let pool = self.memory.create_pool(memory.as_fd(), bytes, queue, ());
         let [width, height] = picture.size;

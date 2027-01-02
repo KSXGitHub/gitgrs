@@ -29,7 +29,7 @@ mod panics;
 mod pointer_theme;
 mod portal;
 mod scale;
-mod shared_picture;
+mod shared_canvas;
 mod stale;
 mod take;
 mod units;

@@ -12,14 +12,14 @@ use std::{
 #[cfg(test)]
 mod tests;
 
-/// Memory that another program reads the pixels from, laid out as the canvas is.
-pub(crate) struct SharedPicture {
+/// A canvas in memory that another program reads, written anew wherever the window changes.
+pub(crate) struct SharedCanvas {
     memory: File,
     capacity: u64,
 }
 
-impl SharedPicture {
-    /// Make a picture without room.
+impl SharedCanvas {
+    /// Make one without room.
     pub(crate) fn new() -> io::Result<Self> {
         let memory = memfd_create("gitgrs-window", MemfdFlags::CLOEXEC)?;
         Ok(Self {
@@ -74,7 +74,7 @@ impl SharedPicture {
     }
 }
 
-impl AsFd for SharedPicture {
+impl AsFd for SharedCanvas {
     fn as_fd(&self) -> BorrowedFd<'_> {
         self.memory.as_fd()
     }
